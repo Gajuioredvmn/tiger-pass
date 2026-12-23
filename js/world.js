@@ -9,6 +9,7 @@ export function texArray(ren,imgs,size,srgb,aniso){const gl=ren.getContext(),t=n
  const e=gl.getExtension('EXT_texture_filter_anisotropic');if(e)gl.texParameterf(gl.TEXTURE_2D_ARRAY,e.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(aniso,gl.getParameter(e.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));const p=ren.properties.get(t);p.__webglTexture=g;p.__webglInit=true;return t;}
 const SURF=`
 uniform sampler2DArray uA,uN;uniform sampler2D uLMs,uLMa,uLM2,uTea;uniform highp sampler2D uFx;
+/* the light atlas holds the road in rows of 512 m; which row is decided at every pixel, because a piece of road can straddle two */vec2 lmUV(vec2 q){float r=floor(q.x/512.);return vec2((q.x-r*512.)/512.,(r*113.+56.5+clamp(q.y,-13.8,13.8)*4.)/1024.);}
 vec3 nrm(vec3 t){return vec3(t.xy*2.-1.,0.);}
 `;
 const GROUND=`
@@ -27,10 +28,10 @@ vec3 ground(vec3 P,vec3 n,float open,inout vec3 N,out float ro){vec2 p=P.xz;floa
 export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
  const g={road:new T.Group(),strip:new T.Group(),terrain:new T.Group()};
  const U=Object.assign({},sh,{uA:{value:arrA},uN:{value:arrN},uLMs:lm.s,uLMa:lm.a,uLM2:lm.l,uFx:{value:fx},uTea:{value:lm.tea},uSg:{value:lm.signs}});
- const VS=VCOM+`in vec4 position;in vec4 aN;in vec2 aS;out vec3 vN;out vec3 vSD;flat out int vM;out vec2 vL;
- void main(){vec3 w=(modelMatrix*vec4(position.xyz,1.)).xyz;float s0=modelMatrix[0][3];vN=aN.xyz;vM=int(aN.w*127.+.5);vSD=vec3(s0+aS.x*.004,aS.y*.004,position.w*.004);float r=floor(s0/512.);vL=vec2((vSD.x-r*512.)/512.,(r*113.+56.5+clamp(vSD.y,-13.8,13.8)*4.)/1024.);place(w);}`;
- const road=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:VS,fragmentShader:FCOM+SURF+`uniform sampler2D uSg;in vec3 vN;in vec3 vSD;flat in int vM;in vec2 vL;
- void main(){float s=vSD.x,d=vSD.y,hw=vSD.z;vec2 p=vec2(d,s);vec4 fx=texture(uFx,vec2(s/4500.,.75));float ad=abs(d);
+ const VS=VCOM+`in vec4 position;in vec4 aN;in vec2 aS;out vec3 vN;out vec3 vSD;flat out int vM;
+ void main(){vec3 w=(modelMatrix*vec4(position.xyz,1.)).xyz;float s0=modelMatrix[0][3];vN=aN.xyz;vM=int(aN.w*127.+.5);vSD=vec3(s0+aS.x*.004,aS.y*.004,position.w*.004);place(w);}`;
+ const road=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:VS,fragmentShader:FCOM+SURF+`uniform sampler2D uSg;in vec3 vN;in vec3 vSD;flat in int vM;
+ void main(){vec2 vL=lmUV(vSD.xy);float s=vSD.x,d=vSD.y,hw=vSD.z;vec2 p=vec2(d,s);vec4 fx=texture(uFx,vec2(s/4500.,.75));float ad=abs(d);
   vec2 dv=fwidth(p);float lay=step(hw+.16,ad);if(lay>.5)p=vW.xz;vec3 a=texture(uA,vec3(p.x/2.6,p.y/2.6,8.)).rgb;vec3 q=texture(uN,vec3(p/2.6,8.)).rgb;vec3 m=texture(uA,vec3(p/11.+.3,9.)).rgb;float mg=m.g*9.;
   float n1=vns(p*vec2(.6,.09)),n2=vns(p*vec2(3.,.8)+3.),n3=vns(p*vec2(9.,7.));
   a*=mix(.72,1.32,sat(mg))*(.86+.28*n1);
@@ -53,13 +54,13 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
   // dirt and leaves gathered at the edge
   float eg=smoothstep(hw-.75,hw+.25,ad+(n2-.5)*.7)*(1.-.80*lay*step(4.9,hw));vec3 lf=texture(uA,vec3(p/1.9,1.)).rgb*vec3(.62,.62,.44);a=mix(a,lf,eg*smoothstep(.50,.78,n3*.5+n2*.6)*.72);a=mix(a,a*vec3(.8,.74,.62),eg*.6);
   vec3 N0=normalize(vN);vec3 tg=normalize(cross(N0,vec3(0.,0.,1.)));vec2 g=(q.xy*2.-1.)*(.55-.25*pw);vec3 N=normalize(N0+vec3(g.x,0.,-g.y)*.6);
-  vec3 V=normalize(cameraPosition-vW);vec3 l2=texture(uLM2,vL).rgb;float ao=texture(uLMa,vL).r,sn=texture(uLMs,vL).r;float cs=carShadow(vW);float bl=carAO(vW);
+  vec3 V=normalize(cameraPosition-vW);vec3 l2=texture(uLM2,vL).rgb;float ao=texture(uLMa,vL).r,sn=dap(texture(uLMs,vL).r,vW,vZ);float cs=carShadow(vW);float bl=carAO(vW);
   // dry, coarse tarmac: it never shows a picture of what is above it. Only looking far along it, a faint broad sheen of the sky
   vec3 c=a*shI(N)*ao*bl;c+=uSunCol*sn*cs*lit(uSunDir,N,V,a,ro,.035);
   float fr=pow(1.-sat(dot(N0,V)),5.);c+=shI(normalize(reflect(-V,N0)+N0*.7))*fr*.085*(1.-.5*ro)*ao*bl;
   c+=l2*l2*lampK(vSD.x)*(a/PI*2.2+fr*.015)*bl;c+=beams(vW,N,V,a,ro)+tails(vW,N0,a);fin(c,vW);}`});
- const strip=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,side:T.DoubleSide,vertexShader:VS,fragmentShader:FCOM+SURF+GROUND+`in vec3 vN;in vec3 vSD;flat in int vM;in vec2 vL;
- void main(){float s=vSD.x,d=vSD.y,h=vSD.z;vec3 n=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(dot(n,V)<0.&&vM!=2)n=-n;vec3 N=n,a;float ro=.9;vec3 l2=texture(uLM2,vL).rgb;float ao=texture(uLMa,vL).r;
+ const strip=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,side:T.DoubleSide,vertexShader:VS,fragmentShader:FCOM+SURF+GROUND+`in vec3 vN;in vec3 vSD;flat in int vM;
+ void main(){vec2 vL=lmUV(vSD.xy);float s=vSD.x,d=vSD.y,h=vSD.z;vec3 n=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(dot(n,V)<0.&&vM!=2)n=-n;vec3 N=n,a;float ro=.9;vec3 l2=texture(uLM2,vL).rgb;float ao=texture(uLMa,vL).r;
   vec3 T1=normalize(vec3(dFdx(vW)*dFdy(s)-dFdy(vW)*dFdx(s)));vec2 uv=vec2(s,-h);float n1=vns(vec2(s*.21,h*.6)),n2=vns(vec2(s*1.3,h*1.7)),dk=1.;
   if(vM==2){vec4 fx=texture(uFx,vec2(s/4500.,.25));a=ground(vW,n,fx.r*1.4-.5,N,ro);}
   else{float L=0.,sc=2.4,ns=.8;vec2 u=uv;if(vM==3){L=5.;sc=2.9;ns=1.15;}else if(vM==4){L=4.;sc=4.6;ns=1.25;}else if(vM==5){L=6.;sc=2.1;ns=1.2;}else if(vM==6){L=7.;sc=3.6;ns=.6;}
@@ -72,11 +73,11 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
    if(vM==4){a=mix(a,a*vec3(.45,.6,.3),smoothstep(.45,.8,n1*.6+n.y*.6)*.75);float w=smoothstep(.6,.85,vns(vec2(s*.8,h*.13+9.)));a*=1.-.35*w;ro-=.25*w;}
    if(vM==6){a*=.55+.45*smoothstep(.2,2.6,h);a=mix(a,vec3(.5,.5,.47),smoothstep(1.32,1.30,h)*smoothstep(.45,.47,h)*0.);a*=1.-.35*smoothstep(.5,.9,n1);}
   }
-  float sn=texture(uLMs,vL).r;vec3 c=a*shI(N)*ao*mix(.82,1.,sat(n.y*.5+.6))*carAO(vW);c+=uSunCol*sn*carShadow(vW)*lit(uSunDir,N,V,a,ro,.035);
+  float sn=dap(texture(uLMs,vL).r,vW,vZ);vec3 c=a*shI(N)*ao*mix(.82,1.,sat(n.y*.5+.6))*carAO(vW);c+=uSunCol*sn*carShadow(vW)*lit(uSunDir,N,V,a,ro,.035);
   c+=l2*l2*lampK(vSD.x)*a/PI*2.2;c+=beams(vW,N,V,a,ro)+tails(vW,N,a);fin(c,vW);}`});
  const terr=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:VCOM+`in vec4 position;in vec4 aN;in vec4 aL;out vec3 vN;out vec4 vLt;void main(){vec3 w=(modelMatrix*vec4(position.xyz,1.)).xyz;vN=aN.xyz;vLt=aL;place(w);}`,
  fragmentShader:FCOM+SURF+GROUND+`in vec3 vN;in vec4 vLt;void main(){vec3 n=normalize(vN),N;float ro;vec3 V=normalize(cameraPosition-vW);vec3 a=ground(vW,n,-.35,N,ro);
-  float far=smoothstep(180.,520.,vZ);if(far>.01){vec2 q=vW.xz;float a1=vns(q/9.),a2=vns(q/27.+5.),a3=vns(q/110.+2.),a4=vns(q/4.1);vec3 cn=mix(vec3(.030,.048,.022),vec3(.060,.075,.024),a1);vec3 au=mix(vec3(.060,.098,.020),vec3(.098,.122,.030),a2);au=mix(au,vec3(.034,.070,.018),smoothstep(.6,.9,a1));vec3 cc=mix(cn,au*.8,smoothstep(.50,.78,a3*.55+a2*.32+a1*.2)*.85);cc*=.62+.55*a4*a1+.25*a4;float e=1.1;vec3 bn=vec3(vns((q-vec2(e,0.))/6.)-vns((q+vec2(e,0.))/6.),0.,vns((q-vec2(0.,e))/6.)-vns((q+vec2(0.,e))/6.));float pl=1.;a=mix(a,mix(a*.9,cc,pl),far*mix(1.,.92,smoothstep(.55,.4,n.y)));N=normalize(mix(N,normalize(n+bn*1.6),far*pl));}float ao=vLt.b*mix(1.,.80,far);vec3 c=a*shI(N)*ao;c+=uSunCol*dot(vLt,uLmSel)*lit(uSunDir,N,V,a,ro,.03);c+=beams(vW,N,V,a,ro);fin(c,vW);}`});
+  float far=smoothstep(180.,520.,vZ);if(far>.01){vec2 q=vW.xz;float a1=vns(q/9.),a2=vns(q/27.+5.),a3=vns(q/110.+2.),a4=vns(q/4.1);vec3 cn=mix(vec3(.030,.048,.022),vec3(.060,.075,.024),a1);vec3 au=mix(vec3(.060,.098,.020),vec3(.098,.122,.030),a2);au=mix(au,vec3(.034,.070,.018),smoothstep(.6,.9,a1));vec3 cc=mix(cn,au*.8,smoothstep(.50,.78,a3*.55+a2*.32+a1*.2)*.85);cc*=.62+.55*a4*a1+.25*a4;float e=1.1;vec3 bn=vec3(vns((q-vec2(e,0.))/6.)-vns((q+vec2(e,0.))/6.),0.,vns((q-vec2(0.,e))/6.)-vns((q+vec2(0.,e))/6.));float pl=1.;a=mix(a,mix(a*.9,cc,pl),far*mix(1.,.92,smoothstep(.55,.4,n.y)));N=normalize(mix(N,normalize(n+bn*1.6),far*pl));}float ao=vLt.b*mix(1.,.80,far);vec3 c=a*shI(N)*ao;c+=uSunCol*dap(dot(vLt,uLmSel),vW,vZ)*lit(uSunDir,N,V,a,ro,.03);c+=beams(vW,N,V,a,ro);fin(c,vW);}`});
  const mats={road,strip,terrain:terr};const RU=road.uniforms;
  for(const[k,o,sc,s0,ap,an,as,ai,r,a2]of pack.h.meshes){const ge=new T.BufferGeometry();ge.setAttribute('position',new T.BufferAttribute(pack.get(ap),4));ge.setAttribute('aN',new T.BufferAttribute(pack.get(an),4,true));if(k==='terrain')ge.setAttribute('aL',new T.BufferAttribute(pack.get(as),4,true));else ge.setAttribute('aS',new T.BufferAttribute(pack.get(as),2));ge.setIndex(new T.BufferAttribute(pack.get(ai),1));ge.boundingSphere=new T.Sphere(new T.Vector3(),r/sc);
   const m=new T.Mesh(ge,mats[k]);m.matrixAutoUpdate=false;m.matrixWorldAutoUpdate=false;const e=m.matrix.elements;e[0]=e[5]=e[10]=sc;e[12]=o[0];e[13]=o[1];e[14]=o[2];if(k!=='terrain')e[3]=s0;m.matrixWorld.copy(m.matrix);m.userData={k,s0,o,r,g:[ge,ge]};if(a2){const g2=new T.BufferGeometry();for(const q in ge.attributes)g2.setAttribute(q,ge.attributes[q]);g2.setIndex(new T.BufferAttribute(pack.get(a2),1));g2.boundingSphere=ge.boundingSphere;m.userData.g[1]=g2;}g[k].add(m);}

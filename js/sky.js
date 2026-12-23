@@ -16,7 +16,7 @@ export function makeSky(sh){
  fragmentShader:FCOM+`uniform sampler2D uSkyT;uniform float uSkyR,uSkyK,uShift,uStar;uniform vec4 uDisc;in vec3 vD;
  void main(){vec3 d=normalize(vD);float el=asin(clamp(d.y,-1.,1.))*180./PI-uShift;float az=atan(d.z,d.x)/(2.*PI);vec2 uv=vec2(fract(az+uSkyR),1.-clamp(el,.12,89.9)/90.);vec2 gx=vec2(dFdx(az),dFdx(uv.y)),gy=vec2(dFdy(az),dFdy(uv.y));gx.x-=floor(gx.x+.5);gy.x-=floor(gy.x+.5);
  vec3 e=textureGrad(uSkyT,vec2(uv.x,uv.y),gx,gy).rgb;{float hz=smoothstep(4.5,.3,el);if(hz>0.)e=mix(e,(textureLod(uSkyT,vec2(uv.x-.012,uv.y),5.5).rgb+textureLod(uSkyT,vec2(uv.x+.012,uv.y),5.5).rgb+textureLod(uSkyT,uv,5.).rgb)/3.,hz);}vec3 c=e/max(1.-e,vec3(.012));c*=uSkyK;
- float s=dot(d,uSunDir);
+ float s=dot(d,uSunDir);if(uStar>0.){/* moonlit clouds have a body, not only a bright rim */vec3 e4=textureLod(uSkyT,uv,4.2).rgb,c4=e4/max(1.-e4,vec3(.012))*uSkyK;c=mix(c,max(c,c4*1.05),.85);}
  if(uStar>0.){vec3 q=d*170.;vec3 i=floor(q);float st=0.;for(int k=0;k<2;k++){vec3 w=i+float(k)*19.;vec3 r=vec3(h21(w.xy+w.z*7.1),h21(w.yz+w.x*3.3),h21(w.zx+w.y*5.7));float t=step(.985,r.x*.5+r.y*.5+.02*0.);vec3 pp=fract(q)-(.25+.5*r);st+=smoothstep(.09,.0,length(pp))*step(.965,h21(w.xz+w.y*1.7))*(.2+pow(r.z,6.)*3.);q=q*1.7+3.;i=floor(q);}
   float cl=dot(c,vec3(.333));c+=vec3(.75,.85,1.)*st*.16*uStar*smoothstep(3.,25.,el)*smoothstep(.05,.018,cl);
   float mr=smoothstep(.99985,.99990,s);vec3 lp=normalize(cross(uSunDir,vec3(0,1,0)));vec2 mu=vec2(dot(d,lp),dot(d,cross(lp,uSunDir)))*70.;c=mix(c,vec3(1.25,1.22,1.1)*(.62+.38*vns(mu*2.+4.)),mr);c+=vec3(.10,.14,.22)*(pow(max(s,0.),900.)*.9+pow(max(s,0.),60.)*.10);}

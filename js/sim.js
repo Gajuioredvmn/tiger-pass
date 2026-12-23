@@ -106,7 +106,7 @@ export class Car{
   if(spd<2.5)M-=this.r*this.Iz*6*(1-spd/2.5);this.r+=dt*M/this.Iz;this.r=cl(this.r,-3.6,3.6);this.psi+=this.r*dt;
   }
   // vertical, pitch, roll
-  let S=0;for(let i=0;i<4;i++){const w=W[i];S+=w.Fz;Mp+=w.Fz*w.x;Mr+=w.Fz*w.y;}Mp+=Fx*p.hcg*.82;Mr+=Fy*p.hcg*.80;this.vy+=dt*((S-dn)/p.m-G);this.pv+=dt*(Mp/this.Ip-this.pv*1.2);this.rv+=dt*(Mr/this.Ir-this.rv*1.2);this.y+=this.vy*dt;this.pit+=this.pv*dt;this.rol+=this.rv*dt;this.pit=cl(this.pit,-.4,.4);this.rol=cl(this.rol,-.3,.3);
+  let S=0;for(let i=0;i<4;i++){const w=W[i];S+=w.Fz;Mp+=w.Fz*w.x;Mr+=w.Fz*w.y;}{/* arcade grip pulls up to two g; the body only feels what springs and a real track width can carry, so no wheel leaves the road */const mg=p.m*G,q=this.asst.arc>0;Mp+=(q?mg*.95*Math.tanh(Fx/(mg*1.05)):Fx)*p.hcg*.82;Mr+=(q?mg*.98*Math.tanh(Fy/(mg*1.15)):Fy)*p.hcg*.80;}this.vy+=dt*((S-dn)/p.m-G);this.pv+=dt*(Mp/this.Ip-this.pv*1.2);this.rv+=dt*(Mr/this.Ir-this.rv*1.2);this.y+=this.vy*dt;this.pit+=this.pv*dt;this.rol+=this.rv*dt;this.pit=cl(this.pit,-.4,.4);this.rol=cl(this.rol,-.3,.3);
   this.x+=this.vx*dt;this.z+=this.vz*dt;t.locate(this.x,this.z,lo.s,lo);this.s=lo.s;this.d=lo.d;this.slip=slm;this.air=S<p.m*G*.12?this.air+dt:0;
   // drift state
   const dg=adr>.17&&spd>8;this.driftT=dg?this.driftT+dt:0;this.drift+=((dg?1:0)-this.drift)*Math.min(1,dt*7);

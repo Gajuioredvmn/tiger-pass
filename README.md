@@ -18,8 +18,9 @@
 | 升檔／降檔（高手模式） | ＋鍵升檔；煞車按著往油門滾過去再滾回來＝跟趾降檔 | E 升檔；按住 Q 補油、放開降檔 |
 | 換視角 | 右上角相機 | C |
 
-- **甩尾**：進彎前點一下煞車，同時打方向，車尾就出去；馬上補油，角度會撐到出彎。
-- **方向別打死**：打到底會掉速，打到剛好最快。
+- **甩尾**：進彎前點一下煞車，同時打方向，車尾就滑出去；馬上補油，整台車會橫著滑到出彎。
+- **方向打到底**：不會掉速，彎裡打到底車尾會自己慢慢滑出去。
+- **左右連甩**：車還橫著的時候，方向直接打到另一邊，車尾會盪過去接著滑。
 - **完美換檔**、**起跑轉速**、**跟趾合轉**抓得準，都會多一股推力。
 - **跟風**再抽頭超車；跟在對手 10 公尺內不放，他會動搖、犯錯。
 - 標示「溝」的急彎，內輪可以放進水溝。
@@ -44,7 +45,7 @@
 | `js/cars.js` | 車輛規格與改裝件 |
 | `js/world.js`、`veg.js`、`props.js`、`sky.js`、`glsl.js` | 道路、樹林、建築、天空與光影 |
 | `js/cam.js`、`panels.js`、`manga.js`、`replay.js` | 運鏡、漫畫小格、分鏡與重播 |
-| `js/audio.js`、`synth-worklet.js` | 引擎、輪胎、風聲 |
+| `js/audio.js`、`synth-worklet.js` | 發動、引擎、輪胎、風聲、環境音 |
 | `data/`、`tex/`、`music/`、`font/` | 模型與光照資料、貼圖、音樂、字型 |
 
 本機試玩要用小型伺服器開（直接點開 `index.html` 讀不到資料）：
@@ -57,6 +58,7 @@ python3 -m http.server 8000   # 然後打開 http://localhost:8000/
 
 - 樹木、岩石、地面、天空：[Poly Haven](https://polyhaven.com/)、[ambientCG](https://ambientcg.com/)（CC0）
 - 音樂：〈虎口 156〉本作原創；〈Pure Raceway〉MintoDog、〈Speedier than Photons〉Joth（OpenGameArt，CC0）
+- 聲音：發動、怠速、行車引擎聲與輪胎聲是本作用引擎與輪胎模型算出來的；蟲鳴（Wolfgang_）、鳥聲（isaiah658）、起動電磁開關（looneybits）、關門（GGBotNet）、方向燈繼電器（miastodzwiekow、morgantj，qubodup 整理）、撞擊與刮擦（qubodup 等）取自 OpenGameArt（CC0）
 - 分鏡裡的運動鞋：改自 Shopify「Materials Variants Shoe」（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）
 - 手部模型：WebXR Input Profiles（MIT）
 - 3D 引擎：[three.js](https://threejs.org/)（MIT）

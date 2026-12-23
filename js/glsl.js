@@ -30,6 +30,10 @@ float carShadow(vec3 P){float s=1.;for(int i=0;i<2;i++){vec4 q=uShM[i]*vec4(P,1.
 // contact shadow under each car (box ambient occlusion on the ground)
 float carAO(vec3 P){float a=1.;for(int i=0;i<2;i++){vec3 r=P-uBlob[i].xyz;if(dot(r,r)>30.)continue;vec2 f=uBlobF[i].xy;vec2 q=vec2(r.x*f.x+r.z*f.y,-r.x*f.y+r.z*f.x);vec2 d=max(abs(q)-vec2(1.72,.62),0.);float k=exp(-dot(d,d)*7.);a*=1.-.86*k*sat(1.-(abs(r.y)-.25)*1.2);}return a;}
 // the sea of clouds that fills the valleys on both sides of the ridge: a heap of puffs in a texture (height, light by day, dusk, moon), met by walking down the line of sight
+uniform sampler2D uDap;
+// soft shade of a crown breaks into spots of light: same mean, but with the grain of leaves. The pattern lies along the sun, so it wraps over walls and cars
+float dap(float s,vec3 w,float z){float k=smoothstep(.02,.18,s)*(1.-smoothstep(.90,1.,s))*(1.-smoothstep(32.,92.,z));if(k<.01)return s;vec2 L=normalize(uSunDir.xz+vec2(1e-4)),p=w.xz-uSunDir.xz/max(uSunDir.y,.12)*w.y;vec2 q=vec2(dot(p,vec2(-L.y,L.x)),dot(p,L)*clamp(uSunDir.y*1.25,.34,1.));
+ float n=texture(uDap,q/5.3).r*.58+texture(uDap,vec2(q.x*.8-q.y*.6,q.x*.6+q.y*.8)/12.7+.31).r*.42;n+=(texture(uDap,q/47.+.11).r-.5)*.34;return mix(s,smoothstep(-.13,.13,(n-.5)*1.16+s-.5),k*.82);}
 vec4 seaT(vec2 q,float l){return textureLod(uSeaT,(q+uTime*vec2(1.1,.45))/1600.,l);}
 vec4 sea(vec3 r,float d,float yP){float Y=uSea.x,H=uSea.y,c=cameraPosition.y;if(r.y>-.0012&&c>Y+H)return vec4(0.);float t=c>Y+H?(Y+H-c)/r.y:0.;if(t>=d)return vec4(0.);float sl=max(-r.y,.02),l=0.;vec4 s;bool hit=false;
  for(int i=0;i<13;i++){l=log2(max(t*.00058*(1.+.35/(sl+.05)),1.));s=seaT(cameraPosition.xz+r.xz*t,l);float h=c+r.y*t-(Y+(s.r-.5)*2.*H);if(h<1.5+t*.0012){hit=true;break;}t+=h/(sl+.75)*(1.+t*.00022);if(t>=d)return vec4(0.);}
