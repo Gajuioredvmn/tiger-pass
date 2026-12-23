@@ -2,7 +2,7 @@
 import {Game,DEF} from './game.js';import {UI,fmt} from './ui.js';import {Input} from './input.js';import {Sound,Song} from './audio.js';import {MODES} from './race.js';import {LEVELS} from './ai.js';import {RIVALS,TIPS,KEYTIPS} from './story.js';
 const KEY='ichizan-niko-1';const $=q=>document.querySelector(q);const cl=(v,a,b)=>v<a?a:v>b?b:v;const pick=a=>a[(Math.random()*a.length)|0];
 const OPT={station:'koguchi',vmus:.55,vcar:1,steer:'slide',sens:1,qual:'auto',rubber:1,mb:1,vib:1,comic:2};
-const copy=o=>JSON.parse(JSON.stringify(o));let S=copy(DEF);try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&!(j.ver>=2)){j.mode='normal';j.asst=j.auto=null;}/* the first version drove itself in its default mode */if(j&&!(j.ver>=3)){j.cam='chase';j.seen=0;}/* new driving feel: start from behind the car, where the slide shows; the camera button goes back to the seat */if(j)S={...S,...j,look:{...S.look,...j.look},tune:{...j.tune}};}catch(e){}S.opt={...OPT,...(S.opt||{})};S.ver=3;
+const copy=o=>JSON.parse(JSON.stringify(o));let S=copy(DEF);try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&!(j.ver>=2)){j.mode='normal';j.asst=j.auto=null;}/* the first version drove itself in its default mode */if(j&&!(j.ver>=3)){j.cam='chase';j.seen=0;}/* new driving feel: start from behind the car, where the slide shows; the camera button goes back to the seat */if(j&&!(j.ver>=4))j.seen=0;/* the slide works differently now: show the hints again */if(j)S={...S,...j,look:{...S.look,...j.look},tune:{...j.tune}};}catch(e){}S.opt={...OPT,...(S.opt||{})};S.ver=4;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
 const coarse=matchMedia('(pointer:coarse)').matches;const qs=new URLSearchParams(location.search);const Q=qs.get('q')||(S.opt.qual==='auto'?(coarse?'mid':'high'):S.opt.qual);
 const app=$('#app'),g=new Game($('#c'),{q:Q,keep:qs.has('dev'),save:S,mb:S.opt.mb,fast:qs.has('dev')}),snd=new Sound(),song=new Song(snd),inp=new Input(app),ui=new UI($('#ui'),g);let desk=!coarse,paused=false,running=false,sinceSay=0,rec0=null,musT=0,tips=[],slow=1,wake=null;
@@ -51,7 +51,7 @@ let lastJump=-99;function climax(k){const R=g.race;if(!song.on||S.opt.station!==
 function say(k){const L=RIVALS[S.level],t=Array.isArray(L[k])?pick(L[k]):L[k];ui.say(t);sinceSay=0;}
 // ---- per-frame race presentation ----
 function present(dt){const R=g.race,p=R.p;ui.hud(R,dt,{grid:g.state==='grid',t:g.time});sinceSay+=dt;
- if(g.state==='race'){if(tips.length&&R.time>tips[0][0]){ui.tip(tips.shift()[1]);}if(R.ai.press>.42&&sinceSay>11&&R.gap<0)say('press');if(p.s>3930&&p.s<3990)climax(2);
+ if(g.state==='race'){if(tips.length&&(typeof tips[0][0]==='string'?p.s>+tips[0][0].slice(1):R.time>tips[0][0])){ui.tip(tips.shift()[1]);}/* a hint comes by the clock, or where the road asks for it ('s520') */if(R.ai.press>.42&&sinceSay>11&&R.gap<0)say('press');if(p.s>3930&&p.s<3990)climax(2);
   // a lamp on the brake pedal, never a foot on it: it lights when the bend ahead is coming too fast
   {const v=p.spd,on=(MODES[S.mode].cue||S.seen<=2)&&v>10&&v>R.t.at(R.vSafe,p.s+v*.85)*1.05;if(on!==need_){need_=on;$('#pbrk').classList.toggle('need',on);}}
   if(inp.k.KeyV)g.lookBack=true;else g.lookBack=false;}
@@ -69,7 +69,7 @@ function act(a){const st=g.state;if(st==='intro'&&(a==='ok'||a==='pause')){ui.cb
 addEventListener('keydown',e=>{if(e.code==='Escape'&&paused){pause(false);}});
 // the phone can take the picture away (memory, another app): say so and start again on a tap
 $('#c').addEventListener('webglcontextlost',e=>{e.preventDefault();running=false;try{snd.pause(true);save();}catch(_){}ui.prog(1,'手機把畫面收走了，點一下重新開');ui.l.querySelector('.pc').textContent='';ui.l.classList.add('on');ui.l.onclick=()=>location.reload();});
-const T=id=>document.getElementById(id);inp.bindSteer(T('steer'),T('steer').querySelector('.knob'));inp.bindPedal(T('pthr'),'thr');inp.bindPedal(T('pbrk'),'brk',{heel:1});inp.bindHold(T('hbr'),'hb');inp.bindTap(T('sup'),'up');inp.bindPress(T('sdn'),'heel1','heel0');inp.bindTap(T('bcam'),'cam');inp.bindTap(T('bpause'),'pause');
+const T=id=>document.getElementById(id);inp.bindSteer(T('steer'),T('steer').querySelector('.knob'));inp.bindPedals(T('pbrk'),T('pthr'));inp.bindHold(T('hbr'),'hb');inp.bindTap(T('sup'),'up');inp.bindPress(T('sdn'),'heel1','heel0');inp.bindTap(T('bcam'),'cam');inp.bindTap(T('bpause'),'pause');
 const LN=['先別發動，老街的人還在睡','機油壓力正常，水溫還低','確認對向沒有來車','胎壓冷胎 1.9，剛好','落葉有點多，內側小心'];
 (async()=>{layout();try{let k=0;await g.load(p=>{ui.prog(p,LN[Math.min(4,(p*5.2)|0)]);});layout();await snd.load();song.load(S.opt.station).catch(()=>{});g.title();for(let i=0;i<2;i++)tick(.016);ui.show('title');ui.l.classList.remove('on');running=true;last=performance.now();requestAnimationFrame(frame);window.READY=1;}catch(e){console.error(e);ui.prog(0,'發不動：'+(e.message||e)+'。重新整理再試一次');}})();
 Object.assign(window,qs.has('dev')?{G:g,UI_:ui,SND:snd,SONG:song,INP:inp,TICK:tick,STOP:()=>{running=false;},S_:S,PAUSE:pause}:{});

@@ -2,9 +2,9 @@
 import {Car,collide,wrap} from './sim.js';import {Driver,Auto,LEVELS} from './ai.js';import {buildSpec} from './cars.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v;export const DT=1/240;
 export const MODES={ // nobody drives for you: these only keep the tyres and the tail in check. Steering, throttle and brake are always the player's own
- easy:{n:'新手',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.42,grd:.8,ov:.55},auto:true,autoThr:false,cue:1},
- normal:{n:'標準',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.26,grd:.5,ov:.85},auto:true,autoThr:false,cue:0},
- expert:{n:'高手',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:0,arc:1,mag:0,grd:0,ov:1},auto:false,autoThr:false,cue:0},
+ easy:{n:'新手',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.42,grd:.8,lim:1,wl:.75},auto:true,autoThr:false,cue:1},
+ normal:{n:'標準',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.26,grd:.5,lim:.9,wl:1},auto:true,autoThr:false,cue:0},
+ expert:{n:'高手',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:0,arc:1,mag:0,grd:0,lim:.6,wl:1.3},auto:false,autoThr:false,cue:0},
 };
 export class Race{
  constructor(track,line,o){this.t=track;this.line=line;this.o=o;const sp=buildSpec(o.car,o.tune);this.p=new Car(sp,track);Object.assign(this.p.asst,o.asst||MODES[o.mode||'normal'].asst);this.auto=new Auto(.14);this.autoGear=o.auto??MODES[o.mode||'normal'].auto;

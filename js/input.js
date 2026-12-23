@@ -3,19 +3,28 @@ const cl=(v,a,b)=>v<a?a:v>b?b:v;
 export class Input{
  constructor(root){this.root=root;this.st=0;this.thr=0;this.brk=0;this.hb=0;this.k={};this.act=[];this.kind='touch';this.touch={st:0,on:false,thr:0,brk:0,hb:0};this.gp=null;this.tilt={on:false,v:0,z:0};this.o={steer:'slide',autoThr:false,sens:1,rot:false,full:true};this.ks=0;this.bs=0;this.last=0;
   addEventListener('keydown',e=>{if(e.repeat){if(/Arrow|Space/.test(e.code))e.preventDefault();return;}this.kind='key';this.k[e.code]=1;const m={KeyE:'up',ShiftLeft:'up',ShiftRight:'up',KeyQ:'heel1',ControlLeft:'heel1',KeyC:'cam',KeyR:'reset',Escape:'pause',KeyP:'pause',Enter:'ok',KeyV:'look',KeyM:'music'};if(m[e.code])this.act.push(m[e.code]);if(/Arrow|Space/.test(e.code))e.preventDefault();});
-  addEventListener('keyup',e=>{this.k[e.code]=0;if(e.code==='KeyQ'||e.code==='ControlLeft')this.act.push('heel0');});addEventListener('blur',()=>{this.k={};});}
+  addEventListener('keyup',e=>{this.k[e.code]=0;if(e.code==='KeyQ'||e.code==='ControlLeft')this.act.push('heel0');});addEventListener('blur',()=>{this.k={};});
+  // two thumbs on the glass must never be read as a pinch or a page swipe
+  for(const n of['gesturestart','gesturechange','gestureend'])addEventListener(n,e=>e.preventDefault(),{passive:false});root.addEventListener('touchmove',e=>{if(e.cancelable&&!(e.target.closest&&e.target.closest('.scroll,.body,input')))e.preventDefault();},{passive:false});
+  // no finger left on the glass, or the page went away: nothing may stay pressed, whatever the browser forgot to tell
+  for(const n of['touchend','touchcancel'])addEventListener(n,e=>{if(!e.touches||!e.touches.length)this.free();},{capture:true,passive:true});addEventListener('blur',()=>this.free());document.addEventListener('visibilitychange',()=>{if(document.hidden)this.free();});}
+ free(){for(const f of this.pads||[])f();}
  /** local coordinates even when the page is shown rotated in portrait */
  pt(e){const w=innerWidth;return this.o.rot?{x:e.clientY,y:w-e.clientX}:{x:e.clientX,y:e.clientY};}
  pad(el,fn){// every control tracks its own finger
-  const h=e=>{e.preventDefault();e.stopPropagation();};el.addEventListener('pointerdown',e=>{h(e);this.kind=e.pointerType==='mouse'?this.kind:'touch';try{el.setPointerCapture(e.pointerId);}catch(_){}el._id=e.pointerId;fn('down',this.pt(e),el);});el.addEventListener('pointermove',e=>{if(el._id===e.pointerId){h(e);fn('move',this.pt(e),el);}});const up=e=>{if(el._id===e.pointerId){h(e);el._id=null;fn('up',this.pt(e),el);}};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);el.addEventListener('lostpointercapture',up);el.addEventListener('contextmenu',h);}
+  const h=e=>{e.preventDefault();e.stopPropagation();};el.addEventListener('pointerdown',e=>{h(e);this.kind=e.pointerType==='mouse'?this.kind:'touch';try{el.setPointerCapture(e.pointerId);}catch(_){}el._id=e.pointerId;fn('down',this.pt(e),el);});el.addEventListener('pointermove',e=>{if(el._id===e.pointerId){h(e);fn('move',this.pt(e),el);}});const up=e=>{if(el._id===e.pointerId){h(e);el._id=null;fn('up',this.pt(e),el);}};this.pads=this.pads||[];this.pads.push(()=>{if(el._id!=null){el._id=null;fn('up',{x:0,y:0},el);}});el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);el.addEventListener('lostpointercapture',up);el.addEventListener('contextmenu',h);}
  box(el){const r=el.getBoundingClientRect();return this.o.rot?{x:r.top,y:innerWidth-r.right,w:r.height,h:r.width}:{x:r.left,y:r.top,w:r.width,h:r.height};}
  bindSteer(el,knob){const T=this.touch;let x0=0;this.pad(el,(t,p)=>{const R=this.steerR||60;
   // two big arrows instead of a wheel
   if(this.o.steer==='btn'){const b=this.box(el);T.on=false;T.st=0;T.dir=t==='up'?0:(p.x-b.x)<b.w*.5?-1:1;el.classList.toggle('l',T.dir<0);el.classList.toggle('r',T.dir>0);return;}T.dir=0;if(t==='down'){T.on=true;x0=p.x;const b=this.box(el);if(knob){knob.style.left=(p.x-b.x)+'px';knob.style.top=(p.y-b.y)+'px';knob.classList.add('on');}T.st=0;}else if(t==='move'){let d=p.x-x0;if(Math.abs(d)>R){x0=p.x-Math.sign(d)*R;d=Math.sign(d)*R;}T.st=d/R;}else{T.on=false;T.st=0;knob&&knob.classList.remove('on');}if(knob)knob.style.setProperty('--a',(T.st*68).toFixed(1)+'deg');});}
- bindPedal(el,key,o={}){const T=this.touch;const set=p=>{const b=this.box(el);const y=1-(p.y-b.y)/b.h;// touch it = floor it. Only the expert gets a pedal with travel: upper half all the way down, lower edge half throttle
-   T[key]=this.o.full?1:cl(.5+y*1.0,.5,1);el.style.setProperty('--v',T[key].toFixed(2));};this.pad(el,(t,p)=>{if(t==='up'){T[key]=0;el.style.setProperty('--v',0);el.classList.remove('on');if(o.heel&&el._h){el._h=0;this.act.push('heel0');el.classList.remove('heel');}}else{set(p);el.classList.add('on');
-   // heel and toe: roll the thumb off the brake toward the throttle, roll back to drop the gear
-   if(o.heel){const w=this.box(el).w;if(t==='down')el._x=p.x;const d=(p.x-el._x)/w;if(!el._h){if(p.x<el._x)el._x+=(p.x-el._x)*.25;if(d>.34){el._h=1;el._m=d;this.act.push('heel1');el.classList.add('heel');}}else{el._m=Math.max(el._m,d);if(d<.15||d<el._m-.26){el._h=0;el._x=p.x;this.act.push('heel0');el.classList.remove('heel');}}}}});}
+ /** one thumb works both pedals: whichever of the two lies under it is down, no need to lift. Touch it = floor it; only the expert's pedals
+  *  have travel (upper half all the way, lower edge half). In the expert's car a roll toward the gas and back drops the gear, heel and toe */
+ bindPedals(bEl,tEl){const T=this.touch,E={brk:bEl,thr:tEl};
+  const press=(k,p)=>{const el=E[k],b=this.box(el),y=1-(p.y-b.y)/Math.max(1,b.h);T[k]=this.o.full?1:cl(.5+y,.5,1);el.style.setProperty('--v',T[k].toFixed(2));el.classList.add('on');};
+  const lift=k=>{T[k]=0;E[k].style.setProperty('--v',0);E[k].classList.remove('on');};const heel=(el,on)=>{if(!!el._h===on)return;el._h=on?1:0;this.act.push(on?'heel1':'heel0');bEl.classList.toggle('heel',on);};
+  for(const k0 of['brk','thr']){const el=E[k0];this.pad(el,(t,p)=>{if(t==='down'){el._k=k0;el._x=p.x;press(k0,p);return;}if(t==='up'){heel(el,false);lift(el._k||k0);el._k=null;return;}
+   const B=this.box(bEl),G=this.box(tEl);let k=el._k||k0;if(G.w>0&&B.w>0){const mid=(B.x+B.w+G.x)/2;if(k==='brk'&&p.x>mid+G.w*.10){heel(el,false);lift('brk');k='thr';}else if(k==='thr'&&p.x<mid-B.w*.06){lift('thr');k='brk';el._x=p.x;}}
+   el._k=k;press(k,p);if(k==='brk'&&!this.o.full){const d=(p.x-el._x)/B.w;if(!el._h){if(p.x<el._x)el._x+=(p.x-el._x)*.25;if(d>.34){el._m=d;heel(el,true);}}else{el._m=Math.max(el._m,d);if(d<.15||d<el._m-.26){el._x=p.x;heel(el,false);}}}});}}
  bindHold(el,key){const T=this.touch;this.pad(el,t=>{T[key]=t==='up'?0:1;el.classList.toggle('on',t!=='up');});}
  /** press, hold, release: two actions */
  bindPress(el,a,b){this.pad(el,t=>{if(t==='down'){this.act.push(a);el.classList.add('on');}else if(t==='up'){this.act.push(b);el.classList.remove('on');}});}

@@ -35,10 +35,10 @@ export class Auto{
 export const LEVELS=[
  {id:0,n:'在地快手',c:.70,pw:.86,react:.16,late:.0,nerve:.55,shift:.25,launch:.80,err:1.25,hook:0,drift:.6,ang:.46,tune:{}},
  {id:1,n:'山路老手',c:.90,pw:.97,react:.12,late:.35,nerve:.75,shift:.65,launch:.93,err:1.0,hook:0,drift:.8,ang:.42,tune:{weight:1}},
- {id:2,n:'虎口山主',c:.93,pw:1,react:.08,late:.7,nerve:.92,shift:.95,launch:1,err:.72,hook:1,drift:.75,ang:.30,tune:{tire:1,engine:1,weight:1,aero:1}},
+ {id:2,n:'虎口山主',c:.93,pw:1,react:.08,late:.7,nerve:.92,shift:.95,launch:1,err:.72,hook:1,drift:.75,ang:.30,tw:.40,tune:{tire:1,engine:1,weight:1,aero:1}},
 ];
 export class Driver{
- constructor(car,line,lv,seed=7){this.c=car;this.line=line;this.lv=lv;this.sd=seed;this.auto=new Auto();if(lv.hook)line=line.hooked(car);this.line=line;this.V=line.profile(car.sp,1);this.I={st:0,thr:0,brk:0,hb:0};this.off=0;this.offT=0;this.nerve=1;this.press=0;this.mist=null;this.mistT=0;this.block=0;this.cool=6;this.gain=1;this.t=0;this.state='line';this.side=0;this.say=[];this.thrF=0;this.brkF=0;this.stF=0;this.dr=null;car.asst={abs:1,steer:.95,spin:.9,line:0,tc:0,auto:1,al:1,arc:1,mag:0,grd:0,ov:.6};
+ constructor(car,line,lv,seed=7){this.c=car;this.line=line;this.lv=lv;this.sd=seed;this.auto=new Auto();if(lv.hook)line=line.hooked(car);this.line=line;this.V=line.profile(car.sp,1);this.I={st:0,thr:0,brk:0,hb:0};this.off=0;this.offT=0;this.nerve=1;this.press=0;this.mist=null;this.mistT=0;this.block=0;this.cool=6;this.gain=1;this.t=0;this.state='line';this.side=0;this.say=[];this.thrF=0;this.brkF=0;this.stF=0;this.dr=null;car.asst={abs:1,steer:.95,spin:.9,line:0,tc:0,auto:1,al:1,arc:1,mag:0,grd:0,tw:lv.tw||0};
   // tight bends where a slide is worth showing
   this.bends=[];const t=car.tr;let a=-1;for(let s=80;s<t.finish-40;s++){const h=Math.abs(t.k[s])>1/30;if(h&&a<0)a=s;else if(!h&&a>=0){if(s-a>18)this.bends.push([a,s,Math.sign(t.k[(a+s)>>1]),Math.abs(t.k[(a+s)>>1])]);a=-1;}}this.bi=-1;this.sl=0;this.slT=0;}
  rnd(){this.sd=(this.sd*16807)%2147483647;return this.sd/2147483647;}
@@ -71,7 +71,7 @@ export class Driver{
   if(dv>.25){brk=cl(dv*.42+.12,0,1);if(brk<.16)brk=0;}else{const need=cl((Va-v)*.55+.55,0,1);thr=need;}
   // friction circle on throttle: ease in while the car is still loaded sideways
   const latU=c.asst.arc>0?0:Math.abs(c.ay)/(mu*G);const rs=Math.max(c.w[2].sl,c.w[3].sl);if(thr>0&&!this.sl){thr*=1-.75*sm(.80,1.02,latU);if(rs>1.15&&!(c.asst.arc>0))thr*=cl(1-(rs-1.15)*1.6,.25,1);}
-  {const ow=-de*Math.sign(kp||1)*(Math.abs(kp)>.006?1:0);thr*=1-.85*sm(.18,.85,ow);if(ow>.9&&v>12)brk=Math.max(brk,.18);}
+  {const ow=-de*Math.sign(kp||1)*(Math.abs(kp)>.006?1:0);thr*=1-.85*sm(.18,.85,ow);if(ow>.9&&v>12)brk=Math.max(brk,.14);/* below the pressure that throws the tail out: running wide is no moment for a slide */}
   if(Math.abs(c.beta)>.18&&!(c.asst.arc>0)){thr=Math.max(thr,this.sl?cl(.62+(V-v)*.12,.35,1):.35);brk*=this.sl?.15:.4;}
   if(v<4&&V>6){thr=1;brk=0;}
   thr*=cl(lv.pw*(1-(this.ease||0)),.45,1);
