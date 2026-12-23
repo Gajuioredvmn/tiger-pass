@@ -2,7 +2,7 @@
 import {Game,DEF} from './game.js';import {UI,fmt} from './ui.js';import {Input} from './input.js';import {Sound,Song} from './audio.js';import {MODES} from './race.js';import {LEVELS} from './ai.js';import {RIVALS,TIPS,KEYTIPS} from './story.js';
 const KEY='ichizan-niko-1';const $=q=>document.querySelector(q);const cl=(v,a,b)=>v<a?a:v>b?b:v;const pick=a=>a[(Math.random()*a.length)|0];
 const OPT={station:'koguchi',vmus:.55,vcar:1,steer:'slide',sens:1,qual:'auto',rubber:1,mb:1,vib:1,comic:2};
-const copy=o=>JSON.parse(JSON.stringify(o));let S=copy(DEF);try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&!(j.ver>=2)){j.mode='normal';j.asst=j.auto=null;}/* the first version drove itself in its default mode */if(j&&!(j.ver>=3)){j.cam='chase';j.seen=0;}/* new driving feel: start from behind the car, where the slide shows; the camera button goes back to the seat */if(j&&!(j.ver>=4))j.seen=0;/* the slide works differently now: show the hints again */if(j)S={...S,...j,look:{...S.look,...j.look},tune:{...j.tune}};}catch(e){}S.opt={...OPT,...(S.opt||{})};S.ver=4;
+const copy=o=>JSON.parse(JSON.stringify(o));let S=copy(DEF);try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&!(j.ver>=2)){j.mode='normal';j.asst=j.auto=null;}/* the first version drove itself in its default mode */if(j&&!(j.ver>=3)){j.cam='chase';j.seen=0;}/* new driving feel: start from behind the car, where the slide shows; the camera button goes back to the seat */if(j&&!(j.ver>=5))j.seen=0;/* the slide works differently now: show the hints again */if(j)S={...S,...j,look:{...S.look,...j.look},tune:{...j.tune}};}catch(e){}S.opt={...OPT,...(S.opt||{})};S.ver=5;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
 const coarse=matchMedia('(pointer:coarse)').matches;const qs=new URLSearchParams(location.search);const Q=qs.get('q')||(S.opt.qual==='auto'?(coarse?'mid':'high'):S.opt.qual);
 const app=$('#app'),g=new Game($('#c'),{q:Q,keep:qs.has('dev'),save:S,mb:S.opt.mb,fast:qs.has('dev')}),snd=new Sound(),song=new Song(snd),inp=new Input(app),ui=new UI($('#ui'),g);let desk=!coarse,paused=false,running=false,sinceSay=0,rec0=null,musT=0,tips=[],slow=1,wake=null;
@@ -43,7 +43,7 @@ g.hooks={state(s,p){
  ign(i){return snd.ignite(i,i?S.rival:S.car);},
  ev(e){const st=g.state;const view=st==='race'||st==='grid'?g.cam.mode:'cine';if(st!=='title')snd.event(e,g.src,g.cam,view);if(st!=='race')return;const R=g.race;
   if(!e.w){if(e.t==='shift'&&e.manual){if(e.dir>0&&e.q===2)ui.pop('完美換檔','hot');buzz(e.q===2?18:10);}else if(e.t==='wall'){buzz(cl(e.v*14,15,120)|0);if(e.v>3.4)ui.pop(pick(['撞上去了','貼太近！']),'bad');}else if(e.t==='gutin'&&g.v.panels.on<1)ui.pop('溝跑！','hot');}
-  if(e.t==='hit'){buzz(35);}else if(e.t==='drift'&&e.v>420)ui.pop('甩尾 '+e.v.toLocaleString('en-US'),'hot');
+  if(e.t==='kick'&&!e.w){buzz(e.sw?22:30);rum_=.12;}else if(e.t==='hit'){buzz(35);}else if(e.t==='drift'&&e.v>420)ui.pop('甩尾 '+e.v.toLocaleString('en-US'),'hot');
   else if(e.t==='pass'){if(g.v.panels.on<1)ui.pop('超車！','big hot');say('passed');climax(1);}else if(e.t==='passed'){ui.pop('被超了','bad');say('pass');}
   else if(e.t==='crack'){say('crack');}else if(e.t==='reset'&&!e.w)ui.tip('已經幫你拉回路上');}
 };
@@ -53,12 +53,14 @@ function say(k){const L=RIVALS[S.level],t=Array.isArray(L[k])?pick(L[k]):L[k];ui
 function present(dt){const R=g.race,p=R.p;ui.hud(R,dt,{grid:g.state==='grid',t:g.time});sinceSay+=dt;
  if(g.state==='race'){if(tips.length&&(typeof tips[0][0]==='string'?p.s>+tips[0][0].slice(1):R.time>tips[0][0])){ui.tip(tips.shift()[1]);}/* a hint comes by the clock, or where the road asks for it ('s520') */if(R.ai.press>.42&&sinceSay>11&&R.gap<0)say('press');if(p.s>3930&&p.s<3990)climax(2);
   // a lamp on the brake pedal, never a foot on it: it lights when the bend ahead is coming too fast
-  {const v=p.spd,on=(MODES[S.mode].cue||S.seen<=2)&&v>10&&v>R.t.at(R.vSafe,p.s+v*.85)*1.05;if(on!==need_){need_=on;$('#pbrk').classList.toggle('need',on);}}
+  {const v=p.spd,on=(MODES[S.mode].cue||S.seen<=2)&&v>10&&!(p.kd>.3)&&v>R.t.at(R.vSafe,p.s+v*.85)*1.05;if(on!==need_){need_=on;$('#pbrk').classList.toggle('need',on);}}
+  // rubber letting go and catching again, through the glass (phones that can)
+  rum_-=dt;if(rum_<=0&&p.kd>.4&&p.spd>8&&Math.abs(p.beta)>.24&&p.wallT<=0){rum_=.085;buzz(9);}
   if(inp.k.KeyV)g.lookBack=true;else g.lookBack=false;}
  // the needle is in the window: a small ring and a pulse in the hand
  {const h=p.hs,w=!!(h&&h.go&&!h.auto&&h.tg&&Math.abs(p.rpm/h.tg-1)<.05);if(w&&!hot_){snd.play('clink',{v:.09,r:2.1});buzz(14);}hot_=w;}
  const c=g.v.cam,r=R.r;const v=g.v.sv.set(r.x,r.y+1.05,r.z,1).applyMatrix4(c.matrixWorldInverse).applyMatrix4(c.projectionMatrix);let x=ui.W*.5,y=ui.H*.40;if(v.w>0&&Math.abs(v.x/v.w)<.95){x=(v.x/v.w*.5+.5)*ui.W;y=(.5-v.y/v.w*.5)*ui.H;}ui.sayAt(dt,x,y,ui.W,ui.H);}
-let last=0,odd=0,errs=0,hot_=false,need_=false;const cvx={x:0,z:0,px:0,pz:0};
+window.G_BUSY=()=>['grid','race','finish','coast'].includes(g.state);let last=0,odd=0,errs=0,hot_=false,need_=false,rum_=0;const cvx={x:0,z:0,px:0,pz:0};
 function frame(t){requestAnimationFrame(frame);if(!running)return;const ms=t-last;last=t;if(paused||document.hidden)return;const st=g.state;const calm=st==='title'||st==='garage'||st==='result';if(calm&&coarse){odd^=1;if(odd)return void(last=t-ms);}
  const dt=cl(ms/1000,.001,.05);try{tick(dt);}catch(e){if(errs++<3)console.error(e);}if(!calm)g.v.adapt(ms);}
 function tick(dt){const st=g.state,a=g.src[0];inp.poll(dt,a.spd||0);for(const c of inp.take())act(c);const I=g.I;I.st=inp.st;I.thr=inp.thr;I.brk=inp.brk;I.hb=inp.hb;g.step(dt,I);g.draw(dt);const s2=g.state;if(s2==='grid'||s2==='race')present(dt);song.tick();{const H=g.v.panels&&g.v.panels.heel;snd.focus(H&&H.ph<3&&(H.hold||H.rep)&&(s2==='race'||s2==='replay'));}const c=g.cam;cvx.x=(c.p.x-cvx.px)/dt;cvx.z=(c.p.z-cvx.pz)/dt;cvx.px=c.p.x;cvx.pz=c.p.z;const far=Math.hypot(cvx.x,cvx.z)>120;const drv=s2==='race'||s2==='grid';const cab=s2==='intro'&&g.shots&&g.shots[g.si]&&g.shots[g.si].cab;snd.frame(s2==='title'||s2==='garage'?[g.src[0],null]:g.src,c,drv?c.mode:cab||g.rin&&s2==='replay'?'cockpit':'cine',dt,{near:s2==='intro'&&!cab?g.si===0?[.95,.5]:[.45,.45]:null,cvx:far?0:cvx.x,cvz:far?0:cvx.z,mute:s2==='result',by:drv?passing(g.src[0]):null,tod:S.tod,air:s2==='title'||s2==='garage'?.30:s2==='intro'?.13:s2==='result'?.12:.12*cl(1-(g.src[0].spd||0)/14,0,1)});}

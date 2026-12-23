@@ -2,12 +2,12 @@
 import {Car,collide,wrap} from './sim.js';import {Driver,Auto,LEVELS} from './ai.js';import {buildSpec} from './cars.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v;export const DT=1/240;
 export const MODES={ // nobody drives for you: these only keep the tyres and the tail in check. Steering, throttle and brake are always the player's own
- easy:{n:'新手',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.42,grd:.8,lim:1,wl:.75},auto:true,autoThr:false,cue:1},
- normal:{n:'標準',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.26,grd:.5,lim:.9,wl:1},auto:true,autoThr:false,cue:0},
- expert:{n:'高手',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:0,arc:1,mag:0,grd:0,lim:.6,wl:1.3},auto:false,autoThr:false,cue:0},
+ easy:{n:'新手',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.85,grd:.8,lim:1,wl:.75,wc:.34,aln:4.2},auto:true,autoThr:false,cue:1},
+ normal:{n:'標準',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.60,grd:.65,lim:.95,wl:1,wc:.44,aln:4.2},auto:true,autoThr:false,cue:1},
+ expert:{n:'高手',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:0,arc:1,mag:0,grd:0,lim:.6,wl:1.3,wc:.66,aln:1.4},auto:false,autoThr:false,cue:0},
 };
 export class Race{
- constructor(track,line,o){this.t=track;this.line=line;this.o=o;const sp=buildSpec(o.car,o.tune);this.p=new Car(sp,track);Object.assign(this.p.asst,o.asst||MODES[o.mode||'normal'].asst);this.auto=new Auto(.14);this.autoGear=o.auto??MODES[o.mode||'normal'].auto;
+ constructor(track,line,o){this.t=track;this.line=line;this.o=o;const sp=buildSpec(o.car,o.tune);sp.brkA=.68;/* a thumb's brake is gentler than the rival's foot: the braking marks lie further out */this.p=new Car(sp,track);Object.assign(this.p.asst,o.asst||MODES[o.mode||'normal'].asst);this.auto=new Auto(.14);this.autoGear=o.auto??MODES[o.mode||'normal'].auto;
   const LV=LEVELS[o.level??1];this.r=new Car(buildSpec(o.rival,o.rtune||LV.tune),track);this.ai=new Driver(this.r,line,LEVELS[o.level??1],o.seed??11);this.cars=[this.p,this.r];this.vSafe=line.profile(sp,.80);
   this.time=0;this.phase='grid';this.cnt=0;this.ev=[];this.grid(o.side??1);this.lead=0;this.leadT=0;this.gap=0;this.gapT=0;this.fin=[0,0];this.over=false;this.stat={drift:0,driftBest:0,driftNow:0,perfect:0,shifts:0,walls:0,hook:0,pass:0,passed:0,top:0,near:0,clean:0,hits:0,maxG:0,over:0};this.sec=[];this.heat=0;this.stuck=0;this.away=0;this.lastPass=-9;}
  grid(side){// the player on the right-hand lane when side=1

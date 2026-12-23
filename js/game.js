@@ -44,7 +44,7 @@ export class Game{
   if(st==='finish'){this.fT+=dt;if(this.fT<1.5)this.ts=mix(.20,.34,this.fT/1.5);else if(this.ts<1)this.ts=Math.min(1,this.ts+dt*1.6);if(this.fT>4.6&&this.state==='finish'){this.go('coast');this.shots=null;this.ts=1;}}
   if(st==='coast'&&this.stT>3.2&&(R.fin[0]&&R.fin[1]||this.stT>7)){this.rec.end=this.rec.len;this.rec.on=false;this.result();}}
  idleI(st){const a=this.ia||(this.ia={st:0,thr:0,brk:0,hb:0});const e=this.race.p;let thr=0;if(this.blip>0){this.blip-=DT;thr=.8;}a.thr=thr;return a;}
- onEvent(e){const v=this.v,c=this.src[e.w??0];if(e.t==='shift'&&!e.w)this.cam.kick=e.dir>0?(e.manual?e.q===2?1.3:.8:.35):.15;if(e.t==='go'&&this.race.launchQ===2)this.cam.kick=1.4;
+ onEvent(e){const v=this.v,c=this.src[e.w??0];if(e.t==='kick'&&!e.w)this.cam.slide(e.sw?.75:1);if(e.t==='shift'&&!e.w)this.cam.kick=e.dir>0?(e.manual?e.q===2?1.3:.8:.35):.15;if(e.t==='go'&&this.race.launchQ===2)this.cam.kick=1.4;
   if(e.t==='wall'&&!e.w)this.cam.hit(cl(e.v*.13,.1,1));if(e.t==='wall'&&c){v.fx.sparks(e.x,c.y+.05,e.z,c.vx*.7,.8,c.vz*.7,Math.min(26,6+e.v*3|0),c.y-c.zcg);}
   if(e.t==='hit'){this.cam.hit(cl(e.v*.10,.1,.8));v.fx.sparks(e.x,this.src[0].y,e.z,this.src[0].vx*.8,.5,this.src[0].vz*.8,Math.min(16,4+e.v*2|0),this.src[0].y-this.src[0].zcg);}
   if((e.t==='shift'&&e.dir>0&&e.rpm>5200)||e.t==='bov'){if(c&&Math.random()<.75){const cv=v.cars[e.w??0];if(cv&&cv.g.visible){const g=cv.geo.ex;const p=local(c,g[0],g[1],g[2]);for(let q=0;q<3;q++)v.fx.fire(p.x,p.y,p.z,-Math.cos(c.psi),.05,-Math.sin(c.psi),.30+.35*Math.random());this.popL=.09;}}}

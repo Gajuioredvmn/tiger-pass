@@ -99,7 +99,7 @@ export class Panels{
  stepPlay(dt,g){const c=g.src[0];this.hk=Math.max(0,(this.hk||0)-dt);this.sq_=Math.max(0,(this.sq_||0)-dt);
   this.bk=c.brk>.25&&c.thr<.1?(this.bk||0)+dt:0;if(this.on===2&&this.bk>.05&&!this.heel&&!this.pend&&this.cool<=0&&this.big(g,c))this.auto(g,c);
   // sideways: the word comes off the tyre that is doing it
-  if(c.driftT>.30&&Math.abs(c.beta)>.32&&c.spd>9&&this.sq_<=0){this.sq_=8;const s=Math.sign(c.beta);if(g.cam.mode==='cockpit'){const hw=.07;this.word('squeal',s>0?this.room[0]+hw+.01:this.room[1]-hw-.01,.915,.150,-.05,{life:.85,keep:1});}else this.word('squeal',.5,.8,.165,-.05,{life:.85,keep:1,at:()=>{const p=this.car(c,-1.35,.05,-.95*s);return p&&[cl(p[0]+(p[0]<.5?-.05:.05),.30,.53),Math.min(.92,p[1]+.03)];}});}
+  if(c.driftT>.30&&Math.abs(c.beta)>.32&&c.spd>9&&this.sq_<=0){this.sq_=8;const s=Math.sign(c.beta);if(g.cam.mode==='cockpit'){const hw=.07;this.word('squeal',s>0?this.room[0]+hw+.01:this.room[1]-hw-.15,.915,.150,-.05,{life:.85,keep:1});}else this.word('squeal',.5,.8,.165,-.05,{life:.85,keep:1,at:()=>{const p=this.car(c,-1.35,.05,-.95*s);return p&&[cl(p[0]+(p[0]<.5?-.05:.05),.30,.53),Math.min(.92,p[1]+.03)];}});}
   // he is right on your bumper: his eyes are in the mirror for a moment
   {const r=g.src[1],gap=c.s-r.s;this.nr=gap>2.5&&gap<9?(this.nr||0)+dt:0;this.mrT=Math.max(0,(this.mrT||0)-dt);if(this.nr>1.4&&this.mrT<=0&&g.cam.mode==='cockpit'&&!this.busy&&!this.seq.length&&this.glass()){this.mrT=22;this.eyes(g,1,.7,1);}}
   if(this.pend){const P=this.pend;P.t+=dt;if(!c.hs)this.pend=null;else if(P.t>.11){this.pend=null;c.hs.go=0;c.hs.tb=0;this.hold(g,P,P.full);}}
