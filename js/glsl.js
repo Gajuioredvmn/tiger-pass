@@ -1,0 +1,34 @@
+// Shared GLSL. Every world material uses the same light, fog and headlight code so the picture stays coherent.
+export const HEAD=`precision highp float;precision highp int;precision highp sampler2DArray;precision highp samplerCube;precision highp sampler2DShadow;\n#define PI 3.14159265\n#define sat(x) clamp(x,0.,1.)\n`;
+export const VCOM=HEAD+`
+uniform mat4 viewMatrix,projectionMatrix,modelMatrix;uniform vec3 cameraPosition;
+out highp vec3 vW;out highp float vZ;
+void place(vec3 w){vW=w;vec4 v=viewMatrix*vec4(w,1.);vZ=-v.z;gl_Position=projectionMatrix*v;}
+`;
+export const NOISE=`
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float vns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+`;
+export const FCOM=HEAD+`
+uniform vec3 cameraPosition;uniform mat4 viewMatrix;
+uniform vec3 uSunDir,uSunCol,uSH[9];uniform vec4 uLmSel;uniform vec3 uLampK;uniform float uNight,uTime,uEmis,uWetK;
+// street lamps follow the hour, tunnel lamps never go out
+vec3 lampK(float s){return max(uLampK,vec3(8.1)*(smoothstep(1690.,1703.,s)*smoothstep(1996.,1983.,s)));}
+uniform vec4 uFog;uniform vec3 uFogA,uFogB,uFogS;
+uniform mat4 uHM[2];uniform vec4 uHP[2],uHC[2];uniform vec4 uTailP[2];uniform vec4 uTailK;uniform sampler2D uCookie;
+uniform mat4 uShM[2];uniform sampler2DShadow uShT;uniform vec4 uBlob[2],uBlobF[2];
+in highp vec3 vW;in highp float vZ;layout(location=0) out highp vec4 oC;
+vec3 shI(vec3 n){vec3 r=uSH[0]*.282095+uSH[1]*(.488603*n.y)+uSH[2]*(.488603*n.z)+uSH[3]*(.488603*n.x)+uSH[4]*(1.092548*n.x*n.y)+uSH[5]*(1.092548*n.y*n.z)+uSH[6]*(.315392*(3.*n.z*n.z-1.))+uSH[7]*(1.092548*n.x*n.z)+uSH[8]*(.546274*(n.x*n.x-n.y*n.y));return max(r,vec3(0.));}
+${NOISE}
+float ggx(float nh,float a){float a2=a*a;float d=nh*nh*(a2-1.)+1.;return a2/(PI*d*d+1e-5);}
+float vis(float nl,float nv,float a){float k=a*.5+.0001;return .25/((nl*(1.-k)+k)*(nv*(1.-k)+k));}
+vec3 lit(vec3 L,vec3 N,vec3 V,vec3 alb,float ro,float f0){float nl=dot(N,L);if(nl<=0.)return vec3(0.);vec3 H=normalize(L+V);float a=ro*ro,nh=sat(dot(N,H)),nv=abs(dot(N,V))+.02;float F=f0+(1.-f0)*pow(1.-sat(dot(L,H)),5.);return (alb/PI+vec3(min(ggx(nh,a)*vis(nl,nv,a)*F,40.)))*nl;}
+// two cars' headlights: projected beam pattern, inverse-square with a soft near limit
+vec3 beams(vec3 P,vec3 N,vec3 V,vec3 alb,float ro){vec3 c=vec3(0.);if(uNight<.01)return c;for(int i=0;i<2;i++){if(uHC[i].w<=0.)continue;vec4 q=uHM[i]*vec4(P,1.);if(q.w<.25)continue;vec2 u=q.xy/q.w;if(abs(u.x)>1.||abs(u.y)>1.)continue;vec3 L=uHP[i].xyz-P;float d2=dot(L,L);L*=inversesqrt(d2);float b=texture(uCookie,u*.5+.5).r;c+=uHC[i].rgb*(uHC[i].w*b/(d2+22.))*lit(L,N,V,alb,ro,.04)*smoothstep(150.,60.,q.w);}return c;}
+vec3 tails(vec3 P,vec3 N,vec3 alb){vec3 c=vec3(0.);for(int i=0;i<2;i++){float k=uTailK[i];if(k<=0.)continue;vec3 L=uTailP[i].xyz-P;float d2=dot(L,L);if(d2>90.)continue;c+=vec3(.46,.018,.010)*k*alb*sat(dot(N,L*inversesqrt(d2))+.15)/(d2+.7);}return c;}
+float carShadow(vec3 P){float s=1.;for(int i=0;i<2;i++){vec4 q=uShM[i]*vec4(P,1.);vec3 c=q.xyz;if(c.z<1.&&c.x>float(i)*.5+.004&&c.x<float(i)*.5+.496&&c.y>.004&&c.y<.996){float t=0.;const float e=.9/1024.;t+=texture(uShT,vec3(c.xy+vec2(-e,-e),c.z));t+=texture(uShT,vec3(c.xy+vec2(e,-e),c.z));t+=texture(uShT,vec3(c.xy+vec2(-e,e),c.z));t+=texture(uShT,vec3(c.xy+vec2(e,e),c.z));s*=t*.25;}}return s;}
+// contact shadow under each car (box ambient occlusion on the ground)
+float carAO(vec3 P){float a=1.;for(int i=0;i<2;i++){vec3 r=P-uBlob[i].xyz;if(dot(r,r)>30.)continue;vec2 f=uBlobF[i].xy;vec2 q=vec2(r.x*f.x+r.z*f.y,-r.x*f.y+r.z*f.x);vec2 d=max(abs(q)-vec2(1.72,.62),0.);float k=exp(-dot(d,d)*7.);a*=1.-.86*k*sat(1.-(abs(r.y)-.25)*1.2);}return a;}
+vec3 fogC(vec3 c,vec3 P){vec3 v=P-cameraPosition;float d=length(v);vec3 r=v/d;float y0=cameraPosition.y-uFog.z,dy=v.y;float k=dy/uFog.y;float f=abs(k)>.001?(1.-exp(-k))/k:1.;float t=uFog.x*exp(-max(y0,-60.)/uFog.y)*f*d;t+=d*uFog.w;t=1.-exp(-t);float s=max(dot(r,uSunDir),0.);vec3 a=mix(uFogA,uFogB,sat(r.y*3.+.25));a+=uFogS*(pow(s,5.)*.35+pow(s,40.)*.8);return mix(c,a,t);}
+void fin(vec3 c,vec3 P){c=fogC(c,P);oC=vec4(min(max(c,0.),vec3(60.)),1./vZ);}
+`;

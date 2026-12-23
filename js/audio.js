@@ -1,0 +1,73 @@
+// Sound direction: loads the engine bank, drives the synth, places both cars around the camera, tunnel and valley acoustics, music
+import {fetchBuf,parsePack} from './pack.js';
+const cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};
+export class Sound{
+ constructor(){this.ok=false;this.vol={master:.9,car:1,sfx:1,music:.55};this.buf={};this.wet=0;this.muffle=0;this.t=0;this.scr=0;}
+ async load(){try{this.pk=parsePack(await fetchBuf('data/snd.png'));}catch(e){this.pk=null;}}
+ decode(a,sc){const s=this.pk.get(a),n=s.length,o=new Float32Array(n);if(!this.lut){this.lut=new Float32Array(256);for(let i=-128;i<128;i++)this.lut[i+128]=Math.sign(i)*Math.pow(Math.abs(i)/127,1/.6);}for(let i=0;i<n;i++)o[i]=this.lut[s[i]+128]*sc;return o;}
+ /** must be called from a tap or key press */
+ async start(){if(this.ctx){this.ctx.state!=='running'&&this.ctx.resume();return;}const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}
+  const c=this.ctx=new AC({latencyHint:'interactive'});c.resume();const G=(v,d)=>{const g=c.createGain();g.gain.value=v;d&&g.connect(d);return g;};this.G=G;const cp=c.createDynamicsCompressor();cp.threshold.value=-13;cp.ratio.value=3.2;cp.attack.value=.004;cp.release.value=.16;cp.knee.value=10;this.master=G(this.vol.master,cp);const lim=c.createDynamicsCompressor();lim.threshold.value=-2;lim.ratio.value=20;lim.attack.value=.001;lim.release.value=.06;cp.connect(lim);lim.connect(c.destination);
+  this.car=G(this.vol.car,this.master);this.sfx=G(this.vol.sfx,this.master);this.mf=c.createBiquadFilter();this.mf.type='lowpass';this.mf.frequency.value=20000;this.mf.Q.value=.8;this.mf.connect(this.master);this.mus=G(this.vol.music,this.mf);this.amb=G(.0,this.master);
+  const lp=(f,d)=>{const b=c.createBiquadFilter();b.type='lowpass';b.frequency.value=f;b.Q.value=.6;b.connect(d);return b;};this.f0=lp(18000,this.car);this.f1=lp(18000,this.car);this.f2=lp(18000,this.car);
+  const cv=c.createConvolver();cv.normalize=false;cv.buffer=this.ir(2.3,.62,1);this.tun=G(0,cv);cv.connect(this.car);const cv2=c.createConvolver();cv2.normalize=false;cv2.buffer=this.ir(1.5,.33,0);this.val=G(0,cv2);cv2.connect(this.car);for(const f of[this.f0,this.f1,this.f2]){f.connect(this.tun);f.connect(this.val);}this.sfx.connect(this.tun);
+  if(!this.pk)return;for(const k in this.pk.h.one){const[a,g]=this.pk.h.one[k];const d=this.decode(a,g);const b=c.createBuffer(1,d.length,this.pk.h.fs);b.copyToChannel(d,0);this.buf[k]=b;}
+  try{const u=new URL('./synth-worklet.js',import.meta.url);try{await c.audioWorklet.addModule(u);}catch(e){const s=await(await fetch(u)).text();await c.audioWorklet.addModule(URL.createObjectURL(new Blob([s],{type:'text/javascript'})));}
+   const n=this.n=new AudioWorkletNode(c,'touge-synth',{numberOfInputs:0,numberOfOutputs:3,outputChannelCount:[2,2,2]});n.connect(this.f0,0);n.connect(this.f1,1);n.connect(this.f2,2);this.ready();}catch(e){console.warn('audio worklet',e);try{await this.plain();}catch(e2){console.warn('audio',e2);}}}
+ ready(){this.ok=true;if(this.want)this.want.forEach((w,i)=>w&&this.bank(i,w));}
+ // where the browser refuses a worklet, the same synth runs in an ordinary script node
+ async plain(){const c=this.ctx,g=globalThis;g.sampleRate=c.sampleRate;g.AudioWorkletProcessor=class{constructor(){this.port={postMessage(){}};}};let K=null;g.registerProcessor=(n,k)=>{K=k;};await import('./synth-worklet.js');const syn=new K(),n=c.createScriptProcessor(2048,1,6),B=128;const o=[0,1,2].map(()=>[new Float32Array(B),new Float32Array(B)]);n.onaudioprocess=e=>{const L=e.outputBuffer.length;for(let k=0;k<L;k+=B){for(const q of o){q[0].fill(0);q[1].fill(0);}syn.process([],o);for(let i=0;i<6;i++)e.outputBuffer.getChannelData(i).set(o[i>>1][i&1],k);}};const sp=c.createChannelSplitter(6);n.connect(sp);[this.f0,this.f1,this.f2].forEach((f,i)=>{const m=c.createChannelMerger(2);sp.connect(m,i*2,0);sp.connect(m,i*2+1,1);m.connect(f);});this.pl=n;this.n={port:{postMessage:m=>syn.port.onmessage({data:m})}};this.ready();}
+ // synthetic impulse responses: concrete tube / open valley with a far slap
+ ir(len,g,tube){const c=this.ctx,n=Math.floor(len*c.sampleRate),b=c.createBuffer(2,n,c.sampleRate);for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);let l=0,l2=0;for(let i=0;i<n;i++){const t=i/c.sampleRate;const e=tube?Math.exp(-t*2.6)*(1-Math.exp(-t*160)):Math.exp(-t*4.6)*(.10+.9*Math.exp(-((t-.21-ch*.05)**2)/.0016)+.6*Math.exp(-((t-.47+ch*.07)**2)/.004));const k=tube?.42*Math.exp(-t*1.4)+.05:.16;const x=Math.random()*2-1;l+=(x-l)*k;l2+=(l-l2)*.02;d[i]=(l-l2)*e*g*(tube?.34:.55);}if(tube)for(let k=1;k<26;k++){const i=Math.floor((.0045*k+.0021*Math.random()+ch*.0007)*c.sampleRate);d[i]+=(k&1?-1:1)*.34*Math.exp(-k*.13)*g;}}return b;}
+ bank(i,id){(this.want=this.want||[])[i]=id;if(!this.ok||!this.pk)return;const E=this.pk.h.eng[id];const L=(q,c)=>{const d=this.decode(q[0],q[1]);return{d,n:d.length,c};};const b=E.map(r=>({r:r.r,e1:L(r.e1,r.c),e0:L(r.e0,r.c),i1:L(r.i1,r.c),i0:L(r.i0,r.c)}));this.n.port.postMessage({t:'bank',i,b,turbo:id!=='tsubame',cyl:id==='okami'?6:4,red:8000});}
+ send(m){this.ok&&this.n.port.postMessage(m);}
+ play(k,{v=1,r=1,pan=0,d=0,bus}={}){const c=this.ctx,b=this.buf[k];if(!c||!b)return null;const s=c.createBufferSource();s.buffer=b;s.playbackRate.value=r;const g=this.G(v);if(c.createStereoPanner){const p=c.createStereoPanner();p.pan.value=cl(pan,-1,1);s.connect(g);g.connect(p);p.connect(bus||this.sfx);}else{s.connect(g);g.connect(bus||this.sfx);}s.start(c.currentTime+d);return s;}
+ // little synthesized interface sounds
+ blip(f=880,d=.09,v=.2,type='triangle',f2){const c=this.ctx;if(!c)return;const o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.value=f;if(f2)o.frequency.exponentialRampToValueAtTime(f2,c.currentTime+d);g.gain.setValueAtTime(v,c.currentTime);g.gain.exponentialRampToValueAtTime(.0008,c.currentTime+d);o.connect(g);g.connect(this.sfx);o.start();o.stop(c.currentTime+d+.02);}
+ tick(k=1){this.play('clink',{v:.32,r:1.5*k});}
+ /** every frame: cs = car-like states, cam = {p,q}, view = chase|hood|cockpit|cine */
+ frame(cs,cam,view,dt,o={}){if(!this.ok)return;const c=this.ctx,now=c.currentTime;const fx=cam.q.x-cam.p.x,fz=cam.q.z-cam.p.z,fl=Math.hypot(fx,fz)||1;const rx=-fz/fl,rz=fx/fl;const cvx=o.cvx||0,cvz=o.cvz||0;const inside=view==='cockpit',hood=view==='hood';const P=[];
+  for(let i=0;i<2;i++){const a=cs[i];if(!a){P.push({vol:0});continue;}const dx=a.x-cam.p.x,dy=a.y-cam.p.y,dz=a.z-cam.p.z;const D=Math.max(.8,Math.hypot(dx,dy,dz));const own=i===0&&(inside||hood||view==='chase'||view==='far');const pan=own?0:cl((dx*rx+dz*rz)/D*Math.min(1,D/3),-.85,.85);const vr=((a.vx-cvx)*dx+(a.vz-cvz)*dz)/D;const dop=own?1:cl(343/(343+vr),.72,1.45);
+   // behind the car you hear the exhaust, ahead of it the intake
+   const cs_=Math.cos(a.psi),sn=Math.sin(a.psi);const fr=cl(-(dx*cs_+dz*sn)/D*.5+.5,0,1);const mx=own?(inside?.72:hood?.62:.16):.05+.6*fr;let vol=own?(inside?.72:hood?.78:.92):cl(1.25/(1+D/6.5),0,.95);if(!own&&i===1&&view!=='cine')vol*=.92;const air=own?1:cl(1.05-D/170,.10,1);
+   const w=a.w;const sf=Math.max(w[0].skid,w[1].skid),sr=Math.max(w[2].skid,w[3].skid);const onr=1-Math.max(w[0].sf.rough,w[2].sf.rough)*.85;let sv=0;for(let k=0;k<4;k++){const q=w[k];sv=Math.max(sv,Math.abs((q.om||0)*.3-(q.vl||0))*.5+Math.abs(Math.sin(a.beta||0))*a.spd);}
+   const lo=o.dead?0:cl((a.load??(a.thr*1.1))*1.05,0,1)*(a.shT>0?.25:1);P.push({rpm:a.rpm,lo,vol:vol*(o.mute?0:1),pan,mx,boost:a.boost||0,thr:a.thr,spd:a.spd,wr:(a.fwd||a.spd)/a.sp.Rw,skf:sf*onr,skr:sr*onr,sv:Math.min(16,sv),dop,air,whine:(inside?1:.35)*(1+(a.sp.tune?.weight||0)*.6),hook:a.hook||0,road:Math.max(w[0].sf.rough,w[2].sf.rough),wind:inside?.50:1});}
+  this.n.port.postMessage({t:'p',c:P,by:o.by&&!o.mute?{n:o.by.n.map(v=>v*(inside?.55:1)),p:o.by.p}:null});
+  const a=cs[0];const set=(p,v,k=.06)=>p.setTargetAtTime(v,now,k);set(this.f0.frequency,inside?3600:hood?9000:17000);set(this.f1.frequency,inside?2600:16000);set(this.f2.frequency,inside?2400:14000);
+  const T=cam.p;const cs0=o.camS??a.s;const tin=sm(1692,1716,cs0)*(1-sm(1974,2002,cs0));const cut=o.cliff??.35;set(this.tun.gain,tin*(inside?.45:.9),.12);set(this.val.gain,(1-tin)*(.10+.22*cut)*(inside?.25:1),.2);
+  // barrier grinding
+  const s=a.scr||0;this.scr-=dt;if(s>.15&&this.scr<=0){this.scr=.12+Math.random()*.1;this.play(['scrape1','scrape3','scrape6'][(Math.random()*3)|0],{v:.35*s,r:.8+.5*Math.random()+a.spd*.006});}}
+ event(e,cs,cam,view){if(!this.ok||e.mute)return;const i=e.w||0;const own=i===0&&view!=='cine';const a=cs[i];let k=1,pan=0;if(a&&!own){const D=Math.hypot(a.x-cam.p.x,a.z-cam.p.z);k=cl(1.2/(1+D/6),0,1);}
+  if(e.t==='shift'){this.send({t:'clack',i,a:(e.heel?.62:.42)*k,k:e.dir>0?1:.86});if(e.heel){this.play('thud',{v:.24*k,r:1.7});if(e.q===2)this.play('clink',{v:.10*k,r:1.5});}if(e.dir>0&&e.rpm>5000)this.send({t:'pop',i,n:e.q===2?1:2,a:(e.q===2?.55:.42)*k,w:.02});}
+  else if(e.t==='hold'){this.play('thud',{v:.20*k,r:2.1});this.send({t:'clack',i,a:.36*k,k:.95});}
+  else if(e.t==='engage')this.send({t:'clack',i,a:.5*k,k:.7});
+  else if(e.t==='bov')this.send({t:'bov',i,a:.75*k*cl(e.k,0,1),fl:e.k<.75?1:0});
+  else if(e.t==='limit'){if(Math.random()<.5)this.send({t:'pop',i,n:1,a:.35*k});}
+  else if(e.t==='lift')this.send({t:'pop',i,n:2+(Math.random()*3|0),a:.4*k,w:.12});
+  else if(e.t==='wall'){const v=cl(e.v/7,.12,1.2)*k;const st=e.ty==='rail'||e.ty==='pipe'||e.ty==='bridge';if(st){this.play('bong',{v:.75*v,r:.62+.2*Math.random()});this.play('metal',{v:.8*v,r:.8});}else{this.play('stone',{v:1*v,r:.7});this.play('thud',{v:.9*v,r:.8});}if(e.v>2.5)this.play('crash',{v:.9*v,r:.85+.2*Math.random()});}
+  else if(e.t==='hit'){const v=cl(e.v/5,.15,1.1);this.play('thud',{v:.8*v});this.play('metal',{v:.6*v,r:1.1});if(e.v>2)this.play('crash',{v:.7*v});}
+  else if(e.t==='gutin'){this.play('thud',{v:.6*k,r:.75});this.play('stone',{v:.35*k,r:.6});}
+  else if(e.t==='cut'){// foley for the comic cuts: [sample, level, rate] layers, C = gearbox clack from the synth
+   const q={brake:[['thud',.30,.95],['scrape1',.11,1.8]],stomp:[['thud',.50,1.28],['wood',.12,1.5]],click:[['C',.55,.95],['clink',.13,.95],['thud',.16,2.1]],gear:[['C',.85,.80],['thud',.62,1.0],['clink',.13,1.25],['wood',.16,.9]],boom:[['thud',.34,.72]],roar:[['thud',.40,.62]],squeal:[['scrape3',.10,1.3]],whoosh:[['scrape6',.14,.6]],drop:[['stone',.40,.7]],eyes:[['wood',.22,1.1]]}[e.k]||[];this.play('wood',{v:.09,r:2.7});for(const[n,v,r]of q)n==='C'?this.send({t:'clack',i:0,a:v,k:r}):this.play(n,{v,r});}
+  else if(e.t==='deny')this.blip(150,.09,.25,'square');}
+ /** while the page is open the song sinks under water and leaves the beat; it bursts open again on the throttle */
+ focus(on){on=!!on;if(!this.mf||on===this.fo)return;this.fo=on;const f=this.mf.frequency,t=this.ctx.currentTime;f.cancelScheduledValues(t);f.setValueAtTime(Math.max(200,f.value),t);f.exponentialRampToValueAtTime(on?620:20000,t+(on?.30:.07));}
+ level(k,v){this.vol[k]=v;const g={master:this.master,car:this.car,sfx:this.sfx,music:this.mus}[k];if(g)g.gain.setTargetAtTime(v,this.ctx.currentTime,.05);}
+ pause(p){if(!this.ctx)return;p?this.ctx.suspend():this.ctx.resume();}
+}
+// ---- music ---------------------------------------------------------------------------------------------------------
+export const STATIONS=[{id:'koguchi',n:'虎口 156',by:'本作原創'},{id:'raceway',n:'Pure Raceway',by:'CC0'},{id:'photons',n:'Speedier Than Photons',by:'CC0'},{id:'off',n:'只聽引擎',by:'MUSIC OFF'}];
+export class Song{
+ constructor(snd){this.s=snd;this.on=false;this.q=null;this.cur=null;this.station='koguchi';}
+ async load(id){this.station=id;if(id==='off'||this['b_'+id])return;const f=id==='koguchi'?'data/song.mp3':`music/${id}.mp3`;const raw=await fetchBuf(f);if(id==='koguchi'&&!this.m)this.m=await(await fetch('data/song.json')).json();this['r_'+id]=raw;}
+ async prep(id=this.station){if(id==='off'||this['b_'+id]||!this.s.ctx)return;if(!this['r_'+id])await this.load(id);const raw=this['r_'+id];if(!raw)return;this['r_'+id]=null;const b=await new Promise((r,j)=>{const p=this.s.ctx.decodeAudioData(raw,r,j);p&&p.then&&p.then(r,j);});if(id==='koguchi'){const d=b.getChannelData(0);let k=0,v=0;for(let i=0;i<b.sampleRate*.24;i++){const a=Math.abs(d[i]);if(a>v){v=a;k=i;}}this.off=k/b.sampleRate-this.m.sync;}this['b_'+id]=b;}
+ sec(n){return this.m.sec.find(s=>s[0]===n);}
+ // default running order; the race can jump ahead in it
+ static ORDER=['riff','verse','bridge','sabi','riff','verse','bridge','sabi','riff2','verse','bridge','sabi2','sabi2'];
+ async play(o={}){await this.prep();this.stop(.05);if(this.station==='off')return;this.on=true;this.i=0;const c=this.s.ctx;if(this.station!=='koguchi'){const b=this['b_'+this.station];const s=c.createBufferSource();s.buffer=b;s.loop=true;const g=this.s.G(0,this.s.mus);g.gain.setTargetAtTime(1,c.currentTime,.2);s.connect(g);s.start();this.cur={s,g};return;}this.next=c.currentTime+.06;this.push(o.from||'intro',o.lead);}
+ push(n,lead){const c=this.s.ctx,S=this.sec(n),b=this.b_koguchi;const sk=lead?Math.max(0,S[1]*this.m.bar-lead):0;if(sk)this.next-=sk;const s=c.createBufferSource();s.buffer=b;const g=this.s.G(1,this.s.mus);s.connect(g);const st=this.next;s.start(st+sk,S[2]+this.off+sk,S[3]-sk);this.prevS=this.cur;this.cur={s,g,n,st,bars:S[1]};this.next=st+S[1]*this.m.bar;}
+ /** jump to a section at the next bar line */
+ jump(n,bars=1){if(!this.on||this.station!=='koguchi'||!this.cur)return;const c=this.s.ctx,B=this.m.bar;const k=Math.ceil((c.currentTime+.10-this.cur.st)/(B*bars))*bars;const t=this.cur.st+k*B;const g=this.cur.g.gain;g.setValueAtTime(1,t);g.linearRampToValueAtTime(0,t+.035);this.next=t;if(n==='end'){const s2=this.cur.n;this.push(s2==='sabi2'||s2==='riff2'?'end':'end0');this.on=false;return;}this.push(n);const o=Song.ORDER.indexOf(n);this.i=o>=0?o+1:this.i;}
+ tick(){if(!this.on||this.station!=='koguchi'||!this.cur)return;const c=this.s.ctx;if(c.currentTime>this.next-.28){const O=Song.ORDER;const n=O[this.i%O.length];this.i++;this.push(n);}}
+ stop(f=.4){this.on=false;const c=this.s.ctx;for(const k of[this.cur,this.prevS])if(k){try{k.g.gain.cancelScheduledValues(c.currentTime);k.g.gain.setTargetAtTime(0,c.currentTime,f/3);k.s.stop(c.currentTime+f+.05);}catch(e){}}this.cur=this.prevS=null;}
+}

@@ -1,0 +1,30 @@
+// Road geometry queries used by physics, AI, cameras and scenery. Pure logic (also runs in Node).
+// s = chainage in metres along the centre line, d = lateral offset in metres (right of travel = +).
+export class Track{
+ constructor(info,arr){this.info=info;this.n=info.n;this.L=info.n-1;Object.assign(this,arr);this.types=info.types;this.start=info.start;this.finish=info.finish;
+  const n=this.n;this.g=new Float32Array(n);for(let i=0;i<n;i++){const a=Math.max(0,i-2),b=Math.min(n-1,i+2);const ds=Math.hypot(this.x[b]-this.x[a],this.z[b]-this.z[a]);this.g[i]=(this.y[b]-this.y[a])/ds;}
+  this.ds=1;}
+ at(a,s){s=s<0?0:s>this.L-.001?this.L-.001:s;const i=s|0,f=s-i;return a[i]*(1-f)+a[i+1]*f;}
+ th_(s){s=s<0?0:s>this.L-.001?this.L-.001:s;const i=s|0,f=s-i;return this.th[i]+(this.th[i+1]-this.th[i])*f;}
+ // world position of (s,d) with height h over the road plane
+ pos(s,d,h=0,o={}){const x=this.at(this.x,s),y=this.at(this.y,s),z=this.at(this.z,s),t=this.th_(s),c=Math.cos(t),sn=Math.sin(t);const e=this.at(this.e,s);const hl=d<0?this.at(this.hl,s):this.at(this.hr,s);const dc=Math.max(-hl-.3,Math.min(hl+.3,d));o.x=x-sn*d;o.y=y-e*dc+h;o.z=z+c*d;o.th=t;return o;}
+ // project a world point; hint = previous chainage
+ locate(x,z,hint,o){let s=hint<0?0:hint>this.L-.01?this.L-.01:hint,d=0;for(let k=0;k<4;k++){const i=s|0,f=s-i;const px=this.x[i]*(1-f)+this.x[i+1]*f,pz=this.z[i]*(1-f)+this.z[i+1]*f,t=this.th[i]+(this.th[i+1]-this.th[i])*f;const c=Math.cos(t),sn=Math.sin(t),dx=x-px,dz=z-pz;const a=dx*c+dz*sn;d=-dx*sn+dz*c;const kd=1-this.k[i]*d;const st=a/(kd<.25?.25:kd);s+=st;if(s<0)s=0;else if(s>this.L-.01)s=this.L-.01;if(st<.002&&st>-.002)break;}o.s=s;o.d=d;return o;}
+ locateFull(x,z,o){let b=1e18,bi=0;for(let i=0;i<this.n;i+=4){const q=(x-this.x[i])**2+(z-this.z[i])**2;if(q<b){b=q;bi=i;}}return this.locate(x,z,bi,o);}
+ // surface under a tyre: height, grip multiplier, roughness, gutter state
+ surf(s,d,o){const i=s<0?0:s>this.L-1.01?this.L-2:s|0,f=s-i;const L=d<0;const hw=L?this.hl[i]*(1-f)+this.hl[i+1]*f:this.hr[i]*(1-f)+this.hr[i+1]*f;const ad=L?-d:d;const e=this.e[i]*(1-f)+this.e[i+1]*f;const over=ad-hw;const dc=over>.3?(L?-hw-.3:hw+.3):d;let y=this.y[i]*(1-f)+this.y[i+1]*f-e*dc;
+  // gentle undulation and patchwork of an old mountain road
+  y+=.0045*Math.sin(s*.83+d*.9)+.0035*Math.sin(s*1.71-d*1.3)+.006*Math.sin(s*.241+1.3*d);
+  o.mu=1;o.rough=0;o.gut=0;o.edge=over;
+  if(over>0){const g=L?this.gl[i]:this.gr[i];const t=this.types[L?this.tl[i]:this.tr[i]];
+   if(g){if(over>.05&&over<.58){const q=(over-.315)/.265;const w=1-q*q;y-=.125*w*w*(3-2*w);o.gut=1;o.mu=.95;}else o.mu=.9;}
+   else if(t==='bank'){y+=over>.6?Math.min(.5,(over-.6)*.55):-.02;o.mu=over>.55?.62:.88;o.rough=over>.55?1:.25;}
+   else if(t==='curb'||t==='house'||t==='bridge'||t==='tunnel'){y+=over>.05?(t==='curb'?.09:.16):0;o.mu=.85;o.rough=.55;}
+   else if(t==='plaza'){o.mu=1;}
+   else{o.mu=over>.35?.78:.95;o.rough=over>.35?.6:.1;y-=.02;}}
+  o.y=y;return o;}
+ // lateral position of the solid barrier face
+ lim(s,right){const a=right?this.lr:this.ll,h=right?this.hr:this.hl;return this.at(h,s)+this.at(a,s);}
+ typeAt(s,right){const i=Math.max(0,Math.min(this.n-1,s|0));return this.types[right?this.tr[i]:this.tl[i]];}
+}
+export function trackFromPack(p){const a={};for(const k in p.h.track.a)a[k]=p.get(p.h.track.a[k]);return new Track(p.h.track,a);}

@@ -1,0 +1,85 @@
+// First-person cabin: left-hand drive, real hands that leave the wheel for the lever, live dials, a working mirror,
+// and sunlight that crosses the dash through the windows. The eye is the origin of its space (x right, y up, -z ahead).
+import * as T from '../lib/three.module.min.js';
+import {VCOM,FCOM} from './glsl.js';import {PAINTS} from './cars.js';
+const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};const R=Math.PI/180;
+const VS=VCOM+`in vec4 position;in vec4 aN;in vec2 aU;in vec4 aC;uniform float sc,us,mk;uniform vec2 m2;in vec4 aP2;in vec4 aN2;in vec4 aP3;in vec4 aN3;uniform mat4 uCab;out vec3 vN,vC,vP,vL;out vec2 vU;out float vAo;flat out float vG;flat out int vM;
+void main(){vec3 p=position.xyz*sc,n=aN.xyz;if(mk>.5){p=mix(p,aP2.xyz*sc,m2.x);n=mix(n,aN2.xyz,m2.x);p=mix(p,aP3.xyz*sc,m2.y);n=normalize(mix(n,aN3.xyz,m2.y));}vec4 c=modelMatrix*vec4(p,1.);vP=c.xyz;vL=p;vec3 nn=mat3(modelMatrix)*n;vN=mat3(uCab)*nn;vC=pow(aC.rgb,vec3(2.2));int q=int(aC.a*255.+.5);vG=float(q>>4)/15.;vM=q&15;vU=aU*us;vAo=position.w/255.;place((uCab*c).xyz);}`;
+const FS=FCOM+`uniform samplerCube uEnv;uniform sampler2D uFace,uMir;uniform mat3 uInv;uniform vec3 uSunL,uB0,uB1,uT0,uT1,uRoad,uPaint;uniform vec4 uK;/* sun on road, sky open, lamp glow, brake glow */ uniform float uMip;uniform vec4 uTrk,uTrk2;uniform sampler2D uLMs,uLMa,uLM2;
+vec2 luv(vec3 g){float s=uTrk.w+g.x*uTrk2.x+g.z*uTrk2.y,d=uTrk2.z-g.x*uTrk2.y+g.z*uTrk2.x;float r=floor(s/512.);return vec2((s-r*512.)/512.,(r*113.+56.5+clamp(d,-13.8,13.8)*4.)/1024.);}
+in vec3 vN,vC,vP,vL;in vec2 vU;in float vAo;flat in float vG;flat in int vM;
+float box1(float x,float a,float b,float e){return smoothstep(a-e,a+e,x)*smoothstep(b+e,b-e,x);}
+// where does the sun get in? follow the ray back through the windscreen, the side windows and out
+float gate(vec3 P){vec3 L=uSunL;float g=0.;{vec3 e1=uT0-uB0,e2=uB1-uB0;vec3 n=normalize(cross(e1,e2));float d=dot(L,n);if(abs(d)>.02){float t=dot(uB0-P,n)/d;if(t>.0){vec3 q=P+L*t;float v=(q.y-uB0.y)/(uB1.y-uB0.y);float x0=mix(uB0.x,uB1.x,v)+.03,x1=mix(uT0.x,uT1.x,v)-.03;g=max(g,box1(v,.05,.93,.012)*box1(q.x,x0,x1,.008));}}}
+ for(int i=0;i<2;i++){float X=i==0?-.545:1.085;if(abs(L.x)>.02){float t=(X-P.x)/L.x;if(t>0.){vec3 q=P+L*t;float zf=mix(-.98,-.42,sat((q.y+.18)/.36));g=max(g,box1(q.y,-.150,.180,.008)*box1(q.z,zf+.05,.34,.012));}}}return g;}
+vec3 env(vec3 r,float l){vec3 c=textureLod(uEnv,r,l*uMip).rgb;float m=max(c.r,max(c.g,c.b));return c*(min(m,mix(8.,3.,uNight))/max(m,.001));}
+void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_FrontFacing)N=-N;vec3 a=vC;float g=vG,ao=vAo*vAo*.55+vAo*.45;vec3 em=vec3(0.),sp=vec3(.04);float ro=mix(.85,.12,g);float inside=1.;
+ if(vM==0){float q=vns(vP.xz*420.+vP.y*380.)*.5+vns(vP.xy*230.)*.5;a*=.72+.56*q;ro+=.10*(q-.5);}
+ else if(vM==1){sp=a*1.1+.05;a*=.25;}
+ else if(vM==2){float st=fract(vU.x);a*=.8+.4*vns(vU*vec2(9.,40.));float se=smoothstep(.030,.018,abs(vU.y-.40+.05*(st-.5)))*step(.30,st)*step(st,.70);a=mix(a,vec3(.20,.018,.014),se);}
+ else if(vM==3){float q=vns(vP.xy*640.)*.5+vns(vP.zy*600.+vP.x*300.)*.5;a*=.55+.9*q;sp=vec3(.01);ro=.95;}
+ else if(vM==5){float q=vns(vL.xy*900.)*.5+vns(vL.yz*860.)*.5;a*=.80+.36*q;sp=vec3(.012);ro=.95;}
+ else if(vM==6){vec2 u=vec2(vU.x,vU.y*.5);vec3 f=texture(uFace,u).rgb;a=f*.10;em=f*mix(.62,1.05,uNight);ro=.35;sp=vec3(.02);}
+ else if(vM==9){em=a*mix(.9,.55,uNight);a*=.1;}
+ else if(vM==10){a*=1.;}
+ if(vM==4){a=uPaint*.7;inside=0.;}if(vM==7){vec2 u=vU;float dm=0.;if(u.x>1.5){u.x-=2.;dm=1.;}u.x=1.-u.x;vec3 c=texture(uMir,vec2(u.x,1.-u.y)).rgb;c=min(c,vec3(30.));oC=vec4(c*.92,-1./vZ);return;}
+ vec3 g0=vW-uTrk.xyz;vec4 K=uK;K.x*=texture(uLMs,luv(g0-uSunDir*(max(g0.y,0.)/max(uSunDir.y,.12)))).r;K.y*=mix(.35,1.,texture(uLMa,luv(g0)).r);vec3 ll=texture(uLM2,luv(g0)).rgb;ll=ll*ll*lampK(uTrk.w+g0.x*uTrk2.x+g0.z*uTrk2.y);
+ vec3 L=uSunDir;float sun=inside>.5?gate(vP):1.;float nl=dot(N,L);float open=inside>.5?mix(.16,.62,sat(vP.z*-1.1-.25))*mix(1.,.5,sat(N.y*-1.)):1.;
+ vec3 am=shI(N)*K.y*open*ao;vec3 c=a*am;float nv=abs(dot(N,V));vec3 Rr=reflect(-V,N);float fr=pow(max(1.-nv,0.),5.);
+ if(nl>0.){vec3 H=normalize(L+V);float al=ro*ro;float s=min(ggx(sat(dot(N,H)),al)*vis(nl,nv+.02,al),6.);c+=uSunCol*K.x*sun*nl*(a/PI+sp*s);}
+ // a little light always comes back off the road and the opposite trim
+ c+=a*uSunCol*K.x*.020*ao*(inside>.5?1.:0.)*(1.+.5*N.y);
+ vec3 er=env(Rr,ro);c+=er*(sp+(max(vec3(1.-ro),sp)-sp)*fr)*(inside>.5?.20*ao*(vM==1?2.4:1.):1.);if(vM==4)c+=env(Rr,0.)*(.05+.92*fr);
+ c+=a*(uRoad+ll*1.6)*(.35+.65*sat(N.y*.7+.3))*(inside>.5?.55:1.6)*ao;
+ // instrument light at night
+ if(inside>.5){vec3 d=vec3(0.,-.20,-.60)-vP;float q=1./(1.+dot(d,d)*26.);c+=a*vec3(1.,.55,.22)*uK.z*q*.55*ao;c+=a*vec3(1.,.05,.03)*uK.w*.02;}
+ c+=em;if(inside<.5){c+=beams(vW,N,V,a,.5);c=fogC(c,vW);}oC=vec4(min(max(c,0.),vec3(40.)),-1./vZ);}`;
+export class Cabin{
+ constructor(sh,pk,tex){this.h=pk.h;this.g=new T.Group();this.g.matrixAutoUpdate=false;this.g.matrixWorldAutoUpdate=false;this.g.visible=false;const H=pk.h;const v=x=>({value:x});const V3=a=>new T.Vector3(...a);
+  this.U={...sh,uCab:v(new T.Matrix4()),uInv:v(new T.Matrix3()),uEnv:v(null),uMip:v(1),uFace:v(tex.face),uMir:v(tex.mirror),uSunL:v(new T.Vector3()),uB0:v(V3(H.W.B0)),uB1:v(V3(H.W.B1)),uT0:v(V3(H.W.T0)),uT1:v(V3(H.W.T1)),uRoad:v(new T.Vector3()),uPaint:v(new T.Vector3(.8,.8,.8)),uK:v(new T.Vector4(1,1,0,0)),uTrk:v(new T.Vector4()),uTrk2:v(new T.Vector4(1,0,0,0))};
+  const geo={};const mk=(k)=>{const p=H.parts[k];let g=geo[k];if(!g){g=geo[k]=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pk.get(p.p),4));g.setAttribute('aN',new T.BufferAttribute(pk.get(p.n),4,true));g.setAttribute('aU',new T.BufferAttribute(pk.get(p.u),2));g.setAttribute('aC',new T.BufferAttribute(pk.get(p.c),4,true));if(p.p2){g.setAttribute('aP2',new T.BufferAttribute(pk.get(p.p2),4));g.setAttribute('aN2',new T.BufferAttribute(pk.get(p.n2),4,true));}if(p.p3){g.setAttribute('aP3',new T.BufferAttribute(pk.get(p.p3),4));g.setAttribute('aN3',new T.BufferAttribute(pk.get(p.n3),4,true));}g.setIndex(new T.BufferAttribute(pk.get(p.i),1));}
+   const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,uniforms:{...this.U,sc:v(p.sc),us:v(p.us),mk:v(p.p2?1:0),m2:v(new T.Vector2())}});const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;q.renderOrder=-5;this.g.add(q);return q;};
+  this.p={};for(const k of['shell','face','pod','mir','dm','bonnet','wiper','wheel','horn','lever','charm'])this.p[k]=mk(k);this.p.handR=mk('hand');this.p.handL=mk('hand');this.p.slR=mk('sleeve');this.p.slL=mk('sleeve');
+  this.WR=new T.Matrix4().makeRotationX(H.WT*R);this.pen={x:0,z:0,vx:0,vz:0};this.reach=0;this.st=0;this.la=0;this.lb=0;this.jolt=0;
+  this.mcam=new T.PerspectiveCamera(17,4.4,.3,260);this.mcam.layers.set(3);}
+ set(q,m){q.matrix.copy(m);q.matrixWorld.copy(m);}
+ /** o: steer (road wheel angle x ratio), a,b lever, reach 0..1 right hand on the lever, ax, ay, dt */
+ pose(o){const H=this.h,p=this.p,dt=o.dt;const M=(...a)=>new T.Matrix4(...a),A=new T.Matrix4(),B=new T.Matrix4(),C=new T.Matrix4(),v=new T.Vector3(),w=new T.Vector3();const W=new T.Matrix4().makeTranslation(...H.WC).multiply(this.WR);
+  this.st+=(o.steer-this.st)*Math.min(1,dt*22);const s=this.st;const turn=new T.Matrix4().makeRotationZ(-s);const wheel=W.clone().multiply(turn);this.set(p.wheel,wheel);this.set(p.horn,wheel);
+  this.reach+=(o.reach-this.reach)*Math.min(1,dt*(o.reach>this.reach?17:11));const rc=sm(0,1,this.reach);
+  // lever
+  const lv=new T.Matrix4().makeTranslation(...H.LP).multiply(A.makeRotationFromEuler(new T.Euler(o.a*8.5*R,0,-o.b*7.5*R,'YXZ')));this.set(p.lever,lv);
+  // hands ride the rim up to about 100 degrees, then let it slip through
+  const slip=q=>q>1.25?1.25+(q-1.25)*.12:q<-1.25?-1.25+(q+1.25)*.12:q;const hs=slip(s);const pull=o.reach>.4?.0:0;
+  const rim=(ang,side)=>{// frame on the rim: x outwards, y along the rim (thumb side up), z to the driver
+   const q=new T.Matrix4().makeRotationZ(ang).multiply(B.makeTranslation(H.RR,0,0));return W.clone().multiply(q);};
+  const ca=Math.max(0,Math.cos(-hs+.10)),cb=Math.max(0,Math.cos(hs+.10));const El={r:[.262+.080*ca,-.345,.060],l:[-.262-.105*cb,-.365,.060]};
+  // the forearm carries straight on from the hand; the wrist may only give a little (natural range, never a hinge)
+  const arm=(q,m,wl,el,k)=>{const wr=new T.Vector3(...wl).applyMatrix4(m),e=m.elements,ax=new T.Vector3(e[4*k.i]*k.s,e[4*k.i+1]*k.s,e[4*k.i+2]*k.s).normalize();const d=new T.Vector3(...el).sub(wr);const L=cl(d.length(),.24,.36);d.normalize();const an=Math.acos(cl(d.dot(ax),-1,1)),mx=20*R;if(an>mx){d.lerp(ax,1-mx/an).normalize();let g=0;while(Math.acos(cl(d.dot(ax),-1,1))>mx+.01&&g++<8)d.lerp(ax,.15).normalize();}this.bend=Math.max(this.bend||0,Math.acos(cl(d.dot(ax),-1,1))/R);const up=new T.Vector3(0,1,0),x=up.clone().cross(d).normalize(),y=d.clone().cross(x);const M2=new T.Matrix4().makeBasis(x,y,d.multiplyScalar(L/.30));M2.setPosition(wr);this.set(q,M2);};
+  // hand on the rim: free to turn about the rim itself, so it always faces its own elbow
+  const grip=(ang,side,el)=>{const f=rim(ang,side);const i=f.clone().invert();const e=new T.Vector3(...el).applyMatrix4(i);const yaw=cl(Math.atan2(e.x,e.z),-1.25,1.25);const e2=Math.hypot(e.x,e.z);const pit=cl(-Math.atan2(e.y,e2),-.12,.12);
+   // hand axes in the rim frame: z = towards the forearm, y = thumb side along the rim
+   return f.multiply(new T.Matrix4().makeRotationY(yaw)).multiply(new T.Matrix4().makeRotationX(pit));};
+  // right hand: opens off the rim, crosses to the lever with open fingers, comes down on the knob from above and closes round it.
+  // Once there it belongs to the lever and tilts with it.
+  {const V=(x,y,z)=>new T.Vector3(x,y,z);const r=grip(-hs+.10,1,El.r);const lr=new T.Matrix4().extractRotation(lv);const kp=V(0,H.KH,0).applyMatrix4(lv);const k0=V(H.LP[0],H.LP[1]+H.KH,H.LP[2]);const ek=V(.270,-.330,.200);
+   const dz=ek.clone().sub(k0).normalize();dz.y+=.06;dz.normalize();const uy=V(.06,1,0);uy.addScaledVector(dz,-uy.dot(dz)).normalize();const k=new T.Matrix4().makeBasis(uy,dz.clone().cross(uy),dz);k.premultiply(lr);k.setPosition(kp);
+   const pr=V(),qr=new T.Quaternion(),ss=V(),pk=V(),qk=new T.Quaternion();r.decompose(pr,qr,ss);k.decompose(pk,qk,ss);const e_=r.elements,f_=k.elements;const X=(e,x,z)=>V(e[0]*x+e[8]*z,e[1]*x+e[9]*z,e[2]*x+e[10]*z);
+   // way points: rim, clear of the rim, above the knob, knob
+   const a1=pr.clone().add(X(e_,.085,.030)),a2=pk.clone().add(X(f_,.075,.030));const u=rc,w1=sm(0,.30,u),w2=sm(.22,.78,u),w3=sm(.72,1,u);const P=pr.clone().lerp(a1,w1);P.lerp(a2,w2);P.lerp(pk,w3);P.y+=.052*w1*(1-w3)+.030*Math.sin(Math.PI*w2)*(1-w3);
+   qr.slerp(qk,sm(.15,.75,u));const m=new T.Matrix4().compose(P,qr,V(1,1,1));this.set(p.handR,m);const x2=sm(.25,.60,u),y2=sm(0,.22,u)*(1-sm(.84,1,u));p.handR.material.uniforms.m2.value.set(x2,y2);const wl=[0,1,2].map(i=>mix(mix(H.wa[i],H.wb[i],x2),H.wb[i],y2));arm(p.slR,m,wl,[mix(El.r[0],ek.x,rc),mix(El.r[1],ek.y,rc)+.085*Math.sin(Math.PI*Math.pow(rc,.6)),mix(El.r[2],ek.z,rc)],{i:2,s:1});}
+  {const l=grip(-hs+Math.PI-.10,-1,El.l).multiply(new T.Matrix4().makeScale(1,-1,1));this.set(p.handL,l);arm(p.slL,l,H.wa,El.l,{i:2,s:1});}
+  // the charm swings with the car
+  const q=this.pen,k=o.dt>0?Math.min(o.dt,.03):0;q.vx+=(-o.ay*.9-q.x*78-q.vx*1.3)*k;q.vz+=(o.ax*.9-q.z*78-q.vz*1.3)*k;q.x=cl(q.x+q.vx*k,-1,1);q.z=cl(q.z+q.vz*k,-1,1);this.set(p.charm,new T.Matrix4().makeTranslation(...H.mc).multiply(A.makeRotationFromEuler(new T.Euler(q.z,q.x*.6,q.x,'YXZ'))));for(const n of['shell','face','pod','mir','dm','bonnet','wiper'])if(!p[n].userData.k){p[n].userData.k=1;this.set(p[n],new T.Matrix4());}}
+ /** place the cabin: m = matrix of its origin in the world */
+ place(m){this.U.uCab.value.copy(m);const i=new T.Matrix3().setFromMatrix4(m).transpose();this.U.uInv.value.copy(i);this.U.uSunL.value.copy(this.U.uSunDir.value).applyMatrix3(i).normalize();}
+}
+/** three big dials and three small ones, drawn live */
+export class Dials{constructor(){const c=this.c=document.createElement('canvas');c.width=768;c.height=512;this.x=c.getContext('2d');this.t=new T.CanvasTexture(c);this.t.flipY=false;this.t.colorSpace=T.SRGBColorSpace;this.t.generateMipmaps=true;this.t.minFilter=T.LinearMipmapLinearFilter;this.t.anisotropy=4;this.n=0;this.key='';}
+ back(sp){const k=sp.id+sp.eng.red;if(this.key===k)return;this.key=k;const b=this.b=document.createElement('canvas');b.width=768;b.height=512;const x=b.getContext('2d');x.fillStyle='#060607';x.fillRect(0,0,768,512);const e=sp.eng;this.mx=Math.ceil((e.lim+400)/1000)*1000;const D=(cx,cy,r,a,maj,min,f,red,lab,un)=>{const A=v=>(222-264*v)*-R;x.save();x.translate(cx,cy);const g=x.createRadialGradient(0,0,r*.2,0,0,r);g.addColorStop(0,'#15151a');g.addColorStop(1,'#0a0a0c');x.fillStyle=g;x.beginPath();x.arc(0,0,r,0,7);x.fill();if(red<1){x.strokeStyle='#e0301c';x.lineWidth=r*.075;x.beginPath();x.arc(0,0,r*.90,A(red),A(1));x.stroke();}for(let i=0;i<=maj*min;i++){const M=i%min===0;x.save();x.rotate(A(i/(maj*min)));x.fillStyle=M?'#fff3df':'#b9ad98';x.fillRect(r*(M?.76:.86),-r*(M?.013:.006),r*(M?.19:.09),r*(M?.026:.012));x.restore();}x.fillStyle='#fff3df';x.textAlign='center';x.textBaseline='middle';x.font=`700 ${r*(a>9?.17:.20)}px Num,sans-serif`;for(let i=0;i<=maj;i++){const q=A(i/maj);x.fillText(f(i),Math.cos(q)*r*.60,Math.sin(q)*r*.60+2);}x.font=`600 ${r*.10}px Num,sans-serif`;x.fillStyle='#c9bfa9';x.fillText(un,0,r*.44);x.restore();};
+  D(384,128,122,1,this.mx/1000,5,i=>i,e.red/this.mx,'','x1000 r/min');D(128,128,122,12,7,4,i=>i*40,1,'','km/h');D(640,128,122,1,4,2,i=>['E','','1/2','','F'][i],1,'','FUEL');for(const[i,u,F]of[[0,'BOOST',i=>['-1','0','1','2'][i]],[1,'OIL \u00b0C',i=>50+i*33|0],[2,'OIL P',i=>i*3]])D(128+i*256,384,122,1,3,4,F,i===1?.86:1,'',u);}
+ draw(c,time){if(this.n++%2&&!c.hs)return;this.back(c.sp);const x=this.x;x.drawImage(this.b,0,0);const N=(cx,cy,r,v,w=.05)=>{const q=(222-264*cl(v,0,1.03))*-R;x.save();x.translate(cx,cy);x.rotate(q);x.fillStyle='#ff5a1f';x.shadowColor='rgba(0,0,0,.8)';x.shadowBlur=6;x.beginPath();x.moveTo(r*.92,0);x.lineTo(-r*.16,-r*w);x.lineTo(-r*.16,r*w);x.fill();x.restore();x.fillStyle='#18181b';x.beginPath();x.arc(cx,cy,r*.13,0,7);x.fill();};
+  const e=c.sp.eng;if(c.hs&&c.hs.tg){const A=v=>(222-264*v)*-R;const t=c.hs.tg/this.mx;x.strokeStyle='#ffffff';x.lineWidth=20;x.beginPath();x.arc(384,128,104,A(t*.952),A(t*1.048));x.stroke();}
+  if(c.rpm>e.red*.95){x.fillStyle=(time*12%1<.5)?'#ff2a14':'#5a0d06';x.beginPath();x.arc(384,62,9,0,7);x.fill();}
+  N(384,128,122,c.rpm/this.mx);N(128,128,122,c.spd*3.6*1.2/280);N(640,128,122,.62-.00004*c.s);N(128,384,122,(1+(c.boost||0)*1.1)/3);N(384,384,122,.40+.05*Math.min(1,c.time/160));N(640,384,122,.25+.5*c.rpm/this.mx);
+  x.fillStyle='#ffd9a0';x.font='800 46px Num,sans-serif';x.textAlign='center';x.fillText(c.hs?'N':c.gear,384,214);this.t.needsUpdate=true;}}

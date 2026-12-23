@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="zh-Hant-TW"><head><meta charset="utf-8"><title>一山二虎｜虎口山道下坡對決</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="description" content="手機網頁就能玩的 3D 台灣山路 1 對 1 下坡賽車">
+<meta name="theme-color" content="#101614"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="一山二虎">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="css/ui.css"></head>
+<body><div id="app"><canvas id="c"></canvas><div id="ui"></div></div>
+<script>/* phones: the first touch goes full screen and holds the picture sideways. iPhone Safari has no full screen for pages: add it to the home screen instead */
+(()=>{let d=0;const go=()=>{if(d||!matchMedia('(pointer:coarse)').matches||matchMedia('(display-mode:fullscreen),(display-mode:standalone)').matches||navigator.standalone)return;d=1;const r=document.documentElement,f=r.requestFullscreen||r.webkitRequestFullscreen;if(!f)return;try{Promise.resolve(f.call(r,{navigationUI:'hide'})).then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape')).catch(()=>{});}catch(e){}};addEventListener('pointerup',go,true);addEventListener('touchend',go,true);})();</script>
+<script type="module" src="js/main.js"></script></body></html>

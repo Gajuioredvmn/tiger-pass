@@ -1,0 +1,71 @@
+// Game flow: title -> garage -> intro film -> battle -> finish -> result -> replay
+import {View,poseOf} from './view.js';import {Race,MODES,DT} from './race.js';import {Line,LEVELS} from './ai.js';import {Cams,Director,SHOTS,trackside,local,lerp3} from './cam.js';import {CARS,PAINTS,WHEELS,TUNE,TUNE_DEF,buildSpec,stats,AR} from './cars.js';import {Car,wrap} from './sim.js';import {Recorder,Player} from './replay.js';
+const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};const ease=t=>t*t*(3-2*t);
+export const DEF={car:'tsubame',rival:'kitsune',level:0,mode:'normal',tod:'dusk',cam:'chase',tune:{},look:{tsubame:{paint:0,livery:1,wheel:0,rim:0},kitsune:{paint:2,livery:0,wheel:2,rim:0},okami:{paint:4,livery:0,wheel:1,rim:2}},rubber:1,best:{},wins:[0,0,0],seen:0};
+const RLOOK={tsubame:{paint:3,livery:3,wheel:1,rim:1},kitsune:{paint:5,livery:0,wheel:0,rim:2},okami:{paint:1,livery:2,wheel:2,rim:2}};
+export class Game{
+ constructor(cv,o={}){this.o=o;this.S=o.save||JSON.parse(JSON.stringify(DEF));this.v=new View(cv,o);this.state='load';this.ts=1;this.acc=0;this.time=0;this.rec=new Recorder();this.lev=[{a:0,b:0,h:0},{a:0,b:0,h:0}];this.I={st:0,thr:0,brk:0,hb:0};this.hooks={};this.post={lb:0,fade:0,flash:0,zone:0,rad:0,ca:0};this.pev=[];}
+ async load(prog){await this.v.load(prog);this.t=this.v.track;const L=await(await fetch('data/line.json')).json();this.line=new Line(this.t,L);this.cam=new Cams(this.t);this.dir=new Director(this.t,this.v.world);prog&&prog(.99);this.setup(this.S.tod);prog&&prog(1);}
+ emit(k,...a){const h=this.hooks[k];h&&h(...a);}
+ cfg(id,tune,look){return{...(look||this.S.look[id]),tune:{...TUNE_DEF,...(tune||{})}};}
+ /** (re)build both cars and the race object for the current choices */
+ setup(tod){const S=this.S;const tune=S.tune[S.car]||{};if(tod)this.v.tod(tod);this.v.setCar(0,S.car,this.cfg(S.car,tune));let rl={...RLOOK[S.rival]};if(S.rival===S.car&&rl.paint===S.look[S.car].paint)rl.paint=(rl.paint+2)%8;const rt=LEVELS[S.level].tune;this.v.setCar(1,S.rival,this.cfg(S.rival,rt,rl));this.race=new Race(this.t,this.line,{car:S.car,rival:S.rival,tune,mode:S.mode,level:S.level,rubber:S.rubber,asst:S.asst,auto:S.auto,seed:(Date.now()%99991)+7});for(let i=0;i<240;i++)this.race.step(DT,this.I0||(this.I0={st:0,thr:0,brk:0,hb:0}));this.race.ev.length=0;this.race.time=0;this.v.fx.clear();this.src=this.race.cars;this.cam.reset();this.v.cut=true;}
+ go(state,o={}){if(this.v.panels&&state!=='finish'&&state!=='coast')this.v.panels.clear();this.prev=this.state;this.state=state;this.stT=0;this.sc=o;this.emit('state',state,this.prev);this.v.cut=true;}
+ title(){this.setup(this.S.tod);this.go('title');}
+ garage(){this.go('garage');}
+ intro(){this.setup(this.S.tod);this.go('intro');this.rec.clear();this.rec.on=false;this.shots=this.introShots();this.si=0;this.sT=0;}
+ grid(){this.v.panels.clear();this.go('grid');this.race.cnt=0;this.cam.reset();this.cnt=-1;this.rec.clear();}
+ replay(){this.go('replay');this.pl=new Player(this.rec,this.race.cars);this.pl.seek(Math.max(0,this.rec.start-1.2));this.dir.sh=null;this.src=this.pl.c;this.v.fx.clear();}
+ result(){this.go('result');}
+ introShots(){const[a,b]=this.race.cars,T=this.t;const mid={x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2};const P=(c,x,y,z)=>local(c,x,y,z);const R={flash:0};this.fl=0;const sg=Math.sign(b.d-a.d);
+  return[{t:3.4,f:(u,t)=>{const s=T.start+34-u*6;const p=T.pos(s,-1.6+u*1.0,2.9-ease(u)*1.7,{});return{p,q:{x:mid.x,y:mid.y+.35,z:mid.z},fov:34-u*4,roll:.02,dof:[.002,20]};}},
+   {t:2.3,on:()=>this.emit('sfx','flash'),f:(u,t)=>{this.fl=(t>.35&&t<.60)||(t>.85&&t<1.15)?1:0;const p=P(b,3.6-u*.4,.55,sg*(1.5-u*.35));return{p,q:P(b,1.4,.62,-sg*.1),fov:36,roll:-sg*.035,dof:[.007,3.3]};}},
+   // through his own eyes: a look across at the other car, down to the lever as it drops into first, up to the road
+   {t:3.7,on:()=>{this.fl=0;this.ng=0;this.kl=0;},cab:(t,dt,cv)=>{const y0=sg*1.12,k1=sm(.95,1.38,t),k2=sm(2.02,2.42,t);const yaw=mix(mix(y0,.62,k1),0,k2)+(1-k1)*sg*.10*sm(0,.9,t),pit=mix(mix(-.02,-.86,k1),-.075,k2);this.cam.head(a,cv,yaw,pit,mix(mix(52,44,k1),54,k2),[0,6]);this.ng=t>1.72?1:0;if(this.ng&&!this.kl){this.kl=1;this.emit('ev',{t:'cut',k:'gear'});}if(t>2.45&&this.kl===1){this.kl=2;this.blip=.30;}if(t>2.98&&this.kl===2){this.kl=3;this.blip=.42;}
+     return{car:a,steer:0,a:-sm(1.60,1.74,t),b:-sm(1.44,1.58,t),reach:t>.86&&t<2.10?1:0,ax:0,ay:0};}},
+   {t:2.0,f:(u,t)=>{const p=P(a,-1.95-u*.5,.36,-sg*(1.55+.12*u));return{p,q:P(a,-1.2,.33,-sg*.75),fov:40,roll:sg*.06,dof:[.010,1.25]};}},
+   {t:1.75,on:()=>this.v.panels.vs(this),f:(u,t)=>{const m0=T.pos(T.start-16,0,1.0,{});return{p:m0,q:T.pos(T.start+30,0,.6,{}),fov:46,dof:[0,20]};}},
+   {t:2.6,f:(u,t)=>{const p={x:0,y:0,z:0};const m0=T.pos(T.start-15.5+ease(u)*5.5,0,1.0+ease(u)*.55,{});return{p:m0,q:T.pos(T.start+30,0,.6,{}),fov:46+6*u,dof:[0,20]};}}];}
+ finishShots(){const T=this.t,F=T.finish;const right=Math.sin(F)>0;return trackside(T,F+7.5,(right?1:-1)*(T.lim(F+7,right)-.35),.75);}
+ /** the lever and the hand that works it; while a comic downshift runs, the real hand in the car does the same thing at the same time */
+ shiftLever(i,c,dt){const L=this.lev[i];const g=c.gear||1;const A=g%2?-1:1,B=g<=2?-1:g<=4?0:1;const H=this.v.panels&&this.v.panels.heel;const own=H&&H.c===c&&H.ph<2&&H.hand;const sh=c.shT>0||!!c.hs||own;const k=Math.min(1,dt*(sh?26:16));L.a+=((c.hs&&(!own||!H.hold||H.go||H.neu)?0:sh&&!own&&Math.abs(L.a-A)>.6?A*.2:A)-L.a)*k;L.b+=(B-L.b)*k;L.h+=((sh?1:0)-L.h)*Math.min(1,dt*(sh?own?13:24:9));return L;}
+ cabI(c,i){const L=this.lev[i];return{car:c,steer:c.steerA*5.2,a:L.a,b:L.b,reach:L.h,ax:c.ax,ay:c.ay};}
+ lamps(i,c,on){const n=this.v.sh.uNight.value;const tun=c.s>1700&&c.s<1987;const h=on??(n>.2||tun);const fl=i===1&&this.state==='intro'?this.fl:0;const L=this.lev[i];const hz=c.hz?((this.time*1.45)%1<.52?1:0):0;return{headOn:h||fl||(this.state==='intro'&&i===1&&this.si===1),head:Math.max(h?1:0,fl*1.6),pos:h||fl?1:0,tail:h?1:0,brake:c.brk>.05||this.state==='grid'||this.state==='title'&&0?1:0,turnL:hz,turnR:hz,rev:0,fog:h?1:0,glow:sm(330,760,c.brkT?c.brkT[0]:0),shiftA:L.a,shiftB:L.b,hand:L.h};}
+ /** advance the simulation by real time dt; I = player input */
+ step(dt,I){const st=this.state,R=this.race;this.stT+=dt;const pn=this.v.panels,tk=pn?pn.time(this):1;this.bt=this.bt===undefined?1:this.bt+(tk-this.bt)*Math.min(1,dt*(tk<this.bt?26:8));if(pn&&(st==='race'||st==='finish'||st==='replay'||st==='intro'))pn.step(dt,this);const d=dt*this.ts*this.bt;this.time+=d;
+  if(st==='grid'||st==='race'||st==='finish'||st==='coast'){this.acc=Math.min(this.acc+d,.10);while(this.acc>=DT){this.acc-=DT;R.step(DT,I);this.rec.step(DT,R.cars);if(R.ev.length){for(const e of R.ev){this.rec.event(e);this.pev.push(e);}R.ev.length=0;}}this.src=R.cars;this.ex=this.acc;
+   for(const c of R.cars)c.vh=c.spd>1?Math.atan2(c.vz,c.vx):c.psi;}
+  else if(st==='replay'){const end=this.pl.step(d,this.pev);this.ex=0;if(end||this.pl.t>this.rec.end)this.pl.seek(Math.max(0,this.rec.start-1.2)),this.v.fx.clear(),this.dir.sh=null;}
+  else{this.ex=0;const n=st==='title'||st==='garage'||st==='intro'?1:0;if(n){this.acc=Math.min(this.acc+d,.06);while(this.acc>=DT){this.acc-=DT;R.step(DT,this.idleI(st));this.pev.push(...R.ev);R.ev.length=0;}for(const c of R.cars)c.vh=c.psi;}}
+  if(st==='grid'){const t=this.stT-.6;const c=t<0?-1:Math.floor(t/1.0);R.cnt=t>-.3?1:0;if(c!==this.cnt&&c>=0){this.cnt=c;if(c<3)this.emit('count',3-c);else{R.go();this.rec.start=this.rec.len;this.go('race');this.emit('count',0);}}}
+  for(const e of this.pev)this.onEvent(e);this.emit('events',this.pev);this.pev.length=0;
+  if(st==='finish'){this.fT+=dt;if(this.fT<1.5)this.ts=mix(.20,.34,this.fT/1.5);else if(this.ts<1)this.ts=Math.min(1,this.ts+dt*1.6);if(this.fT>4.6&&this.state==='finish'){this.go('coast');this.shots=null;this.ts=1;}}
+  if(st==='coast'&&this.stT>3.2&&(R.fin[0]&&R.fin[1]||this.stT>7)){this.rec.end=this.rec.len;this.rec.on=false;this.result();}}
+ idleI(st){const a=this.ia||(this.ia={st:0,thr:0,brk:0,hb:0});const e=this.race.p;let thr=0;if(this.blip>0){this.blip-=DT;thr=.8;}a.thr=thr;return a;}
+ onEvent(e){const v=this.v,c=this.src[e.w??0];if(e.t==='shift'&&!e.w)this.cam.kick=e.dir>0?(e.manual?e.q===2?1.3:.8:.35):.15;if(e.t==='go'&&this.race.launchQ===2)this.cam.kick=1.4;
+  if(e.t==='wall'&&!e.w)this.cam.hit(cl(e.v*.13,.1,1));if(e.t==='wall'&&c){v.fx.sparks(e.x,c.y+.05,e.z,c.vx*.7,.8,c.vz*.7,Math.min(26,6+e.v*3|0),c.y-c.zcg);}
+  if(e.t==='hit'){this.cam.hit(cl(e.v*.10,.1,.8));v.fx.sparks(e.x,this.src[0].y,e.z,this.src[0].vx*.8,.5,this.src[0].vz*.8,Math.min(16,4+e.v*2|0),this.src[0].y-this.src[0].zcg);}
+  if((e.t==='shift'&&e.dir>0&&e.rpm>5200)||e.t==='bov'){if(c&&Math.random()<.75){const cv=v.cars[e.w??0];if(cv&&cv.g.visible){const g=cv.geo.ex;const p=local(c,g[0],g[1],g[2]);for(let q=0;q<3;q++)v.fx.fire(p.x,p.y,p.z,-Math.cos(c.psi),.05,-Math.sin(c.psi),.30+.35*Math.random());this.popL=.09;}}}
+  if(e.t==='finish'){this.state==='race'&&(this.go('finish'),v.panels.finish(this));this.fT=0;this.fshot=this.finishShots();this.rec.end=this.rec.len+4;}
+  v.panels&&v.panels.ev(e,this);this.emit('ev',e);}
+ /** choose the camera and draw */
+ draw(dt){const v=this.v,st=this.state,C=this.src,a=C[0],b=C[1];const cam=this.cam;let mb=.34,cut=v.cut,eye=0,dof=null,focus=0,hideDrv=false,lb=0,cab=null;const P=this.post;const d=dt*this.ts;
+  const poses=C.map((c,i)=>{const L=this.shiftLever(i,c,d);return poseOf(c,this.ex||0,this.lamps(i,c));});
+  // pose first: driving views read the body matrix
+  const drive=st==='grid'||st==='race'||(st==='coast'&&0);if(drive&&(cam.mode==='hood'||cam.mode==='cockpit')&&v.cars[0])v.cars[0].pose(poses[0],0);
+  if(st==='title'){const t=this.time*.055;const R=7.2+Math.sin(t*2.1)*1.2;const m={x:(a.x+b.x)/2,y:a.y,z:(a.z+b.z)/2};const an=a.psi+.62+Math.sin(t)*.95;cam.p={x:m.x+Math.cos(an)*R,y:m.y+.55+Math.sin(t*1.3)*.35+.2,z:m.z+Math.sin(an)*R};cam.q={x:m.x+Math.cos(a.psi)*.2,y:m.y+.42,z:m.z+Math.sin(a.psi)*.2};cam.fov=36;cam.roll=0;cam.dof=[.0035,R];cam.safe(cam.p,a.s,.4,.35);}
+  else if(st==='garage'){const G=this.gv||(this.gv={an:.75,h:.95,r:5.6,y:.55,f:36,off:0,tan:.75,th:.95,tr:5.6,ty:.55,toff:0});for(const k of['an','h','r','y','off'])G[k]+=(G['t'+k]-G[k])*Math.min(1,dt*4);if(!G.hold)G.tan+=dt*.06;const an=a.psi+G.an;const cx=Math.cos(an),sx=Math.sin(an);cam.p={x:a.x+cx*G.r,y:a.y-a.zcg+G.h,z:a.z+sx*G.r};const o=G.off;cam.q={x:a.x-sx*o,y:a.y-a.zcg+G.y,z:a.z+cx*o};cam.fov=36;cam.roll=0;cam.dof=[.003,G.r];}
+  else if(st==='intro'){this.sT+=dt;let S=this.shots[this.si];if(!S||this.sT>S.t){this.si++;this.sT=0;cut=true;S=this.shots[this.si];if(!S){this.grid();return this.draw(dt);}S.on&&S.on();}cam.time+=dt;if(S.cab){v.cars[0].pose(poses[0],0);cab=S.cab(this.sT,dt,v.cars[0]);eye=2;mb=0;}else{cam.shot(S,this.sT,{a,b});eye=S.eye;mb=.2;}lb=.10;}
+  else if(st==='finish'){const w=this.race.winner;focus=w;if(this.fT<2.6){cam.time+=d;cam.shot(this.fshot,this.fT,{a:C[w],b:C[1-w]});lb=.10;mb=.35;}else{if(!this.fc2){this.fc2=1;cut=true;}cam.time+=d;cam.shot({t:3,f:SHOTS.nose().f},this.fT-2.6,{a:C[w]});cam.safe(cam.p,C[w].s,.4,.25);lb=.10;}}
+  else if(st==='coast'||st==='result'){this.fc2=0;const w=this.race.winner??0;focus=w;const c=C[w];const t=this.stT;cam.time+=d;const an=c.psi+.75+t*.05*(st==='result'?1:.6);const R=6.3;cam.p={x:c.x+Math.cos(an)*R,y:c.y+.40,z:c.z+Math.sin(an)*R};cam.q=local(c,0,.62,0);cam.fov=38;cam.roll=0;cam.dof=[.004,R];cam.safe(cam.p,c.s,.4,.35);lb=.10*(st==='coast'?1:0);mb=.35;}
+  else if(st==='replay'){focus=this.rf||0;if(this.rin){cam.mode='cockpit';v.cars[focus].pose(poses[focus],0);cam.drive(C[focus],v.cars[focus],dt,{});eye=2;}else{const c2=this.dir.step({a:C[focus],b:C[1-focus]},d,cam);cut=cut||c2;}lb=.105;mb=.6;}
+  else if(drive){cam.drive(a,v.cars[0],dt,{ex:this.ex||0,lookBack:this.lookBack});eye=cam.mode==='cockpit'?2:0;if(eye)mb=.24;hideDrv=cam.mode==='hood';}
+  v.cars.forEach((cv,i)=>{if(!cv)return;const on=eye&&i===(st==='replay'?focus:0);cv.u.uEye.value=on?(eye===2?-.20:-.35):-99;cv.parts.driver.visible=!(hideDrv&&i===0);});
+  v.look(cam.p,cam.q,cam.fov,cam.roll);{const film=(st==='replay'&&!this.rin)||st==='finish'||st==='coast'||st==='result';const c=C[focus]||a;v.veg.sight(film?cam.p:null,film?{x:c.x,y:c.y+.25,z:c.z}:null);}v.fx.U.uSmokeK.value=drive?.42:1;// while driving, his smoke must not hide the road
+  const U=v.post.U;P.lb+=(lb-P.lb)*Math.min(1,dt*7);if(cut&&lb&&P.lb<.01)P.lb=lb;U.lb.value=P.lb;U.dof.value.set(cam.dof[0],cam.dof[1],0,1);const spk=cl((a.spd-18)/32,0,1);const dr=drive?1:0;U.rad.value=dr*(spk*.062+(this.cam.kick>.02?this.cam.kick*.03:0))+P.rad;U.ca.value=.0015+P.ca+dr*spk*.003;{const w=dr*sm(33,52,a.spd)*(cam.mode==='cockpit'?.45:1);U.spd.value.set(w,this.time);}P.flash*=Math.exp(-dt*9);U.flash.value=P.flash;U.zone.value=P.zone;P.fade=Math.min(1,P.fade+dt*1.8);U.fade.value=P.fade*(this.fadeK??1);
+  // eyes adapt inside the tunnel
+  const cs=this.t?cam.p:0;const tin=sm(1712,1735,a.s)*(1-sm(1962,1984,a.s));this.ad=(this.ad||0)+((st==='race'||st==='replay'?tin:0)-(this.ad||0))*Math.min(1,dt*1.8);U.expo.value=v.tl.expo*(1+this.ad*(v.todN==='day'?1.1:v.todN==='dusk'?.45:.0));v.sh.uEmis.value=Math.max(v.P.emis,this.ad*.95);
+  if(d>0&&st!=='garage'&&st!=='title')C.forEach((c,i)=>{if(v.cars[i]&&v.cars[i].g.visible)v.fx.car(i,c,v.cars[i],d,{trail:v.sh.uNight.value>.2?(c.spd>9?sm(9,24,c.spd):0)*(v.todN==='night'?.75:.2)*(drive&&i===0?0:1):0});});
+  if(v.gauge&&(cam.mode==='cockpit'||eye))v.gauge.draw(a.rpm,a.spd*3.6*AR.show,a.sp.eng.red,cab&&!this.ng?0:a.gear,a.boost||0);
+  v.frame(poses,Math.max(d,1e-4),{cut,mb:this.o.mb===0?0:mb,focus,lod:st==='garage'||st==='title'?0:undefined,fullReflect:cut&&!this.o.fast,cabin:cab||cam.mode==='cockpit'&&(drive||(st==='replay'&&this.rin))?cab||this.cabI(C[st==='replay'?focus:0],st==='replay'?focus:0):null,game:st==='race'||st==='finish'||st==='coast'||st==='replay'||st==='intro'?this:null});}
+}
