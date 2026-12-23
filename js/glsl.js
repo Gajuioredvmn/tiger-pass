@@ -14,7 +14,7 @@ uniform vec3 cameraPosition;uniform mat4 viewMatrix;
 uniform vec3 uSunDir,uSunCol,uSH[9];uniform vec4 uLmSel;uniform vec3 uLampK;uniform float uNight,uTime,uEmis,uWetK;
 // street lamps follow the hour, tunnel lamps never go out
 vec3 lampK(float s){return max(uLampK,vec3(8.1)*(smoothstep(1690.,1703.,s)*smoothstep(1996.,1983.,s)));}
-uniform vec4 uFog;uniform vec3 uFogA,uFogB,uFogS;
+uniform vec4 uFog;uniform vec3 uFogA,uFogB,uFogS;uniform vec4 uSea;uniform vec3 uSeaA,uSeaS;uniform sampler2D uSeaT;
 uniform mat4 uHM[2];uniform vec4 uHP[2],uHC[2];uniform vec4 uTailP[2];uniform vec4 uTailK;uniform sampler2D uCookie;
 uniform mat4 uShM[2];uniform sampler2DShadow uShT;uniform vec4 uBlob[2],uBlobF[2];
 in highp vec3 vW;in highp float vZ;layout(location=0) out highp vec4 oC;
@@ -29,6 +29,12 @@ vec3 tails(vec3 P,vec3 N,vec3 alb){vec3 c=vec3(0.);for(int i=0;i<2;i++){float k=
 float carShadow(vec3 P){float s=1.;for(int i=0;i<2;i++){vec4 q=uShM[i]*vec4(P,1.);vec3 c=q.xyz;if(c.z<1.&&c.x>float(i)*.5+.004&&c.x<float(i)*.5+.496&&c.y>.004&&c.y<.996){float t=0.;const float e=.9/1024.;t+=texture(uShT,vec3(c.xy+vec2(-e,-e),c.z));t+=texture(uShT,vec3(c.xy+vec2(e,-e),c.z));t+=texture(uShT,vec3(c.xy+vec2(-e,e),c.z));t+=texture(uShT,vec3(c.xy+vec2(e,e),c.z));s*=t*.25;}}return s;}
 // contact shadow under each car (box ambient occlusion on the ground)
 float carAO(vec3 P){float a=1.;for(int i=0;i<2;i++){vec3 r=P-uBlob[i].xyz;if(dot(r,r)>30.)continue;vec2 f=uBlobF[i].xy;vec2 q=vec2(r.x*f.x+r.z*f.y,-r.x*f.y+r.z*f.x);vec2 d=max(abs(q)-vec2(1.72,.62),0.);float k=exp(-dot(d,d)*7.);a*=1.-.86*k*sat(1.-(abs(r.y)-.25)*1.2);}return a;}
-vec3 fogC(vec3 c,vec3 P){vec3 v=P-cameraPosition;float d=length(v);vec3 r=v/d;float y0=cameraPosition.y-uFog.z,dy=v.y;float k=dy/uFog.y;float f=abs(k)>.001?(1.-exp(-k))/k:1.;float t=uFog.x*exp(-max(y0,-60.)/uFog.y)*f*d;t+=d*uFog.w;t=1.-exp(-t);float s=max(dot(r,uSunDir),0.);vec3 a=mix(uFogA,uFogB,sat(r.y*3.+.25));a+=uFogS*(pow(s,5.)*.35+pow(s,40.)*.8);return mix(c,a,t);}
+// the sea of clouds that fills the valleys on both sides of the ridge: a heap of puffs in a texture (height, light by day, dusk, moon), met by walking down the line of sight
+vec4 seaT(vec2 q,float l){return textureLod(uSeaT,(q+uTime*vec2(1.1,.45))/1600.,l);}
+vec4 sea(vec3 r,float d,float yP){float Y=uSea.x,H=uSea.y,c=cameraPosition.y;if(r.y>-.0012&&c>Y+H)return vec4(0.);float t=c>Y+H?(Y+H-c)/r.y:0.;if(t>=d)return vec4(0.);float sl=max(-r.y,.02),l=0.;vec4 s;bool hit=false;
+ for(int i=0;i<13;i++){l=log2(max(t*.00058*(1.+.35/(sl+.05)),1.));s=seaT(cameraPosition.xz+r.xz*t,l);float h=c+r.y*t-(Y+(s.r-.5)*2.*H);if(h<1.5+t*.0012){hit=true;break;}t+=h/(sl+.75)*(1.+t*.00022);if(t>=d)return vec4(0.);}
+ float L=dot(s.gba,vec3(uLmSel.x,uLmSel.y,uLmSel.w)),g=max(dot(r,uSunDir),0.);L=mix(L,.55,smoothstep(1500.,9000.,t)*.6);vec3 a=uSeaA*(.52+.75*s.r)+uSeaS*(.10+.90*L)+uSeaS*.45*pow(g,7.)*(.4+.6*s.r);return vec4(a,(1.-exp(-(d-t)*uSea.w))*uSea.z*exp(-t*.000075));}
+vec3 fogC(vec3 c,vec3 P){vec3 v=P-cameraPosition;float d=length(v);vec3 r=v/d;if(uSea.z>0.&&P.y<uSea.x+uSea.y){vec4 w=sea(r,d,P.y);c=mix(c,w.rgb,w.a);}
+ float y0=cameraPosition.y-uFog.z,dy=v.y;float k=dy/uFog.y;float f=abs(k)>.001?(1.-exp(-k))/k:1.;float t=uFog.x*exp(-max(y0,-60.)/uFog.y)*f*d;t+=d*uFog.w;t=1.-exp(-t);float s=max(dot(r,uSunDir),0.);vec3 a=mix(uFogA,uFogB,sat(r.y*3.+.25));a+=uFogS*(pow(s,5.)*.35+pow(s,40.)*.8);return mix(c,a,t);}
 void fin(vec3 c,vec3 P){c=fogC(c,P);oC=vec4(min(max(c,0.),vec3(60.)),1./vZ);}
 `;

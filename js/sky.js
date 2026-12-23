@@ -2,11 +2,11 @@ import * as T from '../lib/three.module.min.js';
 import {VCOM,FCOM} from './glsl.js';
 // time-of-day presets. az = compass angle (deg, 0=+x east, 90=+z south) of the sun or moon
 export const TOD={
- day:{sky:'day',az:118,el:47,sun:[1.0,.92,.80],sunI:8.2,shK:2.5,skyK:1.0,exp:1.0,lm:[1,0,0,0],lamp:.0,night:0,emis:.12,fog:[.00020,150,420,.00001],fA:[.36,.46,.62],fB:[.26,.38,.60],fS:[.42,.36,.26],shift:0,
+ day:{sky:'day',az:118,el:47,sun:[1.0,.92,.80],sunI:8.2,shK:2.5,skyK:1.0,exp:1.0,lm:[1,0,0,0],lamp:.0,night:0,emis:.12,fog:[.00020,150,420,.00001],fA:[.36,.46,.62],fB:[.26,.38,.60],fS:[.42,.36,.26],sea:[448,66,.985,.030],sA:[.44,.53,.68],sS:[1.02,.97,.90],shift:0,
   grade:{sat:1.10,con:1.06,lift:[.0,.0,.0],tint:[1.015,1.0,.985]},bloom:.045,wet:[.12,.05,0,0]},
- dusk:{sky:'dusk',az:151,el:9.5,sun:[1.0,.50,.20],sunI:8.6,shK:1.15,skyK:.95,exp:1.12,lm:[0,1,0,0],lamp:.75,night:.55,emis:.8,fog:[.00042,130,410,.00002],fA:[.62,.43,.36],fB:[.34,.40,.52],fS:[1.35,.62,.24],shift:6,
+ dusk:{sky:'dusk',az:151,el:9.5,sun:[1.0,.50,.20],sunI:8.6,shK:1.15,skyK:.95,exp:1.12,lm:[0,1,0,0],lamp:.75,night:.55,emis:.8,fog:[.00042,130,410,.00002],fA:[.62,.43,.36],fB:[.34,.40,.52],fS:[1.35,.62,.24],sea:[450,68,.985,.030],sA:[.36,.33,.43],sS:[1.45,.72,.40],shift:6,
   grade:{sat:1.12,con:1.07,lift:[.004,.0,.006],tint:[1.03,.99,.97]},bloom:.07,wet:[.42,.17,0,0]},
- night:{sky:'night',az:62,el:38,sun:[.62,.76,1.0],sunI:.24,shK:2.7,skyK:1.15,exp:2.3,lm:[0,0,0,1],lamp:1,night:1,emis:1,fog:[.00036,120,400,.00002],fA:[.040,.040,.056],fB:[.012,.018,.036],fS:[.03,.04,.06],shift:0,
+ night:{sky:'night',az:62,el:38,sun:[.62,.76,1.0],sunI:.24,shK:2.7,skyK:1.15,exp:2.3,lm:[0,0,0,1],lamp:1,night:1,emis:1,fog:[.00036,120,400,.00002],fA:[.040,.040,.056],fB:[.012,.018,.036],fS:[.03,.04,.06],sea:[445,64,.97,.030],sA:[.016,.021,.036],sS:[.050,.064,.090],shift:0,
   grade:{sat:1.08,con:1.08,lift:[.0,.002,.006],tint:[.985,1.0,1.03]},bloom:.08,wet:[.78,.40,0,0]},
 };
 export const dirOf=(az,el)=>{const a=az*Math.PI/180,e=el*Math.PI/180;return new T.Vector3(Math.cos(e)*Math.cos(a),Math.sin(e),Math.cos(e)*Math.sin(a));};
@@ -22,5 +22,7 @@ export function makeSky(sh){
   float mr=smoothstep(.99985,.99990,s);vec3 lp=normalize(cross(uSunDir,vec3(0,1,0)));vec2 mu=vec2(dot(d,lp),dot(d,cross(lp,uSunDir)))*70.;c=mix(c,vec3(1.25,1.22,1.1)*(.62+.38*vns(mu*2.+4.)),mr);c+=vec3(.10,.14,.22)*(pow(max(s,0.),900.)*.9+pow(max(s,0.),60.)*.10);}
  else{c+=uDisc.rgb*(smoothstep(.99990,.99996,s)*uDisc.w*22.+pow(max(s,0.),1800.)*1.6+pow(max(s,0.),160.)*.16);}
  // below the horizon the panorama blends into the haze colour
- float b=smoothstep(2.5,-1.5,d.y*57.3);vec3 fg=uFogA+uFogS*(pow(max(s,0.),5.)*.35+pow(max(s,0.),40.)*.8);c=mix(c,fg,b*.85+.0);oC=vec4(min(max(c,0.),vec3(60.)),1./6000.);}`});
+ float b=smoothstep(2.5,-1.5,d.y*57.3);vec3 fg=uFogA+uFogS*(pow(max(s,0.),5.)*.35+pow(max(s,0.),40.)*.8);c=mix(c,fg,b*.85+.0);
+ if(uSea.z>0.&&d.y<-.0015){vec4 w=sea(d,60000.,-3000.);c=mix(fg,w.rgb,w.a);}
+ oC=vec4(min(max(c,0.),vec3(60.)),1./6000.);}`});
  const k=new T.Mesh(g,m);k.frustumCulled=false;k.renderOrder=50;k.matrixAutoUpdate=false;return{mesh:k,U};}

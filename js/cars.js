@@ -1,15 +1,15 @@
 // Car data. Dimensions, masses, gearing and engine curves follow real cars of the same class (1:1 scale); the cars themselves are original.
 const P=(...a)=>a;
 export const CARS={
- tsubame:{id:'tsubame',name:'TSUBAME RS16',cls:'FR・自然進氣 1.6',blurb:'945 公斤的輕量後驅。直線最慢，下坡過彎與煞車最快。',
+ tsubame:{id:'tsubame',name:'藍鵲 MAGPIE RS16',cls:'FR・自然進氣 1.6',blurb:'945 公斤的輕量後驅。直線最慢，下坡過彎與煞車最快。',
   L:4.215,W:1.655,H:1.300,wb:2.405,tf:1.400,tr:1.395,m:1010,front:.525,hcg:.46,Rw:.293,tw:.195,cda:.60,cl:.05,drive:'RWD',lock:40,
   eng:{type:'na4',idle:950,red:8200,lim:8600,inertia:.105,rpm:P(800,2000,3000,4000,5000,5800,6500,7200,7900,8400,8800),nm:P(92,118,132,146,160,169,168,163,153,140,118),fric:P(14,.0032),turbo:0},
   gears:[3.587,2.022,1.460,1.130,.920],fd:4.78,ps:172,nm:169,mu:1.215,brk:1.0,kf:31000,kr:27000,arbf:14500,arbr:9500,bias:.655,lsd:.45,sound:'na4'},
- kitsune:{id:'kitsune',name:'KITSUNE 20T',cls:'FR・渦輪 2.0',blurb:'渦輪後驅。中段爆發兇，渦輪遲滯要靠檔位撐住轉速。',
+ kitsune:{id:'kitsune',name:'雲豹 YUNBAO 20T',cls:'FR・渦輪 2.0',blurb:'渦輪後驅。中段爆發兇，渦輪遲滯要靠檔位撐住轉速。',
   L:4.520,W:1.755,H:1.265,wb:2.525,tf:1.505,tr:1.500,m:1290,front:.545,hcg:.455,Rw:.312,tw:.225,cda:.62,cl:.10,drive:'RWD',lock:42,
   eng:{type:'t4',idle:900,red:7300,lim:7600,inertia:.150,rpm:P(800,2000,3000,3800,4400,5200,6000,6600,7200,7600),nm:P(120,165,185,196,202,202,196,186,168,146),fric:P(18,.0038),turbo:.80,spool:3200,lag:.42},
   gears:[3.321,1.902,1.308,1.000,.759],fd:4.083,ps:295,nm:364,mu:1.20,brk:1.03,kf:41000,kr:35000,arbf:19000,arbr:12500,bias:.665,lsd:.55,sound:'t4'},
- okami:{id:'okami',name:'OKAMI GT-4',cls:'四驅・雙渦輪直六 2.6',blurb:'出彎牽引力最強的四驅直六，但重、推頭，下坡煞車要早。',
+ okami:{id:'okami',name:'黑熊 BLACKBEAR GT-4',cls:'四驅・雙渦輪直六 2.6',blurb:'出彎牽引力最強的四驅直六，但重、推頭，下坡煞車要早。',
   L:4.600,W:1.795,H:1.345,wb:2.615,tf:1.500,tr:1.505,m:1540,front:.570,hcg:.485,Rw:.320,tw:.245,cda:.68,cl:.12,drive:'AWD',split:.32,lock:36,
   eng:{type:'t6',idle:900,red:7800,lim:8100,inertia:.175,rpm:P(800,2000,3000,4000,4600,5400,6200,6800,7600,8100),nm:P(135,180,205,222,228,228,222,212,190,165),fric:P(24,.0044),turbo:.74,spool:3300,lag:.50},
   gears:[3.214,1.925,1.302,1.000,.752],fd:4.111,ps:345,nm:396,mu:1.20,brk:1.02,kf:50000,kr:42000,arbf:23000,arbr:16500,bias:.675,lsd:.50,sound:'t6'},

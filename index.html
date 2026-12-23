@@ -6,6 +6,7 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="css/ui.css"></head>
 <body><div id="app"><canvas id="c"></canvas><div id="ui"></div></div>
+<script>/* no 3D drawing in this browser: say so instead of a black page */try{if(!document.createElement('canvas').getContext('webgl2'))throw 0;}catch(e){document.getElementById('ui').innerHTML='<p style="position:absolute;inset:0;margin:auto;height:8em;padding:0 9%;text-align:center;font:600 17px/1.7 sans-serif;color:#ffe9b8">這個瀏覽器沒有開啟 3D 繪圖（WebGL 2），遊戲畫不出來。<br>請用最新版的 Chrome 或 Safari 再開一次。</p>';}</script>
 <script>/* phones: the first touch goes full screen and holds the picture sideways. iPhone Safari has no full screen for pages: add it to the home screen instead */
 (()=>{let d=0;const go=()=>{if(d||!matchMedia('(pointer:coarse)').matches||matchMedia('(display-mode:fullscreen),(display-mode:standalone)').matches||navigator.standalone)return;d=1;const r=document.documentElement,f=r.requestFullscreen||r.webkitRequestFullscreen;if(!f)return;try{Promise.resolve(f.call(r,{navigationUI:'hide'})).then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape')).catch(()=>{});}catch(e){}};addEventListener('pointerup',go,true);addEventListener('touchend',go,true);})();</script>
 <script type="module" src="js/main.js"></script></body></html>

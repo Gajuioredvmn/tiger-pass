@@ -2,7 +2,7 @@
 import * as T from '../lib/three.module.min.js';
 import {VCOM,FCOM} from './glsl.js';
 import {PAINTS} from './cars.js';
-const PLATE={tsubame:[0,736],kitsune:[256,736],okami:[512,736]};
+const PLATE={tsubame:[1040,0],kitsune:[1040,104],okami:[1040,208]};
 export const GEO={ // lamp / pivot positions in body space: x forward, y up, z right
  tsubame:{ax:1.2025,tr:1.395,R:.293,W:.195,head:[[1.83,.79,.50],[1.93,.325,.578]],tail:[-2.10,.735,.47],ex:[-2.28,.262,.470],cab:[.580,.838,1.262],pop:[1.700,.728]},
  kitsune:{ax:1.2625,tr:1.500,R:.312,W:.225,head:[[2.06,.533,.56]],tail:[-2.20,.735,.62],ex:[-2.36,.262,.505],cab:[.640,.832,1.22]},
@@ -61,7 +61,7 @@ export function carMaterials(sh,tex){
    else if(m==24||m==33){a=vec3(.10);sp=vec3(.42);ro=.38;if(m==33){a=uPaint.rgb*.8;sp=vec3(.05);ro=.3;}}
    else if(m==25){vec3 g=texture(uGauge,vU).rgb;a=g*.05;ro=.4;em+=g*mix(.55,1.35,uNight);}
    else if(m==26){a=vec3(.01);sp=vec3(0.);ro=.3;em+=min(env(reflect(-V,normalize(N+vec3(0.,.22,0.))),.25),vec3(2.2)/(1.+uNight*3.))*.42;}
-   else if(m==28){vec2 q=(uPl+vec2(vU.x*256.,vU.y*128.))/1024.;a=pow(texture(uSg,q).rgb,vec3(1.));ro=.35;em+=a*uLamp.z*.55;}
+   else if(m==28){vec2 q=(uPl+vec2(vU.x*192.,vU.y*96.))/1280.;a=pow(texture(uSg,q).rgb,vec3(1.));ro=.35;em+=a*uLamp.z*.55;}
    else if(m==29){a=vec3(.028,.032,.045);ro=.9;}else if(m==30){a=vec3(.42,.24,.16);ro=.6;}else if(m==31){a=vec3(.010);ro=.55;}else if(m==32){a=vec3(.05,.03,.02);ro=.7;}
    else if(m==34){vec2 w=vec2(vO.x+vO.z,vO.x-vO.z)*50.;float q=step(.5,fract((floor(w.x)+floor(w.y))*.5));a=mix(vec3(.010),vec3(.026),q);ro=.3;cc=.8;}
    else if(m==35){a=vec3(.7);ro=.25;}
