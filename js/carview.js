@@ -169,7 +169,7 @@ export function carMaterials(sh,tex){
        float shoulder=smoothstep(.44,.89,vO.y);
        float glint=pow(1.-abs(clamp(R.y-.29,-1.,1.)),14.);
        coat+=vec3(.73,.84,1.)*glint*side*(.6+1.55*shoulder)*sky*mix(1.,.20,uNight);
-       c*=mix(.48,1.04,smoothstep(.08,.77,vO.y))*mix(.67,1.,ao);
+       c*=mix(.38,1.08,smoothstep(.08,.77,vO.y))*mix(.49,1.,ao);
        c+=vec3(.045,.057,.076)*side*shoulder*sky*mix(1.,.16,uNight)*(.28+fr);
 
      }
@@ -191,7 +191,12 @@ export function carMaterials(sh,tex){
      float rim=pow(1.-sat(nv),3.);
      vec3 rear=normalize(R+.016*(N-R*dot(N,R)));
      c+=env(rear,.105)*(.037+.105*rim)*vec3(.72,.91,1.);
-     al+=.12*rim;
+     // Curved sky band over the reflected landscape.
+     float arc=R.y-.24+.17*vO.z*vO.z+.07*vO.x;
+     float gleam=exp(-abs(arc)*14.)+.36*exp(-abs(arc-.055)*90.);
+     c+=env(R,.035)*(.084+.14*rim);
+     c+=vec3(.32,.60,.84)*(.057+.29*gleam)*rl.y*(1.-.91*uNight);
+     al+=.055+.12*rim;
      float horizon=1.-smoothstep(.0,.15,abs(R.y-.12));
      c+=vec3(.085,.15,.22)*(.25+horizon)*(.48+F)*(1.-.73*uNight);
      float upper=smoothstep(.82,1.33,vO.y);

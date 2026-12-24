@@ -118,7 +118,7 @@ void main(){float padLight=0.;vec3 p=position.xyz*sc,n=aN.xyz;if(mk>.5){p=mix(p,
    }
  }
  vP=c.xyz;vL=p;vec3 nn=mat3(modelMatrix)*n;vN=mat3(uCab)*nn;vC=pow(aC.rgb,vec3(2.2));int q=int(aC.a*255.+.5);vG=float(q>>4)/15.;vM=q&15;vU=aU*us;vAo=mix(position.w/255.,.92,padLight);place((uCab*c).xyz);}`;
-const FS=FCOM+`uniform samplerCube uEnv;uniform sampler2D uFace,uMir;uniform mat3 uInv;uniform vec3 uSunL,uB0,uB1,uT0,uT1,uRoad,uPaint;uniform vec4 uK;/* sun on road, sky open, lamp glow, brake glow */ uniform float uMip;uniform vec4 uTrk,uTrk2;uniform sampler2D uLMs,uLMa,uLM2;
+const FS=FCOM+`uniform mat4 modelMatrix;uniform samplerCube uEnv;uniform sampler2D uFace,uMir;uniform mat3 uInv;uniform vec3 uSunL,uB0,uB1,uT0,uT1,uRoad,uPaint;uniform vec4 uK;/* sun on road, sky open, lamp glow, brake glow */ uniform float uMip;uniform vec4 uTrk,uTrk2;uniform sampler2D uLMs,uLMa,uLM2;
 vec2 luv(vec3 g){float s=uTrk.w+g.x*uTrk2.x+g.z*uTrk2.y,d=uTrk2.z-g.x*uTrk2.y+g.z*uTrk2.x;float r=floor(s/512.);return vec2((s-r*512.)/512.,(r*113.+56.5+clamp(d,-13.8,13.8)*4.)/1024.);}
 in vec3 vN,vC,vP,vL;in vec2 vU;in float vAo;flat in float vG;flat in int vM;
 float box1(float x,float a,float b,float e){return smoothstep(a-e,a+e,x)*(1.-smoothstep(b-e,b+e,x));}
@@ -160,9 +160,25 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
    }
  }
  else if(vM==1){
-   float brush=vns(vL.xy*vec2(18.,284.)+vL.z*36.)-.5;
-   sp=(a*1.24+.067)*(1.+.32*brush*detail);
-   a*=.22;ro=clamp(ro+.11*brush*detail,.18,.39);
+   // Hairline finish in part space. Filter each pitch before it aliases.
+   vec3 faceN=transpose(mat3(modelMatrix))*localN;
+   vec3 axis=abs(faceN.x)<.85?vec3(1,0,0):vec3(0,0,1);
+   vec3 groove=normalize(cross(faceN,axis));
+   vec3 along=normalize(cross(groove,faceN));
+   vec2 uv=vec2(dot(vL,along),dot(vL,groove));
+   float pitch=footprint*320.;
+   float fine=1.-smoothstep(.35,1.1,pitch);
+   float brush=(vns(uv*vec2(11.,305.))-.5)*(1.-smoothstep(.7,1.65,pitch));
+   brush+=(vns(uv*vec2(32.,815.))-.5)*fine;
+   mat3 basis=transpose(uInv)*mat3(modelMatrix);
+   N=normalize(N+.17*brush*(basis*groove));
+   vec3 T=normalize(basis*along);
+   float sheen=dot(reflect(-V,N),T);
+   float ribbon=exp(-13.*sheen*sheen);
+   sp=(a*1.35+.085)*(1.+.78*brush);
+   a*=.19;ro=clamp(ro+.21*brush,.16,.36);
+   em+=vec3(.76,.88,1.)*ao*(.10+.90*ribbon)*(.19+.31*brush)
+       *mix(1.,.23,uNight)*(.32+min(sp.r,1.));
  }
  else if(vM==3){
    float weave=sin((vL.x+vL.y)*1250.)*sin((vL.x-vL.y+vL.z)*1120.);
@@ -194,7 +210,7 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
    float window=1.-smoothstep(.02,.30,abs(reflected.y-.24));
    float matte=vM==1?.136:(vM==2?.048:(vM==0?.026:.006));
    c+=skyFill*window*matte*(.24+.76*rim)*ao;
-   c*=mix(.66,1.04,smoothstep(-.47,-.12,vP.y))*mix(.68,1.,ao);
+   c*=mix(.49,1.09,smoothstep(-.47,-.12,vP.y))*mix(.42,1.,ao);
    c+=a*vec3(.48,.12,.035)*uNight*ao*sat(-vP.z);
  }
  c+=em;if(inside<.5){c+=beams(vW,N,V,a,.5);c=fogC(c,vW);}oC=vec4(min(max(c,0.),vec3(40.)),-1./vZ);}`;
@@ -221,10 +237,10 @@ function cabinGlass(W,uniforms){
   blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,
   vertexShader:VCOM+`
    uniform mat4 uCab;in vec3 position,normal;in vec2 uv;
-   out vec3 n;out vec2 st;
-   void main(){n=mat3(uCab)*normal;st=uv;place((uCab*vec4(position,1.)).xyz);}`,
+   out vec3 n,point;out vec2 st;
+   void main(){n=mat3(uCab)*normal;point=position;st=uv;place((uCab*vec4(position,1.)).xyz);}`,
   fragmentShader:FCOM+`
-   in vec3 n;in vec2 st;uniform mat3 uInv;uniform samplerCube uEnv;uniform float uMip;
+   in vec3 n,point;in vec2 st;uniform mat3 uInv;uniform samplerCube uEnv;uniform float uMip;
    void main(){
     vec3 V=normalize(cameraPosition-vW);
     vec3 N=normalize(n+transpose(uInv)*vec3(.105*(st.x-.5),.044*(st.y-.5),0.));
@@ -233,16 +249,33 @@ function cabinGlass(W,uniforms){
     vec3 local=uInv*ray;
     vec2 edge=min(st,1.-st)*vec2(1.55,.60);
     float d=min(edge.x,edge.y);
-    float seal=1.-smoothstep(.009,.033,d);
-    float lip=1.-smoothstep(.001,.004,abs(d-.024));
-    float band=smoothstep(.68,1.,st.y);
-    float fresnel=.035+.16*grazing;
-    vec3 sky=min(textureLod(uEnv,ray,.29*uMip).rgb,vec3(1.4));
-    // A soft secondary reflection from the dashboard and laminated edge.
-    float dash=1.-smoothstep(.0,.12,abs(local.z-.38+.06*local.x));
-    vec3 cool=vec3(.42,.76,.84);
-    vec3 ink=sky*fresnel+cool*(.008+.034*band+.025*dash+.115*lip)*(1.-.87*uNight);
-    float opacity=.048+.14*grazing+.22*band+.32*seal;
+    float seal=1.-smoothstep(.012,.048,d);
+    float lip=1.-smoothstep(.001,.005,abs(d-.037));
+    float inner=1.-smoothstep(.001,.0035,abs(d-.045));
+    float band=smoothstep(.60,.98,st.y);
+    float side=step(.8,abs((uInv*n).x));
+    float shoulder=smoothstep(.26,.76,abs(local.x));
+    float day=1.-.85*uNight;
+    vec3 cool=vec3(.38,.76,.90);
+    // Project the demister grille and dash lip onto the tilted windscreen.
+    vec3 dash=point+local*((point.y+.205)/max(-local.y,.15));
+    float z=dash.z+1.035-.062*pow(abs(dash.x-.25),2.);
+    float vent=(1.-smoothstep(.019,.028,abs(z)))*(1.-smoothstep(.25,.27,abs(dash.x-.24)));
+    float slots=.5+.5*cos(dash.x*245.);
+    float ledge=1.-smoothstep(.003,.012,abs(z-.05));
+    float front=(1.-side)*(1.-smoothstep(.25,.56,st.y));
+    float dashLight=front*(.095*ledge+.065*vent*slots);
+    // Reflections of the opposite window and passing scenery, strongest
+    // at the sides. Two separated highlights trace the laminated surface.
+    vec3 outside=normalize(ray+vec3(0.,.86*(1.-side),0.));
+    vec3 sky=min(textureLod(uEnv,outside,.16*uMip).rgb,vec3(1.7));
+    float angle=.61*local.x+.32*st.y+.12*local.z;
+    float strip=abs(abs(angle)-.434);
+    float gleam=exp(-strip*27.)+.47*exp(-abs(strip-.034)*175.);
+    float reflected=.026+.073*shoulder+.07*side+.22*grazing;
+    vec3 ink=sky*reflected+cool*day*(.010+.074*band+.25*lip+.10*inner
+      +dashLight+gleam*(.025+.105*shoulder+.13*side));
+    float opacity=.071+.14*grazing+.31*band+.40*seal+.035*shoulder+front*vent*.09;
     oC=vec4(ink,opacity);
    }`});
  const mesh=new T.Mesh(geo,mat);mesh.frustumCulled=false;mesh.renderOrder=20;
