@@ -68,9 +68,9 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
   vec3 N0=normalize(vN);vec3 tg=normalize(cross(N0,vec3(0.,0.,1.)));vec2 g=(q.xy*2.-1.)*(.55+.19*closeUp-.25*pw);vec3 N=normalize(N0+vec3(g.x,0.,-g.y)*.6);
   vec3 V=normalize(cameraPosition-vW);vec3 l2=texture(uLM2,vL).rgb;float ao=texture(uLMa,vL).r,sn=dap(texture(uLMs,vL).r,vW,vZ);float cs=carShadow(vW);float bl=carAO(vW);
   // dry, coarse tarmac: it never shows a picture of what is above it. Only looking far along it, a faint broad sheen of the sky
-  vec3 c=a*shI(N)*ao*bl;c+=uSunCol*sn*cs*lit(uSunDir,N,V,a,ro,.035);
+  vec3 c=a*shI(N)*ao*bl;c+=uSunCol*sn*cs*mix(.28,1.,smoothstep(.015,.22,bl))*lit(uSunDir,N,V,a,ro,.035);
   float fr=pow(1.-sat(dot(N0,V)),5.);c+=shI(normalize(reflect(-V,N0)+N0*.7))*fr*(.086+.043*wt+.065*inset)*(1.-.5*ro)*ao*bl;
-  c+=l2*l2*lampK(vSD.x)*(a/PI*2.2+fr*.015)*bl;c+=beams(vW,N,V,a,ro)+tails(vW,N0,a);fin(c,vW);}`});
+  c+=l2*l2*lampK(vSD.x)*(a/PI*2.2+fr*.015)*bl;c+=(beams(vW,N,V,a,ro)+tails(vW,N0,a))*smoothstep(.0,.36,bl);fin(c,vW);}`});
  const strip=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,side:T.DoubleSide,vertexShader:VS,fragmentShader:FCOM+SURF+GROUND+`in vec3 vN;in vec3 vSD;flat in int vM;
  void main(){vec2 vL=lmUV(vSD.xy);float s=vSD.x,d=vSD.y,h=vSD.z;vec3 n=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(dot(n,V)<0.&&vM!=2)n=-n;vec3 N=n,a;float ro=.9;vec3 l2=texture(uLM2,vL).rgb;float ao=texture(uLMa,vL).r;
   vec3 T1=normalize(vec3(dFdx(vW)*dFdy(s)-dFdy(vW)*dFdx(s)));vec2 uv=vec2(s,-h);float n1=vns(vec2(s*.21,h*.6)),n2=vns(vec2(s*1.3,h*1.7)),dk=1.;

@@ -13,7 +13,13 @@ export class Rig{
   this.pc=new T.PerspectiveCamera(74,2,.2,200);this.cube=new T.WebGLCubeRenderTarget(cube,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});this.cc=new T.CubeCamera(.3,380,this.cube);this.cc.coordinateSystem=ren.coordinateSystem;this.cc.updateCoordinateSystem();this.cc.children.forEach(c=>{c.layers.set(1);});this.base=new T.WebGLCubeRenderTarget(32,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});this.face=0;this.mips=Math.log2(cube)-1.2;this.first=true;}
  head(i,cv,on,k=1){const sh=this.sh,p=sh.uHP.value[i],c=sh.uHC.value[i];if(!on){c.w=0;return;}const h=cv.geo.head[0];const w=new T.Vector3(h[0]+.12,h[1]+.02,0).applyMatrix4(cv.body.matrixWorld),d=new T.Vector3(1,-.030,0).transformDirection(cv.body.matrixWorld);this.pc.position.copy(w);this.pc.up.set(0,1,0);this.pc.lookAt(w.x+d.x,w.y+d.y,w.z+d.z);this.pc.updateMatrixWorld();this.pc.matrixWorldInverse.copy(this.pc.matrixWorld).invert();sh.uHM.value[i].multiplyMatrices(this.pc.projectionMatrix,this.pc.matrixWorldInverse);p.set(w.x,w.y,w.z,0);c.set(1,.93,.82,4300*k*(.16+.84*Math.pow(sh.uNight.value,2.2)));}
  tail(i,cv,k){const g=cv.geo.tail;const w=new T.Vector3(g[0]-.25,g[1]-.1,0).applyMatrix4(cv.body.matrixWorld);this.sh.uTailP.value[i].set(w.x,w.y,w.z,0);this.sh.uTailK.value.setComponent(i,k);}
- blob(i,cv,hw=0){const g=cv.g,b=this.sh.uBlob.value[i];b.set(g.position.x,g.position.y+.02,g.position.z,0);const a=-g.rotation.y;this.sh.uBlobF.value[i].set(Math.cos(a),Math.sin(a),0,0);}
+ blob(i,cv){
+  // Wheel centres already include body roll, track adjustment and suspension travel.
+  for(let j=0;j<4;j++){
+   const hub=cv.wheels[j].g.position;
+   this.sh.uContact.value[4*i+j].set(hub.x,hub.y-cv.geo.R,hub.z,cv.geo.W);
+  }
+  const g=cv.g,b=this.sh.uBlob.value[i];b.set(g.position.x,g.position.y+.02,g.position.z,0);const a=-g.rotation.y;this.sh.uBlobF.value[i].set(Math.cos(a),Math.sin(a),0,0);}
  shadows(cars){const r=this.r,L=this.sh.uSunDir.value;r.setRenderTarget(this.rt);r.setClearColor(0xffffff,1);this.rt.scissorTest=false;this.rt.viewport.set(0,0,2048,1024);r.setRenderTarget(this.rt);r.clear(true,true,false);cars.forEach((cv,i)=>{if(!cv)return;const p=cv.g.position;const c=this.cam;c.position.set(p.x+L.x*20,p.y+.6+L.y*20,p.z+L.z*20);c.up.set(0,1,0);c.lookAt(p.x,p.y+.6,p.z);c.updateMatrixWorld();c.updateProjectionMatrix();const M=this.sh.uShM.value[i];M.set(.25,0,0,.25+i*.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1);M.multiply(c.projectionMatrix).multiply(c.matrixWorldInverse.copy(c.matrixWorld).invert());this.rt.viewport.set(i*1024,0,1024,1024);r.setRenderTarget(this.rt);cv.shadow(true);const par=cv.g.parent;this.sc.children=[cv.g];r.render(this.sc,c);this.sc.children=[];cv.g.parent=par;cv.shadow(false);});}
  // one face per frame keeps reflections moving for a sixth of the cost
  // plain sky cube for the other car while the live cube is being drawn

@@ -26,6 +26,14 @@ const CAR_F=`
 uniform samplerCube uEnv;uniform sampler2D uSg,uGauge;uniform sampler2D uLMs,uLMa,uLM2;uniform vec4 uTrk,uTrk2;uniform vec4 uPaint,uPaint2;uniform vec3 uRim;uniform vec4 uLamp,uLamp2;uniform vec4 uOpt;uniform vec2 uPl;uniform float uMip,uSelf,uDisc,uEye,uRow;uniform vec4 uCab,uDk,uBd;uniform sampler2D uDec;
 in vec4 vN;in vec3 vO;in vec3 vON;flat in int vM;in vec2 vU;
 vec3 env(vec3 r,float l){vec3 c=textureLod(uEnv,r,l*uMip).rgb;float m=max(c.r,max(c.g,c.b));return c*(min(m,mix(9.,3.2,uNight))/max(m,.001));}
+// The probe is one metre above the axle midpoint. Approximate nearby
+// scenery by a sphere, blending to infinite distance for the sky.
+vec3 probeRay(vec3 p,vec3 r){
+ vec3 dp=p-uTrk.xyz-vec3(0.,1.,0.);
+ float b=dot(dp,r);
+ float t=sqrt(max(64.-dot(dp,dp)+b*b,0.))-b;
+ return mix(normalize(dp+r*t),r,smoothstep(.05,.63,r.y));
+}
 // sunlight through the trees, looked up where this point's shadow would land on the road
 vec4 roadLight(vec3 P){if(uOpt.w>.5)return vec4(1.,1.,0.,0.);vec3 g=P-uTrk.xyz;float h=max(g.y,0.);vec3 q=g-uSunDir*(h/max(uSunDir.y,.12));float s=uTrk.w+q.x*uTrk2.x+q.z*uTrk2.y,d=uTrk2.z-q.x*uTrk2.y+q.z*uTrk2.x;float r=floor(s/512.);float sn=texture(uLMs,vec2((s-r*512.)/512.,(r*113.+56.5+clamp(d,-13.8,13.8)*4.)/1024.)).r;s=uTrk.w+g.x*uTrk2.x+g.z*uTrk2.y;d=uTrk2.z-g.x*uTrk2.y+g.z*uTrk2.x;r=floor(s/512.);vec2 u=vec2((s-r*512.)/512.,(r*113.+56.5+clamp(d,-13.8,13.8)*4.)/1024.);return vec4(dap(sn,P,0.),texture(uLMa,u).r,0.,0.);}
 vec3 lampLight(vec3 P){vec3 g=P-uTrk.xyz;float s=uTrk.w+g.x*uTrk2.x+g.z*uTrk2.y,d=uTrk2.z-g.x*uTrk2.y+g.z*uTrk2.x;float r=floor(s/512.);vec3 l=texture(uLM2,vec2((s-r*512.)/512.,(r*113.+56.5+clamp(d,-13.8,13.8)*4.)/1024.)).rgb;return l*l*lampK(s);}
@@ -167,34 +175,40 @@ export function carMaterials(sh,tex){
    if(nl>0.){vec3 H=normalize(L+V);float nh=sat(dot(N,H)),al=ro*ro;float F=pow(1.-sat(dot(L,H)),5.);vec3 s=(sp+(1.-sp)*F)*min(ggx(nh,al)*vis(nl,nv,al),4.);c+=uSunCol*sn*nl*(a/PI+s);if(cc>0.)c+=uSunCol*sn*nl*cc*(.05+.95*F)*min(ggx(nh,.026)*vis(nl,nv,.08),5.)*.45;}
    float fr=pow(max(1.-nv,0.),5.);float so=mix(sat(ao*1.5-.15),1.,.15);c+=env(R,ro*1.05)*(sp+(max(vec3(1.-ro),sp)-sp)*fr)*so*(m==3?0.:1.)*(1.-.72*inn);if(cc>0.){
      bool paint=m==0||m==1;
-     vec3 coat=env(R,paint?max(.015,ro-.27):.025);
+     vec3 coat=env(probeRay(vW,R),paint?max(.015,ro-.27):.025);
      if(paint){
        // A broad sky reflection and a narrow horizon line trace curved fenders.
        // Flakes below the clear coat use object coordinates, not screen noise.
        vec2 enamel=vO.xy+vO.z*vec2(.53,.87);
        float flake=vns(enamel*182.)-.5;
-       float micro=1.-smoothstep(1.4,6.5,vZ);
+       float micro=1.-smoothstep(1.4,5.5,vZ);
        float pearl=pow(sat(dot(R,L)),12.)*sn;
        coat+=uSunCol*pearl*(.26+1.5*micro*max(flake,0.));
        c*=1.+flake*micro*.16;
        float skyBand=smoothstep(-.16,.24,R.y);
        float streak=1.-smoothstep(.012,.105,abs(R.y-.115));
-       coat+=vec3(.66,.81,1.)*(.72*skyBand+1.6*streak)*sky*mix(1.,.24,uNight);
+       // Preserve dark reflected trees against the sky, especially on pale paint.
+       float openSky=smoothstep(.10,1.35,dot(coat,vec3(.21,.72,.07)));
+       coat+=vec3(.66,.81,1.)*(.43*skyBand+1.25*streak)*(.32+.68*openSky)*sky*mix(1.,.24,uNight);
        float side=smoothstep(.35,.92,abs(vON.z));
        float shoulder=smoothstep(.44,.89,vO.y);
+       // Diffuse road bounce along the lower valance instead of a mirror-white strip.
+       float sill=1.-smoothstep(.18,.51,vO.y);
+       coat=mix(coat,min(coat,vec3(.45,.39,.34)),sill);
+       fr*=1.-.72*sill;
        float glint=pow(1.-abs(clamp(R.y-.29,-1.,1.)),14.);
        coat+=vec3(.73,.84,1.)*glint*side*(.6+1.55*shoulder)*sky*mix(1.,.20,uNight);
        c*=mix(.38,1.08,smoothstep(.08,.77,vO.y))*mix(.49,1.,ao);
        c+=vec3(.045,.057,.076)*side*shoulder*sky*mix(1.,.16,uNight)*(.28+fr);
 
      }
-     c=c*(1.-cc*(.05+.60*fr))+coat*cc*(.081+.88*fr)*so*mix(.55,1.,sky);
+     c=c*(1.-cc*(.05+.60*fr))+coat*cc*(.105+.84*fr)*so*mix(.55,1.,sky);
    }
    vec3 ll=lampLight(vW)*ik;c+=ll*(a/PI*2.2+(sp+.04*cc)*.35)*(.35+.65*sat(N.y))*ao;
    c+=carBeams(N,V,a,ro,cc)*(1.-.94*inn);
    c=fogC(c+em,vW);oC=vec4(min(max(c,0.),vec3(60.)),-1./vZ);}`});
   const glass=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:u,transparent:true,depthWrite:false,side:T.FrontSide,vertexShader:CAR_V,fragmentShader:FCOM+CAR_F+`
-  void main(){vec3 N=normalize(vN.xyz);vec3 V=normalize(cameraPosition-vW);if(dot(N,V)<0.)N=-N;float nv=dot(N,V)+.001;float F=.045+.955*pow(max(1.-nv,0.),5.);vec4 rl=roadLight(vW);float sn=rl.x;vec3 R=reflect(-V,N);vec3 c=env(R,.02)*F*1.15;float nl=dot(N,uSunDir);if(nl>0.){vec3 H=normalize(uSunDir+V);c+=uSunCol*sn*nl*F*min(ggx(sat(dot(N,H)),.004),300.)*.12;}
+  void main(){vec3 N=normalize(vN.xyz);vec3 V=normalize(cameraPosition-vW);if(dot(N,V)<0.)N=-N;float nv=dot(N,V)+.001;float F=.045+.955*pow(max(1.-nv,0.),5.);vec4 rl=roadLight(vW);float sn=rl.x;vec3 R=probeRay(vW,reflect(-V,N));vec3 c=env(R,.02)*F*1.15;float nl=dot(N,uSunDir);if(nl>0.){vec3 H=normalize(uSunDir+V);c+=uSunCol*sn*nl*F*min(ggx(sat(dot(N,H)),.004),300.)*.12;}
    c+=carBeams(N,V,vec3(0.),.3,1.);float al=vM==5?.10:mix(.46,.75,smoothstep(.80,1.26,vO.y));if(vM==5){
     float cut=.5+.5*sin(vO.z*480.);
     float glint=1.-smoothstep(.001,.007,abs(vO.y-(uRow<1.5?.563:.652)));
@@ -209,7 +223,10 @@ export function carMaterials(sh,tex){
      // Curved sky band over the reflected landscape.
      float arc=R.y-.24+.17*vO.z*vO.z+.07*vO.x;
      float gleam=exp(-abs(arc)*14.)+.36*exp(-abs(arc-.055)*90.);
-     c+=env(R,.035)*(.084+.14*rim);
+     c+=env(R,.035)*(.115+.18*rim);
+     // Thin edge of the sky reflected in the curved glazing.
+     float edgeLight=1.-smoothstep(.0,.026,abs(arc+.017));
+     c+=vec3(.13,.19,.22)*edgeLight*rl.y*(1.-uNight)*(.22+rim);
      c+=vec3(.32,.60,.84)*(.057+.29*gleam)*rl.y*(1.-.91*uNight);
      al+=.055+.12*rim;
      float horizon=1.-smoothstep(.0,.15,abs(R.y-.12));

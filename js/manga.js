@@ -52,7 +52,7 @@ void main(){vec2 a=P0.xy,b=P0.zw,c=P1.xy,d=P1.zw;float e=min(min(ed(vP,a,b),ed(v
   vec2 u=(vT-.5)/sh.z+.5+sh.xy;vec4 t=texture(tA,rc.xy+clamp(u,.002,.998)*rc.zw);
   // u follows the uncropped drawing, so eyelids stay registered through
   // every pan, punch-in and mirror crop. Cover the iris rather than scaling it.
-  if(dl.y>0.){
+  if(dl.w==0.&&dl.y>0.){
     float x=min(u.x,1.-u.x);
     bool rival=dl.z==1.;
     bool shock=dl.z==2.;
@@ -78,6 +78,19 @@ void main(){vec2 a=P0.xy,b=P0.zw,c=P1.xy,d=P1.zw;float e=min(min(ed(vP,a,b),ed(v
   else if(bg.x<3.5){float y=vT.y;vec2 z=mat2(.7071,-.7071,.7071,.7071)*(vP/5.);float rr=sqrt(mix(.55,.0,sat(y*1.25)))*.75;g=mix(vec3(1.),vec3(.05),smoothstep(rr+.12,rr-.12,length(fract(z)-.5)));}
   else g=vec3(.03);
   k=mix(g,t.rgb,t.a);if(sh.w>.5)k=1.-k;
+  // Lines wrap around the car in a drift, and stream straight past it in a duel.
+  if(abs(dl.w)>.5){
+    vec2 uv=vT-.5;
+    float dir=sign(dl.w),drift=1.-step(1.5,abs(dl.w));
+    float across=uv.y+.16*dir*uv.x+drift*.73*uv.x*uv.x;
+    float lane=across*83.;
+    float seed=h1(floor(lane)+17.);
+    float phase=fract(dir*uv.x*.82+seed*5.-floor(dl.y*14.)*.094);
+    float tail=smoothstep(.04,.68,phase)*(1.-smoothstep(.69,.94,phase));
+    float mask=smoothstep(.28,.55,length(uv*vec2(.92,1.2)));
+    float stroke=1.-smoothstep(.02,.06+.31*tail,abs(fract(lane)-.5));
+    k=mix(k,vec3(step(.63,seed)),mask*stroke*tail*.92);
+  }
   // Two ink colours identify the rivals even in the rear-view mirror.
   if(abs(dl.x)>.5){
     vec3 accent=dl.x>0.?vec3(1.,.21,.055):vec3(.02,.69,.95);
@@ -143,6 +156,6 @@ export class Manga{
  draw(list,w,h,fr=4,gut=4){for(const p of list)if(p.tail)this.tailTo(p,w,h);const V=this.pm;for(let i=0;i<V.length;i++){const p=list[i],q=V[i];q.visible=!!p;if(!p)continue;const a=q.geometry.attributes.position.array,P=p.poly,u=q.material.uniforms;const cx=(P[0]+P[2]+P[4]+P[6])/4,cy=(P[1]+P[3]+P[5]+P[7])/4;const g=1+(gut+3)/Math.min(Math.abs(P[2]-P[0])+1,Math.abs(P[7]-P[1])+1)*2.4;
    // texture coordinates come from the panel's bounding box so the picture is not sheared
    const x0=Math.min(P[0],P[6]),x1=Math.max(P[2],P[4]),y0=Math.min(P[1],P[3]),y1=Math.max(P[5],P[7]);const uv=q.geometry.attributes.uv.array;const W=x1-x0,H=y1-y0,A=W/H,TA=p.dial?A:p.wide?2.75:p.big?1280/592:704/512;for(let j=0;j<4;j++){const x=cx+(P[j*2]-cx)*g,y=cy+(P[j*2+1]-cy)*g;a[j*3]=x;a[j*3+1]=y;let s=(x-x0)/W-.5,t=.5-(y-y0)/H;if(A>TA)t*=TA/A;else s*=A/TA;uv[j*2]=s+.5;uv[j*2+1]=t+.5;}
-   q.geometry.attributes.position.needsUpdate=true;q.geometry.attributes.uv.needsUpdate=true;u.scr.value.set(w,h);if(p.big){u.rc.value.set(0,0,1,1);u.tA.value=this.big.texture;}else{this.rc(p.tile,u.rc.value);u.tA.value=this.atlas.texture;}u.P0.value.set(P[0],P[1],P[2],P[3]);u.P1.value.set(P[4],P[5],P[6],P[7]);const b=p.bg||[1,.5,.5,0];u.bg.value.set(...b);u.st.value.set(p.alpha??1,p.flash||0,p.seed||0,TA);u.fr.value.set(p.fr??fr,p.gut??gut);u.sh.value.set(p.pan?p.pan[0]:0,p.pan?p.pan[1]:0,p.zoom||1,p.inv?1:0);u.dl.value.set(p.accent||0,p.blink||0,p.row||0,0);if(p.dial){const d=p.dial,an=r=>(222-264*cl(r/d.max,0,1.02))*rad;u.bg.value.x=p.round?6:5;u.dl.value.set(an(d.rpm),d.tgt>300?an(d.tgt):-99,264*rad*.05*d.tgt/d.max,A);u.tD.value=this.face(d.max,d.red);}}
+   q.geometry.attributes.position.needsUpdate=true;q.geometry.attributes.uv.needsUpdate=true;u.scr.value.set(w,h);if(p.big){u.rc.value.set(0,0,1,1);u.tA.value=this.big.texture;}else{this.rc(p.tile,u.rc.value);u.tA.value=this.atlas.texture;}u.P0.value.set(P[0],P[1],P[2],P[3]);u.P1.value.set(P[4],P[5],P[6],P[7]);const b=p.bg||[1,.5,.5,0];u.bg.value.set(...b);u.st.value.set(p.alpha??1,p.flash||0,p.seed||0,TA);u.fr.value.set(p.fr??fr,p.gut??gut);u.sh.value.set(p.pan?p.pan[0]:0,p.pan?p.pan[1]:0,p.zoom||1,p.inv?1:0);u.dl.value.set(p.accent||0,p.blink||0,p.row||0,p.sweep||0);if(p.sweep)u.dl.value.y=p.age;if(p.dial){const d=p.dial,an=r=>(222-264*cl(r/d.max,0,1.02))*rad;u.bg.value.x=p.round?6:5;u.dl.value.set(an(d.rpm),d.tgt>300?an(d.tgt):-99,264*rad*.05*d.tgt/d.max,A);u.tD.value=this.face(d.max,d.red);}}
   this.r.render(this.ps,this.qc);}
 }

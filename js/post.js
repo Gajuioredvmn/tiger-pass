@@ -59,9 +59,19 @@ export class Post{
     if(ink>0.&&s0.a>=0.){
       float edge=smoothstep(.13,.43,abs(cc.x))*.89;
       float line=smoothstep(.055,.26,contour);
-      float hatch=step(.78,fract((gl_FragCoord.x+gl_FragCoord.y*.63)*.19));
-      float paper=smoothstep(.16,.65,l)*(1.-.72*line)*(1.-.30*hatch*(1.-l));
-      c=mix(c,mix(vec3(.018,.014,.02),vec3(1.,.99,.95),paper),ink*edge);
+      // A coarse 45-degree screen and a torn, stepped brush front.
+      vec2 dots=fract(mat2(.71,-.71,.71,.71)*gl_FragCoord.xy/5.)-.5;
+      float hatch=1.-smoothstep(.41-.30*l,.55-.30*l,length(dots));
+      vec2 q=cc-vec2(spd.z,.05);
+      float lane=(q.y+slide*q.x*q.x*.67)/max(.12,abs(q.x));
+      float pen=lane*43.;
+      float seed=hs(vec2(floor(pen),floor(tm*12.)));
+      float taper=smoothstep(.15+.19*seed,.48,abs(q.x));
+      float scratch=1.-smoothstep(.02,.05+.29*taper,abs(fract(pen)-.5));
+      edge*=.76+.24*seed;
+      float paper=smoothstep(.16,.65,l)*(1.-.72*line)*(1.-.66*hatch*(1.-l));
+      paper=mix(paper,step(.59,seed),taper*scratch);
+      c=mix(c,mix(vec3(.018,.014,.02),vec3(1.,.99,.95),paper),min(1.,ink*edge*1.38));
     }
     // air tearing past the edges of the picture at speed
     if(spd.x>.01 && abs(u.x-.5)>.20){

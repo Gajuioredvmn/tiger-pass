@@ -199,3 +199,16 @@ panels.clear()
 panels.actionWord(g,'pass',true)
 assert.equal(panels.burst,0)
 console.log('Live ink intensity, duration and replay isolation OK')
+
+// Only the main car panel gets an animated ink sweep. Its sign tracks the turn.
+g.state='replay'
+for(const [action,beta,expected] of [['slide',-.39,-1],['slide',.36,1],['pass',0,2],['passed',0,-2]]){
+ panels.clear()
+ g.src[0].beta=beta
+ g.src[1].d=g.src[0].d+2
+ assert(panels.spread(g,action))
+ const marked=panels.seq.filter(p=>p.sweep)
+ assert.equal(marked.length,1)
+ assert.equal(marked[0].kind,'car')
+ assert.equal(marked[0].sweep,expected)
+}

@@ -217,7 +217,14 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
    vec3 reflected=uInv*Rr;
    float window=1.-smoothstep(.02,.30,abs(reflected.y-.24));
    float matte=vM==1?.136:(vM==2?.048:(vM==0?.026:.006));
-   c+=skyFill*window*matte*(.24+.76*rim)*ao;
+   // Light through the windscreen falls off inside the footwell.
+   float aperture=smoothstep(-.53,-.07,vP.y)*(.42+.58*sat(K.y));
+   float facing=sat((uInv*N).y*.65+.35);
+   c+=skyFill*window*matte*(.24+.76*rim)*ao*aperture;
+   c+=skyFill*a*aperture*facing*ao*(.20+.62*K.x*sun);
+   // Soft warm bounce from the instrument binnacle on nearby trim.
+   vec3 gauge=vP-vec3(0.,-.19,-.63);
+   c+=vec3(1.,.31,.065)*uNight*ao*(a+.032)*(.15+.85*rim)/(1.+38.*dot(gauge,gauge));
    c*=mix(.49,1.09,smoothstep(-.47,-.12,vP.y))*mix(.42,1.,ao);
    c+=a*vec3(.48,.12,.035)*uNight*ao*sat(-vP.z);
  }
@@ -290,8 +297,12 @@ function cabinGlass(W,uniforms){
     vec3 bent=refract(-V,N*sign(dot(V,N)),.667);
     float flare=pow(sat(dot(bent,uSunDir)),16.);
     ink+=min(uSunCol,vec3(3.))*day*(.11*flare+.14*scratch*light*shoulder);
+    // Ceramic frit fades from a solid gasket to dots along the perimeter.
+    vec2 dots=fract(point.xy*vec2(129.,149.)+point.z*vec2(133.,0.))-.5;
+    float frit=(1.-smoothstep(.014,.047,d))*(1.-smoothstep(.18,.40,length(dots)));
+    ink*=1.-.70*frit;
     float opacity=.071+.14*grazing+.31*band+.40*seal+.035*shoulder+front*vent*.09;
-    oC=vec4(ink,opacity);
+    oC=vec4(ink,mix(opacity,.94,.76*frit));
    }`});
  const mesh=new T.Mesh(geo,mat);mesh.frustumCulled=false;mesh.renderOrder=20;
  return mesh;

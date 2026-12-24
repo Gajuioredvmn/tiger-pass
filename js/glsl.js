@@ -16,7 +16,7 @@ uniform vec3 uSunDir,uSunCol,uSH[9];uniform vec4 uLmSel;uniform vec3 uLampK;unif
 vec3 lampK(float s){return max(uLampK,vec3(8.1)*(smoothstep(1690.,1703.,s)*smoothstep(1996.,1983.,s)));}
 uniform vec4 uFog;uniform vec3 uFogA,uFogB,uFogS;uniform vec4 uSea;uniform vec3 uSeaA,uSeaS;uniform sampler2D uSeaT;
 uniform mat4 uHM[2];uniform vec4 uHP[2],uHC[2];uniform vec4 uTailP[2];uniform vec4 uTailK;uniform sampler2D uCookie;
-uniform mat4 uShM[2];uniform sampler2DShadow uShT;uniform vec4 uBlob[2],uBlobF[2];
+uniform mat4 uShM[2];uniform sampler2DShadow uShT;uniform vec4 uBlob[2],uBlobF[2],uContact[8];
 in highp vec3 vW;in highp float vZ;layout(location=0) out highp vec4 oC;
 vec3 shI(vec3 n){vec3 r=uSH[0]*.282095+uSH[1]*(.488603*n.y)+uSH[2]*(.488603*n.z)+uSH[3]*(.488603*n.x)+uSH[4]*(1.092548*n.x*n.y)+uSH[5]*(1.092548*n.y*n.z)+uSH[6]*(.315392*(3.*n.z*n.z-1.))+uSH[7]*(1.092548*n.x*n.z)+uSH[8]*(.546274*(n.x*n.x-n.y*n.y));return max(r,vec3(0.));}
 ${NOISE}
@@ -28,7 +28,15 @@ vec3 beams(vec3 P,vec3 N,vec3 V,vec3 alb,float ro){vec3 c=vec3(0.);if(uNight<.01
 vec3 tails(vec3 P,vec3 N,vec3 alb){vec3 c=vec3(0.);for(int i=0;i<2;i++){float k=uTailK[i];if(k<=0.)continue;vec3 L=uTailP[i].xyz-P;float d2=dot(L,L);if(d2>90.)continue;c+=vec3(.46,.018,.010)*k*alb*sat(dot(N,L*inversesqrt(d2))+.15)/(d2+.7);}return c;}
 float carShadow(vec3 P){float s=1.;for(int i=0;i<2;i++){vec4 q=uShM[i]*vec4(P,1.);vec3 c=q.xyz;if(c.z<1.&&c.x>float(i)*.5+.004&&c.x<float(i)*.5+.496&&c.y>.004&&c.y<.996){float t=0.;const float e=.9/1024.;t+=texture(uShT,vec3(c.xy+vec2(-e,-e),c.z));t+=texture(uShT,vec3(c.xy+vec2(e,-e),c.z));t+=texture(uShT,vec3(c.xy+vec2(-e,e),c.z));t+=texture(uShT,vec3(c.xy+vec2(e,e),c.z));s*=t*.25;}}return s;}
 // contact shadow under each car (box ambient occlusion on the ground)
-float carAO(vec3 P){float a=1.;for(int i=0;i<2;i++){vec3 r=P-uBlob[i].xyz;if(dot(r,r)>30.)continue;vec2 f=uBlobF[i].xy;vec2 q=vec2(r.x*f.x+r.z*f.y,-r.x*f.y+r.z*f.x);vec2 d=max(abs(q)-vec2(1.72,.62),0.);float k=exp(-dot(d,d)*7.);a*=1.-.86*k*sat(1.-(abs(r.y)-.25)*1.2);}return a;}
+float carAO(vec3 P){float a=1.;for(int i=0;i<2;i++){vec3 r=P-uBlob[i].xyz;if(dot(r,r)>30.)continue;vec2 f=uBlobF[i].xy;vec2 q=vec2(r.x*f.x+r.z*f.y,-r.x*f.y+r.z*f.x);vec2 d=max(abs(q)-vec2(1.72,.62),0.);float k=exp(-dot(d,d)*7.);a*=1.-.78*k*sat(1.-(abs(r.y)-.25)*1.2);
+ // Only evaluate the nearest footprint in each quadrant, in car space.
+ int j=4*i+(q.x<0.?2:0)+(q.y>0.?1:0);
+ vec4 hub=uContact[j];
+ vec2 delta=abs(q-hub.xz);
+ vec2 patchDist=max(delta-vec2(.064,.43*hub.w),0.)*vec2(5.4,8.);
+ float gap=abs(r.y+.02-hub.y);
+ float contact=exp(-dot(patchDist,patchDist)-gap*12.);
+ a*=1.-.91*contact;}return a;}
 // the sea of clouds that fills the valleys on both sides of the ridge: a heap of puffs in a texture (height, light by day, dusk, moon), met by walking down the line of sight
 uniform sampler2D uDap;
 // soft shade of a crown breaks into spots of light: same mean, but with the grain of leaves. The pattern lies along the sun, so it wraps over walls and cars
