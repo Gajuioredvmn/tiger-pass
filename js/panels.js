@@ -135,7 +135,20 @@ export class Panels{
  stepFilm(dt,g){const q=g.src[g.rf||0];if(q.driftT>.30&&Math.abs(q.beta)>.34&&q.spd>9&&!this.busy&&this.cool<=0){const s=Math.sign(q.beta),f=g.rf||0;this.filmShot(g,[[4,()=>this.page({kind:'car',on:f,cam:ROOM(g,q,{x:-3.2,y:.32,z:2.0*s,tx:-.6,ty:.42,tz:0,fov:36,lx:.6*s}),live:.6},['squeal',.68,.76,.48,-.04])],[3,()=>this.band(f?1:0)]],12);}
   const H=this.heel;if(!H)return;H.t+=dt;if(H.ph===0&&H.go)this.tk=cl(Math.max(.004,H.t1-g.pl.t)/Math.max(.02,H.end-this.t),.04,1.7);if(H.ph===2){H.wait-=dt;if((H.gas||q.thr>.3&&q.brk<.1)&&!H.due){H.due=1;const[t]=this.half(.02);this.at(t,()=>this.filmGas(g));}else if(H.wait<0&&!H.due){this.heel=null;this.busy=false;}}}
  /** eye to eye before the lights go out: first theirs, then yours */
- vs(g){this.g=g;if(this.on<0)return;this.clear();const band=y=>[-.02,y,1.02,y-.07,1.02,y+.50,-.02,y+.57];this.page({kind:'eyes',row:1,poly:band(.23)},['whoosh',.22,.70,.30,-.05]);this.at(.82,()=>this.page({kind:'eyes',row:0,poly:band(.27)},['boom',.80,.72,.27,.05]));this.at(1.72,()=>this.drop());}
+ vs(g){
+  this.g=g;if(this.on<0)return;this.clear();
+  // Opposing glances meet on the diagonal before the cut to the grid.
+  const left=[-.04,.18,.59,.10,.45,.87,-.04,.94];
+  const right=[.59,.10,1.04,.04,1.04,.80,.45,.87];
+  this.add({kind:'eyes',row:1,duel:-1,poly:left});
+  g.emit('ev',{t:'cut',k:'whoosh',w:0});
+  this.at(.46,()=>{
+   this.add({kind:'eyes',row:0,duel:1,poly:right});
+   g.emit('ev',{t:'cut',k:'boom',w:0});
+   this.line=.66;this.lseed=this.k;
+  });
+  this.at(1.72,()=>this.drop());
+ }
  finish(g){this.g=g;this.clear();if(this.on>=0)this.word('win',.75,.27,.36,-.05,{life:1.6,delay:.1,keep:1});}
  /** on: 2 every big braking zone, 1 only what the player does himself, 0 films only, -1 off */
  ev(e,g){this.g=g;if(g.state==='race'){if(this.on>0)this.evPlay(e,g);}else if(g.state==='replay'&&this.on>=0)this.evFilm(e,g);}
@@ -155,7 +168,22 @@ export class Panels{
   else if(p.kind==='eyes'){const r=this.v.r;this.cp.uniforms.rc.value.set(0,p.row/3,1,1/3);M.atlas.viewport.set((p.tile%3)*704,Math.floor(p.tile/3)*512,704,512);M.atlas.scissor.copy(M.atlas.viewport);M.atlas.scissorTest=true;r.setRenderTarget(M.atlas);r.render(this.cs,M.qc);p.wide=1;p.lt=99;p.shot=1;}}
  draw(g,w,h){const r=this.v.r,M=this.M;this.asp=w/h;if(this.line>.02){this.lm.uniforms.k.value.set(cl(this.line,0,1),(this.lseed||0)+Math.floor(this.t*14),.5,.52);this.lm.uniforms.asp.value=w/h;r.setRenderTarget(null);const lb=(g.post&&g.post.lb||0)*h;if(lb>1){r.setScissorTest(true);r.setScissor(0,lb,w,h-2*lb);}r.render(this.ls,M.qc);if(lb>1)r.setScissorTest(false);}
   const L=[];const c=g.src[g.state==='replay'?g.rf||0:0];const u=h/390;for(const p of this.seq){if(p.t<0||(!p.shot&&p.kind!=='dial'))continue;if(p.stick)p.poly=p.stick();const q=eo(p.t/.09);const P=p.poly,[cx,cy]=this.cx(P);const ox=0,oy=0;const gr=p.grow,z=(gr?.45+.55*back(p.t/.13):1+.16*(1-q))+.018*Math.min(1,p.t/.5);const e1=gr?1-q:0,mx=cx+(gr?(gr[0]-cx)*e1:0),my=cy+(gr?(gr[1]-cy)*e1:0);const poly=P.map((v,i)=>i&1?((v-cy)*z+my)*h:((v-cx)*z+mx)*w);
-   const it={tile:p.tile,big:p.big,round:p.round,poly,bg:p.bg,seed:p.seed+Math.floor(this.t*12)%3*(p.lt<p.live?1:0),flash:cl(p.flash*.9,0,1),zoom:p.wide?1:1+.05*cl(p.t,0,1),wide:p.wide};if(p.tail){const q3=p.tail();if(q3)it.tail=[q3[0]*w,q3[1]*h];}if(p.kind==='dial'){const s=c.sp.eng;it.dial={rpm:c.rpm,max:Math.ceil((s.lim+400)/1000)*1000,red:s.red,tgt:c.hs?c.hs.tg:this.heel?this.dt_||0:0};if(c.hs&&c.hs.tg)this.dt_=c.hs.tg;}L.push(it);}
+   const it={tile:p.tile,big:p.big,round:p.round,poly,bg:p.bg,seed:p.seed+Math.floor(this.t*12)%3*(p.lt<p.live?1:0),flash:cl(p.flash*.9,0,1),zoom:p.wide?1:1+.05*cl(p.t,0,1),wide:p.wide};if(p.wide){
+     const punch=1-Math.exp(-p.t*12);
+     const dir=p.duel||(p.row===1?-1:1);
+     it.zoom=1.02+.15*punch+.12*cl(p.t,0,1);
+     it.pan=[dir*(p.duel?.16:.045)*punch,-.032*punch];
+     it.accent=dir;
+     if(p.duel){
+       const slide=(1-eo(p.t/.21))*dir;
+       it.poly=poly.map((v,i)=>i%2?v:v+slide*w*.63);
+       it.fr=4*u;
+     }
+   }else if(!p.round&&!p.big&&!p.stick){
+     it.zoom+=.13*Math.exp(-p.t*14);
+     it.pan=[.045*Math.exp(-p.t*10),0];
+   }
+   if(p.tail){const q3=p.tail();if(q3)it.tail=[q3[0]*w,q3[1]*h];}if(p.kind==='dial'){const s=c.sp.eng;it.dial={rpm:c.rpm,max:Math.ceil((s.lim+400)/1000)*1000,red:s.red,tgt:c.hs?c.hs.tg:this.heel?this.dt_||0:0};if(c.hs&&c.hs.tg)this.dt_=c.hs.tg;}L.push(it);}
   if(L.length){r.setRenderTarget(null);const s=this.seq[0]&&(this.seq[0].big||g.state!=='race')?1:.62;M.draw(L,w,h,2.6*u*s,3.2*u*s);}
   let i=0;for(const f of this.fx){if(f.t<0||f.t>f.life||i>=8)continue;const q=this.sq[i++];q.visible=true;if(f.at){const P=f.at();if(P){f.x=P[0];f.y=P[1];}}const k=f.t<.08?1.75-.75*(f.t/.08):1+.02*Math.sin(f.t*70)*Math.exp(-f.t*5);const S=f.s*w*k*(f.f?f.f():1),Hh=S*.5;const a=f.rot+(f.t<.08?.12*(1-f.t/.08):0),cs=Math.cos(a),sn=Math.sin(a);const A=q.geometry.attributes.position.array,V=q.geometry.attributes.uv.array;const x=f.x*w,y=f.y*h;[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].forEach(([e,d],j)=>{const px=e*S,py=d*Hh;A[j*3]=x+px*cs-py*sn;A[j*3+1]=y+px*sn+py*cs;V[j*2]=((f.c%4)+(e+.5))/4;V[j*2+1]=(Math.floor(f.c/4)+(d+.5))/5;});q.geometry.attributes.position.needsUpdate=true;q.geometry.attributes.uv.needsUpdate=true;q.material.uniforms.scr.value.set(w,h);q.material.uniforms.a.value=f.t>f.life-.10?cl((f.life-f.t)/.10,0,1):1;}
   for(let j=i;j<8;j++)this.sq[j].visible=false;if(i){r.setRenderTarget(null);r.render(this.ss,M.qc);}}

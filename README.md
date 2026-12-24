@@ -62,7 +62,7 @@ python3 -m http.server 8000   # 然後打開 http://localhost:8000/
 ## 素材與授權
 
 - 樹木、岩石、地面、天空：[Poly Haven](https://polyhaven.com/)、[ambientCG](https://ambientcg.com/)（CC0）
-- 音樂：〈虎口 156〉本作原創；〈Pure Raceway〉MintoDog、〈Speedier than Photons〉Joth（OpenGameArt，CC0）
+- 音樂：預設〈切線 160〉（Sound 生成的 96 秒原創器樂，160 BPM，起跑與漫畫分鏡對拍）、〈虎口 156〉本作原創；〈Pure Raceway〉MintoDog、〈Speedier than Photons〉Joth（OpenGameArt，CC0）
 - 聲音：發動、怠速、行車引擎聲與輪胎聲是本作用引擎與輪胎模型算出來的；蟲鳴（Wolfgang_）、鳥聲（isaiah658）、起動電磁開關（looneybits）、關門（GGBotNet）、方向燈繼電器（miastodzwiekow、morgantj，qubodup 整理）、撞擊與刮擦（qubodup 等）取自 OpenGameArt（CC0）
 - 分鏡裡的運動鞋：改自 Shopify「Materials Variants Shoe」（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）
 - 手部模型：WebXR Input Profiles（MIT）

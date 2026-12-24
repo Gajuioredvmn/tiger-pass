@@ -55,7 +55,16 @@ void main(){vec2 a=P0.xy,b=P0.zw,c=P1.xy,d=P1.zw;float e=min(min(ed(vP,a,b),ed(v
   else if(bg.x<2.5){float cs=cos(bg.w),sn=sin(bg.w);vec2 m=vec2(q.x*st.w*cs+q.y*sn,-q.x*st.w*sn+q.y*cs);float y=m.y*46.;float i=floor(y),f=fract(y);float w=h1(i+st.z*5.)*.40;float s0=h1(i*1.7+st.z)*2.2-1.1,l=.5+h1(i*2.3)*1.4;float x=m.x-s0;w*=smoothstep(0.,.25,x+l*.5)*smoothstep(l*.5,-.2*l,x)*step(.25,h1(i*9.1+st.z));g=mix(vec3(1.),vec3(.04),smoothstep(w+.05,w-.05,abs(f-.5))*step(.02,w));}
   else if(bg.x<3.5){float y=vT.y;vec2 z=mat2(.7071,-.7071,.7071,.7071)*(vP/5.);float rr=sqrt(mix(.55,.0,sat(y*1.25)))*.75;g=mix(vec3(1.),vec3(.05),smoothstep(rr+.12,rr-.12,length(fract(z)-.5)));}
   else g=vec3(.03);
-  k=mix(g,t.rgb,t.a);if(sh.w>.5)k=1.-k;k=mix(k,vec3(1.),st.y);}
+  k=mix(g,t.rgb,t.a);if(sh.w>.5)k=1.-k;
+  // Two ink colours identify the rivals even in the rear-view mirror.
+  if(abs(dl.x)>.5){
+    vec3 accent=dl.x>0.?vec3(1.,.21,.055):vec3(.02,.69,.95);
+    float edge=smoothstep(.19,.51,abs(vT.x-.5));
+    float hatch=step(.68,fract((vP.x+dl.x*vP.y*2.)*.09));
+    k=mix(vec3(.026,.032,.056),vec3(1.,.974,.90),k.g);
+    k=mix(k,accent,edge*(.33+.46*hatch));
+    if(e<fr.x*2.)k=accent;
+  }k=mix(k,vec3(1.),st.y);}
  o=vec4(k,rd?st.x*rA:st.x*smoothstep(-fr.y,-fr.y+1.2,e));}`;
 const TFS=HEAD+`in vec2 vT;out vec4 o;void main(){float a=vT.x,b=vT.y;float w=max(fwidth(a),fwidth(b))*1.6+.0001;float e=min(a/(a+b+.0001),b/(a+b+.0001))*(a+b);float ln=smoothstep(w*2.1,w*1.1,min(a,b));vec3 c=mix(vec3(1.),vec3(.02),ln);o=vec4(c,mix(.62,1.,ln));}`;
 export class Manga{
@@ -112,6 +121,6 @@ export class Manga{
  draw(list,w,h,fr=4,gut=4){for(const p of list)if(p.tail)this.tailTo(p,w,h);const V=this.pm;for(let i=0;i<V.length;i++){const p=list[i],q=V[i];q.visible=!!p;if(!p)continue;const a=q.geometry.attributes.position.array,P=p.poly,u=q.material.uniforms;const cx=(P[0]+P[2]+P[4]+P[6])/4,cy=(P[1]+P[3]+P[5]+P[7])/4;const g=1+(gut+3)/Math.min(Math.abs(P[2]-P[0])+1,Math.abs(P[7]-P[1])+1)*2.4;
    // texture coordinates come from the panel's bounding box so the picture is not sheared
    const x0=Math.min(P[0],P[6]),x1=Math.max(P[2],P[4]),y0=Math.min(P[1],P[3]),y1=Math.max(P[5],P[7]);const uv=q.geometry.attributes.uv.array;const W=x1-x0,H=y1-y0,A=W/H,TA=p.dial?A:p.wide?2.75:p.big?1280/592:704/512;for(let j=0;j<4;j++){const x=cx+(P[j*2]-cx)*g,y=cy+(P[j*2+1]-cy)*g;a[j*3]=x;a[j*3+1]=y;let s=(x-x0)/W-.5,t=.5-(y-y0)/H;if(A>TA)t*=TA/A;else s*=A/TA;uv[j*2]=s+.5;uv[j*2+1]=t+.5;}
-   q.geometry.attributes.position.needsUpdate=true;q.geometry.attributes.uv.needsUpdate=true;u.scr.value.set(w,h);if(p.big){u.rc.value.set(0,0,1,1);u.tA.value=this.big.texture;}else{this.rc(p.tile,u.rc.value);u.tA.value=this.atlas.texture;}u.P0.value.set(P[0],P[1],P[2],P[3]);u.P1.value.set(P[4],P[5],P[6],P[7]);const b=p.bg||[1,.5,.5,0];u.bg.value.set(...b);u.st.value.set(p.alpha??1,p.flash||0,p.seed||0,TA);u.fr.value.set(p.fr??fr,p.gut??gut);u.sh.value.set(p.pan?p.pan[0]:0,p.pan?p.pan[1]:0,p.zoom||1,p.inv?1:0);if(p.dial){const d=p.dial,an=r=>(222-264*cl(r/d.max,0,1.02))*rad;u.bg.value.x=p.round?6:5;u.dl.value.set(an(d.rpm),d.tgt>300?an(d.tgt):-99,264*rad*.05*d.tgt/d.max,A);u.tD.value=this.face(d.max,d.red);}}
+   q.geometry.attributes.position.needsUpdate=true;q.geometry.attributes.uv.needsUpdate=true;u.scr.value.set(w,h);if(p.big){u.rc.value.set(0,0,1,1);u.tA.value=this.big.texture;}else{this.rc(p.tile,u.rc.value);u.tA.value=this.atlas.texture;}u.P0.value.set(P[0],P[1],P[2],P[3]);u.P1.value.set(P[4],P[5],P[6],P[7]);const b=p.bg||[1,.5,.5,0];u.bg.value.set(...b);u.st.value.set(p.alpha??1,p.flash||0,p.seed||0,TA);u.fr.value.set(p.fr??fr,p.gut??gut);u.sh.value.set(p.pan?p.pan[0]:0,p.pan?p.pan[1]:0,p.zoom||1,p.inv?1:0);u.dl.value.x=p.accent||0;if(p.dial){const d=p.dial,an=r=>(222-264*cl(r/d.max,0,1.02))*rad;u.bg.value.x=p.round?6:5;u.dl.value.set(an(d.rpm),d.tgt>300?an(d.tgt):-99,264*rad*.05*d.tgt/d.max,A);u.tD.value=this.face(d.max,d.red);}}
   this.r.render(this.ps,this.qc);}
 }

@@ -67,18 +67,35 @@ export class Sound{
  pause(p){if(!this.ctx)return;p?this.ctx.suspend():this.ctx.resume();}
 }
 // ---- music ---------------------------------------------------------------------------------------------------------
-export const STATIONS=[{id:'koguchi',n:'虎口 156',by:'本作原創'},{id:'raceway',n:'Pure Raceway',by:'CC0'},{id:'photons',n:'Speedier Than Photons',by:'CC0'},{id:'off',n:'只聽引擎',by:'MUSIC OFF'}];
+export const STATIONS=[{id:'apex',n:'切線 160',by:'本作原創'},{id:'koguchi',n:'虎口 156',by:'本作原創'},{id:'raceway',n:'Pure Raceway',by:'CC0'},{id:'photons',n:'Speedier Than Photons',by:'CC0'},{id:'off',n:'只聽引擎',by:'MUSIC OFF'}];
 export class Song{
- constructor(snd){this.s=snd;this.on=false;this.q=null;this.cur=null;this.station='koguchi';}
+ constructor(snd){this.s=snd;this.on=false;this.q=null;this.cur=null;this.station='apex';this.rev=0;}
  async load(id){this.station=id;if(id==='off'||this['b_'+id])return;const f=id==='koguchi'?'data/song.mp3':`music/${id}.mp3`;const raw=await fetchBuf(f);if(id==='koguchi'&&!this.m)this.m=await(await fetch('data/song.json')).json();this['r_'+id]=raw;}
  async prep(id=this.station){if(id==='off'||this['b_'+id]||!this.s.ctx)return;if(!this['r_'+id])await this.load(id);const raw=this['r_'+id];if(!raw)return;this['r_'+id]=null;const b=await new Promise((r,j)=>{const p=this.s.ctx.decodeAudioData(raw,r,j);p&&p.then&&p.then(r,j);});if(id==='koguchi'){const d=b.getChannelData(0);let k=0,v=0;for(let i=0;i<b.sampleRate*.24;i++){const a=Math.abs(d[i]);if(a>v){v=a;k=i;}}this.off=k/b.sampleRate-this.m.sync;}this['b_'+id]=b;}
  sec(n){return this.m.sec.find(s=>s[0]===n);}
  // default running order; the race can jump ahead in it
  static ORDER=['riff','verse','bridge','sabi','riff','verse','bridge','sabi','riff2','verse','bridge','sabi2','sabi2'];
- async play(o={}){await this.prep();this.stop(.05);if(this.station==='off')return;this.on=true;this.i=0;const c=this.s.ctx;if(this.station!=='koguchi'){const b=this['b_'+this.station];const s=c.createBufferSource();s.buffer=b;s.loop=true;const g=this.s.G(0,this.s.mus);g.gain.setTargetAtTime(1,c.currentTime,.2);s.connect(g);s.start();this.cur={s,g};return;}this.next=c.currentTime+.06;this.push(o.from||'intro',o.lead);}
+ async play(o={}){
+  const id=this.station,rev=++this.rev;
+  await this.prep(id);
+  if(id!==this.station||this.rev!==rev)return;
+  this.stop(.05);if(this.station==='off')return;this.on=true;this.i=0;const c=this.s.ctx;if(this.station!=='koguchi'){const b=this['b_'+this.station];const s=c.createBufferSource();s.buffer=b;s.loop=true;
+    const g=this.s.G(0,this.s.mus),now=c.currentTime;
+    s.connect(g);
+    if(this.station==='apex'){
+      // 64 bars, 160 BPM. Land on bar five at GO. Replay opens at the second half.
+      const offset=o.lead?6-o.lead:o.from==='sabi'?48:0;
+      s.loopEnd=Math.min(96,b.duration);
+      g.gain.setTargetAtTime(o.lead?.52:1,now,.08);
+      if(o.lead)g.gain.setTargetAtTime(1,now+o.lead-.04,.032);
+      s.start(now,offset);
+      this.cur={s,g,st:now-offset};
+    }else{
+      g.gain.setTargetAtTime(1,now,.2);s.start();this.cur={s,g};
+    }return;}this.next=c.currentTime+.06;this.push(o.from||'intro',o.lead);}
  push(n,lead){const c=this.s.ctx,S=this.sec(n),b=this.b_koguchi;const sk=lead?Math.max(0,S[1]*this.m.bar-lead):0;if(sk)this.next-=sk;const s=c.createBufferSource();s.buffer=b;const g=this.s.G(1,this.s.mus);s.connect(g);const st=this.next;s.start(st+sk,S[2]+this.off+sk,S[3]-sk);this.prevS=this.cur;this.cur={s,g,n,st,bars:S[1]};this.next=st+S[1]*this.m.bar;}
  /** jump to a section at the next bar line */
- jump(n,bars=1){if(!this.on||this.station!=='koguchi'||!this.cur)return;const c=this.s.ctx,B=this.m.bar;const k=Math.ceil((c.currentTime+.10-this.cur.st)/(B*bars))*bars;const t=this.cur.st+k*B;const g=this.cur.g.gain;g.setValueAtTime(1,t);g.linearRampToValueAtTime(0,t+.035);this.next=t;if(n==='end'){const s2=this.cur.n;this.push(s2==='sabi2'||s2==='riff2'?'end':'end0');this.on=false;return;}this.push(n);const o=Song.ORDER.indexOf(n);this.i=o>=0?o+1:this.i;}
+ jump(n,bars=1){if(n==='end'&&this.station==='apex'){this.stop(1.6);return;}if(!this.on||this.station!=='koguchi'||!this.cur)return;const c=this.s.ctx,B=this.m.bar;const k=Math.ceil((c.currentTime+.10-this.cur.st)/(B*bars))*bars;const t=this.cur.st+k*B;const g=this.cur.g.gain;g.setValueAtTime(1,t);g.linearRampToValueAtTime(0,t+.035);this.next=t;if(n==='end'){const s2=this.cur.n;this.push(s2==='sabi2'||s2==='riff2'?'end':'end0');this.on=false;return;}this.push(n);const o=Song.ORDER.indexOf(n);this.i=o>=0?o+1:this.i;}
  tick(){if(!this.on||this.station!=='koguchi'||!this.cur)return;const c=this.s.ctx;if(c.currentTime>this.next-.28){const O=Song.ORDER;const n=O[this.i%O.length];this.i++;this.push(n);}}
- stop(f=.4){this.on=false;const c=this.s.ctx;for(const k of[this.cur,this.prevS])if(k){try{k.g.gain.cancelScheduledValues(c.currentTime);k.g.gain.setTargetAtTime(0,c.currentTime,f/3);k.s.stop(c.currentTime+f+.05);}catch(e){}}this.cur=this.prevS=null;}
+ stop(f=.4){this.rev++;this.on=false;const c=this.s.ctx;for(const k of[this.cur,this.prevS])if(k){try{k.g.gain.cancelScheduledValues(c.currentTime);k.g.gain.setTargetAtTime(0,c.currentTime,f/3);k.s.stop(c.currentTime+f+.05);}catch(e){}}this.cur=this.prevS=null;}
 }
