@@ -5,7 +5,7 @@ const nz=(t,s)=>Math.sin(t*12.9+s*3.1)*.5+Math.sin(t*23.7+s*7.7)*.3+Math.sin(t*4
 export const EYE={tsubame:[-.40,1.088],kitsune:[-.38,1.062],okami:[-.38,1.138]};
 /* y: how far the view leans to the nose; w, ff: how fast it comes round; x, lw: how far the car moves across the picture; r: tilt; */export const SW={y:.32,w:5.2,ff:.50,x:.50,lw:3.4,r:.0024};
 /* the driver's eyes. go: how far they turn from the nose to the way the car really moves; w: how quickly they come round; ff: how soon they turn along with a steady bend; st: how much of the dive they take out */
-export const FP={x:.20,y:.025,lp:-.128,f0:67,f1:10,go:.36,w:11,ff:7,st:.65};
+export const FP={x:.10,y:.007,lp:-.165,f0:68,f1:10,go:.36,w:11,ff:7,st:.65};
 export class Cams{
  constructor(track){this.FP=FP;this.t=track;this.mode='chase';this.p={x:0,y:0,z:0};this.q={x:0,y:0,z:0};this.fov=58;this.roll=0;this.yaw=null;this.ph=null;this.dist=4.6;this.kick=0;this.shake=0;this.time=0;this.dof=[0,10];this.ylag=null;this.look=0;this.body=null;this.gx=0;this.gy=0;this.sw=0;this.lx=0;this.dk=0;this.ka=0;this.kdS=0;this.vs=null;this.rl=0;}
  reset(){this.yaw=null;this.ph=null;this.ylag=null;this.look=0;this.yv=this.wv=0;this.dv=0;this.sw=this.lx=this.dk=this.ka=this.kdS=this.rl=0;this.vs=null;}
