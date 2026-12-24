@@ -15,7 +15,13 @@ const FT={
  gas:{set:'feet',D:t=>({brk:0,lf:1-sm(0,.2,t),clu:0,rf:sm(0,.08,t),gas:back((t-.05)/.10)}),c:(u)=>({p:[.60-.03*u,.17,-.14],q:[.10,.125,-.14],fov:29,L:[.6,.8,-.1]}),bg:[2,.5,.5,.25]},
  yank:{set:'hand',D:(t,o)=>({a:mix(o.a0,0,back(t/.08)),b:o.b0}),c:(u)=>({p:[-.36+.02*u,.47-.01*u,.12],q:[.01,.215,.012],fov:30,L:[-.45,.85,.25]}),bg:[1,.55,.55,0]},
  slam:{set:'hand',D:(t,o)=>({a:mix(0,o.a1,back((t-.03)/.07)),b:mix(o.b0,o.b1,sm(0,.05,t))}),c:(u)=>({p:[-.40+.02*u,.37-.01*u,-.10],q:[.0,.240,.010],fov:28,L:[-.5,.8,.05]}),bg:[1,.45,.55,0]}};
-const WHEEL=s=>({x:2.7,y:.10,z:1.5*s,tx:1.1,ty:.17,tz:.74*s,fov:38,lx:.5*s});// inner front wheel and the gutter
+// how far a lens at P would stand inside whatever closes the road there (rock, barrier); below zero: on the road side of it
+const inRock=(g,c,P)=>{const o=g.t.locate(P.x,P.z,c.s,{});return Math.abs(o.d)-g.t.lim(o.s,o.d>0);};
+/** the wheel that dropped into the gutter on side s, seen from wherever there is room for a lens: ahead of it, behind it, or from under the car's nose or tail */
+const WHEEL=(g,c,s)=>{const W=c.w||[],f=s<0?0:1,ig=i=>W[i]&&W[i].sf&&W[i].sf.gut,k=W[f+2]&&!ig(f)&&ig(f+2)?f+2:f,x=W[k]?.x??(k<2?1.1:-1.2),z=Math.abs(W[k]?.y??.74)*s;let best=null,bo=9;
+ for(const[dx,y,dz]of[[1.6,.10,.76],[-1.7,.13,.62],[1.8,.15,-.35],[-1.9,.15,-.35]]){const q=inRock(g,c,local(c,x+dx,y,z+dz*s));if(q<bo){bo=q;best={x:x+dx,y,z:z+dz*s,tx:x,ty:.17,tz:z,fov:38,lx:.5*s};}if(q<-.12)break;}return best;};
+/** any other lens beside a car: over to the other side when it would stand in the rock */
+const ROOM=(g,c,C)=>inRock(g,c,local(c,C.x,C.y,C.z))>-.12?{...C,z:-C.z,lx:-(C.lx||0)}:C;
 const LINES=HEAD+`in vec2 vU;out vec4 o;uniform vec4 k;/* strength, seed, cx, cy */ uniform float asp;float h1(float x){return fract(sin(x*127.1)*43758.5453);}
 void main(){vec2 q=(vU-k.zw)*vec2(asp,1.);float an=atan(q.y,q.x),r=length(q);float n=120.,x=an/6.28318*n+31.,i=floor(x),f=fract(x);float w=h1(i+k.y*7.)*.42+.04,s0=mix(1.15,.52,k.x)+.45*h1(i*3.1+k.y);float t=smoothstep(s0,s0+.5,r);float aa=.012/max(r,.1)*n/20.;float l=smoothstep(w*t+aa,w*t-aa,abs(f-.5))*step(s0,r);float wh=step(.62,h1(i*5.7+k.y));o=vec4(vec3(wh),l*mix(.92,.75,wh));}`;
 const SV_=HEAD+`in vec3 position;in vec2 uv;uniform vec2 scr;out vec2 vU;void main(){vU=uv;gl_Position=vec4(position.x/scr.x*2.-1.,1.-position.y/scr.y*2.,0.,1.);}`;
@@ -29,7 +35,7 @@ export class Panels{
   this.cp=mat(HEAD+`in vec2 vU;out vec4 o;uniform sampler2D t;uniform vec4 rc;void main(){o=vec4(texture(t,rc.xy+vec2(vU.x,1.-vU.y)*rc.zw).rgb,1.);}`,{t:{value:this.eyeT},rc:{value:new T.Vector4()}});this.cp.transparent=false;this.cq=new T.Mesh(g,this.cp);this.cq.frustumCulled=false;this.cs=new T.Scene();this.cs.add(this.cq);
   this.pc=new T.PerspectiveCamera(40,1.375,.08,400);this.pc.layers.set(2);}
  /** draw everything once while loading so nothing has to compile in the middle of a corner */
- warm(){const M=this.M,r=this.v.r;for(const k of['brake','slam']){const S=FT[k];Object.assign(M.D,S.D(.1,{a0:-1,a1:1,b0:0,b1:0}));M.shoot(S.set,S.c(0));M.tile(0);}this.cp.uniforms.rc.value.set(0,0,1,1/3);r.setRenderTarget(M.atlas);r.render(this.cs,M.qc);this.lm.uniforms.k.value.set(.5,0,.5,.5);r.setRenderTarget(null);r.render(this.ls,M.qc);M.draw([{tile:0,poly:[0,0,9,0,9,9,0,9]},{tile:0,poly:[0,0,9,0,9,9,0,9],dial:{rpm:3000,max:9000,red:1,tgt:5000}}],100,60);const q=this.sq[0];q.visible=true;r.setRenderTarget(null);r.render(this.ss,M.qc);q.visible=false;}
+ warm(){const M=this.M,r=this.v.r;for(const k of['brake','slam']){const S=FT[k];Object.assign(M.D,S.D(.1,{a0:-1,a1:1,b0:0,b1:0}));M.shoot(S.set,S.c(0));M.tile(0);}this.cp.uniforms.rc.value.set(0,0,1,1/3);r.setRenderTarget(M.atlas);r.render(this.cs,M.qc);this.lm.uniforms.k.value.set(.5,0,.5,.5);r.setRenderTarget(null);r.render(this.ls,M.qc);M.draw([{tile:0,poly:[0,0,9,0,9,9,0,9]},{tile:0,poly:[0,0,9,0,9,9,0,9],dial:{rpm:3000,max:9000,red:1,tgt:5000},tail:[40,30]}],100,60);const q=this.sq[0];q.visible=true;r.setRenderTarget(null);r.render(this.ss,M.qc);q.visible=false;}
  /** leave no trace: panels gone, and the car gets its lever back */
  clear(){const H=this.heel;if(H&&H.c){H.c.wait=0;if(H.c.hs){if(H.c.hs.auto)H.c.hs=null;else H.c.hs.go=1;}}this.heel=null;this.pend=null;this.q=[];this.seq.length=0;this.fx.length=0;this.free=[0,1,2,3,4,5,6,7,8];this.line=0;this.busy=false;this.tk=1;this.top=0;this.cool=0;}
  word(k,x,y,s,rot=0,o={}){this.fx.push({c:W_[k],x,y,s,rot,t:-(o.delay||0),life:o.life||.62,keep:o.keep,f:o.f,at:o.at});}
@@ -95,7 +101,7 @@ export class Panels{
   else if(e.t==='engage'){if(H&&H.ph<2)e.mute=1;}
   else if(e.t==='follow'){if(H)H.gas=1;}
   else if(e.t==='wall'&&e.v>2.5){if(H)this.quit();}
-  else if(e.t==='gutin'&&c.spd>12&&this.hk<=0){this.hk=9;const s=c.hookSide||-1;if(!this.busy&&(s<0||g.cam.mode==='cockpit')){this.flash(s<0?'L':'R',{kind:'car',on:0,cam:WHEEL(s),live:.24},['drop',.0,.33,.150,.05]);const[t]=this.half(.5);this.at(t,()=>{if(!this.heel)this.drop();});}else this.word('drop',.5,.8,.15,.05,{life:.6,keep:1,at:()=>this.car(c,1.2,.1,.95*s)});}}
+  else if(e.t==='gutin'&&c.spd>12&&this.hk<=0){this.hk=9;const s=c.hookSide||-1;if(!this.busy&&(s<0||g.cam.mode==='cockpit')){this.flash(s<0?'L':'R',{kind:'car',on:0,cam:WHEEL(g,c,s),live:.24},['drop',.0,.33,.150,.05]);const[t]=this.half(.5);this.at(t,()=>{if(!this.heel)this.drop();});}else this.word('drop',.5,.8,.15,.05,{life:.6,keep:1,at:()=>this.car(c,1.2,.1,.95*s)});}}
  stepPlay(dt,g){const c=g.src[0];this.hk=Math.max(0,(this.hk||0)-dt);this.sq_=Math.max(0,(this.sq_||0)-dt);
   this.bk=c.brk>.25&&c.thr<.1?(this.bk||0)+dt:0;if(this.on===2&&this.bk>.05&&!this.heel&&!this.pend&&this.cool<=0&&this.big(g,c))this.auto(g,c);
   // sideways: the word comes off the tyre that is doing it
@@ -124,11 +130,11 @@ export class Panels{
  both(c,o){const a=Math.cos(c.psi),b=Math.sin(c.psi),dx=o.x-c.x,dz=o.z-c.z,x=dx*a+dz*b,z=-dx*b+dz*a;const lead=Math.max(0,x);return{x:lead+4.9,y:.40,z:z*.5+(z>0?-1.9:1.9),tx:x*.45,ty:.62,tz:z*.5,fov:40,lx:.6};}
  band(row,y=.26){return this.page({kind:'eyes',row,poly:[-.02,y,1.02,y-.06,1.02,y+.46,-.02,y+.52]});}
  evFilm(e,g){const f=g.rf||0,c=g.src[f],o=1-f,H=this.heel;if(!c)return;
-  if(e.t==='pass'||e.t==='passed'){const s=Math.sign(g.src[o].d-c.d)||1;const t=this.filmShot(g,[[4,()=>{this.band(2);this.word('whoosh',.26,.76,.34,-.05,{life:9});}],[3,()=>this.page({kind:'car',on:f,cam:this.both(c,g.src[o]),live:.5,bg:[2,.5,.5,.06*s]},['chase',.28,.74,.44,-.05])]],8);if(t)this.at(t+.01,()=>this.word('pass',.5,.24,.42,-.03,{life:1.1,keep:1}));return;}
+  if(e.t==='pass'||e.t==='passed'){const s=Math.sign(g.src[o].d-c.d)||1;const t=this.filmShot(g,[[4,()=>{this.band(2);this.word('whoosh',.26,.76,.34,-.05,{life:9});}],[3,()=>this.page({kind:'car',on:f,cam:ROOM(g,c,this.both(c,g.src[o])),live:.5,bg:[2,.5,.5,.06*s]},['chase',.28,.74,.44,-.05])]],8);if(t)this.at(t+.01,()=>this.word('pass',.5,.24,.42,-.03,{life:1.1,keep:1}));return;}
   if(e.t==='crack'){this.filmShot(g,[[4,()=>this.band(2)]],7);return;}
   if((e.w||0)!==f)return;if(e.t==='hold')this.filmHeel(g,e)&&(e.mute=1);else if(e.t==='shift'&&e.heel){if(H&&H.ph===0){e.mute=1;this.filmSlam(g,e);}}else if(e.t==='engage'){if(H&&H.ph<2)e.mute=1;}else if(e.t==='follow'){if(H)H.gas=1;}
-  else if(e.t==='gutin'&&c.spd>12){const s=c.hookSide||-1;this.filmShot(g,[[5,()=>this.page({kind:'car',on:f,cam:WHEEL(s),live:.5},['drop',.70,.74,.42,.05])]],12);}}
- stepFilm(dt,g){const q=g.src[g.rf||0];if(q.driftT>.30&&Math.abs(q.beta)>.34&&q.spd>9&&!this.busy&&this.cool<=0){const s=Math.sign(q.beta),f=g.rf||0;this.filmShot(g,[[4,()=>this.page({kind:'car',on:f,cam:{x:-3.2,y:.32,z:2.0*s,tx:-.6,ty:.42,tz:0,fov:36,lx:.6*s},live:.6},['squeal',.68,.76,.48,-.04])],[3,()=>this.band(f?1:0)]],12);}
+  else if(e.t==='gutin'&&c.spd>12){const s=c.hookSide||-1;this.filmShot(g,[[5,()=>this.page({kind:'car',on:f,cam:WHEEL(g,c,s),live:.5},['drop',.70,.74,.42,.05])]],12);}}
+ stepFilm(dt,g){const q=g.src[g.rf||0];if(q.driftT>.30&&Math.abs(q.beta)>.34&&q.spd>9&&!this.busy&&this.cool<=0){const s=Math.sign(q.beta),f=g.rf||0;this.filmShot(g,[[4,()=>this.page({kind:'car',on:f,cam:ROOM(g,q,{x:-3.2,y:.32,z:2.0*s,tx:-.6,ty:.42,tz:0,fov:36,lx:.6*s}),live:.6},['squeal',.68,.76,.48,-.04])],[3,()=>this.band(f?1:0)]],12);}
   const H=this.heel;if(!H)return;H.t+=dt;if(H.ph===0&&H.go)this.tk=cl(Math.max(.004,H.t1-g.pl.t)/Math.max(.02,H.end-this.t),.04,1.7);if(H.ph===2){H.wait-=dt;if((H.gas||q.thr>.3&&q.brk<.1)&&!H.due){H.due=1;const[t]=this.half(.02);this.at(t,()=>this.filmGas(g));}else if(H.wait<0&&!H.due){this.heel=null;this.busy=false;}}}
  /** eye to eye before the lights go out: first theirs, then yours */
  vs(g){this.g=g;if(this.on<0)return;this.clear();const band=y=>[-.02,y,1.02,y-.07,1.02,y+.50,-.02,y+.57];this.page({kind:'eyes',row:1,poly:band(.23)},['whoosh',.22,.70,.30,-.05]);this.at(.82,()=>this.page({kind:'eyes',row:0,poly:band(.27)},['boom',.80,.72,.27,.05]));this.at(1.72,()=>this.drop());}

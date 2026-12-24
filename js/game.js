@@ -44,7 +44,7 @@ export class Game{
   if(st==='finish'){this.fT+=dt;if(this.fT<1.5)this.ts=mix(.20,.34,this.fT/1.5);else if(this.ts<1)this.ts=Math.min(1,this.ts+dt*1.6);if(this.fT>4.6&&this.state==='finish'){this.go('coast');this.shots=null;this.ts=1;}}
   if(st==='coast'&&this.stT>3.2&&(R.fin[0]&&R.fin[1]||this.stT>7)){this.rec.end=this.rec.len;this.rec.on=false;this.result();}}
  idleI(st){const a=this.ia||(this.ia={st:0,thr:0,brk:0,hb:0});const e=this.race.p;let thr=0;if(this.blip>0){this.blip-=DT;thr=.8;}a.thr=thr;return a;}
- onEvent(e){const v=this.v,c=this.src[e.w??0];if(e.t==='kick'&&!e.w)this.cam.slide(e.sw?.75:1);if(e.t==='shift'&&!e.w)this.cam.kick=e.dir>0?(e.manual?e.q===2?1.3:.8:.35):.15;if(e.t==='go'&&this.race.launchQ===2)this.cam.kick=1.4;
+ onEvent(e){const v=this.v,c=this.src[e.w??0];if(e.t==='kick'&&!e.w)this.cam.slide(e.sw?.75:e.k||1);if(e.t==='out'&&!e.w)this.cam.kick=e.g?1.25:.45;if(e.t==='shift'&&!e.w)this.cam.kick=e.dir>0?(e.manual?e.q===2?1.3:.8:.35):.15;if(e.t==='go'&&this.race.launchQ===2)this.cam.kick=1.4;
   if(e.t==='wall'&&!e.w)this.cam.hit(cl(e.v*.13,.1,1));if(e.t==='wall'&&c){v.fx.sparks(e.x,c.y+.05,e.z,c.vx*.7,.8,c.vz*.7,Math.min(26,6+e.v*3|0),c.y-c.zcg);}
   if(e.t==='hit'){this.cam.hit(cl(e.v*.10,.1,.8));v.fx.sparks(e.x,this.src[0].y,e.z,this.src[0].vx*.8,.5,this.src[0].vz*.8,Math.min(16,4+e.v*2|0),this.src[0].y-this.src[0].zcg);}
   if((e.t==='shift'&&e.dir>0&&e.rpm>5200)||e.t==='bov'){if(c&&Math.random()<.75){const cv=v.cars[e.w??0];if(cv&&cv.g.visible){const g=cv.geo.ex;const p=local(c,g[0],g[1],g[2]);for(let q=0;q<3;q++)v.fx.fire(p.x,p.y,p.z,-Math.cos(c.psi),.05,-Math.sin(c.psi),.30+.35*Math.random());this.popL=.09;}}}
@@ -68,6 +68,6 @@ export class Game{
   // eyes adapt inside the tunnel
   const cs=this.t?cam.p:0;const tin=sm(1712,1735,a.s)*(1-sm(1962,1984,a.s));this.ad=(this.ad||0)+((st==='race'||st==='replay'?tin:0)-(this.ad||0))*Math.min(1,dt*1.8);U.expo.value=v.tl.expo*(1+this.ad*(v.todN==='day'?1.1:v.todN==='dusk'?.45:.0));v.sh.uEmis.value=Math.max(v.P.emis,this.ad*.95);
   if(d>0&&st!=='garage'&&st!=='title')C.forEach((c,i)=>{if(v.cars[i]&&v.cars[i].g.visible)v.fx.car(i,c,v.cars[i],d,{trail:v.sh.uNight.value>.2?(c.spd>9?sm(9,24,c.spd):0)*(v.todN==='night'?.75:.2)*(drive&&i===0?0:1):0});});
-  if(v.gauge&&(cam.mode==='cockpit'||eye))v.gauge.draw(a.rpm,a.spd*3.6*AR.show,a.sp.eng.red,cab&&!this.ng?0:a.gear,a.boost||0);
+  if(v.gauge&&(cam.mode==='cockpit'||eye))v.gauge.draw(a.rpm,a.spd*3.6*AR.show,a.sp.eng.red,cab&&!this.ng?0:a.gear,a.boost||0,drive?a.lamp:0,(a.lampT||0)/.95);
   v.frame(poses,Math.max(d,1e-4),{cut,mb:this.o.mb===0?0:mb,focus,lod:st==='garage'||st==='title'?0:undefined,fullReflect:cut&&!this.o.fast,cabin:cab||cam.mode==='cockpit'&&(drive||(st==='replay'&&this.rin))?cab||this.cabI(C[st==='replay'?focus:0],st==='replay'?focus:0):null,game:st==='race'||st==='finish'||st==='coast'||st==='replay'||st==='intro'?this:null});}
 }

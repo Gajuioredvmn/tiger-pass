@@ -7,12 +7,14 @@ export class Input{
   // two thumbs on the glass must never be read as a pinch or a page swipe
   for(const n of['gesturestart','gesturechange','gestureend'])addEventListener(n,e=>e.preventDefault(),{passive:false});root.addEventListener('touchmove',e=>{if(e.cancelable&&!(e.target.closest&&e.target.closest('.scroll,.body,input')))e.preventDefault();},{passive:false});
   // no finger left on the glass, or the page went away: nothing may stay pressed, whatever the browser forgot to tell
-  for(const n of['touchend','touchcancel'])addEventListener(n,e=>{if(!e.touches||!e.touches.length)this.free();},{capture:true,passive:true});addEventListener('blur',()=>this.free());document.addEventListener('visibilitychange',()=>{if(document.hidden)this.free();});}
+  for(const n of['touchstart','touchend','touchcancel'])addEventListener(n,e=>{if(!e.touches||!e.touches.length&&n!=='touchstart')this.free();else this.check(e.touches);},{capture:true,passive:true});addEventListener('blur',()=>this.free());document.addEventListener('visibilitychange',()=>{if(document.hidden)this.free();});}
  free(){for(const f of this.pads||[])f();}
+ /** every control that thinks it is held has to have a finger on the glass that started on it */
+ check(T){for(const f of this.pads||[])if(f.el._id!=null&&f.el._tp){let on=0;for(const t of T)if(f.el.contains(t.target)){on=1;break;}if(!on)f();}}
  /** local coordinates even when the page is shown rotated in portrait */
  pt(e){const w=innerWidth;return this.o.rot?{x:e.clientY,y:w-e.clientX}:{x:e.clientX,y:e.clientY};}
  pad(el,fn){// every control tracks its own finger
-  const h=e=>{e.preventDefault();e.stopPropagation();};el.addEventListener('pointerdown',e=>{h(e);this.kind=e.pointerType==='mouse'?this.kind:'touch';try{el.setPointerCapture(e.pointerId);}catch(_){}el._id=e.pointerId;fn('down',this.pt(e),el);});el.addEventListener('pointermove',e=>{if(el._id===e.pointerId){h(e);fn('move',this.pt(e),el);}});const up=e=>{if(el._id===e.pointerId){h(e);el._id=null;fn('up',this.pt(e),el);}};this.pads=this.pads||[];this.pads.push(()=>{if(el._id!=null){el._id=null;fn('up',{x:0,y:0},el);}});el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);el.addEventListener('lostpointercapture',up);el.addEventListener('contextmenu',h);}
+  const h=e=>{e.preventDefault();e.stopPropagation();};el.addEventListener('pointerdown',e=>{h(e);this.kind=e.pointerType==='mouse'?this.kind:'touch';try{el.setPointerCapture(e.pointerId);}catch(_){}el._id=e.pointerId;el._tp=e.pointerType==='touch';fn('down',this.pt(e),el);});el.addEventListener('pointermove',e=>{if(el._id===e.pointerId){h(e);fn('move',this.pt(e),el);}});const up=e=>{if(el._id===e.pointerId){h(e);el._id=null;fn('up',this.pt(e),el);}};this.pads=this.pads||[];const off=()=>{if(el._id!=null){el._id=null;fn('up',{x:0,y:0},el);}};off.el=el;this.pads.push(off);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);el.addEventListener('lostpointercapture',up);el.addEventListener('contextmenu',h);}
  box(el){const r=el.getBoundingClientRect();return this.o.rot?{x:r.top,y:innerWidth-r.right,w:r.height,h:r.width}:{x:r.left,y:r.top,w:r.width,h:r.height};}
  bindSteer(el,knob){const T=this.touch;let x0=0;this.pad(el,(t,p)=>{const R=this.steerR||52;
   // two big arrows instead of a wheel

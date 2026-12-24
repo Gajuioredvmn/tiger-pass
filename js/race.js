@@ -2,13 +2,13 @@
 import {Car,collide,wrap} from './sim.js';import {Driver,Auto,LEVELS} from './ai.js';import {buildSpec} from './cars.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v;export const DT=1/240;
 export const MODES={ // nobody drives for you: these only keep the tyres and the tail in check. Steering, throttle and brake are always the player's own
- easy:{n:'新手',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.85,grd:.8,lim:1,wl:.75,wc:.34,aln:4.2},auto:true,autoThr:false,cue:1},
- normal:{n:'標準',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.60,grd:.65,lim:.95,wl:1,wc:.44,aln:4.2},auto:true,autoThr:false,cue:1},
- expert:{n:'高手',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:0,arc:1,mag:0,grd:0,lim:.6,wl:1.3,wc:.66,aln:1.4},auto:false,autoThr:false,cue:0},
+ easy:{n:'新手',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.85,lim:1,ga:1.4,nm:.14,wl:.75,fl:.68,bt:2.4},auto:true,autoThr:false,cue:1},
+ normal:{n:'標準',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.72,lim:.95,ga:1.6,nm:.20,wl:1,fl:.60,bt:3},auto:true,autoThr:false,cue:1},
+ expert:{n:'高手',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:0,arc:1,mag:0,lim:.5,nm:.30,gx:1.06,/* nobody holds your hand, and the car gives everything it has */wl:1.3,fl:.48,bt:3.2},auto:false,autoThr:false,cue:0},
 };
 export class Race{
- constructor(track,line,o){this.t=track;this.line=line;this.o=o;const sp=buildSpec(o.car,o.tune);sp.brkA=.68;/* a thumb's brake is gentler than the rival's foot: the braking marks lie further out */this.p=new Car(sp,track);Object.assign(this.p.asst,o.asst||MODES[o.mode||'normal'].asst);this.auto=new Auto(.14);this.autoGear=o.auto??MODES[o.mode||'normal'].auto;
-  const LV=LEVELS[o.level??1];this.r=new Car(buildSpec(o.rival,o.rtune||LV.tune),track);this.ai=new Driver(this.r,line,LEVELS[o.level??1],o.seed??11);this.cars=[this.p,this.r];this.vSafe=line.profile(sp,.80);
+ constructor(track,line,o){this.t=track;this.line=line;this.o=o;const sp=buildSpec(o.car,o.tune);sp.brkA=.50;/* a thumb's brake is gentler than the rival's foot: the braking marks lie further out */this.p=new Car(sp,track);Object.assign(this.p.asst,o.asst||MODES[o.mode||'normal'].asst);this.auto=new Auto(.14);this.autoGear=o.auto??MODES[o.mode||'normal'].auto;
+  const LV=LEVELS[o.level??1];this.r=new Car(buildSpec(o.rival,o.rtune||LV.tune),track);this.ai=new Driver(this.r,line,LEVELS[o.level??1],o.seed??11);this.cars=[this.p,this.r];this.vSafe=line.profile(sp,.96);
   this.time=0;this.phase='grid';this.cnt=0;this.ev=[];this.grid(o.side??1);this.lead=0;this.leadT=0;this.gap=0;this.gapT=0;this.fin=[0,0];this.over=false;this.stat={drift:0,driftBest:0,driftNow:0,perfect:0,shifts:0,walls:0,hook:0,pass:0,passed:0,top:0,near:0,clean:0,hits:0,maxG:0,over:0};this.sec=[];this.heat=0;this.stuck=0;this.away=0;this.lastPass=-9;}
  grid(side){// the player on the right-hand lane when side=1
   const s=this.t.start-2.6;this.p.reset(s,side*1.95);this.r.reset(s,-side*1.95);for(const c of this.cars){c.launch=1;}this.I={st:0,thr:0,brk:0,hb:0,hold:true};}
@@ -25,7 +25,7 @@ export class Race{
   if(A.brk>0&&this.phase==='race'){const v=p.spd,vs=this.t.at(this.vSafe,p.s+v*.32);const over=v-vs*1.02;if(over>0)Q.brk=Math.max(Q.brk,cl(over*.16*A.brk,0,.75));if(Q.brk>.1&&I.brk<.05)Q.thr=0;}
   if(this.time<1.6&&this.launchQ===2)Q.thr=Math.min(Q.thr,1);
   if(this.phase==='race'&&I.thr<.05&&p.spd<2.4)Q.brk=Math.max(Q.brk,.4);// no gas, no go: it stands where you leave it
-  if(this.phase==='after'&&this.fin[0]){Q.thr=0;Q.brk=p.s>this.t.L-70?1:.28;Q.hb=0;p.asst.line=1;Q.st=0;if(p.spd<1)Q.hold=true;}
+  if(this.phase==='after'&&this.fin[0]){Q.thr=0;Q.brk=p.s>this.t.L-70?1:.28;Q.hb=0;p.asst.line=1;/* the race is over and the film runs: now, and only now, the car keeps to the road by itself */{const v=Math.max(p.spd,4),cap=Math.min(p.sp.aM*9.81/v,v/4.6),s=p.s+v*.3;Q.st=cl((v*this.t.at(this.t.k,s)-wrap(p.psi-this.t.th_(s))*2.4-cl(p.d,-2,2)*.25)/cap,-.7,.7);}if(p.spd<1)Q.hold=true;}
   if((this.autoGear||this.phase==='after')&&!(p.wait>0)&&!p.hs){const g=this.auto.step(dt,p,Q.thr,Q.brk);if(g)p.shift(g,false);}
   const ps=p.s;p.step(dt,Q);
   // ---- rival -----
@@ -44,7 +44,7 @@ export class Race{
   const close=ds<0&&g<11;if(close&&r.spd>10)D.press=Math.min(1.4,D.press+dt*(.115+.10*(1-g/11))*(1.35-lv.nerve)*(p.head?1:1));else D.press=Math.max(0,D.press-dt*.05);
   D.cool-=dt;if(D.cool<=0&&!D.mist&&r.spd>14&&D.press>.62+.3*lv.nerve){const k=D.rnd();D.mist=k<.45?'late':k<.8?'wide':'wobble';D.mistT=1.6+D.rnd()*.8;D.press*=.35;this.emit('crack',{kind:D.mist});}
   // lateral plan
-  let off=0;const s=r.s;const hw=(d,q)=>d<0?t.at(t.hl,q):t.at(t.hr,q);const W=(r.sp.W+p.sp.W)/2;
+  let off=0;const s=r.s;const hw=(d,q)=>d<0?t.at(t.hl,q):t.at(t.hr,q);const wd=c=>Math.abs(Math.sin(c.beta))*c.sp.L*.42;/* a car lying across the road takes more of it: he leaves room for that */const W=(r.sp.W+p.sp.W)/2+wd(p)+wd(r)*.6;let tight=0;
   // next significant bend
   let kc=0,dist=999;for(let q=4;q<150;q+=4){const k=t.at(t.k,s+q);if(Math.abs(k)>.009){kc=k;dist=q;break;}}
   const inner=Math.sign(kc);
@@ -57,10 +57,12 @@ export class Race{
     else off=0;}
   else D.state='line';
   // side by side: keep a car's width
-  if(g<5.0&&this.phase==='race'){const sg=Math.sign(r.d-p.d)||1;const need=W+.28;const want=p.d+sg*need;const ld=L.at(L.d,s+5);const lim=hw(sg,s+4)-r.sp.W/2-.22;const tgt=cl(want,-lim,lim);const cur=ld+D.off;if((sg>0&&cur<tgt)||(sg<0&&cur>tgt))off=cl(tgt-ld,-5,5);D.side=sg;}else D.side=0;
+  if(g<5.0&&this.phase==='race'){const sg=Math.sign(r.d-p.d)||1;const need=W+.28;const want=p.d+sg*need;const ld=L.at(L.d,s+5);const lim=hw(sg,s+4)-r.sp.W/2-.22;const tgt=cl(want,-lim,lim);tight=Math.max(0,Math.abs(want)-lim);const cur=ld+D.off;if((sg>0&&cur<tgt)||(sg<0&&cur>tgt))off=cl(tgt-ld,-5,5);D.side=sg;}else D.side=0;
   D.offT=off;
   // lift slightly instead of ramming the car ahead
-  D.block=0;if(ds>0&&ds<9&&Math.abs(p.d-r.d)<W+.1){const dv=r.spd-p.spd;const room=ds-(p.sp.L+r.sp.L)/2;if(dv>0&&room<dv*.55+.6)D.block=cl(dv*.35+(1-room)*.3,0,1);}}
+  D.block=0;if(ds>0&&ds<9&&Math.abs(p.d-r.d)<W+.1){const dv=r.spd-p.spd;const room=ds-(p.sp.L+r.sp.L)/2;if(dv>0&&room<dv*.55+.6)D.block=cl(dv*.35+(1-room)*.3,0,1);}
+  // no room beside a car that is sideways: he backs out of it rather than leaning on it
+  if(tight>.15&&ds>-1.8&&ds<6&&this.phase==='race')D.block=Math.max(D.block,cl(tight*.55,.12,.5));}
  score(dt,I,ps){const p=this.p,r=this.r,S=this.stat,t=this.t;S.top=Math.max(S.top,p.spd);const G=Math.hypot(p.ax,p.ay)/9.81;S.maxG=Math.max(S.maxG,G);
   // style: angle x speed x time, more when close to the wall or the rival
   const ang=Math.abs(p.beta);if(ang>.17&&p.spd>8&&p.wallT<=0){const lim=t.lim(p.s,p.d>0)-Math.abs(p.d)-p.sp.W/2;const nr=lim<.7?1.6:1;const pr=Math.abs(this.gap)<9?1.35:1;S.driftNow+=dt*p.spd*Math.min(1,ang/.6)*10*nr*pr;S.driftT=.7;}else if(S.driftNow>0){S.driftT-=dt;if(p.wallT>0)S.driftT=0,S.driftNow*=.3;if(S.driftT<=0){const v=Math.round(S.driftNow);if(v>60){S.drift+=v;S.driftBest=Math.max(S.driftBest,v);this.emit('drift',{v});}S.driftNow=0;}}
