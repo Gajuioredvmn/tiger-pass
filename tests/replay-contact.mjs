@@ -1,0 +1,90 @@
+// Run with node tests/replay-contact.mjs
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {fetchBuf,parsePack} from '../js/pack.js'
+import {trackFromPack} from '../js/track.js'
+import {Car} from '../js/sim.js'
+import {Race,MODES,DT} from '../js/race.js'
+import {buildSpec} from '../js/cars.js'
+import {poseOf} from '../js/view.js'
+import {GEO,placeHub} from '../js/carview.js'
+import {Recorder,Player} from '../js/replay.js'
+import {Group,Vector3} from '../lib/three.module.min.js'
+
+const bytes=await readFile(new URL('../data/world.png',import.meta.url))
+const track=trackFromPack(parsePack(await fetchBuf('data:image/png;base64,'+bytes.toString('base64'))))
+const body=new Group()
+let peak=0,contacts=0
+function check(c){
+ const st=poseOf(c),geo=GEO[c.sp.id]
+ body.rotation.set(-st.rol,0,st.pit,'YZX')
+ body.position.y=st.drop
+ st.w.forEach((q,i)=>{
+  const anchor=placeHub(new Vector3(),body,geo,i,undefined)
+  const hub=placeHub(new Vector3(),body,geo,i,q.y)
+  const delta=hub.y-anchor.y
+  assert(Math.abs(delta)<=.085001 && delta<=.070001)
+  assert.equal(hub.x,anchor.x)
+  assert.equal(hub.z,anchor.z)
+  const raw=geo.R+q.y-anchor.y
+  peak=Math.max(peak,Math.abs(raw))
+  if(Math.abs(raw)<.069)assert(Math.abs(delta-raw)<1e-6)
+ })
+}
+for(const id of Object.keys(GEO)){
+ const cars=[1,-1].map(side=>{
+  const c=new Car(buildSpec(id),track)
+  Object.assign(c.asst,MODES.normal.asst)
+  c.reset(2774,side*2,32)
+  c.psi+=side*.45
+  c.vx=32*Math.cos(c.psi);c.vz=32*Math.sin(c.psi)
+  return c
+ })
+ const rec=new Recorder(2)
+ rec.clear()
+ cars[0].cruise=true
+ for(let step=0;step<240;step++){
+  if(step===4)cars[0].cruise=false
+  cars.forEach((c,i)=>{
+   c.step(DT,{st:i?-.4:.4,thr:.7,brk:0,hb:0})
+   if(c.scr)contacts++
+   check(c)
+  })
+  rec.step(DT,cars)
+ }
+ const last=cars[0].x,cut=rec.n
+ cars[0].reset(2770,0,7)
+ rec.step(1/60,cars)
+ const player=new Player(rec,cars)
+ assert.equal(player.c[0].cruise,true)
+ player.seek(1/60)
+ assert.equal(player.c[0].cruise,false)
+ for(let frame=0;frame<cut;frame+=.25){
+  player.seek(frame/60)
+  player.c.forEach(check)
+ }
+ player.seek((cut-.5)/60)
+ assert(Math.abs(player.c[0].x-last)<.001)
+ player.seek(cut/60)
+ assert(Math.abs(player.c[0].x-cars[0].x)<.001)
+ assert.equal(player.c[0].vx,0)
+}
+assert(contacts>0&&peak>.15)
+console.log('Roadside impact, slow replay and recovery passed', {contacts,peak})
+
+const race=Object.assign(Object.create(Race.prototype),{
+ phase:'race',t:{th_:()=>0},stat:{walls:0,hits:0},
+ p:{sp:{L:4.2},psi:0,s:100},r:{sp:{L:4.2}}
+})
+for(const [gap,expected] of [[-1,false],[4,false],[6,true],[5,true],[4,false],[5,false],[6,true]]){
+ race.r.s=race.p.s-gap
+ race.posture()
+ assert.equal(race.p.cruise,expected)
+}
+race.p.scr=1
+race.posture()
+assert.equal(race.p.cruise,false)
+race.p.scr=0
+race.posture()
+assert.equal(race.p.cruise,false)
+console.log('Clean lead, close pursuit and contact lockout passed')

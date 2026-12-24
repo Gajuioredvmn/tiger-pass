@@ -1,0 +1,76 @@
+// Serve the repository root and run await (await import('./tests/grip.js')).checkGrip()
+// in the browser console. Capture the actual vertex shader's cabin-space output.
+export async function checkGrip(){
+const {Cabin}=await import('../js/cabin.js'),{fetchBuf,parsePack}=await import('../js/pack.js')
+const k=new Cabin({},parsePack(await fetchBuf(new URL('../data/cabin.png',import.meta.url).href)),{})
+const gl=document.createElement('canvas').getContext('webgl2')
+const p=gl.createProgram()
+for(const [kind,source] of [[gl.VERTEX_SHADER,k.p.handL.material.vertexShader],[gl.FRAGMENT_SHADER,'precision highp float;out vec4 o;void main(){o=vec4(1.);}']]){
+ const sh=gl.createShader(kind)
+ gl.shaderSource(sh,'#version 300 es\n'+source)
+ gl.compileShader(sh)
+ if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh))
+ gl.attachShader(p,sh)
+}
+gl.transformFeedbackVaryings(p,['vP'],gl.INTERLEAVED_ATTRIBS)
+gl.linkProgram(p)
+if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p))
+gl.useProgram(p)
+const attrs=k.p.handL.geometry.attributes
+for(const [name,a] of Object.entries(attrs)){
+ const loc=gl.getAttribLocation(p,name);if(loc<0)continue
+ gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
+ gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a.array),gl.STATIC_DRAW)
+ gl.enableVertexAttribArray(loc)
+ gl.vertexAttribPointer(loc,a.itemSize,gl.FLOAT,false,0,0)
+}
+const count=attrs.position.count
+const target=gl.createBuffer(),data=new Float32Array(count*3)
+gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER,target)
+gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER,data.byteLength,gl.STREAM_READ)
+gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,target)
+gl.enable(gl.RASTERIZER_DISCARD)
+let min=1,bad=0,total=0,thumbMin=1,worst,thumbBad=0,thumbTotal=0
+const ix=k.p.handL.geometry.index.array,local=new Float32Array(data.length),spread=attrs.aP3.array,sc=k.h.parts.hand.sc
+for(let i=0;i<180;i++){
+ const t=i/30
+ k.pose({dt:1/30,a:-1,b:0,cruise:i>=120,steer:i>=120?0:3.75*Math.sin(5*t),reach:+(t>1.1&&t<1.3),car:{beta:i>=120?0:.32,spd:21},ax:0,ay:0})
+ for(let h of [k.p.handL,k.p.handR]){
+  for(let [name,u] of Object.entries({...h.material.uniforms,modelMatrix:{value:h.matrix}})){
+   let loc=gl.getUniformLocation(p,name)
+   if(!loc)continue
+   let z=u.value
+   if(typeof z==='number')gl.uniform1f(loc,z)
+   else if(z.isMatrix4)gl.uniformMatrix4fv(loc,false,z.elements)
+   else {const a=z.toArray();gl['uniform'+a.length+'fv'](loc,a)}
+  }
+  gl.beginTransformFeedback(gl.POINTS)
+  gl.drawArrays(gl.POINTS,0,count)
+  gl.endTransformFeedback()
+  gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER,0,data)
+  const m=k.U.rimInv.value.elements
+  for(let j=0;j<data.length;j+=3){
+   let q=n=>m[n]*data[j]+m[n+4]*data[j+1]+m[n+8]*data[j+2]+m[n+12]
+   local[j]=q(0);local[j+1]=q(1);local[j+2]=q(2);let d=Math.hypot(Math.hypot(q(0),q(1))-k.h.RR,q(2))
+   if(!(d>.01749))bad++
+   min=Math.min(min,d);total++
+  }
+  // A clear vertex can still belong to a triangle crossing the leather.
+  // Sample the interiors of the thumb and web triangles too.
+  for(let m=0;m<ix.length;m+=3){
+    const tri=[ix[m],ix[m+1],ix[m+2]];
+    if(!tri.some(v=>spread[4*v+1]*sc>.036&&spread[4*v+2]*sc<.033))continue;
+    for(let a=0;a<=5;a++)for(let b=0;b<=5-a;b++){
+      const value=n=>(a*local[3*tri[0]+n]+b*local[3*tri[1]+n]+(5-a-b)*local[3*tri[2]+n])/5
+      let dist=Math.hypot(Math.hypot(value(0),value(1))-k.h.RR,value(2))
+      if(dist<thumbMin){thumbMin=dist;worst=[i,k.phase,tri,value(2),h===k.p.handL]}
+      if(dist<.0165)thumbBad++
+      thumbTotal++
+    }
+  }
+ }
+}
+const report={thumbTotal,thumbMin,thumbBad,worst,min,total,bad,lean:k.lean,error:gl.getError()}
+if(!thumbTotal||thumbBad||bad||report.error||k.lean<.99)throw Error(JSON.stringify(report))
+return report
+}

@@ -13,7 +13,7 @@ export class Race{
  grid(side){// the player on the right-hand lane when side=1
   const s=this.t.start-2.6;this.p.reset(s,side*1.95);this.r.reset(s,-side*1.95);for(const c of this.cars){c.launch=1;}this.I={st:0,thr:0,brk:0,hb:0,hold:true};}
  emit(t,o){this.ev.push(Object.assign({t},o));}
- go(){this.phase='race';this.time=0;const r=this.p.rpm,e=this.p.sp.eng;// launch quality from the rev counter
+ go(){this.mistake=false;this.p.cruise=false;this.phase='race';this.time=0;const r=this.p.rpm,e=this.p.sp.eng;// launch quality from the rev counter
   const best=e.red*(this.p.sp.drive==='AWD'?.72:.60);const q=Math.abs(r-best)/e.red;this.launchQ=q<.055?2:q<.14?1:0;this.emit('go',{q:this.launchQ,rpm:r});this.p.launchQ=this.launchQ;}
  /** I = player's pedals; returns nothing, fills this.ev */
  step(dt,I){const p=this.p,r=this.r,racing=this.phase==='race'||this.phase==='after';
@@ -37,8 +37,17 @@ export class Race{
 this.hT=(this.hT||0)-dt;if(h&&h.v>.30&&(this.hT<=0||h.v>1.5+(this.hV||0))){this.stat.hits++;this.emit('hit',h);this.hT=.28;this.hV=h.v;}
   // ---- slipstream -----
   for(const[a,b]of[[p,r],[r,p]]){const ds=b.s-a.s,dd=Math.abs(b.d-a.d);const q=ds>3&&ds<34&&dd<1.5&&a.spd>16?(1-(ds-3)/31)*(1-dd/1.5):0;a.draft+=(Math.min(1,q*1.5)-a.draft)*Math.min(1,dt*2.5);}
-  this.score(dt,I,ps);this.rescue(dt,I);return this.flush();}
- flush(){for(const[c,w]of[[this.p,0],[this.r,1]]){for(const e of c.ev){e.w=w;this.ev.push(e);if(!w){if(e.t==='wall')this.stat.walls++;if(e.t==='shift'&&e.manual){this.stat.shifts++;if(e.q===2)this.stat.perfect++;}}}c.ev.length=0;}}
+  this.score(dt,I,ps);this.rescue(dt,I);this.flush();this.posture();}
+ // The whole car must clear the rival. A small deadband prevents flicker
+ // when the gap fluctuates. A clean drift is not a driving error.
+ posture(){
+  const p=this.p,r=this.r;
+  if(p.scr>0||this.stat.walls||this.stat.hits||Math.abs(wrap(p.psi-this.t.th_(p.s)))>1.65)
+   this.mistake=true;
+  const clear=(p.sp.L+r.sp.L)*.5+(p.cruise?.25:1);
+  p.cruise=this.phase==='race'&&!this.mistake&&p.s-r.s>clear;
+ }
+ flush(){for(const[c,w]of[[this.p,0],[this.r,1]]){for(const e of c.ev){e.w=w;this.ev.push(e);if(!w){if(e.t==='wall')this.stat.walls++;if(e.t==='shift'&&e.manual){if(e.q===0)this.mistake=true;this.stat.shifts++;if(e.q===2)this.stat.perfect++;}}}c.ev.length=0;}}
  // the rival's racecraft: where to put the car, when to attack, when to crack
  strategy(dt){const p=this.p,r=this.r,D=this.ai,L=this.line,t=this.t;const ds=p.s-r.s,g=Math.abs(ds);this.gap=ds;const v=Math.max(8,(p.spd+r.spd)/2);this.gapT=ds/v;
   const lv=D.lv;// commitment follows the fight: a rival left behind digs deeper, one far ahead relaxes
@@ -79,5 +88,5 @@ this.hT=(this.hT||0)-dt;if(h&&h.v>.30&&(this.hT<=0||h.v>1.5+(this.hV||0))){this.
    if(this.phase==='race'){this.away=(Math.abs(this.gapT)>15&&Math.abs(this.gap)>240)?this.away+dt:0;if(this.away>1.5){this.phase='after';this.winner=this.gap>0?0:1;this.gapWin=true;this.fin[this.winner]=this.time;this.emit('finish',{w:this.winner,time:this.time,far:true});}}}}
  rescue(dt,I){// put a hopelessly parked car back on the road
   for(const[c,i]of[[this.p,0],[this.r,1]]){const he=Math.abs(wrap(c.psi-this.t.th_(c.s)));const bad=(c.spd<1.6&&(i||I.thr>.3))||(he>1.75&&c.spd<9);c.stk=bad&&this.phase==='race'&&this.time>4?(c.stk||0)+dt:0;if(c.stk>(i?1.5:2.0)){c.stk=0;this.respawn(i);}}}
- respawn(i){const c=this.cars[i],o=this.cars[1-i];let s=Math.max(this.t.start,c.s-2),d=0;if(Math.abs(o.s-s)<9)d=o.d>0?-1.7:1.7;c.reset(s,d,7);this.emit('reset',{w:i});}
+ respawn(i){if(i===0){this.mistake=true;this.p.cruise=false;}const c=this.cars[i],o=this.cars[1-i];let s=Math.max(this.t.start,c.s-2),d=0;if(Math.abs(o.s-s)<9)d=o.d>0?-1.7:1.7;c.reset(s,d,7);this.emit('reset',{w:i});}
 }

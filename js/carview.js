@@ -7,6 +7,17 @@ export const GEO={ // lamp / pivot positions in body space: x forward, y up, z r
  tsubame:{ax:1.2025,tr:1.395,R:.293,W:.195,head:[[1.83,.79,.50],[1.93,.325,.578]],tail:[-2.10,.735,.47],ex:[-2.28,.262,.470],cab:[.580,.838,1.262],pop:[1.700,.728]},
  kitsune:{ax:1.2625,tr:1.500,R:.312,W:.225,head:[[2.06,.533,.56]],tail:[-2.20,.735,.62],ex:[-2.36,.262,.505],cab:[.640,.832,1.22]},
  okami:{ax:1.3075,tr:1.502,R:.320,W:.245,head:[[2.11,.622,.55]],tail:[-2.30,.76,.66],ex:[-2.43,.270,.520],cab:[.655,.912,1.30]}};
+// Anchor each hub to its arch in the pitched/rolled body. Raw contact
+// height can fall into a gutter or climb a bank beyond the suspension stops.
+export function placeHub(out,body,geo,index,contact,offset=0){
+ const x=index<2?geo.ax:-geo.ax,z=(index%2?1:-1)*(geo.tr*.5+offset);
+ out.set(x,geo.R,z).applyQuaternion(body.quaternion).add(body.position);
+ if(Number.isFinite(contact)){
+  const travel=geo.R+contact-out.y;
+  out.y+=Math.max(-.085,Math.min(.070,travel));
+ }
+ return out;
+}
 const CAR_V=VCOM+`in vec4 position;in vec4 aN;in vec2 aU;uniform mat4 uObj;uniform vec4 uSt,uSh;uniform float uEye;out vec4 vN;out vec3 vO;out vec3 vON;flat out int vM;out vec2 vU;
 void main(){vec4 lp=vec4(position.xyz,1.);vM=int(position.w+.5);
  if(vM>=29&&vM<=32&&uSt.w>-90.){float S=length(modelMatrix[0].xyz);vec3 p=lp.xyz*S;vec3 q=p-uSt.xyz;float r=length(q);float k=1.-smoothstep(.17,.52,r);if(k>0.&&p.x>uSt.x-.44){float left=step(uSt.z,p.z);float a=clamp(uSt.w,-1.9,1.9)*k*(1.-left*uSh.w);vec3 ax=vec3(.9272,-.3746,0.);float c=cos(a),s=sin(a);q=q*c+cross(ax,q)*s+ax*dot(ax,q)*(1.-c);vec3 hand=uSt.xyz+vec3(-.01,.02,.175);p=uSt.xyz+q+left*uSh.w*k*(uSh.xyz-hand);lp.xyz=p/S;}}
@@ -142,7 +153,7 @@ export class CarView{
  setLod(l){if(this.lod===l)return;this.lod=l;const n=(a)=>Math.min(l,a-1);this.meshL.forEach((m,i)=>m.visible=i===n(this.meshL.length));this.glassL.forEach((m,i)=>m.visible=i===n(this.glassL.length));for(const k in this.parts)this.parts[k].userData.l.forEach((m,i,a)=>m.visible=i===n(a.length)&&!(l>1&&(k==='steer'||k==='shift'||k==='cage')));this.wheels.forEach(w=>w.k.forEach(g=>g.children.forEach((m,i,a)=>m.visible=i===n(a.length))));}
  /** st: {x,y,z,psi,pit,rol,zcg,steer,wheels:[{hub,spin,om}],s,d,...lamp levels} */
  pose(st,dt){const g=this.g;this.wm=(this.wm??4)-1;/* the first few pictures draw everything the car has, so nothing is left to be built at speed */g.position.set(st.x,st.y-st.hcg,st.z);g.rotation.order='YZX';g.rotation.set(0,-st.psi,0);const b=this.body;b.rotation.order='YZX';b.position.y=st.drop||0;b.rotation.z=st.pit;b.rotation.x=-st.rol;const G=this.geo;
-  for(let i=0;i<4;i++){const w=this.wheels[i],q=st.w[i],fr=i<2,sg=i%2?1:-1;const cam=(st.camber||.03)*(fr?1.25:1);w.g.position.set(fr?G.ax:-G.ax,G.R+(q.y||0),sg*(G.tr/2+(st.off||0)));w.g.rotation.order='YXZ';w.g.rotation.y=fr?-st.steer:0;w.g.rotation.x=-sg*cam;w.s.rotation.z=-q.spin;const om=Math.abs(q.om||0);w.blur.visible=om>26||this.wm>0;if(om>26)this.u.uBlurW.value.setComponent(i,Math.min(.80,(om-26)/75));}
+  for(let i=0;i<4;i++){const w=this.wheels[i],q=st.w[i],fr=i<2,sg=i%2?1:-1;const cam=(st.camber||.03)*(fr?1.25:1);placeHub(w.g.position,b,G,i,q.y,st.off);w.g.rotation.order='YXZ';w.g.rotation.y=fr?-st.steer:0;w.g.rotation.x=-sg*cam;w.s.rotation.z=-q.spin;const om=Math.abs(q.om||0);w.blur.visible=om>26||this.wm>0;if(om>26)this.u.uBlurW.value.setComponent(i,Math.min(.80,(om-26)/75));}
   
   // spin the wheel about its own tilted axis
   const ax=new T.Vector3(Math.cos(-22*Math.PI/180),Math.sin(-22*Math.PI/180),0);this.parts.steer.quaternion.setFromAxisAngle(ax,(st.steerIn??st.steer*4.2));this.parts.shift.rotation.z=(st.shiftA||0)*.30;this.parts.shift.rotation.x=(st.shiftB||0)*.12;{const sa=st.steerIn??st.steer*4.2,q=this.parts.steer.position,k=this.parts.shift.position;this.u.uSt.value.set(q.x,q.y,q.z,sa);this.u.uSh.value.set(k.x-.02-(st.shiftA||0)*.05,k.y+.215,k.z+.02,st.hand||0);}

@@ -45,3 +45,36 @@ for(const fps of [30,60,120]){
   assert.deepEqual(stages,new Set([0,1,2,-1,-2]))
   console.log('Handoff and shift passed at',fps,'fps')
 }
+
+// Check the clearance between sleeve sections from cuff to elbow during
+// both passes. Radii follow the scaled, flared sleeve, in metres.
+const driver=new Cabin({},pack,{})
+for(const sign of [-1,1]){
+ for(let j=0;j<=200;j++){
+  driver.phase=sign*j/100
+  driver.st=sign*(.15+j*.016)
+  driver.travel=sign*Math.min(1.22,Math.abs(driver.st))
+  driver.pose({dt:0,steer:driver.st,ax:0,ay:0,a:0,b:0,reach:0})
+  const [l,r]=[driver.p.slL,driver.p.slR].map(h=>
+   Array.from({length:31},(_,i)=>new Vector3(0,0,.01*i).applyMatrix4(h.matrix)))
+  for(let a=0;a<31;a++)for(let b=0;b<31;b++){
+   const diameter=.064+.00063*(a+b)
+   assert(l[a].distanceTo(r[b])>diameter+.005,'sleeves overlap')
+  }
+ }
+}
+
+for(const input of [{steer:2},{reach:1},{car:{spd:18,brk:1}},{car:{spd:23,beta:-.26}}]){
+ const cabin=new Cabin({},pack,{})
+ const cruise={dt:1/60,car:{spd:18},steer:0,ax:0,ay:0,a:0,b:0,reach:0,cruise:true}
+ for(let i=0;i<110;i++)cabin.pose(cruise)
+ assert.equal(cabin.lean,1)
+ for(let i=0;i<35;i++){
+  cabin.pose({...cruise,...input})
+  if(cabin.lean>0)assert(!cabin.phase && !cabin.reach)
+ }
+ assert.equal(cabin.lean,0)
+ if(input.reach)assert.equal(cabin.reach,1)
+ if(input.steer)assert.equal(cabin.phase,1)
+}
+console.log('Sleeve clearance and cruise handoffs passed')
