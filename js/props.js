@@ -2,7 +2,7 @@
 import * as T from '../lib/three.module.min.js';
 import {VCOM,FCOM} from './glsl.js';
 export function buildProps(pk,sh,tex){
- const U=Object.assign({},sh,{uSg:{value:tex.signs},uA:{value:tex.arrA},uN:{value:tex.arrN},uSkyT:tex.sky.uSkyT,uSkyR:tex.sky.uSkyR,uSkyK:tex.sky.uSkyK,uShift:tex.sky.uShift});
+ const U=Object.assign({},sh,{uSg:tex.sg,uA:{value:tex.arrA},uN:{value:tex.arrN},uSkyT:tex.sky.uSkyT,uSkyR:tex.sky.uSkyR,uSkyK:tex.sky.uSkyK,uShift:tex.sky.uShift});
  const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,side:T.DoubleSide,vertexShader:VCOM+`in vec4 position;in vec4 aN;in vec4 aC;in vec2 aU;in vec4 aL;in vec4 aE;out vec4 vN;out vec3 vC;out vec2 vU;out vec4 vL;out vec3 vE;flat out int vM;
   void main(){vM=int(position.w+.5);vN=aN;vC=aC.rgb;vU=vM==5||vM>=10?aU/200.:aU/32000.;vL=aL;vE=aE.rgb;place((modelMatrix*vec4(position.xyz,1.)).xyz);}`,
  fragmentShader:FCOM+`uniform sampler2D uSg,uSkyT;uniform sampler2DArray uA,uN;uniform float uSkyR,uSkyK,uShift;in vec4 vN;in vec3 vC;in vec2 vU;in vec4 vL;in vec3 vE;flat in int vM;
@@ -27,6 +27,7 @@ export function buildProps(pk,sh,tex){
    else if(vM==3){vec3 t=vU.x>0.?texture(uSg,vU).rgb:vec3(1.);bool at=vU.x>0.;em+=a*t*(at?mix(.9,2.2,uEmis):mix(.35,16.,uEmis*uEmis));a*=t*.6;}
    else if(vM==7){vec3 t=texture(uSg,vU).rgb;float on=step(.5,vC.r);a=vec3(1.);em+=t*on*vec3(1.,.76,.48)*uEmis*uEmis*1.05;a*=t*.35;ro=.25;}
    if(vM==4){vec3 R=reflect(-V,N);vec3 c=skyR(R)*vec3(.82,.88,.92)*mix(.35,1.,ao);em+=beams(vW,N,V,vec3(.02),.2);oC=vec4(min(fogC(c+em,vW),vec3(60.)),1./vZ);return;}
+   if(uSnow>.01&&vM!=3&&vM!=7){float k=smoothstep(.34,.60,n.y+(n2-.5)*.30+(n1-.5)*.2)*uSnow;a=mix(a,vec3(.80,.83,.88),k);ro=mix(ro,.8,k);em*=1.-k;}
    vec3 c=a*shI(N)*ao*mix(.85,1.,sat(n.y*.5+.6));c+=uSunCol*sn*lit(uSunDir,N,V,a,max(ro,.2),f0);float fr=f0+(1.-f0)*pow(1.-sat(dot(N,V)),5.);if(ro<.6)c+=skyR(reflect(-V,N))*fr*ao*(1.-ro)*.8;
    c+=vE*vE*uLampK*a/PI*2.2;c+=beams(vW,N,V,a,max(ro,.25))+tails(vW,N,a);fin(c+em,vW);}`});
  const g=new T.Group();for(const o of pk.h.m){const q=new T.BufferGeometry();const at=(n,a,k,nz)=>q.setAttribute(n,new T.BufferAttribute(pk.get(a),k,nz));at('position',o.p,4,false);at('aN',o.n,4,true);at('aC',o.c,4,true);at('aU',o.u,2,false);at('aL',o.l,4,true);at('aE',o.e,4,true);q.setIndex(new T.BufferAttribute(pk.get(o.i),1));q.boundingSphere=new T.Sphere(new T.Vector3(),o.r/o.sc);const k=new T.Mesh(q,m);k.matrixAutoUpdate=false;const e=k.matrix.elements;e[0]=e[5]=e[10]=o.sc;e[12]=o.o[0];e[13]=o.o[1];e[14]=o.o[2];k.matrixWorld.copy(k.matrix);k.userData=o;g.add(k);}

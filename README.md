@@ -1,4 +1,4 @@
-# 一山二虎｜虎口山道下坡對決
+# 一山二虎｜山道下坡對決
 
 手機瀏覽器就能玩的 3D 台灣山路 1 對 1 下坡賽車。
 
@@ -6,7 +6,7 @@
 
 - **Android**（Chrome）：打開後點一下畫面就會全螢幕橫放。也可以從選單選「加到主畫面」。
 - **iPhone**（Safari）：按「分享」→「加入主畫面」，從主畫面的「虎」圖示打開就是全螢幕。
-- 第一次開啟要下載約 35 MB，建議用 Wi‑Fi。
+- 第一次開啟要下載約 35 MB，換另一條賽道再下載約 12–20 MB，建議用 Wi‑Fi。
 
 ## 怎麼開
 
@@ -33,7 +33,13 @@
 
 ## 內容
 
-- 全長約 4.3 公里的下坡山路，可選白天、黃昏、夜晚
+- 下坡賽道，開賽前選：
+  - **虎口山道**：約 4.3 公里，五個髮夾彎、拱橋、隧道，終點在老街。白天、黃昏、夜晚
+  - **北宜公路 九彎十八拐**：約 5.3 公里、落差 352 公尺，照台九線宜蘭段的真實路形做的十個大迴轉彎，一路看著蘭陽平原、海和龜山島下山。白天、清晨日出、夜晚燈海
+  - **合歡山 台14甲**：約 4.4 公里、落差 269 公尺，從 3,275 公尺的武嶺貼著箭竹草坡下到小風口，腳下是雲海。白天、日出、星空、雪天
+  - **舊蘇花 台9丁**：約 4.6 公里、落差 149 公尺，左邊大理石山壁、右邊太平洋，中間穿過一條舊隧道。白天、日出、夜晚
+  - **月世界 台28線**：施工中，做好就開放
+- 選路、選車、選對手做成打檔的畫面
 - 三台原創左駕車：藍鵲、雲豹、黑熊；車庫可改引擎、齒比、避震、煞車、輪胎、差速器、輕量化與空力
 - 三級對手、三種難度（新手／標準自排、高手手排）
 - 車後、遠一點、引擎蓋、第一人稱四種視角
@@ -50,6 +56,10 @@
 | `js/cars.js` | 車輛規格與改裝件 |
 | `js/world.js`、`veg.js`、`props.js`、`sky.js`、`glsl.js` | 道路、樹林、建築、天空與光影 |
 | `js/cam.js`、`panels.js`、`manga.js`、`replay.js` | 運鏡、漫畫小格、分鏡與重播 |
+| `js/tracks.js` | 每一條賽道的設定：長度、時段、光線、提示文字 |
+| `js/plain.js`、`js/land.js`、`js/sea.js`、`js/pond.js` | 蘭陽平原、草坡與惡地、太平洋、月池 |
+| `js/select.js`、`js/maps.js`、`data/sel/` | 選路、選車、選對手的畫面 |
+| `data/by/`、`data/hh/`、`data/sh/` | 北宜、合歡山、舊蘇花各自的路面、地形、樹木與光照資料 |
 | `js/audio.js`、`synth-worklet.js` | 發動、引擎、輪胎、風聲、環境音 |
 | `data/`、`tex/`、`music/`、`font/` | 模型與光照資料、貼圖、音樂、字型 |
 
@@ -61,12 +71,14 @@ python3 -m http.server 8000   # 然後打開 http://localhost:8000/
 
 ## 素材與授權
 
+- 北宜公路的道路形狀：參考 [OpenStreetMap](https://www.openstreetmap.org/copyright)，© OpenStreetMap 貢獻者（ODbL）；地形、建築、招牌與平原是本作自己做的，龜山島畫得比實際近，手機上才看得清楚
+- 合歡山、舊蘇花、月世界是照實地的樣子重新設計的賽道，不是真實路形
 - 樹木、岩石、地面、天空：[Poly Haven](https://polyhaven.com/)、[ambientCG](https://ambientcg.com/)（CC0）
 - 音樂：預設〈切線 160〉（Sound 生成的 96 秒原創器樂，160 BPM，起跑與漫畫分鏡對拍）、〈虎口 156〉本作原創；〈Pure Raceway〉MintoDog、〈Speedier than Photons〉Joth（OpenGameArt，CC0）
-- 聲音：發動、怠速、行車引擎聲與輪胎聲是本作用引擎與輪胎模型算出來的；蟲鳴（Wolfgang_）、鳥聲（isaiah658）、起動電磁開關（looneybits）、關門（GGBotNet）、方向燈繼電器（miastodzwiekow、morgantj，qubodup 整理）、撞擊與刮擦（qubodup 等）取自 OpenGameArt（CC0）
+- 聲音：發動、怠速、行車引擎聲與輪胎聲是本作用引擎與輪胎模型算出來的；蟲鳴（Wolfgang_）、鳥聲（isaiah658）、起動電磁開關（looneybits）、關門（GGBotNet）、方向燈繼電器（miastodzwiekow、morgantj，qubodup 整理）、撞擊與刮擦（qubodup 等）、海浪（Jasinski）、山風取自 OpenGameArt（CC0）
 - 分鏡裡的運動鞋：改自 Shopify「Materials Variants Shoe」（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）
 - 手部模型：WebXR Input Profiles（MIT）
 - 3D 引擎：[three.js](https://threejs.org/)（MIT）
 - 字型：Dela Gothic One、LXGW WenKai TC、Noto Sans TC、Saira Extra Condensed（SIL OFL 1.1，見 `licenses/`）
 
-車輛、車名、地名與店家都是虛構的。
+車輛、車名、店家與虎口山道都是虛構的。其他賽道取材自真實的公路，濃縮成遊戲用的長度，路邊的房子與店家不是真的。請勿在真實道路模仿。

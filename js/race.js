@@ -133,7 +133,7 @@ this.hT=(this.hT||0)-dt;if(h&&h.v>.30&&(this.hT<=0||h.v>1.5+(this.hV||0))){this.
   // lead changes
   const L=p.s>r.s+.6?0:r.s>p.s+.6?1:this.lead;if(this.phase==='race'&&this.time>2){if(L!==this.lead){this.leadT+=dt;if(this.leadT>.18){this.lead=L;this.leadT=0;if(this.time-this.lastPass>1.2){if(L===0)S.pass++;else S.passed++;this.lastPass=this.time;this.emit(L===0?'pass':'passed',{s:p.s});}}}else this.leadT=0;}else if(this.time<=2)this.lead=p.s>=r.s?0:1;
   // sector splits
-  const sp=[1000,1800,2700,3480];const n=this.sec.length;if(n<sp.length&&p.s>=sp[n]&&ps<sp[n]){this.sec.push(this.time);this.emit('split',{i:n,gap:this.gapT});}
+  const sp=t.kit?.sec||[1000,1800,2700,3480];const n=this.sec.length;if(n<sp.length&&p.s>=sp[n]&&ps<sp[n]){this.sec.push(this.time);this.emit('split',{i:n,gap:this.gapT});}
   // finish
   if(this.phase==='race'||this.phase==='after'){const F=t.finish;[p,r].forEach((c,i)=>{const nose=c.s+c.sp.L/2;if(!this.fin[i]&&nose>=F){this.fin[i]=this.time-(nose-F)/Math.max(1,c.spd);if(this.phase==='race'){this.phase='after';this.winner=i;this.emit('finish',{w:i,time:this.fin[i]});}else this.emit('second',{w:i,time:this.fin[i],diff:this.fin[i]-this.fin[1-i]});}});
    if(this.phase==='race'){this.away=(Math.abs(this.gapT)>15&&Math.abs(this.gap)>240)?this.away+dt:0;if(this.away>1.5){this.phase='after';this.winner=this.gap>0?0:1;this.gapWin=true;this.fin[this.winner]=this.time;this.emit('finish',{w:this.winner,time:this.time,far:true});}}}}

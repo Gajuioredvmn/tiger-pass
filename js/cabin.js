@@ -119,7 +119,7 @@ void main(){float padLight=0.;vec3 p=position.xyz*sc,n=aN.xyz;if(mk>.5){p=mix(p,
  }
  vP=c.xyz;vL=p;vec3 nn=mat3(modelMatrix)*n;vN=mat3(uCab)*nn;vC=pow(aC.rgb,vec3(2.2));int q=int(aC.a*255.+.5);vG=float(q>>4)/15.;vM=q&15;vU=aU*us;vAo=mix(position.w/255.,.92,padLight);place((uCab*c).xyz);}`;
 const FS=FCOM+`uniform mat4 modelMatrix;uniform samplerCube uEnv;uniform sampler2D uFace,uMir;uniform mat3 uInv;uniform vec3 uSunL,uB0,uB1,uT0,uT1,uRoad,uPaint;uniform vec4 uK;/* sun on road, sky open, lamp glow, brake glow */ uniform float uMip;uniform vec4 uTrk,uTrk2;uniform sampler2D uLMs,uLMa,uLM2;
-vec2 luv(vec3 g){float s=uTrk.w+g.x*uTrk2.x+g.z*uTrk2.y,d=uTrk2.z-g.x*uTrk2.y+g.z*uTrk2.x;float r=floor(s/512.);return vec2((s-r*512.)/512.,(r*113.+56.5+clamp(d,-13.8,13.8)*4.)/1024.);}
+vec2 luv(vec3 g){float s=uTrk.w+g.x*uTrk2.x+g.z*uTrk2.y,d=uTrk2.z-g.x*uTrk2.y+g.z*uTrk2.x;float r=floor(s/512.);return vec2((s-r*512.)/512.,(r*113.+56.5+clamp(d,-13.8,13.8)*4.)*uTk.w);}
 in vec3 vN,vC,vP,vL;in vec2 vU;in float vAo;flat in float vG;flat in int vM;
 float box1(float x,float a,float b,float e){return smoothstep(a-e,a+e,x)*(1.-smoothstep(b-e,b+e,x));}
 // where does the sun get in? follow the ray back through the windscreen, the side windows and out

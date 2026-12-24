@@ -1,0 +1,131 @@
+// Open land: the high grass ridges, the sea cliffs, the badlands. Near and far ground read the same pictures of the terrain, so a slope keeps its shape at any distance
+import * as T from '../lib/three.module.min.js';
+import {VCOM,FCOM} from './glsl.js';import {buildSea} from './sea.js';import {buildPonds} from './pond.js';
+const FAR='gl_Position.z=min(gl_Position.z,gl_Position.w*.999995);';
+/** what the ground is made of. uNd: normal x, z and hollows; uGm: three covers whose meaning belongs to the road; layers 13-15 of the texture stack belong to the road as well */
+const COM=`
+uniform sampler2D uNd,uGm;uniform vec4 uNr;
+vec3 ndN(vec2 q,out float cv,out float in_){vec4 t=texture(uNd,q);cv=t.b;vec2 e=min(q,1.-q);in_=smoothstep(0.,.012,min(e.x,e.y));vec2 m=t.xy*2.-1.;return vec3(m.x,sqrt(max(1.-dot(m,m),.02)),m.y);}
+// a picture laid on a steep face from the side
+vec3 onWall(sampler2DArray s,vec3 P,vec3 b,float sc,float l){vec2 u=b.x>b.z?vec2(P.z,-P.y):vec2(P.x,-P.y);return texture(s,vec3(u/sc,l)).rgb;}
+vec3 wallN(vec3 n,vec3 b,vec3 t,float k){vec3 tx=b.x>b.z?vec3(0,0,1):vec3(1,0,0);return normalize(n+(tx*(t.x*2.-1.)+vec3(0,1,0)*(t.y*2.-1.))*k);}
+`;
+const SNOW=`
+#define ROCKC vec3(2.15,2.05,1.96)
+void snowOn(inout vec3 a,inout float ro,vec3 N,vec3 n,vec3 P,float cv,float open){if(uSnow<.01)return;float q=vns(P.xz*.9)*.5+vns(P.xz*.17+4.)*.5;float k=smoothstep(.50,.78,n.y+(cv-.5)*-.55+(q-.5)*.5+(uSnow-.6)*.5)*open;vec3 s=texture(uA,vec3(P.xz/5.,15.)).rgb*1.9;a=mix(a,mix(vec3(.62,.66,.74),vec3(.84,.86,.90),n.y)*clamp(s,.75,1.1),k);ro=mix(ro,.72,k);}`;
+export const LAND={
+ // 合歡山: a carpet of dwarf bamboo, black slate, fir woods
+ hh:SNOW+COM+`
+vec3 ground(vec3 P,vec3 n,float open,inout vec3 N,out float ro){vec2 p=P.xz,q=(p-uNr.xy)*uNr.z;float cv,in_;vec3 m=ndN(q,cv,in_);n=normalize(mix(n,m,in_*max(open,0.)*.92));vec3 gm=texture(uGm,q).rgb;
+ float n1=vns(p*.07),n2=vns(p*.31+7.),n3=vns(p*1.7),n4=vns(p*.021+3.),z=vZ;
+ float rk=sat(gm.r*1.15+(n2-.5)*.5-.06)*step(.02,gm.r)+smoothstep(.58,.44,n.y+(n2-.5)*.2);rk=sat(rk);float gold=sat(gm.b+(n1-.5)*.7+(n4-.5)*.6);
+ // the carpet of dwarf bamboo. The same picture at four sizes: leaves, clumps, patches, slopes - so it never turns into plain colour
+ vec2 r1=vec2(p.x*.8-p.y*.6,p.x*.6+p.y*.8),r2=vec2(p.x*.28-p.y*.96,p.x*.96+p.y*.28);
+ vec3 g=texture(uA,vec3(p/1.55,13.)).rgb,g2=texture(uA,vec3(r1/4.7,13.)).rgb;float g3=texture(uA,vec3(r2/17.,13.)).g,g4=texture(uA,vec3(r1/71.,13.)).g,g5=texture(uA,vec3(r2/290.,13.)).g;vec3 qn=texture(uN,vec3(p/1.55,13.)).rgb,q3=texture(uN,vec3(r2/17.,13.)).rgb;
+ float far=smoothstep(22.,120.,z),vf=smoothstep(200.,1100.,z);float lum=mix(g.g,g2.g,.45)*8.2;lum*=mix(1.,pow(g3*8.2,1.25),.62)*mix(1.,pow(g4*8.2,1.2),.35+.35*far)*mix(1.,pow(g5*8.2,1.2),.30+.45*vf);
+ gold=sat(gold+(g4*8.2-1.)*.55+(g5*8.2-1.)*.35);
+ vec3 gr=mix(vec3(.036,.062,.012),vec3(.072,.092,.017),n1),au=mix(vec3(.125,.100,.030),vec3(.185,.145,.052),n2);vec3 a=mix(gr,au,smoothstep(.36,.95,gold))*(.30+.78*lum);
+ a*=.62+.62*cv;a=mix(a,vec3(.018,.028,.010)*(.7+.6*n3),smoothstep(.42,.14,cv)*.55);
+ vec2 w=qn.xy*2.-1.,w3=(q3.xy*2.-1.)*vec2(1.);ro=.93;N=normalize(n+vec3(w.x,0.,-w.y)*mix(.95,.30,far)+vec3(w3.x,0.,-w3.y)*.55*far+vec3(vns(p*.5)-vns(p*.5+vec2(1.3,0.)),0.,vns(p*.5)-vns(p*.5+vec2(0.,1.3)))*.55);
+ if(rk>.01){vec3 b=abs(n);vec3 r=onWall(uA,P,b,7.5,14.),r2_=onWall(uA,P,b,31.,14.),r3=onWall(uA,P,b,130.,14.),t=onWall(uN,P,b,7.5,14.),t2=onWall(uN,P,b,31.,14.);r=mix(r,r2_,mix(.45,.8,far));r*=mix(1.,r3.g*16.,.5);r*=mix(vec3(1.35,1.33,1.32),vec3(1.95,1.82,1.62),n1);float led=smoothstep(.50,.74,n.y+(n3-.5)*.25+(g3*8.2-1.)*.25)*(1.-smoothstep(.70,1.,gm.r));r=mix(r,a,led*.85);
+  // loose stones where the rock lies flatter, dark wet lines down the face
+  vec3 sc=texture(uA,vec3(p/2.3,4.)).rgb*vec3(.62,.62,.66);r=mix(r,sc,smoothstep(.72,.86,n.y)*.7);r*=1.-.35*smoothstep(.55,.85,vns(vec2(dot(p,vec2(.8,.6))*.22,P.y*.02)));a=mix(a,r*(.50+.72*cv),rk);N=normalize(mix(N,normalize(wallN(n,b,t,mix(1.05,.35,far))+(wallN(n,b,t2,1.)-n)*far*.9),rk));ro=mix(ro,.80,rk);}
+ snowOn(a,ro,N,n,P,cv,1.);return a;}
+// firs beyond the last billboard: a dark pelt with pointed tops
+void woods(inout vec3 a,inout vec3 N,vec3 n,vec3 P,float cv,float f){if(f<.02)return;vec2 q=P.xz;float a1=vns(q/7.),a2=vns(q/23.+5.),a4=vns(q/3.3);vec3 c=mix(vec3(.016,.030,.016),vec3(.040,.060,.026),a1*.6+a2*.4)*(.55+.75*a4*a1+.3*a4);if(uSnow>.01)c=mix(c,vec3(.55,.58,.64),uSnow*.55*smoothstep(.45,.8,a1));vec3 b=vec3(vns((q-vec2(1.,0.))/5.)-vns((q+vec2(1.,0.))/5.),0.,vns((q-vec2(0.,1.))/5.)-vns((q+vec2(0.,1.))/5.));a=mix(a,c,f);N=normalize(mix(N,normalize(n+b*2.2),f));}
+`,
+ // 舊蘇花: walls of banded marble, scrub on every ledge, pebbles and fresh debris
+ sh:`
+#define ROCKC mTint(vW)
+#define WATER
+void snowOn(inout vec3 a,inout float ro,vec3 N,vec3 n,vec3 P,float cv,float open){}
+`+COM+`
+vec3 mTint(vec3 P){vec2 p=P.xz;float w=vns(vec2(dot(p,vec2(.7,.7))*.018,P.y*.02)+5.);float bd=P.y*.16+dot(p,vec2(.036,.021))+w*3.4;float k=vns(vec2(bd*1.7,3.)),k2=vns(vec2(bd*5.3,9.)),n=vns(p*.11);vec3 c=mix(vec3(.62,.63,.66),vec3(1.08,1.06,1.00),smoothstep(.30,.72,k*.7+n*.3));c=mix(c,vec3(.40,.42,.45),smoothstep(.58,.80,k2)*.7);c=mix(c,vec3(.92,.70,.44),smoothstep(.66,.86,n*.6+k2*.4)*.45);return c*(1.-.45*smoothstep(.52,.80,vns(vec2(dot(p,vec2(.8,-.6))*.55,P.y*.05))));}
+vec3 marble(vec3 P,vec3 b,vec3 r,float n1,float n2,float far){ // white and grey beds, folded, with ochre seams
+ vec2 p=P.xz;float w=vns(vec2(dot(p,vec2(.7,.7))*.018,P.y*.02)+5.);float bd=P.y*.105+dot(p,vec2(.036,.021))+w*3.4+vns(P.xy*.05)*.9;float k=vns(vec2(bd*1.7,3.)),k2=vns(vec2(bd*5.3,9.)),k3=vns(vec2(bd*17.,1.));
+ vec3 c=mix(vec3(1.02,1.03,1.05),vec3(1.70,1.66,1.56),smoothstep(.34,.70,k));c=mix(c,vec3(.50,.52,.55),smoothstep(.60,.78,k2)*.75);c=mix(c,vec3(1.30,.98,.60),smoothstep(.70,.86,k3*.55+n1*.5)*.60);
+ float st=vns(vec2(dot(p,vec2(.8,-.6))*.34,P.y*.030))*.6+vns(vec2(dot(p,vec2(.8,-.6))*1.3,P.y*.06))*.4;c*=1.-.48*smoothstep(.55,.82,st);return r*c;}
+vec3 ground(vec3 P,vec3 n,float open,inout vec3 N,out float ro){vec2 p=P.xz,q=(p-uNr.xy)*uNr.z;float cv,in_;vec3 m=ndN(q,cv,in_);n=normalize(mix(n,m,in_*max(open,0.)*.92));vec3 gm=texture(uGm,q).rgb;
+ float n1=vns(p*.07),n2=vns(p*.31+7.),n3=vns(p*1.7),n4=vns(p*.021+3.),z=vZ,far=smoothstep(22.,130.,z),vf=smoothstep(200.,1100.,z);
+ float rk=sat(gm.r*1.35+(n2-.5)*.55*(1.-.5*vf)-.16);rk=max(rk,smoothstep(.52,.36,n.y+(n2-.5)*.24));float pl=sat(gm.b*1.3+(n1-.5)*.35-.12);
+ // scrub: one picture at four sizes, bushes as bumps
+ vec2 r1=vec2(p.x*.8-p.y*.6,p.x*.6+p.y*.8),r2=vec2(p.x*.28-p.y*.96,p.x*.96+p.y*.28);
+ vec3 g=texture(uA,vec3(p/1.9,15.)).rgb,g2=texture(uA,vec3(r1/6.3,15.)).rgb;float g3=texture(uA,vec3(r2/23.,15.)).g*8.2,g4=texture(uA,vec3(r1/91.,15.)).g*8.2;vec3 qn=texture(uN,vec3(p/1.9,15.)).rgb;
+ float bu=vns(p*.42)*.55+vns(p*.95+3.)*.45;float lum=mix(g.g,g2.g,.5)*8.2*mix(1.,pow(g3,1.2),.6)*mix(1.,pow(g4,1.15),.3+.4*far);
+ vec3 a=mix(vec3(.017,.040,.012),vec3(.046,.078,.017),n1*.6+n4*.4)*(.26+.74*lum)*(.55+.9*bu);a=mix(a,vec3(.150,.140,.062)*(.4+.6*lum),smoothstep(.62,.84,n4*.6+n2*.4)*.45);a*=.58+.66*cv;
+ vec2 w=qn.xy*2.-1.;ro=.93;vec2 e=vec2(1.4,0.);N=normalize(n+vec3(w.x,0.,-w.y)*mix(.9,.25,far)+vec3(vns(p*.42)-vns(p*.42+e.xy*.42),0.,vns(p*.42)-vns(p*.42+e.yx*.42))*1.5);
+ if(rk>.01){vec3 b=abs(n);vec3 r=onWall(uA,P,b,8.5,14.),r2_=onWall(uA,P,b,34.,14.);float r3=onWall(uA,P,b,140.,14.).g*3.7;vec3 t=onWall(uN,P,b,8.5,14.),t2=onWall(uN,P,b,34.,14.);r=mix(r,r2_,mix(.42,.78,far));r=mix(vec3(r.g),r,.6)*mix(1.,r3,.45);r=marble(P,b,r,n1,n2,far)*.92;
+  // green on every ledge and in the cracks
+  float led=smoothstep(.44,.70,n.y+(n3-.5)*.22+(g3-1.)*.22+(n4-.5)*.25)*(1.-smoothstep(.80,1.,gm.r)*.6);led=max(led,smoothstep(.62,.80,vns(vec2(dot(p,vec2(.6,.8))*.12,P.y*.10)+2.)*.6+n2*.4)*.75*smoothstep(8.,24.,P.y));r=mix(r,a*1.15,led*.92);
+  // washed by the waves: dark and wet, a pale line above it
+  float wet=smoothstep(5.2,.6,P.y+(n2-.5)*3.6);r*=mix(1.,.34,wet);r=mix(r,vec3(.020,.026,.012),smoothstep(2.6,.8,P.y+(n3-.5)*1.4)*.55);
+  a=mix(a,r*(.52+.70*cv),rk);N=normalize(mix(N,normalize(wallN(n,b,t,mix(1.15,.45,far))+(wallN(n,b,t2,1.1)-n)*far*.9),rk));ro=mix(ro,mix(.78,.42,wet),rk);}
+ if(pl>.01){vec3 s1=texture(uA,vec3(p/1.7,13.)).rgb,s2=texture(uA,vec3(r1/7.5,13.)).rgb;vec3 s=mix(s1,s2,mix(.35,.8,far))*mix(vec3(1.30,1.28,1.22),vec3(1.95,1.92,1.84),n1*.6+n2*.4);s*=.72+.4*n4;vec3 tn=texture(uN,vec3(p/1.7,13.)).rgb;vec2 w2=tn.xy*2.-1.;
+  float low=smoothstep(7.5,4.5,P.y),wt=smoothstep(1.9,.35,P.y+(n2-.5)*.9)*low;s*=mix(1.,.42,wt);s=mix(s,s*vec3(.95,.92,.85),(1.-low)*.6);a=mix(a,s,pl);N=normalize(mix(N,normalize(n+vec3(w2.x,0.,-w2.y)*mix(1.1,.3,far)),pl));ro=mix(ro,mix(.86,.36,wt),pl);}
+ return a;}
+// beyond the last billboard: rounded broadleaf crowns pressed close together
+void woods(inout vec3 a,inout vec3 N,vec3 n,vec3 P,float cv,float f){if(f<.02)return;vec2 q=P.xz;float a1=vns(q/6.5),a2=vns(q/21.+5.),a4=vns(q/3.1),a3=vns(q/90.);vec3 c=mix(vec3(.018,.040,.015),vec3(.062,.092,.024),a1*.5+a2*.3+a3*.2)*(.50+.80*a4*a1+.35*a4)*(.7+.5*cv);vec3 b=vec3(vns((q-vec2(1.,0.))/4.6)-vns((q+vec2(1.,0.))/4.6),0.,vns((q-vec2(0.,1.))/4.6)-vns((q+vec2(0.,1.))/4.6));a=mix(a,c,f);N=normalize(mix(N,normalize(n+b*2.4),f));}
+`,
+ // 月世界: bare grey mudstone. Every shower cuts it afresh, hardly anything can take root
+ mn:`
+#define ROCKC vec3(1.)
+#define FLOOD
+void snowOn(inout vec3 a,inout float ro,vec3 N,vec3 n,vec3 P,float cv,float open){}
+uniform vec4 uFp[4];uniform vec3 uFc[4];
+// coloured lamps on the cliffs behind the pond
+vec3 flood(vec3 P,vec3 N){vec3 c=vec3(0.);if(uNight<.5)return c;for(int i=0;i<4;i++){vec3 L=uFp[i].xyz-P;float d2=dot(L,L),r=uFp[i].w;if(d2>r*r*2.)continue;float d=sqrt(d2);c+=uFc[i]*sat(dot(N,L/d)*.75+.25)*smoothstep(r*1.4,r*.35,d)*(420./(d2+420.)+.12);}return c*1.9;}
+`+COM+`
+// rills washed into a bare slope. The picture always hangs down the slope: eight faces of the compass, two neighbours mixed
+void rill(vec3 P,vec3 n,vec3 X,vec3 Y,float sc,float s,out float al,out vec3 dn){float a=atan(n.z,n.x)*1.2732395,k=floor(a),f=smoothstep(.38,.62,a-k),h=s<0.?.66:-1.25;al=0.;dn=vec3(0.);
+ for(int i=0;i<2;i++){float w=i==0?1.-f:f;if(w<.01)continue;float j=k+float(i),e=j*.78539816;vec2 t=vec2(-sin(e),cos(e));vec3 u=vec3(vec2(dot(P.xz,t),P.y*h)/sc+mod(j,8.)*vec2(.37,.13),14.);vec2 gx=vec2(dot(X.xz,t),X.y*h)/sc,gy=vec2(dot(Y.xz,t),Y.y*h)/sc;al+=textureGrad(uA,u,gx,gy).g*2.78*w;vec2 q=textureGrad(uN,u,gx,gy).xy*2.-1.;q.x*=s;dn+=vec3(t.x*q.x,q.y,t.y*q.x)*w;}
+ if(s<0.)al=max(2.-al,.05);}
+vec3 ground(vec3 P,vec3 n,float open,inout vec3 N,out float ro){vec3 X=dFdx(P),Y=dFdy(P);vec2 p=P.xz,q=(p-uNr.xy)*uNr.z;float cv,in_;vec3 m=ndN(q,cv,in_);n=normalize(mix(n,m,in_*max(open,0.)*.92));vec3 gm=texture(uGm,q).rgb;
+ float n1=vns(p*.07),n2=vns(p*.31+7.),n3=vns(p*1.7),n4=vns(p*.021+3.),z=vZ,far=smoothstep(26.,170.,z),vf=smoothstep(200.,1100.,z);vec2 r1=vec2(p.x*.8-p.y*.6,p.x*.6+p.y*.8),r2=vec2(p.x*.28-p.y*.96,p.x*.96+p.y*.28);
+ float L1=1.,L2=1.,L3;vec3 d1=vec3(0.),d2=vec3(0.),d3;if(z<260.)rill(P,n,X,Y,4.6,-1.,L1,d1);if(z<2600.)rill(P,n,X,Y,27.,1.,L2,d2);rill(P,n,X,Y,131.,1.,L3,d3);float cut=1.-.72*(1.-open);L2=mix(1.,L2,cut);d2*=cut;
+ // the bare slope: thin beds, nearly level; crests dry and pale, hollows damp
+ float bd=P.y*.15+dot(p,vec2(.010,.016))+vns(p*.011)*6.,k=vns(vec2(bd,1.5)),k2=vns(vec2(bd*4.1,7.));vec3 a=mix(vec3(.148,.144,.133),vec3(.212,.204,.186),sat(n1*.5+n4*.6));a=mix(a,vec3(.112,.118,.124),smoothstep(.50,.76,k)*.65);a*=1.-.20*smoothstep(.60,.80,k2);
+ a*=.12+.90*pow(mix(L1,1.,far)*mix(1.,L2,.70)*mix(1.,L3,.30+.45*vf),1.35);a*=mix(.46,1.20,smoothstep(.12,.82,cv));float sa=smoothstep(.66,.96,cv*.72+n2*.22+(L1-1.)*.35*(1.-far));a=mix(a,vec3(.330,.320,.297),sa*.34);
+ N=normalize(n+d1*1.05*(1.-far)+d2*mix(.75,1.15,far)*(1.-.5*vf)+d3*.9*vf);ro=.93;
+ // what the rain carried down lies flat and dries to scales
+ float fl=smoothstep(.86,.955,n.y+(n3-.5)*.05);if(fl>.01){vec3 dm=texture(uA,vec3(p/2.3,13.)).rgb*3.3,tn=texture(uN,vec3(p/2.3,13.)).rgb;float dg=texture(uA,vec3(r1/9.7,13.)).g*3.3;vec3 b=mix(vec3(.140,.136,.126),vec3(.192,.186,.172),n1*.6+n2*.3)*mix(dm,vec3(1.),far*.8)*mix(.75,1.12,dg*.5+n2*.3)*(.72+.36*cv);a=mix(a,b,fl);vec2 w=tn.xy*2.-1.;N=normalize(mix(N,normalize(n+vec3(w.x,0.,-w.y)*mix(.9,.1,far)),fl));}
+ // dry grass and low scrub on whatever is not too steep
+ float gr=sat(gm.b*1.25+(n2-.5)*.7*(1.-.6*vf)+(n1-.5)*.4-.18)*smoothstep(.70,.86,n.y+(n3-.5)*.14);gr=max(gr,smoothstep(.10,.45,gm.g)*smoothstep(.50,.70,n.y));
+ if(gr>.01){vec3 g=texture(uA,vec3(p/1.7,15.)).rgb;float g2=texture(uA,vec3(r1/6.1,15.)).g*8.2,g3=texture(uA,vec3(r2/23.,15.)).g*8.2;vec3 qn=texture(uN,vec3(p/1.7,15.)).rgb;float lum=mix(g.g*8.2,g2,.5+.3*far)*mix(1.,pow(g3,1.15),.55);float dry=smoothstep(.30,.72,n4*.45+n2*.35+n1*.25);
+  vec3 c=mix(vec3(.040,.056,.017),vec3(.128,.112,.054),dry)*(.30+.72*lum)*(.62+.55*cv);float ho=smoothstep(.30,.62,lum*.5+gr*.75-.35*(1.-gr));a=mix(a,c,ho*smoothstep(.02,.35,gr));vec2 w=qn.xy*2.-1.;N=normalize(mix(N,normalize(n+vec3(w.x,0.,-w.y)*mix(.95,.25,far)+vec3(vns(p*.5)-vns(p*.5+vec2(.7,0.)),0.,vns(p*.5)-vns(p*.5+vec2(0.,.7)))*.8),ho*gr));}
+#ifdef PLAINW
+ // far to the west the land is flat: fields, orchards, fish ponds
+ float pl=smoothstep(58.,30.,P.y)*smoothstep(-4300.,-5200.,P.x)*smoothstep(.97,.995,n.y);if(pl>.01){vec2 c=vec2(p.x*.96+p.y*.28,p.y*.96-p.x*.28)/vec2(210.,120.),i=floor(c),f=fract(c);float h=h21(i),h2=h21(i+31.);vec3 b=h<.34?vec3(.050,.088,.020):h<.60?vec3(.036,.058,.018):h<.76?vec3(.110,.100,.050):h<.88?vec3(.075,.100,.034):vec3(.060,.080,.080);b*=.8+.4*h2;vec2 e=min(f,1.-f)*vec2(210.,120.);float w=fwidth(c.x)*210.+fwidth(c.y)*120.;b=mix(vec3(.056,.072,.030),b,smoothstep(3.,9.+w,min(e.x,e.y)));b=mix(b,vec3(.20,.19,.175),smoothstep(.62,.74,vns(p/520.+9.)*.7+vns(p/140.)*.3)*.7);a=mix(a,b,pl);N=normalize(mix(N,vec3(0.,1.,0.),pl));}
+#endif
+ return a;}
+// bamboo beyond the last billboard: feathery heads, yellow-green, close together
+void woods(inout vec3 a,inout vec3 N,vec3 n,vec3 P,float cv,float f){if(f<.02)return;vec2 q=P.xz;float a1=vns(q/7.5),a2=vns(q/19.+5.),a4=vns(q/2.7),a3=vns(q/80.);vec3 c=mix(vec3(.026,.044,.014),vec3(.090,.112,.030),a1*.55+a2*.25+a3*.2)*(.45+.75*a4*a1+.45*a4)*(.7+.5*cv);vec3 b=vec3(vns((q-vec2(1.,0.))/5.)-vns((q+vec2(1.,0.))/5.),0.,vns((q-vec2(0.,1.))/5.)-vns((q+vec2(0.,1.))/5.));a=mix(a,c,f);N=normalize(mix(N,normalize(n+b*2.6),f));}
+`,
+};
+/** the terrain tiles and the far mesh use the same words */
+export const TERR=`in vec3 vN;in vec4 vLt;in float vFw;void main(){
+#ifdef WATER
+if(vW.y<-.6)discard;
+#endif
+vec3 n=normalize(vN),N;float ro;vec3 V=normalize(cameraPosition-vW);vec3 a=ground(vW,n,1.,N,ro);vec2 q=(vW.xz-uNr.xy)*uNr.z;float cv,in_;vec3 m=ndN(q,cv,in_);
+ woods(a,N,m,vW,cv,smoothstep(.35,.62,texture(uGm,q).g+(vns(vW.xz/11.)-.5)*.35)*smoothstep(240.,520.,vZ));
+ float ao=vLt.b*mix(.55,1.,cv);vec3 c=a*shI(N)*ao;c+=uSunCol*dap(dot(vLt,uLmSel),vW,vZ)*lit(uSunDir,N,V,a,ro,.03);c+=beams(vW,N,V,a,ro);
+#ifdef FLOOD
+ c+=a*flood(vW,N);
+#endif
+ fin(c,vW);}`;
+/** the lamps that light a slope at night */
+export const floodU=L=>L?{uFp:{value:L.map(q=>new T.Vector4(q[0],q[1],q[2],q[3]))},uFc:{value:L.map(q=>new T.Vector3(q[4],q[5],q[6]))}}:{};
+export function buildLand(pk,sh,tex,kind){
+ const h=pk.h,group=new T.Group(),U=Object.assign({},sh,{uA:{value:tex.arrA},uN:{value:tex.arrN},uNd:{value:tex.fn},uGm:{value:tex.fc},uNr:{value:new T.Vector4(h.fr[0],h.fr[1],h.fr[2],0)}},floodU(h.flood));
+ const g=new T.BufferGeometry(),f=h.far;g.setAttribute('position',new T.BufferAttribute(pk.get(f.p),4));g.setIndex(new T.BufferAttribute(pk.get(f.i),1));
+ const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:VCOM+`in vec4 position;void main(){place((modelMatrix*vec4(position.xyz,1.)).xyz);${FAR}}`,
+  fragmentShader:FCOM+`uniform sampler2DArray uA,uN;`+(kind==='mn'?'\n#define PLAINW\n':'')+LAND[kind]+`void main(){
+#ifdef WATER
+if(vW.y<0.)discard;
+#endif
+vec2 q=(vW.xz-uNr.xy)*uNr.z;float cv,in_;vec3 m=ndN(q,cv,in_),N;float ro;vec3 V=normalize(cameraPosition-vW);vec3 a=ground(vW,m,1.,N,ro);N=normalize(mix(N,m,smoothstep(2000.,6000.,vZ)*.7));woods(a,N,m,vW,cv,smoothstep(.40,.60,texture(uGm,q).g+(vns(vW.xz/60.)-.5)*.3));
+   // the land shades itself: a slope turned from a low sun lies in the dark of the ridge in front of it
+   float sd=smoothstep(-.06,.20,dot(m,uSunDir)+(cv-.5)*.25);vec3 c=a*shI(N)*mix(.52,1.,cv)+uSunCol*sd*lit(uSunDir,N,V,a,ro,.03);fin(c,vW);}`,side:T.DoubleSide});
+ const q=new T.Mesh(g,m);q.frustumCulled=false;q.renderOrder=16;q.matrixAutoUpdate=false;q.matrix.makeScale(f.sc,f.sc,f.sc);q.matrix.setPosition(...f.o);q.matrixWorld.copy(q.matrix);q.matrixWorldAutoUpdate=false;group.add(q);
+ const S=tex.shore?buildSea(sh,{...tex,fr:h.fr}):h.pond?buildPonds(pk,sh,tex):null;if(S)for(const o of[...S.group.children])group.add(o);
+ return{group,U,sea:S,update(cam,time,q,ph){S&&S.update(cam,time,q,ph);},dispose(){}};}

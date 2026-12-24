@@ -1,15 +1,18 @@
 // Static world: road, roadside strip, terrain. Geometry comes quantised from data/world.png
 import * as T from '../lib/three.module.min.js';
-import {VCOM,FCOM} from './glsl.js';
+import {VCOM,FCOM} from './glsl.js';import {PLF} from './plain.js';import {LAND,TERR,floodU} from './land.js';
 export const LAYERS=['conc','leaves','moss','grass','rock','block','stone','lining','asph','asph2','barkA','barkB','litter'];
 import {fetchBuf,parsePack} from './pack.js';export {fetchBuf,parsePack};
 export async function bitmap(u,prog){const b=await fetchBuf(u,prog);const m=new Blob([b],{type:u.endsWith('.png')?'image/png':u.endsWith('.jpg')?'image/jpeg':'image/webp'});return createImageBitmap(m,{premultiplyAlpha:'none',colorSpaceConversion:'none'});}
-export function texArray(ren,imgs,size,srgb,aniso){const gl=ren.getContext(),t=new T.DataArrayTexture(null,size,size,imgs.length),g=gl.createTexture();ren.state.activeTexture(gl.TEXTURE0);ren.state.bindTexture(gl.TEXTURE_2D_ARRAY,g);const lv=Math.log2(size)+1;gl.texStorage3D(gl.TEXTURE_2D_ARRAY,lv,srgb?gl.SRGB8_ALPHA8:gl.RGBA8,size,size,imgs.length);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);
+export function texArray(ren,imgs,size,srgb,aniso){const gl=ren.getContext(),t=new T.DataArrayTexture(null,size,size,imgs.length+3),g=gl.createTexture();ren.state.activeTexture(gl.TEXTURE0);ren.state.bindTexture(gl.TEXTURE_2D_ARRAY,g);const lv=Math.log2(size)+1;gl.texStorage3D(gl.TEXTURE_2D_ARRAY,lv,srgb?gl.SRGB8_ALPHA8:gl.RGBA8,size,size,imgs.length+3);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);
  imgs.forEach((im,i)=>gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i,size,size,1,gl.RGBA,gl.UNSIGNED_BYTE,im));gl.generateMipmap(gl.TEXTURE_2D_ARRAY);for(const[k,v]of[[gl.TEXTURE_WRAP_S,gl.REPEAT],[gl.TEXTURE_WRAP_T,gl.REPEAT],[gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR]])gl.texParameteri(gl.TEXTURE_2D_ARRAY,k,v);
  const e=gl.getExtension('EXT_texture_filter_anisotropic');if(e)gl.texParameterf(gl.TEXTURE_2D_ARRAY,e.TEXTURE_MAX_ANISOTROPY_EXT,Math.min(aniso,gl.getParameter(e.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));const p=ren.properties.get(t);p.__webglTexture=g;p.__webglInit=true;return t;}
+/** put pictures of one road into the last places of the stack */
+export function setLayers(ren,t,i,imgs){const gl=ren.getContext();ren.state.activeTexture(gl.TEXTURE0);ren.state.bindTexture(gl.TEXTURE_2D_ARRAY,ren.properties.get(t).__webglTexture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);
+ imgs.forEach((im,k)=>gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,i+k,im.width,im.height,1,gl.RGBA,gl.UNSIGNED_BYTE,im));gl.generateMipmap(gl.TEXTURE_2D_ARRAY);}
 const SURF=`
 uniform sampler2DArray uA,uN;uniform sampler2D uLMs,uLMa,uLM2,uTea;uniform highp sampler2D uFx;
-/* the light atlas holds the road in rows of 512 m; which row is decided at every pixel, because a piece of road can straddle two */vec2 lmUV(vec2 q){float r=floor(q.x/512.);return vec2((q.x-r*512.)/512.,(r*113.+56.5+clamp(q.y,-13.8,13.8)*4.)/1024.);}
+/* the light atlas holds the road in rows of 512 m; which row is decided at every pixel, because a piece of road can straddle two */vec2 lmUV(vec2 q){float r=floor(q.x/512.);return vec2((q.x-r*512.)/512.,(r*113.+56.5+clamp(q.y,-13.8,13.8)*4.)*uTk.w);}
 vec3 nrm(vec3 t){return vec3(t.xy*2.-1.,0.);}
 `;
 const GROUND=`
@@ -23,15 +26,15 @@ vec3 ground(vec3 P,vec3 n,float open,inout vec3 N,out float ro){vec2 p=P.xz;floa
  vec2 g=q.xy*2.-1.;ro=mix(.92,q.z,.5);N=normalize(n+vec3(g.x,0.,-g.y)*.8);
  if(rk>.01){vec3 b=abs(n);vec2 ru=b.x>b.z?vec2(P.z,-P.y):vec2(P.x,-P.y);ru/=5.5;vec3 r=texture(uA,vec3(ru,4.)).rgb;vec3 rn=texture(uN,vec3(ru,4.)).rgb;vec3 tx=b.x>b.z?vec3(0,0,1):vec3(1,0,0);vec3 R=normalize(n+(tx*(rn.x*2.-1.)+vec3(0,1,0)*(rn.y*2.-1.))*.9);r=mix(r,r*vec3(.55,.68,.38),smoothstep(.3,.8,n1)*.6);a=mix(a,r,rk);N=normalize(mix(N,R,rk));ro=mix(ro,.85,rk);}
  a*=.62+.5*n3*n2+.18*n1;{float g2=smoothstep(.30,.72,vns(p*.55+3.)*.55+vns(p*2.3)*.35+n1*.22);a=mix(a,mix(vec3(.034,.056,.016),vec3(.070,.088,.026),n3)*(.55+.9*vns(p*7.)),g2*.66*(1.-rk));}
- {vec2 tq=(p-vec2(380.,860.))/640.;if(tq.x>0.&&tq.x<1.&&tq.y>0.&&tq.y<1.){float t=texture(uTea,tq).r*(1.-rk);a=mix(a,mix(vec3(.115,.058,.030),vec3(.060,.058,.022),smoothstep(.3,.8,n2*.6+n3*.4))*(.65+.6*n3),t*.92);}}return a;}
+ if(uTs.z>.5){vec2 tq=(p-vec2(380.,860.))/640.;if(tq.x>0.&&tq.x<1.&&tq.y>0.&&tq.y<1.){float t=texture(uTea,tq).r*(1.-rk);a=mix(a,mix(vec3(.115,.058,.030),vec3(.060,.058,.022),smoothstep(.3,.8,n2*.6+n3*.4))*(.65+.6*n3),t*.92);}}return a;}
 `;
 export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
  const g={road:new T.Group(),strip:new T.Group(),terrain:new T.Group()};
- const U=Object.assign({},sh,{uA:{value:arrA},uN:{value:arrN},uLMs:lm.s,uLMa:lm.a,uLM2:lm.l,uFx:{value:fx},uTea:{value:lm.tea},uSg:{value:lm.signs}});
+ const U=Object.assign({},sh,{uA:{value:arrA},uN:{value:arrN},uLMs:lm.s,uLMa:lm.a,uLM2:lm.l,uFx:{value:fx},uTea:{value:lm.tea},uSg:lm.sg},lm.pl?{uPl:{value:lm.pl.map},uGl:{value:lm.pl.glow},uSkyT:lm.pl.sky.uSkyT,uSkyR:lm.pl.sky.uSkyR,uSkyK:lm.pl.sky.uSkyK,uShift:lm.pl.sky.uShift,uF0:{value:new T.Vector4(...lm.pl.f0)}}:{},lm.ld?{uNd:{value:lm.ld.nd},uGm:{value:lm.ld.gm},uNr:{value:new T.Vector4(...lm.ld.nr,0)}}:{},lm.ld?floodU(lm.ld.flood):{});const ld=lm.ld,GRD=ld?LAND[ld.kind]:GROUND,MUD=ld&&ld.kind==='mn';
  const VS=VCOM+`in vec4 position;in vec4 aN;in vec2 aS;out vec3 vN;out vec3 vSD;flat out int vM;
  void main(){vec3 w=(modelMatrix*vec4(position.xyz,1.)).xyz;float s0=modelMatrix[0][3];vN=aN.xyz;vM=int(aN.w*127.+.5);vSD=vec3(s0+aS.x*.004,aS.y*.004,position.w*.004);place(w);}`;
  const road=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:VS,fragmentShader:FCOM+SURF+`uniform sampler2D uSg;in vec3 vN;in vec3 vSD;flat in int vM;
- void main(){vec2 vL=lmUV(vSD.xy);float s=vSD.x,d=vSD.y,hw=vSD.z;vec2 p=vec2(d,s);vec4 fx=texture(uFx,vec2(s/4500.,.75));float ad=abs(d);
+ void main(){vec2 vL=lmUV(vSD.xy);float s=vSD.x,d=vSD.y,hw=vSD.z;vec2 p=vec2(d,s);vec4 fx=texture(uFx,vec2(s*uTk.z,.75));float ad=abs(d);
   vec2 dv=fwidth(p);float lay=step(hw+.16,ad);if(lay>.5)p=vW.xz;vec3 a=texture(uA,vec3(p.x/2.6,p.y/2.6,8.)).rgb;vec3 q=texture(uN,vec3(p/2.6,8.)).rgb;vec3 m=texture(uA,vec3(p/11.+.3,9.)).rgb;float mg=m.g*9.;
   float n1=vns(p*vec2(.6,.09)),n2=vns(p*vec2(3.,.8)+3.),n3=vns(p*vec2(9.,7.));
   a*=mix(.72,1.32,sat(mg))*(.86+.28*n1);
@@ -49,7 +52,7 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
   float closeUp=1.-smoothstep(.016,.09,max(dv.x,dv.y));
   float aggregate=(vns(p*43.)-.5)*closeUp;
   a*=1.+aggregate*.42-.24*inset-.33*tar-.09*wt*n2;
-  ro=clamp(ro-.13*inset-.19*tar-.08*wt+.16*aggregate,.32,.97);
+  ro=clamp(ro-(.13*inset+.19*tar)*${lm.pl?'(1.-.85*smoothstep(.40,.15,uSunDir.y))':'1.'}-.08*wt+.16*aggregate,.32,.97);
   // tar seams & cracks
   float cj=smoothstep(.022,.008,abs(d+.07+.05*(vns(vec2(s*.35,2.))-.5)));a=mix(a,vec3(.018),cj*.5*step(.4,n1));
   float tr=abs(vns(vec2(s*.23,9.))*6.-3.-d);float cr=smoothstep(.03,.01,tr)*step(.62,vns(vec2(s*.03,4.)));a=mix(a,vec3(.017,.017,.018),cr*.85);ro=mix(ro,.5,cr*.6);
@@ -62,34 +65,38 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
   float gz=mod(s,12.),bz=fract(gz/.30)*.30,bw=max(dv.y,.004);float zb=fx.b*step(gz,1.72)*mix(smoothstep(-bw,bw,.10-bz)*smoothstep(-bw,bw,bz),.36,smoothstep(.05,.28,dv.y))*smoothstep(hw-.55,hw-.6,ad)*smoothstep(.32,.37,ad);pw=max(pw,zb);
   // words on the tarmac, for both directions: r carries how far along the word we are
   float yk=0.;int i2=int(s*.5);float r0=texelFetch(uFx,ivec2(i2,1),0).r,r1=texelFetch(uFx,ivec2(i2+1,1),0).r;if(r0>.03&&r1>.03&&abs(r0-r1)<.12){float wr=mix(r0,r1,fract(s*.5));float ty=step(.5,wr),q0=(wr-(ty>.5?.54:.04))/.42*12.-4.;if(q0>0.&&q0<4.){vec2 wq=vec2((ad-1.86)/1.62+.5,1.-q0/4.);if(d<0.)wq.y=1.-wq.y;if(wq.x>0.&&wq.x<1.){vec2 a0=(ty>.5?vec2(790.,518.):vec2(716.,518.))+wq*vec2(72.,144.);float k=textureGrad(uSg,a0/1280.,vec2(dFdx(d)/1.62*72.,dFdx(s)/4.*144.)/1280.,vec2(dFdy(d)/1.62*72.,dFdy(s)/4.*144.)/1280.).r;k=smoothstep(.35,.62,k);if(k>pw){pw=k;yk=ty;}}}}
-  pw=max(pw,step(abs(s-74.),.22)*smoothstep(hw-.3,hw-.35,ad));pw=max(pw,step(abs(s-4400.),.6)*smoothstep(hw-.3,hw-.35,ad)*step(.5,fract((floor(d/.6)+floor(s/.6))*.5)));vec3 cc=vec3(.62,.38,.035);vec3 pt=pw>ce?mix(pc,cc,yk):cc;pw=max(pw,ce)*wear*(1.-.35*wt)*(1.-.5*sk);a=mix(a,pt*(.75+.35*n3),pw*.92);ro=mix(ro,.55,pw*.6);
+  pw=max(pw,step(abs(s-uTs.x),.22)*smoothstep(hw-.3,hw-.35,ad));pw=max(pw,step(abs(s-uTs.y),.6)*smoothstep(hw-.3,hw-.35,ad)*step(.5,fract((floor(d/.6)+floor(s/.6))*.5)));vec3 cc=vec3(.62,.38,.035);vec3 pt=pw>ce?mix(pc,cc,yk):cc;pw=max(pw,ce)*wear*(1.-.35*wt)*(1.-.5*sk);a=mix(a,pt*(.75+.35*n3),pw*.92);ro=mix(ro,.55,pw*.6);
   // dirt and leaves gathered at the edge
-  float eg=smoothstep(hw-.75,hw+.25,ad+(n2-.5)*.7)*(1.-.80*lay*step(4.9,hw));vec3 lf=texture(uA,vec3(p/1.9,1.)).rgb*vec3(.62,.62,.44);a=mix(a,lf,eg*smoothstep(.50,.78,n3*.5+n2*.6)*.72);a=mix(a,a*vec3(.8,.74,.62),eg*.6);
+  float eg=smoothstep(hw-.75,hw+.25,ad+(n2-.5)*.7)*(1.-.80*lay*step(4.9,hw));vec3 lf=texture(uA,vec3(p/1.9,1.)).rgb*vec3(.62,.62,.44);a=mix(a,lf,eg*smoothstep(.50,.78,n3*.5+n2*.6)*.72);a=mix(a,a*vec3(.8,.74,.62),eg*.6);${ld?"if(uSnow>.01){/* ploughed: bare wheel tracks, a grey film between them, a white rim */float f1=vns(p*vec2(.8,.16)+3.),f2=vns(p*vec2(2.1,.62)+9.),f3=vns(p*vec2(6.,3.1));float rim=smoothstep(hw-1.0,hw-.15,ad+(f2-.5)*1.1+(f1-.5)*.8+(f3-.5)*.25),sl=smoothstep(.50,.86,f1*.55+f2*.33+f3*.16)*(1.-.92*wt)*.42;vec3 sw=mix(vec3(.46,.47,.49),vec3(.74,.77,.82),rim)*(.86+.2*f3);float k=sat(max(rim,sl))*uSnow;a=mix(a*mix(1.,.70,uSnow),sw,k);ro=mix(ro*.88,.72,k);}":''}
   vec3 N0=normalize(vN);vec3 tg=normalize(cross(N0,vec3(0.,0.,1.)));vec2 g=(q.xy*2.-1.)*(.55+.19*closeUp-.25*pw);vec3 N=normalize(N0+vec3(g.x,0.,-g.y)*.6);
   vec3 V=normalize(cameraPosition-vW);vec3 l2=texture(uLM2,vL).rgb;float ao=texture(uLMa,vL).r,sn=dap(texture(uLMs,vL).r,vW,vZ);float cs=carShadow(vW);float bl=carAO(vW);
   // dry, coarse tarmac: it never shows a picture of what is above it. Only looking far along it, a faint broad sheen of the sky
   vec3 c=a*shI(N)*ao*bl;c+=uSunCol*sn*cs*mix(.28,1.,smoothstep(.015,.22,bl))*lit(uSunDir,N,V,a,ro,.035);
-  float fr=pow(1.-sat(dot(N0,V)),5.);c+=shI(normalize(reflect(-V,N0)+N0*.7))*fr*(.086+.043*wt+.065*inset)*(1.-.5*ro)*ao*bl;
+  float fr=pow(1.-sat(dot(N0,V)),5.);c+=shI(normalize(reflect(-V,N0)+N0*.7))*fr*(.086+.043*wt+.065*inset${lm.pl?'*smoothstep(.15,.40,uSunDir.y)':''})*(1.-.5*ro)*ao*bl;
   c+=l2*l2*lampK(vSD.x)*(a/PI*2.2+fr*.015)*bl;c+=(beams(vW,N,V,a,ro)+tails(vW,N0,a))*smoothstep(.0,.36,bl);fin(c,vW);}`});
- const strip=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,side:T.DoubleSide,vertexShader:VS,fragmentShader:FCOM+SURF+GROUND+`in vec3 vN;in vec3 vSD;flat in int vM;
+ const strip=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,side:T.DoubleSide,vertexShader:VS,fragmentShader:FCOM+SURF+GRD+`in vec3 vN;in vec3 vSD;flat in int vM;
  void main(){vec2 vL=lmUV(vSD.xy);float s=vSD.x,d=vSD.y,h=vSD.z;vec3 n=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(dot(n,V)<0.&&vM!=2)n=-n;vec3 N=n,a;float ro=.9;vec3 l2=texture(uLM2,vL).rgb;float ao=texture(uLMa,vL).r;
   vec3 T1=normalize(vec3(dFdx(vW)*dFdy(s)-dFdy(vW)*dFdx(s)));vec2 uv=vec2(s,-h);float n1=vns(vec2(s*.21,h*.6)),n2=vns(vec2(s*1.3,h*1.7)),dk=1.;
-  if(vM==2){vec4 fx=texture(uFx,vec2(s/4500.,.25));a=ground(vW,n,fx.r*1.4-.5,N,ro);}
-  else{float L=0.,sc=2.4,ns=.8;vec2 u=uv;if(vM==3){L=5.;sc=2.9;ns=1.15;}else if(vM==4){L=4.;sc=4.6;ns=1.25;}else if(vM==5){L=6.;sc=2.1;ns=1.2;}else if(vM==6){L=7.;sc=3.6;ns=.6;}
+  if(vM==2${MUD?'||vM==4':''}){vec4 fx=texture(uFx,vec2(s*uTk.z,.25));a=ground(vW,n,${ld?'0.':'fx.r*1.4-.5'},N,ro);}
+  else{float L=0.,sc=2.4,ns=.8;vec2 u=uv;if(vM==3){L=5.;sc=2.9;ns=1.15;}else if(vM==4){L=${ld?"14.":"4."};sc=${ld?"6.2":"4.6"};ns=1.25;}else if(vM==5){L=6.;sc=2.1;ns=1.2;}else if(vM==6){L=7.;sc=3.6;ns=.6;}
    u/=sc;a=texture(uA,vec3(u,L)).rgb;vec3 q=texture(uN,vec3(u,L)).rgb;ro=q.z*.9+.05;vec2 g=q.xy*2.-1.;
    vec3 up=abs(n.y)>.9?normalize(cross(n,vec3(1,0,0))):normalize(vec3(0,1,0)-n*n.y);vec3 tt=cross(up,n);N=normalize(n+(tt*g.x+up*g.y)*ns);
    if(vM==1||vM==3){ // rain streaks, moss, dirt at the foot
      float st=smoothstep(.45,.9,vns(vec2(s*2.1,h*.22+3.))*.7+n1*.45);a*=1.-.42*st*step(.3,abs(h)+.5*float(vM==3));a=mix(a,vec3(.032,.045,.016)*(.6+n2),sat(smoothstep(.52,.85,n1*.7+n2*.45-.12*abs(h)))*.72);a=mix(a,a*vec3(.62,.53,.42),smoothstep(.7,.0,h)*.55*float(vM==3));
      if(vM==3){float jt=min(abs(fract(s/8.)-.5)*8.,99.);a*=1.-.5*smoothstep(.03,.012,abs(jt-4.)*1.);}}
    if(vM==1&&abs(n.y)>.6&&h<0.6){float e=smoothstep(.35,.75,n2*.6+vns(vec2(s*6.,d*8.))*.5);a=mix(a,texture(uA,vec3(uv/1.9,1.)).rgb*vec3(.58,.62,.46),e*.6);}
-   if(vM==4){a=mix(a,a*vec3(.45,.6,.3),smoothstep(.45,.8,n1*.6+n.y*.6)*.75);float w=smoothstep(.6,.85,vns(vec2(s*.8,h*.13+9.)));a*=1.-.35*w;ro-=.25*w;}
+   ${ld?"if(vM==4)a*=ROCKC;":""}if(vM==4){a=mix(a,a*vec3(.45,.6,.3),smoothstep(.45,.8,n1*.6+n.y*.6)*.75);float w=smoothstep(.6,.85,vns(vec2(s*.8,h*.13+9.)));a*=1.-.35*w;ro-=.25*w;}
    if(vM==6){a*=.55+.45*smoothstep(.2,2.6,h);a=mix(a,vec3(.5,.5,.47),smoothstep(1.32,1.30,h)*smoothstep(.45,.47,h)*0.);a*=1.-.35*smoothstep(.5,.9,n1);}
   }
-  float sn=dap(texture(uLMs,vL).r,vW,vZ);vec3 c=a*shI(N)*ao*mix(.82,1.,sat(n.y*.5+.6))*carAO(vW);c+=uSunCol*sn*carShadow(vW)*lit(uSunDir,N,V,a,ro,.035);
-  c+=l2*l2*lampK(vSD.x)*a/PI*2.2;c+=beams(vW,N,V,a,ro)+tails(vW,N,a);fin(c,vW);}`});
- const terr=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:VCOM+`in vec4 position;in vec4 aN;in vec4 aL;out vec3 vN;out vec4 vLt;void main(){vec3 w=(modelMatrix*vec4(position.xyz,1.)).xyz;vN=aN.xyz;vLt=aL;place(w);}`,
- fragmentShader:FCOM+SURF+GROUND+`in vec3 vN;in vec4 vLt;void main(){vec3 n=normalize(vN),N;float ro;vec3 V=normalize(cameraPosition-vW);vec3 a=ground(vW,n,-.35,N,ro);
-  float far=smoothstep(180.,520.,vZ);if(far>.01){vec2 q=vW.xz;float a1=vns(q/9.),a2=vns(q/27.+5.),a3=vns(q/110.+2.),a4=vns(q/4.1);vec3 cn=mix(vec3(.030,.048,.022),vec3(.060,.075,.024),a1);vec3 au=mix(vec3(.060,.098,.020),vec3(.098,.122,.030),a2);au=mix(au,vec3(.034,.070,.018),smoothstep(.6,.9,a1));vec3 cc=mix(cn,au*.8,smoothstep(.50,.78,a3*.55+a2*.32+a1*.2)*.85);cc*=.62+.55*a4*a1+.25*a4;float e=1.1;vec3 bn=vec3(vns((q-vec2(e,0.))/6.)-vns((q+vec2(e,0.))/6.),0.,vns((q-vec2(0.,e))/6.)-vns((q+vec2(0.,e))/6.));float pl=1.;a=mix(a,mix(a*.9,cc,pl),far*mix(1.,.92,smoothstep(.55,.4,n.y)));N=normalize(mix(N,normalize(n+bn*1.6),far*pl));}float ao=vLt.b*mix(1.,.80,far);vec3 c=a*shI(N)*ao;c+=uSunCol*dap(dot(vLt,uLmSel),vW,vZ)*lit(uSunDir,N,V,a,ro,.03);c+=beams(vW,N,V,a,ro);fin(c,vW);}`});
+  ${ld?'if(vM!=2)snowOn(a,ro,N,n,vW,.45,step(.6,n.y));':''}float sn=dap(texture(uLMs,vL).r,vW,vZ);vec3 c=a*shI(N)*ao*mix(.82,1.,sat(n.y*.5+.6))*carAO(vW);c+=uSunCol*sn*carShadow(vW)*lit(uSunDir,N,V,a,ro,.035);
+  c+=l2*l2*lampK(vSD.x)*a/PI*2.2;c+=beams(vW,N,V,a,ro)+tails(vW,N,a);${MUD?'if(vM==2||vM==4)c+=a*flood(vW,N);':''}fin(c,vW);}`});
+ const terr=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:VCOM+`in vec4 position;in vec4 aN;in vec4 aL;out vec3 vN;out vec4 vLt;out float vFw;void main(){vFw=aN.w;vec3 w=(modelMatrix*vec4(position.xyz,1.)).xyz;vN=aN.xyz;vLt=aL;place(w);}`,
+ fragmentShader:ld?FCOM+SURF+GRD+TERR:FCOM+SURF+(lm.pl?'#define PLAIN\n'+PLF:'')+GROUND+`in vec3 vN;in vec4 vLt;in float vFw;void main(){vec3 n=normalize(vN),N;float ro;vec3 V=normalize(cameraPosition-vW);vec3 a=ground(vW,n,${lm.pl?'mix(-.35,.80,max(-vFw,0.))':'-.35'},N,ro);
+  float far=smoothstep(180.,520.,vZ)${lm.pl?'*(1.+max(min(vFw,0.),-1.))':''};if(far>.01){vec2 q=vW.xz;float a1=vns(q/9.),a2=vns(q/27.+5.),a3=vns(q/110.+2.),a4=vns(q/4.1);vec3 cn=mix(vec3(.030,.048,.022),vec3(.060,.075,.024),a1);vec3 au=mix(vec3(.060,.098,.020),vec3(.098,.122,.030),a2);au=mix(au,vec3(.034,.070,.018),smoothstep(.6,.9,a1));vec3 cc=mix(cn,au*.8,smoothstep(.50,.78,a3*.55+a2*.32+a1*.2)*.85);cc*=.62+.55*a4*a1+.25*a4;float e=1.1;vec3 bn=vec3(vns((q-vec2(e,0.))/6.)-vns((q+vec2(e,0.))/6.),0.,vns((q-vec2(0.,e))/6.)-vns((q+vec2(0.,e))/6.));float pl=1.;a=mix(a,mix(a*.9,cc,pl),far*mix(1.,.92,smoothstep(.55,.4,n.y)));N=normalize(mix(N,normalize(n+bn*1.6),far*pl));}float ao=vLt.b*mix(1.,.80,far);vec3 c=a*shI(N)*ao;c+=uSunCol*dap(dot(vLt,uLmSel),vW,vZ)*lit(uSunDir,N,V,a,ro,.03);c+=beams(vW,N,V,a,ro);
+#ifdef PLAIN
+ c*=mix(1.,.62,smoothstep(26.,110.,vZ)*(1.-min(abs(vFw)*1.6,1.)));/* under the trees a thick undergrowth swallows the light */if(vFw>.02){vec3 M=vec3(0.,1.,0.);float r2,wa;vec3 b=plainA(vW,vZ,M,r2,wa);vec3 g=plainL(b,M,V,r2,wa,vLt.b,dap(dot(vLt,uLmSel),vW,vZ)*cloudS(vW))+glowL(b,vW);g+=beams(vW,M,V,b,r2);c=mix(c,g,smoothstep(.15,.60,vFw));}
+#endif
+ fin(c,vW);}`});
  const mats={road,strip,terrain:terr};const RU=road.uniforms;
  for(const[k,o,sc,s0,ap,an,as,ai,r,a2]of pack.h.meshes){const ge=new T.BufferGeometry();ge.setAttribute('position',new T.BufferAttribute(pack.get(ap),4));ge.setAttribute('aN',new T.BufferAttribute(pack.get(an),4,true));if(k==='terrain')ge.setAttribute('aL',new T.BufferAttribute(pack.get(as),4,true));else ge.setAttribute('aS',new T.BufferAttribute(pack.get(as),2));ge.setIndex(new T.BufferAttribute(pack.get(ai),1));ge.boundingSphere=new T.Sphere(new T.Vector3(),r/sc);
   const m=new T.Mesh(ge,mats[k]);m.matrixAutoUpdate=false;m.matrixWorldAutoUpdate=false;const e=m.matrix.elements;e[0]=e[5]=e[10]=sc;e[12]=o[0];e[13]=o[1];e[14]=o[2];if(k!=='terrain')e[3]=s0;m.matrixWorld.copy(m.matrix);m.userData={k,s0,o,r,g:[ge,ge]};if(a2){const g2=new T.BufferGeometry();for(const q in ge.attributes)g2.setAttribute(q,ge.attributes[q]);g2.setIndex(new T.BufferAttribute(pack.get(a2),1));g2.boundingSphere=ge.boundingSphere;m.userData.g[1]=g2;}g[k].add(m);}

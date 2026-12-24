@@ -11,10 +11,10 @@ float vns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(
 `;
 export const FCOM=HEAD+`
 uniform vec3 cameraPosition;uniform mat4 viewMatrix;
-uniform vec3 uSunDir,uSunCol,uSH[9];uniform vec4 uLmSel;uniform vec3 uLampK;uniform float uNight,uTime,uEmis,uWetK;
+uniform vec3 uSunDir,uSunCol,uSH[9];uniform vec4 uLmSel,uTk,uTs;/* road: tunnel from, to, 1/length of the parameter strip, 1/height of the light atlas; start, finish, tea */uniform vec3 uLampK;uniform float uNight,uTime,uEmis,uWetK;
 // street lamps follow the hour, tunnel lamps never go out
-vec3 lampK(float s){return max(uLampK,vec3(8.1)*(smoothstep(1690.,1703.,s)*smoothstep(1996.,1983.,s)));}
-uniform vec4 uFog;uniform vec3 uFogA,uFogB,uFogS;uniform vec4 uSea;uniform vec3 uSeaA,uSeaS;uniform sampler2D uSeaT;
+vec3 lampK(float s){return max(uLampK,vec3(8.1)*(smoothstep(uTk.x,uTk.x+13.,s)*(1.-smoothstep(uTk.y-13.,uTk.y,s))));}
+uniform float uSnow;uniform vec4 uFog;uniform vec3 uFogA,uFogB,uFogS;uniform vec4 uSea;uniform vec3 uSeaA,uSeaS;uniform sampler2D uSeaT;
 uniform mat4 uHM[2];uniform vec4 uHP[2],uHC[2];uniform vec4 uTailP[2];uniform vec4 uTailK;uniform sampler2D uCookie;
 uniform mat4 uShM[2];uniform sampler2DShadow uShT;uniform vec4 uBlob[2],uBlobF[2],uContact[8];
 in highp vec3 vW;in highp float vZ;layout(location=0) out highp vec4 oC;
@@ -49,7 +49,7 @@ vec4 sea(vec3 r,float d,float yP){float Y=uSea.x,H=uSea.y,c=cameraPosition.y;if(
 vec3 fogC(vec3 c,vec3 P){vec3 v=P-cameraPosition;float d=length(v);vec3 r=v/d;if(uSea.z>0.&&P.y<uSea.x+uSea.y){vec4 w=sea(r,d,P.y);c=mix(c,w.rgb,w.a);}
  float y0=cameraPosition.y-uFog.z,dy=v.y;float k=dy/uFog.y;float f=abs(k)>.001?(1.-exp(-k))/k:1.;float t=uFog.x*exp(-max(y0,-60.)/uFog.y)*f*d;t+=d*uFog.w;
  // Aerial perspective rises gradually beyond the next corner.
- t+=smoothstep(58.,600.,d)*(.28-.17*uNight);
+ t+=smoothstep(58.,600.,d)*(.28-.17*uNight)*uTs.w;
  t=1.-exp(-t);float s=max(dot(r,uSunDir),0.);vec3 a=mix(uFogA,uFogB,sat(r.y*3.+.25));a+=uFogS*(pow(s,5.)*.35+pow(s,40.)*.8);return mix(c,a,t);}
 void fin(vec3 c,vec3 P){c=fogC(c,P);oC=vec4(min(max(c,0.),vec3(60.)),1./vZ);}
 `;
