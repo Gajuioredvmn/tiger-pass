@@ -454,16 +454,15 @@ export class Panels{
    }
    const c0=S.c(cl(p.lt/p.live,0,1));
    // A portrait crop needs a wider shot to keep the hand and lever together.
-   if(g.state==='race'&&g.cam.mode==='cockpit'){
-    if(S.set==='hand'){
-     // Face the fingers. Follow part of the lever's throw so the knob
-     // stays inside the sloped edge without cancelling the shift motion.
-     c0.p=[.18,.365,-.40];
-     c0.q=[.012+.018*M.D.b,.23,.024*M.D.a];
-     c0.L=[.45,.76,-.42];
-     c0.fov=44;
-    }else c0.fov*=1.27;
-   }
+   if(S.set==='hand'){
+    // Left-hand drive. Look down and right from behind the lever.
+    // The arm enters from below. Keep the gate stationary as the hand moves.
+    c0.p=[-.365,.625,.38];
+    c0.q=[-.033,.181,-.012];
+    c0.L=[-.48,.84,.27];
+    c0.roll=0;
+    c0.fov=36;
+   }else if(g.state==='race'&&g.cam.mode==='cockpit')c0.fov*=1.27;
    const ink={exp:S.set==='feet'?1.3:1.15};if(p.big){c0.fov*=.86;M.shoot(S.set,c0,{big:1});M.page(ink);}else{M.shoot(S.set,c0);M.tile(p.tile,ink);}p.bg=S.bg;}
   else if(p.kind==='car'){const v=this.v,c=g.src[p.on||0],C=p.cam,k=this.pc;if(p.dual){
     const b=g.src[1-p.on],u=cl(p.lt/p.live,0,1);

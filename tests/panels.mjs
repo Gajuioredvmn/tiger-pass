@@ -37,7 +37,7 @@ for(const room of [[.245,.742],[.03,.97]]){
  panels.clear()
  const cabin={reach:0}
  const lever={}
- Object.assign(panels,{room,v:{cabin},M:{D:{},shoot(){},tile(){}}})
+ Object.assign(panels,{room,v:{cabin},M:{D:{},shoot(set,cam){this.cam=cam},tile(){}}})
  Object.assign(g,{state:'race',cam:{mode:'cockpit'},lev:[lever],v:{panels,cabin},emit(){}})
  const c=g.src[0]
  const update=()=>Game.prototype.shiftLever.call(g,0,c,.025)
@@ -58,6 +58,8 @@ for(const room of [[.245,.742],[.03,.97]]){
  assert(Math.min(...hand.poly.filter((v,i)=>i%2===0))>.5)
  assert(Math.max(...feet.poly.filter((v,i)=>i%2===0))<.5)
  panels.tiles(g)
+ const {p,q}=panels.M.cam
+ assert(p[0]<q[0]&&p[1]>q[1]&&p[2]>q[2], 'Driver looks right, down and forward')
  assert.equal(panels.M.D.a,lever.a)
  assert.equal(panels.fx.length,0)
  for(let i=0;i<6;i++)update()

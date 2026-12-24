@@ -70,7 +70,14 @@ this.hT=(this.hT||0)-dt;if(h&&h.v>.30&&(this.hT<=0||h.v>1.5+(this.hV||0))){this.
  // the rival's racecraft: where to put the car, when to attack, when to crack
  strategy(dt){const p=this.p,r=this.r,D=this.ai,L=this.line,t=this.t;const ds=p.s-r.s,g=Math.abs(ds);this.gap=ds;const v=Math.max(8,(p.spd+r.spd)/2);this.gapT=ds/v;
   const lv=D.lv;// commitment follows the fight: a rival left behind digs deeper, one far ahead relaxes
-  const f=this.o.rubber??1;let gain=1,ez=0;if(ds>0)gain=1+f*[.10,.085,.06][lv.id]*cl((this.gapT-.4)/2.6,0,1);else{const q=cl((-this.gapT-[.30,.45,.65][lv.id])/[1.3,1.9,2.6][lv.id],0,1);gain=1-f*[.34,.29,.14][lv.id]*q;ez=f*[.36,.30,.17][lv.id]*q;}D.gain+=(gain-D.gain)*Math.min(1,dt*.8);D.ease=(D.ease||0)+(ez-(D.ease||0))*Math.min(1,dt*.8);if(ds>0&&f)D.ease=-.10*cl((this.gapT-.4)/2.6,0,1);
+  // The strongest driver stays on pace even with a clear lead.
+  const f=this.o.rubber??1;
+  const chase=f*cl((this.gapT-.4)/2.6,0,1);
+  const lead=f*cl((-this.gapT-[.30,.45,.65][lv.id])/[1.3,1.9,2.6][lv.id],0,1);
+  const gain=1+[.08,.045,.01][lv.id]*chase-[.13,.06,0][lv.id]*lead;
+  const ease=[.12,.05,0][lv.id]*lead;
+  D.gain+=(gain-D.gain)*Math.min(1,dt*.8);
+  D.ease=(D.ease||0)+(ease-(D.ease||0))*Math.min(1,dt*.8);
   // pressure
   const close=ds<0&&g<11;if(close&&r.spd>10)D.press=Math.min(1.4,D.press+dt*(.115+.10*(1-g/11))*(1.35-lv.nerve)*(p.head?1:1));else D.press=Math.max(0,D.press-dt*.05);
   D.cool-=dt;if(D.cool<=0&&!D.mist&&r.spd>14&&D.press>.62+.3*lv.nerve){const k=D.rnd();D.mist=k<.45?'late':k<.8?'wide':'wobble';D.mistT=1.6+D.rnd()*.8;D.press*=.35;this.emit('crack',{kind:D.mist});}
@@ -79,19 +86,44 @@ this.hT=(this.hT||0)-dt;if(h&&h.v>.30&&(this.hT<=0||h.v>1.5+(this.hV||0))){this.
   // next significant bend
   let kc=0,dist=999;for(let q=4;q<150;q+=4){const k=t.at(t.k,s+q);if(Math.abs(k)>.009){kc=k;dist=q;break;}}
   const inner=Math.sign(kc);
+  const closing=Math.max(0,r.spd-p.spd);
+  const pullOut=Math.min(30,14+1.45*closing+lv.late*5);
+  if(ds < -5 || ds>pullOut+3 || this.phase!=='race')D.passSide=0;
   if(ds<-2&&ds>-26&&p.spd>r.spd-1.5&&this.phase==='race'){// defending: cover the inside before the braking point, but keep a sane line in the bend itself
     if(dist>18&&dist<110&&lv.nerve>.6){const ld=L.at(L.d,s+12);const tgt=inner*(hw(inner,s+12)-r.sp.W/2-1.15);off=cl((tgt-ld)*.55,-2.2,2.2);}
     // never swerve into a car that is already alongside
     if(ds>-5.2&&Math.sign(p.d-r.d)===Math.sign(off)&&Math.abs(p.d-r.d)<W+.9)off=0;D.state='defend';}
   else if(ds>=-2&&ds<30&&this.phase==='race'){D.state='attack';// chasing: sit in the tow, then pull to the free side
-    if(ds>1.5&&ds<17){const free=p.d>0?-1:1;const need=W+.45;const lane=p.d+free*need;const lim=hw(free,s+6)-r.sp.W/2-.25;const ok=Math.abs(lane)<lim;const fast=r.spd>p.spd+.4||(dist<70&&inner===free&&lv.late>.3);const ld=L.at(L.d,s+6);if(ok&&(fast||ds<7)){off=cl(lane-ld,-4,4);}else off=cl((p.d-ld)*.35,-1,1);}
-    else off=0;}
+    if(ds>1.5&&ds<pullOut){
+     // Check both lanes through the catch point. Prefer the inside only
+     // when the entire car will fit, and commit instead of zigzagging.
+     const next=s+cl(ds+r.spd*.48,9,48),need=W+.40;
+     const ld=L.at(L.d,s+6);
+     let best=-Infinity,side=0;
+     for(const dir of [-1,1]){
+      const lane=p.d+dir*need;
+      const limit=Math.min(hw(dir,s+6),hw(dir,next),hw(dir,(s+next)*.5))-r.sp.W/2-.32;
+      const space=limit-dir*lane;
+      if(space<0)continue;
+      const score=Math.min(1,space)-.5*Math.abs(lane-r.d)
+       +(dir===inner&&dist<70?lv.late:0)+(D.passSide===dir?2:0);
+      if(score>best){side=dir;best=score;}
+     }
+     if(side&&(closing>.4||ds<7||D.passSide||(dist<70&&side===inner&&lv.late>.3))){
+      D.passSide=side;
+      off=cl(p.d+side*need-ld,-5,5);
+     }else off=cl((p.d-ld)*.35,-1,1);
+    }}
   else D.state='line';
   // side by side: keep a car's width
   if(g<5.0&&this.phase==='race'){const sg=Math.sign(r.d-p.d)||1;const need=W+.28;const want=p.d+sg*need;const ld=L.at(L.d,s+5);const lim=hw(sg,s+4)-r.sp.W/2-.22;const tgt=cl(want,-lim,lim);tight=Math.max(0,Math.abs(want)-lim);const cur=ld+D.off;if((sg>0&&cur<tgt)||(sg<0&&cur>tgt))off=cl(tgt-ld,-5,5);D.side=sg;}else D.side=0;
   D.offT=off;
   // lift slightly instead of ramming the car ahead
-  D.block=0;if(ds>0&&ds<9&&Math.abs(p.d-r.d)<W+.1){const dv=r.spd-p.spd;const room=ds-(p.sp.L+r.sp.L)/2;if(dv>0&&room<dv*.55+.6)D.block=cl(dv*.35+(1-room)*.3,0,1);}
+  D.block=0;if(ds>0&&closing>0&&Math.abs(p.d-r.d)<W+.1){
+   const room=ds-(p.sp.L+r.sp.L)/2;
+   const stopping=closing*.28+closing*closing/20+.7;
+   if(room<stopping)D.block=cl(.14+(stopping-room)*.4,0,1);
+  }
   // no room beside a car that is sideways: he backs out of it rather than leaning on it
   if(tight>.15&&ds>-1.8&&ds<6&&this.phase==='race')D.block=Math.max(D.block,cl(tight*.55,.12,.5));}
  score(dt,I,ps){const p=this.p,r=this.r,S=this.stat,t=this.t;S.top=Math.max(S.top,p.spd);const G=Math.hypot(p.ax,p.ay)/9.81;S.maxG=Math.max(S.maxG,G);

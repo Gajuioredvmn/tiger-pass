@@ -54,7 +54,13 @@ export class FX{
    // smoke
    const sl=w.skid||0;if(sl>.06&&w.Fz>150){const off=w.sf.rough>.4||w.sf.mu<.8;this.acc[id]+=dt*(14+44*sl)*(o.smoke??1);while(this.acc[id]>1){this.acc[id]-=1;const ang=(w.om*c.sp.Rw-(w.vl||0));const bx=-cs*Math.min(5,Math.max(-1,ang*.25)),bz=-sn*Math.min(5,Math.max(-1,ang*.25));const col=off?[.42,.33,.23]:[.80,.80,.82];this.puff(x+(rnd()-.5)*.2,y+.10,z+(rnd()-.5)*.2,c.vx*.34+bx+(rnd()-.5)*.9,.35+rnd()*.5,c.vz*.34+bz+(rnd()-.5)*.9,.24+.16*rnd(),3.2+3.6*sl+rnd()*1.6,1.0+1.7*sl+rnd()*.7,y,col,Math.min(.36,.05+.34*sl)*(k<2?.6:1)*(o.smokeA??1));}}
    // his own rear tyres in a slide: low, short-lived smoke that is dragged along, so the slide can be seen without hiding the road
-   if(i===0&&k>1&&c.kd>.2&&c.spd>7&&Math.abs(c.beta)>.12&&w.sf.rough<.4){const q=c.kd*Math.min(1,(Math.abs(c.beta)-.12)*3.2);this.own=(this.own||[0,0]);this.own[k-2]+=dt*44*q*(1+1.7*Math.exp(-(c.kT??9)*7));/* a burst when the tail lets go */while(this.own[k-2]>1){this.own[k-2]-=1;const f=.38+.20*rnd();this.puff(x-cs*.15+(rnd()-.5)*.12,y+.16,z-sn*.15+(rnd()-.5)*.12,c.vx*f*1.3-sn*(rnd()-.5)*1.6,.30+rnd()*.5,c.vz*f*1.3+cs*(rnd()-.5)*1.6,.24+.18*rnd(),4.4+3.8*q,.62+.36*rnd(),y,[.84,.84,.86],1+(.26+.34*q));}}
+   if(i===0&&k>1&&c.kd>.2&&c.spd>7&&Math.abs(c.beta)>.12&&w.sf.rough<.4&&w.Fz>150){
+    const lateral=c.spd*Math.sin(c.beta)+c.r*wx;
+    const load=Math.min(1.25,w.Fz/(c.sp.m*2.45));
+    const q=Math.min(1,c.kd*Math.abs(lateral)*.105*load);this.own=(this.own||[0,0]);this.own[k-2]+=dt*44*q*(1+1.7*Math.exp(-(c.kT??9)*7));/* a burst when the tail lets go */while(this.own[k-2]>1){this.own[k-2]-=1;const f=.42+.22*rnd(),age=Math.min(.05,dt)*rnd();
+    const spread=(k===2?-1:1)*(.45+rnd())-.16*lateral;
+    this.puff(x-cs*.15-c.vx*age,y+.13,z-sn*.15-c.vz*age,
+      c.vx*f-sn*spread,.26+rnd()*.45,c.vz*f+cs*spread,.24+.18*rnd(),4.4+3.8*q,.62+.36*rnd(),y,[.84,.84,.86],1+(.26+.34*q));}}
    // getting going again after a real crash: the spinning tyres smoke, so everybody sees why the car is slow to pick up
    if(i===0&&k>1&&c.brn>0&&c.thr>.3&&w.sf.rough<.4){const q=Math.min(1,c.brn/1.3);this.own=(this.own||[0,0]);this.own[k-2]+=dt*46*q;while(this.own[k-2]>1){this.own[k-2]-=1;const b=1.6+1.6*rnd();this.puff(x-cs*.25+(rnd()-.5)*.14,y+.14,z-sn*.25+(rnd()-.5)*.14,c.vx*.45-cs*b+(rnd()-.5)*1.1,.35+rnd()*.6,c.vz*.45-sn*b+(rnd()-.5)*1.1,.26+.18*rnd(),4.2,.75+.4*rnd(),y,[.84,.84,.86],1+.46*q);}}
    if(w.sf.rough>.5&&c.spd>7&&rnd()<dt*22)this.puff(x,y+.08,z,c.vx*.3,.5,c.vz*.3,.22,3.4,1.1,y,[.40,.31,.21],.26);
