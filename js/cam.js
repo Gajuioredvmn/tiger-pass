@@ -34,11 +34,15 @@ export class Cams{
    const la=6.2;this.q.x=X+cy*la+ox;this.q.z=Z+sy*la+oz;this.q.y=this.ylag+.92+g*la*.92;this.fov=(far?57:60)+24*Math.pow(cl(vf/50,0,1.08),1.15)+cl(this.gx*.42,-.8,4.5)+this.kick*1.3+this.dk*5+this.kdS*2.5+2.8*this.slipView;this.rl+=(cl(this.gy*SW.r,-.06,.06)-this.rl)*Math.min(1,dt*3);this.roll=this.rl+nz(this.time*.7,5)*A*.5;}
   else{const E=EYE[c.sp.id],b=cv.body,mw=b.matrixWorld;const hood=m==='hood',e=mw.elements,w=(x,y,z,k)=>({x:e[0]*x+e[4]*y+e[8]*z+e[12]*k,y:e[1]*x+e[5]*y+e[9]*z+e[13]*k,z:e[2]*x+e[6]*y+e[10]*z+e[14]*k});
    // the seat. A driver braces himself: his head gives a little to the pedals and the bends, it is not thrown about
-   const lean=hood?0:sm(0,1,o.lean||0);const bob=nz(this.time*.8,9)*.0016*Math.min(1,sp/25)+this.shake*.012*nz(this.time,4);const p=w(hood?cv.geo.cab[0]+.16:E[0]+FP.x-cl(this.gx*.0020,-.020,.030)-this.kick*.012,(hood?cv.geo.cab[1]+.235:E[1]+FP.y)+bob-.022*lean,hood?0:-.36-.092*lean-cl(this.gy*.0012,-.018,.018),1);
+   const lean=hood?0:sm(0,1,o.lean||0);const roadBuzz=sm(16,48,sp);
+   const bob=nz(this.time*.8,9)*(.0016+.0026*roadBuzz)*Math.min(1,sp/25)+this.shake*.012*nz(this.time,4);const p=w(hood?cv.geo.cab[0]+.16:E[0]+FP.x-cl(this.gx*.0036,-.044,.034)-this.kick*.012,(hood?cv.geo.cab[1]+.235:E[1]+FP.y)+bob-.022*lean-.012*sm(3,11,-this.gx),hood?0:-.36-.092*lean-cl(this.gy*.0012,-.018,.018),1);
    // the eyes. They hold still in the world while the nose swings under them, and look between the way the car goes and the way it points: into the bend.
    // As long as the tail is out they only ever move on round the bend, never back to the outside of it
    this.dk*=Math.exp(-dt*3.4);this.kdS+=((c.kd||0)-this.kdS)*Math.min(1,dt*6);const nose=-c.beta*vk,ss=nose>.09?1:nose<-.09?-1:0;const lim=hood?.42:.50;
-   const want=psi+cl(-nose*FP.go+cl((c.rw??c.r)*(hood?.02:.035),-.05,.05)*(1-this.kdS)+cl(ka*1.0,-.035,.035),-lim,lim);if(this.yaw===null){this.yaw=this.ph=want;this.yv=this.wv=0;}this.wv+=(cl(wrap(want-this.ph)/Math.max(dt,.004),-3,3)-this.wv)*Math.min(1,dt*FP.ff);this.ph=want;
+   // Look farther toward the exit during opposite lock, then settle.
+   const counter=sm(.08,.38,Math.abs(nose))*sm(7,20,sp);
+   const exit=cl(wrap(T.th_(c.s+cl(sp*.57,5,24))-T.th_(c.s)),-.34,.34);
+   const want=psi+cl(exit*counter*.24-nose*(FP.go+.115*counter)+cl((c.rw??c.r)*(hood?.02:.035),-.05,.05)*(1-this.kdS)+cl(ka*1.0,-.035,.035),-lim,lim);if(this.yaw===null){this.yaw=this.ph=want;this.yv=this.wv=0;}this.wv+=(cl(wrap(want-this.ph)/Math.max(dt,.004),-3,3)-this.wv)*Math.min(1,dt*FP.ff);this.ph=want;
    const om=mix(26,FP.w,this.kdS),er=wrap(want-this.yaw);this.yv+=(er*om*om-(this.yv-this.wv)*2*om)*Math.min(dt,.02);if(ss&&this.kdS>.25&&this.yv*ss<0&&wrap(psi-this.yaw)*ss>-.12)this.yv*=Math.max(0,1-dt*30);this.yaw=wrap(this.yaw+this.yv*Math.min(dt,.05));
    this.look=cl(wrap(this.yaw-psi),-.62,.62);this.yaw=wrap(psi+this.look);const lk=this.look+(o.lookBack?Math.PI:0);
    // the dive under the brakes moves the dashboard, not the road

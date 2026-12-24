@@ -40,8 +40,11 @@ export class Car{
   let Fzt=0,Mp=0,Mr=0;const cx=this.x,cz=this.z;let rough=0,hookL=0,hookR=0;const comp=[0,0,0,0];
   for(let i=0;i<4;i++){const w=W[i];const wx=cx+c*w.x-sn*w.y,wz=cz+sn*w.x+c*w.y;const lo=t.locate(wx,wz,this.loc.s+w.x,w.lo||(w.lo={}));w.s=lo.s;w.d=lo.d;t.surf(lo.s,lo.d,w.sf);let yr=w.sf.y;
    if(w.sf.rough>0&&spd>1)yr+=w.sf.rough*.016*Math.sin(lo.s*7.3+i*2)*Math.min(1,spd/12);
+   // Long-wave pavement undulations shared by both axles at the same spot.
+   // Distances are metres, so the ride frequency follows the car's speed.
+   yr+=.0045*Math.sin(lo.s*1.08+lo.d*.26)+.002*Math.sin(lo.s*2.71-lo.d*.55);
    const yo=w.yr;w.yr=yo===undefined?yr:yo+(this.vy*dt)+(yr-yo-this.vy*dt)*(1-Math.exp(-dt*42));const cv0=yo===undefined?this.vy:(w.yr-yo)/dt;yr=w.yr;const yb=this.y-this.zcg+w.x*Math.sin(this.pit)+w.y*Math.sin(this.rol);let cmp=this.rest[i]+(yr-yb);comp[i]=cmp;w.cn=cmp;w.vb=cl(cv0,-9,9)-(this.vy+w.x*this.pv+w.y*this.rv);rough=Math.max(rough,w.sf.rough*(spd>3?1:0));}
-  for(let i=0;i<4;i++){const w=W[i],fr=i<2,o=W[i^1];let F=0;if(w.cn>0){const kk=fr?p.kf:p.kr,cc=fr?this.cf:this.crr;F=kk*w.cn+(w.vb>0?cc*.75:cc*1.25)*w.vb+(fr?p.arbf:p.arbr)*(w.cn-Math.max(o.cn,0));if(w.cn>.115)F+=(w.cn-.115)*110000;F=cl(F,0,p.m*G*1.05);}w.Fz=F;w.hub=w.cn-this.rest[i];}
+  for(let i=0;i<4;i++){const w=W[i],fr=i<2,o=W[i^1];let F=0;if(w.cn>0){const kk=fr?p.kf:p.kr,cc=fr?this.cf:this.crr;F=kk*w.cn+(w.vb>0?cc*.79:cc*1.32)*w.vb+(fr?p.arbf:p.arbr)*(w.cn-Math.max(o.cn,0));if(w.cn>.115)F+=(w.cn-.115)*110000;F=cl(F,0,p.m*G*1.05);}w.Fz=F;w.hub=w.cn-this.rest[i];}
   const dn=.5*1.2*spd*spd*p.cl*1.9;W[0].Fz+=dn*(1-(p.clR||.5))/2;W[1].Fz+=dn*(1-(p.clR||.5))/2;W[2].Fz+=dn*(p.clR||.5)/2;W[3].Fz+=dn*(p.clR||.5)/2;
   // --- tyre forces -------------------------------------------------------------------------------------
   let Fx=0,Fy=0,Mz=0,slm=0;const N0=p.m*G/4;const hot=x=>x<70?.965+.035*x/70:x<112?1:1-Math.min(.10,(x-112)*.0016)*(p.heatK||1);
@@ -106,7 +109,7 @@ export class Car{
   if(spd<2.5)M-=this.r*this.Iz*6*(1-spd/2.5);this.r+=dt*M/this.Iz;this.r=cl(this.r,-3.6,3.6);this.psi+=this.r*dt;
   }
   // vertical, pitch, roll
-  let S=0;for(let i=0;i<4;i++){const w=W[i];S+=w.Fz;Mp+=w.Fz*w.x;Mr+=w.Fz*w.y;}{/* arcade grip pulls up to two g; the body only feels what springs and a real track width can carry, so no wheel leaves the road */const mg=p.m*G,q=this.asst.arc>0;Mp+=(q?mg*.95*Math.tanh(Fx/(mg*1.05)):Fx)*p.hcg*(q?.93:.82);Mr+=(q?mg*.98*Math.tanh(Fy/(mg*1.15)):Fy)*p.hcg*(q?.89:.80);}this.vy+=dt*((S-dn)/p.m-G);this.pv+=dt*(Mp/this.Ip-this.pv*1.2);this.rv+=dt*(Mr/this.Ir-this.rv*1.2);this.y+=this.vy*dt;this.pit+=this.pv*dt;this.rol+=this.rv*dt;this.pit=cl(this.pit,-.4,.4);this.rol=cl(this.rol,-.3,.3);
+  let S=0;for(let i=0;i<4;i++){const w=W[i];S+=w.Fz;Mp+=w.Fz*w.x;Mr+=w.Fz*w.y;}{/* arcade grip pulls up to two g; the body only feels what springs and a real track width can carry, so no wheel leaves the road */const mg=p.m*G,q=this.asst.arc>0;Mp+=(q?mg*.95*Math.tanh(Fx/(mg*1.05)):Fx)*p.hcg*(q?.97:.82);Mr+=(q?mg*.98*Math.tanh(Fy/(mg*1.15)):Fy)*p.hcg*(q?.93:.80);}this.vy+=dt*((S-dn)/p.m-G);this.pv+=dt*(Mp/this.Ip-this.pv*1.2);this.rv+=dt*(Mr/this.Ir-this.rv*1.2);this.y+=this.vy*dt;this.pit+=this.pv*dt;this.rol+=this.rv*dt;this.pit=cl(this.pit,-.4,.4);this.rol=cl(this.rol,-.3,.3);
   this.x+=this.vx*dt;this.z+=this.vz*dt;t.locate(this.x,this.z,lo.s,lo);this.s=lo.s;this.d=lo.d;this.slip=slm;this.air=S<p.m*G*.12?this.air+dt:0;
   // drift state
   const dg=adr>.17&&spd>8;this.driftT=dg?this.driftT+dt:0;this.drift+=((dg?1:0)-this.drift)*Math.min(1,dt*7);

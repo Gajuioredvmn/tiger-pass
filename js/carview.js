@@ -98,14 +98,22 @@ export function carMaterials(sh,tex){
      float prism=.5+.5*cos(uv.x*34.+.55*sin(uv.y*11.));
      float ring=1.-smoothstep(.035,.11,abs(r-.76));
      float core=exp(-r*r*8.);
-     float bowl=.09+.31*sat(.45-uv.y)+.20*prism*nearLens+.40*ring;
+     // Polished facets sit behind a convex cover. The caustic moves
+     // across the bowl as the spectator moves past the car.
+     vec2 lens=uv+.16*vec2(dot(V,normalize(vec3(N.z,0.,-N.x)+vec3(.0001))),V.y);
+     float facet=.5+.5*cos(atan(lens.y,lens.x+.0001)*24.);
+     float caustic=exp(-65.*pow(abs(length(lens)-.56),2.));
+     float bowl=.07+.33*sat(.45-uv.y)+.16*prism*nearLens+.46*ring
+        +caustic*(.15+.48*facet)*nearLens;
      float rim=1.-smoothstep(.83,1.04,r);
      vec3 tint=m==17?vec3(1.,.58,.04):vec3(.81,.91,1.);
      a=mix(vec3(.018,.024,.03),tint*bowl,rim);
-     sp=vec3(.08+.32*ring+.11*prism);ro=.115;cc=.52;
+     float cover=exp(-30.*abs(lens.y+.42-.18*lens.x*lens.x))*nearLens;
+     sp=vec3(.09+.32*ring+.11*prism+.28*cover);ro=.085;cc=.76;
+     a+=vec3(.36,.56,.72)*cover*rim;
      float power=fog?uLamp2.w:m==6?uLamp.x:uLamp.y;
      em=(m==17?vec3(1.,.61,.085):vec3(1.,.94,.81))*power*rim*
-        (m==6?.44:fog?2.6:4.5)*(.033+3.8*core+.105*ring+.072*prism);
+        (m==6?.44:fog?2.6:4.5)*(.034+4.4*core+.18*ring+.065*prism+.14*caustic);
    }
    else if(m==9){a=vec3(.026);sp=vec3(.63,.69,.74);ro=.15;cc=.6;}
    else if(m==10){a=vec3(.015,.023,.031);sp=vec3(.20,.23,.28);ro=.21;em+=vec3(.85,.93,1.)*uLamp.y*.12;}
@@ -162,6 +170,13 @@ export function carMaterials(sh,tex){
      vec3 coat=env(R,paint?max(.015,ro-.27):.025);
      if(paint){
        // A broad sky reflection and a narrow horizon line trace curved fenders.
+       // Flakes below the clear coat use object coordinates, not screen noise.
+       vec2 enamel=vO.xy+vO.z*vec2(.53,.87);
+       float flake=vns(enamel*182.)-.5;
+       float micro=1.-smoothstep(1.4,6.5,vZ);
+       float pearl=pow(sat(dot(R,L)),12.)*sn;
+       coat+=uSunCol*pearl*(.26+1.5*micro*max(flake,0.));
+       c*=1.+flake*micro*.16;
        float skyBand=smoothstep(-.16,.24,R.y);
        float streak=1.-smoothstep(.012,.105,abs(R.y-.115));
        coat+=vec3(.66,.81,1.)*(.72*skyBand+1.6*streak)*sky*mix(1.,.24,uNight);
@@ -173,7 +188,7 @@ export function carMaterials(sh,tex){
        c+=vec3(.045,.057,.076)*side*shoulder*sky*mix(1.,.16,uNight)*(.28+fr);
 
      }
-     c=c*(1.-cc*(.05+.60*fr))+coat*cc*(.068+.88*fr)*so;
+     c=c*(1.-cc*(.05+.60*fr))+coat*cc*(.081+.88*fr)*so*mix(.55,1.,sky);
    }
    vec3 ll=lampLight(vW)*ik;c+=ll*(a/PI*2.2+(sp+.04*cc)*.35)*(.35+.65*sat(N.y))*ao;
    c+=carBeams(N,V,a,ro,cc)*(1.-.94*inn);
@@ -189,7 +204,7 @@ export function carMaterials(sh,tex){
      // The rear interface of laminated glass picks up a softer, slightly
      // displaced image. Increase absorption along the longer grazing path.
      float rim=pow(1.-sat(nv),3.);
-     vec3 rear=normalize(R+.016*(N-R*dot(N,R)));
+     vec3 rear=normalize(R+.028*(N-R*dot(N,R)));
      c+=env(rear,.105)*(.037+.105*rim)*vec3(.72,.91,1.);
      // Curved sky band over the reflected landscape.
      float arc=R.y-.24+.17*vO.z*vO.z+.07*vO.x;

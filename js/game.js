@@ -123,6 +123,7 @@ export class Game{
   v.look(cam.p,cam.q,cam.fov,cam.roll);{const film=(st==='replay'&&!this.rin)||st==='finish'||st==='coast'||st==='result';const c=C[focus]||a;v.veg.sight(film?cam.p:null,film?{x:c.x,y:c.y+.25,z:c.z}:null);}v.fx.U.uSmokeK.value=drive?.42:1;// while driving, his smoke must not hide the road
   const U=v.post.U;P.lb+=(lb-P.lb)*Math.min(1,dt*7);if(cut&&lb&&P.lb<.01)P.lb=lb;U.lb.value=P.lb;U.dof.value.set(cam.dof[0],cam.dof[1],0,1);const spk=cl((a.spd-18)/32,0,1);const dr=drive?1:0;const slide=dr*(cam.slipView||0);
   U.slide.value=this.o.mb===0?0:slide;
+  U.ink.value=st==='race'&&v.panels?.on>0?sm(0,.285,v.panels.burst||0):0;
   U.rad.value=dr*(spk*.062+(this.cam.kick>.02?this.cam.kick*.03:0))+P.rad;U.ca.value=.0015+P.ca+dr*spk*.0012;{const w=dr*Math.min(1,sm(19,42,a.spd)+.36*slide)*(cam.mode==='cockpit'?.55:1);
     P.bend=(P.bend||0)+(cl((cam.mode==='chase'?cam.sw:cam.look)*.28+(a.r||0)*.055-(a.beta||0)*slide*.12,-.10,.10)-(P.bend||0))*Math.min(1,dt*6);
     U.spd.value.set(w,this.time,P.bend);}P.flash*=Math.exp(-dt*9);U.flash.value=P.flash;U.zone.value=P.zone;P.fade=Math.min(1,P.fade+dt*1.8);U.fade.value=P.fade*(this.fadeK??1);

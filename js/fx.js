@@ -59,8 +59,13 @@ export class FX{
     const load=Math.min(1.25,w.Fz/(c.sp.m*2.45));
     const q=Math.min(1,c.kd*Math.abs(lateral)*.105*load);this.own=(this.own||[0,0]);this.own[k-2]+=dt*44*q*(1+1.7*Math.exp(-(c.kT??9)*7));/* a burst when the tail lets go */while(this.own[k-2]>1){this.own[k-2]-=1;const f=.42+.22*rnd(),age=Math.min(.05,dt)*rnd();
     const spread=(k===2?-1:1)*(.45+rnd())-.16*lateral;
+    // A compact hot plume and a lighter, wider wake alternate in the
+    // existing particle budget. Tyre load controls opacity.
+    const wake=rnd()<.34;
     this.puff(x-cs*.15-c.vx*age,y+.13,z-sn*.15-c.vz*age,
-      c.vx*f-sn*spread,.26+rnd()*.45,c.vz*f+cs*spread,.24+.18*rnd(),4.4+3.8*q,.62+.36*rnd(),y,[.84,.84,.86],1+(.26+.34*q));}}
+      c.vx*f-sn*spread,(wake?.57:.19)+rnd()*.34,c.vz*f+cs*spread,
+      wake?.39:.22+.09*rnd(),wake?6.+4*q:3.8+3*q,(wake?.88:.47)+.25*rnd(),y,
+      wake?[.73,.78,.84]:[.87,.86,.84],1+(wake?.17+.14*q:.36+.38*q));}}
    // getting going again after a real crash: the spinning tyres smoke, so everybody sees why the car is slow to pick up
    if(i===0&&k>1&&c.brn>0&&c.thr>.3&&w.sf.rough<.4){const q=Math.min(1,c.brn/1.3);this.own=(this.own||[0,0]);this.own[k-2]+=dt*46*q;while(this.own[k-2]>1){this.own[k-2]-=1;const b=1.6+1.6*rnd();this.puff(x-cs*.25+(rnd()-.5)*.14,y+.14,z-sn*.25+(rnd()-.5)*.14,c.vx*.45-cs*b+(rnd()-.5)*1.1,.35+rnd()*.6,c.vz*.45-sn*b+(rnd()-.5)*1.1,.26+.18*rnd(),4.2,.75+.4*rnd(),y,[.84,.84,.86],1+.46*q);}}
    if(w.sf.rough>.5&&c.spd>7&&rnd()<dt*22)this.puff(x,y+.08,z,c.vx*.3,.5,c.vz*.3,.22,3.4,1.1,y,[.40,.31,.21],.26);

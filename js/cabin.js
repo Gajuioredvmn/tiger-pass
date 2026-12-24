@@ -148,14 +148,18 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
     float lane=abs(vU.y-.40+.05*(st-.5));
     float thread=(1.-smoothstep(.016,.035,lane))*step(.27,st)*step(st,.73);
     ao*=.65+.35*smoothstep(.01,.067,lane);
-    a=mix(a,vec3(.67,.055,.016),thread);
+    float pores=smoothstep(.58,.91,vns(uv*1.64))*detail;
+    float trough=1.-smoothstep(.015,.067,lane);
+    a*=1.-.39*pores-.18*trough;
+    ro+=.085*pores;
+    a=mix(a,vec3(.77,.073,.018)*(.85+.35*grain.x),thread);
    }else{
     float seam=abs(abs(vP.z+.73)-.004);
     float w=max(.0006,fwidth(vP.z));
     float top=sat(localN.y)*step(-.30,vP.y)*sat(.003/w);
     float thread=(1.-smoothstep(.0005,.0012+w,seam))*top;
     float stitch=1.-smoothstep(.24,.48,abs(fract(vP.x*95.)-.5));
-    ao*=1.-.44*top*(1.-smoothstep(.001,.006,seam));
+    ao*=1.-.62*top*(1.-smoothstep(.001,.006,seam));
     a=mix(a,vec3(.40,.061,.024),thread*stitch);
    }
  }
@@ -192,7 +196,11 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
  else if(vM==10){a*=1.;}
  if(vM==4){a=uPaint*.7;inside=0.;}if(vM==7){vec2 u=vU;float dm=0.;if(u.x>1.5){u.x-=2.;dm=1.;}u.x=1.-u.x;vec3 c=texture(uMir,vec2(u.x,1.-u.y)).rgb;c=min(c,vec3(30.));oC=vec4(c*.92,-1./vZ);return;}
  vec3 g0=vW-uTrk.xyz;vec4 K=uK;K.x*=texture(uLMs,luv(g0-uSunDir*(max(g0.y,0.)/max(uSunDir.y,.12)))).r;K.y*=mix(.35,1.,texture(uLMa,luv(g0)).r);vec3 ll=texture(uLM2,luv(g0)).rgb;ll=ll*ll*lampK(uTrk.w+g0.x*uTrk2.x+g0.z*uTrk2.y);
- vec3 L=uSunDir;float sun=inside>.5?gate(vP):1.;float nl=dot(N,L);float open=inside>.5?mix(.16,.62,sat(vP.z*-1.1-.25))*mix(1.,.5,sat(N.y*-1.)):1.;
+ vec3 L=uSunDir;float sun=inside>.5?gate(vP):1.;
+ // Project a soft canopy pattern through the windshield only in partial shade.
+ float canopy=4.*sat(K.x)*(1.-sat(K.x));
+ K.x*=1.+canopy*(vns((vW.xz-uSunDir.xz*g0.y)*3.2)-.5)*.83;
+ float nl=dot(N,L);float open=inside>.5?mix(.16,.62,sat(vP.z*-1.1-.25))*mix(1.,.5,sat(N.y*-1.)):1.;
  vec3 am=shI(N)*K.y*open*ao;vec3 c=a*am;float nv=abs(dot(N,V));vec3 Rr=reflect(-V,N);float fr=pow(max(1.-nv,0.),5.);
  if(nl>0.){vec3 H=normalize(L+V);float al=ro*ro;float s=min(ggx(sat(dot(N,H)),al)*vis(nl,nv+.02,al),6.);c+=uSunCol*K.x*sun*nl*(a/PI+sp*s);}
  // a little light always comes back off the road and the opposite trim
@@ -275,6 +283,13 @@ function cabinGlass(W,uniforms){
     float reflected=.026+.073*shoulder+.07*side+.22*grazing;
     vec3 ink=sky*reflected+cool*day*(.010+.074*band+.25*lip+.10*inner
       +dashLight+gleam*(.025+.105*shoulder+.13*side));
+    // Hairline wiper marks catch low sun, strongest near the outer glass.
+    float radius=length(point.xy-vec2(.16,-.30));
+    float scratch=pow(sat(.5+.5*sin(radius*729.)),10.)*vns(point.xy*93.);
+    float light=pow(sat(dot(-V,uSunDir)),6.);
+    vec3 bent=refract(-V,N*sign(dot(V,N)),.667);
+    float flare=pow(sat(dot(bent,uSunDir)),16.);
+    ink+=min(uSunCol,vec3(3.))*day*(.11*flare+.14*scratch*light*shoulder);
     float opacity=.071+.14*grazing+.31*band+.40*seal+.035*shoulder+front*vent*.09;
     oC=vec4(ink,opacity);
    }`});

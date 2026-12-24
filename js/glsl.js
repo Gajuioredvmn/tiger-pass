@@ -39,6 +39,9 @@ vec4 sea(vec3 r,float d,float yP){float Y=uSea.x,H=uSea.y,c=cameraPosition.y;if(
  for(int i=0;i<13;i++){l=log2(max(t*.00058*(1.+.35/(sl+.05)),1.));s=seaT(cameraPosition.xz+r.xz*t,l);float h=c+r.y*t-(Y+(s.r-.5)*2.*H);if(h<1.5+t*.0012){hit=true;break;}t+=h/(sl+.75)*(1.+t*.00022);if(t>=d)return vec4(0.);}
  float L=dot(s.gba,vec3(uLmSel.x,uLmSel.y,uLmSel.w)),g=max(dot(r,uSunDir),0.);L=mix(L,.55,smoothstep(1500.,9000.,t)*.6);vec3 a=uSeaA*(.52+.75*s.r)+uSeaS*(.10+.90*L)+uSeaS*.45*pow(g,7.)*(.4+.6*s.r);return vec4(a,(1.-exp(-(d-t)*uSea.w))*uSea.z*exp(-t*.000075));}
 vec3 fogC(vec3 c,vec3 P){vec3 v=P-cameraPosition;float d=length(v);vec3 r=v/d;if(uSea.z>0.&&P.y<uSea.x+uSea.y){vec4 w=sea(r,d,P.y);c=mix(c,w.rgb,w.a);}
- float y0=cameraPosition.y-uFog.z,dy=v.y;float k=dy/uFog.y;float f=abs(k)>.001?(1.-exp(-k))/k:1.;float t=uFog.x*exp(-max(y0,-60.)/uFog.y)*f*d;t+=d*uFog.w;t=1.-exp(-t);float s=max(dot(r,uSunDir),0.);vec3 a=mix(uFogA,uFogB,sat(r.y*3.+.25));a+=uFogS*(pow(s,5.)*.35+pow(s,40.)*.8);return mix(c,a,t);}
+ float y0=cameraPosition.y-uFog.z,dy=v.y;float k=dy/uFog.y;float f=abs(k)>.001?(1.-exp(-k))/k:1.;float t=uFog.x*exp(-max(y0,-60.)/uFog.y)*f*d;t+=d*uFog.w;
+ // Aerial perspective rises gradually beyond the next corner.
+ t+=smoothstep(58.,600.,d)*(.28-.17*uNight);
+ t=1.-exp(-t);float s=max(dot(r,uSunDir),0.);vec3 a=mix(uFogA,uFogB,sat(r.y*3.+.25));a+=uFogS*(pow(s,5.)*.35+pow(s,40.)*.8);return mix(c,a,t);}
 void fin(vec3 c,vec3 P){c=fogC(c,P);oC=vec4(min(max(c,0.),vec3(60.)),1./vZ);}
 `;

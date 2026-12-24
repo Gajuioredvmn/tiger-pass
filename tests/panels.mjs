@@ -178,3 +178,24 @@ for(const [w,h] of [[856,396],[740,360],[1920,1080],[2560,1080]]){
  }
 }
 console.log('Rotated replay lettering stays clear of the frame and controls')
+
+// Only a committed slide or a close pass should trigger the ink treatment.
+g.state='race'
+g.cam.mode='cockpit'
+Object.assign(g.src[0],{spd:29,d:0,beta:.27,driftT:0,brk:0})
+for(const [action,beta,separation,active] of [
+ ['slide',.27,2,false],['slide',-.4,2,true],
+ ['pass',0,4,false],['pass',0,2,true],['passed',0,-2,true]
+]){
+ panels.clear()
+ g.src[0].beta=beta
+ g.src[1].d=separation
+ panels.actionWord(g,action)
+ assert.equal(panels.burst>0,active)
+ for(let n=0;n<24;n++)panels.step(1/60,g)
+ assert.equal(panels.burst,0)
+}
+panels.clear()
+panels.actionWord(g,'pass',true)
+assert.equal(panels.burst,0)
+console.log('Live ink intensity, duration and replay isolation OK')
