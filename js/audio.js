@@ -11,6 +11,10 @@ export class Sound{
   this.car=G(this.vol.car,this.master);this.sfx=G(this.vol.sfx,this.master);this.mf=c.createBiquadFilter();this.mf.type='lowpass';this.mf.frequency.value=20000;this.mf.Q.value=.8;this.mf.connect(this.master);this.mus=G(this.vol.music,this.mf);this.amb=G(.0,this.master);
   const lp=(f,d)=>{const b=c.createBiquadFilter();b.type='lowpass';b.frequency.value=f;b.Q.value=.6;b.connect(d);return b;};this.f0=lp(18000,this.car);this.f1=lp(18000,this.car);this.f2=lp(18000,this.car);
   const cv=c.createConvolver();cv.normalize=false;cv.buffer=this.ir(1.5,.62,1);this.tun=G(0,cv);cv.connect(this.car);const cv2=c.createConvolver();cv2.normalize=false;cv2.buffer=this.ir(1.5,.33,0);this.val=G(0,cv2);cv2.connect(this.car);for(const f of[this.f0,this.f1,this.f2]){f.connect(this.tun);f.connect(this.val);}this.sfx.connect(this.tun);
+  for(const name of ['press','lift','gate','detent','charm']){
+   fetch('data/'+name+'.wav').then(r=>r.arrayBuffer()).then(b=>c.decodeAudioData(b))
+    .then(b=>this.buf[name]=b).catch(()=>console.warn('Missing foley',name));
+  }
   if(!this.pk)return;for(const k in this.pk.h.one){const[a,g]=this.pk.h.one[k];const d=this.decode(a,g);const b=c.createBuffer(1,d.length,this.pk.h.fs);b.copyToChannel(d,0);this.buf[k]=b;}
   try{const u=new URL('./synth-worklet.js',import.meta.url);try{await c.audioWorklet.addModule(u);}catch(e){const s=await(await fetch(u)).text();await c.audioWorklet.addModule(URL.createObjectURL(new Blob([s],{type:'text/javascript'})));}
    const n=this.n=new AudioWorkletNode(c,'touge-synth',{numberOfInputs:0,numberOfOutputs:3,outputChannelCount:[2,2,2]});n.connect(this.f0,0);n.connect(this.f1,1);n.connect(this.f2,2);this.ready();}catch(e){console.warn('audio worklet',e);try{await this.plain();}catch(e2){console.warn('audio',e2);}}}
@@ -48,8 +52,37 @@ export class Sound{
   if(this.am){const l=(o.air||0)*(inside?.4:1),q=o.tod;if(this.am.day)set(this.am.day.gain,l*(q==='day'?1:q==='dusk'?.4:0),.5);if(this.am.night)set(this.am.night.gain,l*(q==='night'?1:q==='dusk'?.55:0),.5);}
   // barrier grinding
   const s=a.scr||0;this.scr-=dt;if(s>.15&&this.scr<=0){this.scr=.12+Math.random()*.1;this.play(['scrape1','scrape3','scrape6'][(Math.random()*3)|0],{v:.35*s,r:.8+.5*Math.random()+a.spd*.006});}}
+ // Switch thresholds keep a held touch or a noisy axis from rattling.
+ controls(game,input,dt){
+  const replay=game.state==='replay',active=replay||game.state==='race'||game.state==='grid';
+  if(!this.ok||!active){this.pedals=null;this.swing=null;return;}
+  const inside=replay?game.rin:game.cam.mode==='cockpit';
+  const c=game.src[replay?game.rf||0:0];
+  const source=replay?c:input;
+  const levels=[source.thr,source.brk,+(c.shT>0||!!c.hs)];
+  const pedals=this.pedals??=[false,false,false];
+  levels.forEach((value,i)=>{
+   const down=value>(pedals[i]?.09:.35);
+   if(down===pedals[i])return;
+   pedals[i]=down;
+   this.play(down?'press':'lift',{r:[1.22,.86,1][i],v:(inside?1:.55)*[.28,.45,.36][i]*(down?1:.58),pan:[.14,0,-.17][i]});
+  });
+  if(!inside){this.swing=null;return;}
+  const q=game.v.cabin.pen,s=this.swing??={rad:0,wait:0,armed:false};
+  const rad=Math.hypot(q.x,q.z),speed=Math.hypot(q.vx,q.vz);
+  s.wait-=dt;
+  if(rad<.09)s.armed=true;
+  if(s.armed&&rad>.09&&s.rad<=.09&&speed>.65&&s.wait<=0)
+   this.play('lift',{v:.043,r:1.38,pan:.22});
+  if(s.armed&&rad>.22&&speed>.48&&s.wait<=0){
+   this.play('charm',{v:cl(speed*.085,.055,.29),r:1.1+.12*q.x,pan:.24+.13*q.x});
+   s.armed=false;s.wait=.26;
+  }
+  s.rad=rad;
+ }
  event(e,cs,cam,view){if(!this.ok||e.mute)return;const i=e.w||0;const own=i===0&&view!=='cine';const a=cs[i];let k=1,pan=0;if(a&&!own){const D=Math.hypot(a.x-cam.p.x,a.z-cam.p.z);k=cl(1.2/(1+D/6),0,1);}
-  if(e.t==='shift'){this.send({t:'clack',i,a:(e.heel?.62:.42)*k,k:e.dir>0?1:.86});if(e.heel){this.play('thud',{v:.24*k,r:1.7});if(e.q===2)this.play('clink',{v:.10*k,r:1.5});}if(e.dir>0&&e.rpm>5000)this.send({t:'pop',i,n:e.q===2?1:2,a:(e.q===2?.55:.42)*k,w:.02});}
+  if(e.t==='detent'){this.play('detent',{v:.85*k,r:e.dir>0?.94:1.05,pan:.18});return;}
+  if(e.t==='shift'){this.play('gate',{v:.46*k,r:e.dir>0?1:.92,pan:.16});this.send({t:'clack',i,a:(e.heel?.62:.42)*k,k:e.dir>0?1:.86});if(e.heel){this.play('thud',{v:.24*k,r:1.7});if(e.q===2)this.play('clink',{v:.10*k,r:1.5});}if(e.dir>0&&e.rpm>5000)this.send({t:'pop',i,n:e.q===2?1:2,a:(e.q===2?.55:.42)*k,w:.02});}
   else if(e.t==='hold'){this.play('thud',{v:.20*k,r:2.1});this.send({t:'clack',i,a:.36*k,k:.95});}
   else if(e.t==='engage')this.send({t:'clack',i,a:.5*k,k:.7});
   else if(e.t==='bov')this.send({t:'bov',i,a:.75*k*cl(e.k,0,1),fl:e.k<.75?1:0});

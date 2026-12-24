@@ -28,9 +28,45 @@ export class Game{
    {t:2.0,f:(u,t)=>{const p=P(a,-1.95-u*.5,.36,-sg*(1.55+.12*u));return{p,q:P(a,-1.2,.33,-sg*.75),fov:40,roll:sg*.06,dof:[.010,1.25]};}},
    {t:1.75,on:()=>this.v.panels.vs(this),f:(u,t)=>{const m0=T.pos(T.start-16,0,1.0,{});return{p:m0,q:T.pos(T.start+30,0,.6,{}),fov:46,dof:[0,20]};}},
    {t:2.6,f:(u,t)=>{const p={x:0,y:0,z:0};const m0=T.pos(T.start-15.5+ease(u)*5.5,0,1.0+ease(u)*.55,{});return{p:m0,q:T.pos(T.start+30,0,.6,{}),fov:46+6*u,dof:[0,20]};}}];}
- finishShots(){const T=this.t,F=T.finish;const right=Math.sin(F)>0;return trackside(T,F+7.5,(right?1:-1)*(T.lim(F+7,right)-.35),.75);}
+ finishShots(){const T=this.t,F=this.race.gapWin?this.race.cars[this.race.winner].s:T.finish;const right=Math.sin(F)>0;return trackside(T,F+7.5,(right?1:-1)*(T.lim(F+7,right)-.35),.75);}
  /** the lever and the hand that works it; while a comic downshift runs, the real hand in the car does the same thing at the same time */
- shiftLever(i,c,dt){const L=this.lev[i];const g=c.gear||1;const A=g%2?-1:1,B=g<=2?-1:g<=4?0:1;const H=this.v.panels&&this.v.panels.heel;const own=H&&H.c===c&&H.ph<2&&H.hand;const sh=c.shT>0||!!c.hs||own;const k=Math.min(1,dt*(sh?26:16));L.a+=((c.hs&&(!own||!H.hold||H.go||H.neu)?0:sh&&!own&&Math.abs(L.a-A)>.6?A*.2:A)-L.a)*k;L.b+=(B-L.b)*k;L.h+=((sh?1:0)-L.h)*Math.min(1,dt*(sh?own?13:24:9));return L;}
+ shiftLever(i,c,dt){
+  const L=this.lev[i],gear=c.gear||1;
+  const row=g=>g%2?-1:1,col=g=>g<=2?-1:g<=4?0:1;
+  const H=this.v.panels?.heel,own=H&&H.c===c&&H.ph<2&&H.hand;
+  const inside=this.state==='replay'?this.rin&&i===(this.rf||0):this.cam.mode==='cockpit'&&i===0;
+  if(L.car!==c||Math.abs(c.s-L.s)>10){
+   Object.assign(L,{car:c,gear,a:row(gear),b:col(gear),h:0,move:null,active:false});
+  }
+  L.s=c.s;
+  const shifting=c.shT>0;
+  if((shifting&&!L.active)||gear!==L.gear){
+   if(!L.move||L.move.to!==gear&&gear!==L.gear){
+    L.move={time:0,a:L.a,b:L.b,to:shifting&&c.shTo||gear};
+   }
+   L.gear=gear;
+  }
+  L.active=shifting;
+  const m=L.move;
+  if(m){
+   // Let the left hand regrip first. While the palm is closing around
+   // the knob, keep the selector in its old gate.
+   L.h=1;
+   if(inside&&this.v.cabin.reach<.96&&m.time===0)return L;
+   const prev=m.time,t=m.time+=dt;
+   const push=sm(.105,.181,t);
+   L.a=m.a*(1-sm(.012,.078,t))+row(m.to)*(push+.105*sm(.155,.18,t)*(1-sm(.18,.227,t)));
+   L.b=mix(m.b,col(m.to),sm(.062,.124,t));
+   if(prev<.162&&t>=.162&&(this.state==='race'||this.state==='replay'))
+    this.emit('ev',{t:'detent',w:i,dir:row(m.to)});
+   if(t>=.255)L.move=null;
+  }else{
+   L.h=c.hs||own?1:0;
+   L.a=mix(L.a,c.hs?0:row(gear),Math.min(1,dt*18));
+   L.b=col(gear);
+  }
+  return L;
+ }
  cabI(c,i){const L=this.lev[i];return{car:c,cruise:i===0&&!!c.cruise,steer:c.steerA*5.2,a:L.a,b:L.b,reach:L.h,ax:c.ax,ay:c.ay};}
  lamps(i,c,on){const n=this.v.sh.uNight.value;const tun=c.s>1700&&c.s<1987;const h=on??(n>.2||tun);const it=this.state==='intro'&&this.ig;const fl=i===1&&it?this.fl:0;if(it&&it.k[i]<it.ca[i]){/* key not turned yet, or the starter drags the lamps down */const q=h?(it.k[i]<0?.8:.45):0;const L=this.lev[i];return{headOn:false,head:0,pos:q,tail:q*.6,brake:0,turnL:0,turnR:0,rev:0,fog:0,glow:0,shiftA:L.a,shiftB:L.b,hand:L.h};}const L=this.lev[i];const hz=c.hz?((this.time*1.45)%1<.52?1:0):0;return{headOn:h||fl||(it&&i===1&&this.si===1),head:Math.max(h?(it?.35+.65*sm(0,.30,it.k[i]-it.ca[i]):1):0,fl*1.6),pos:h||fl?1:0,tail:h?1:0,brake:c.brk>.05||this.state==='grid'||this.state==='title'&&0?1:0,turnL:hz,turnR:hz,rev:0,fog:h?1:0,glow:sm(330,760,c.brkT?c.brkT[0]:0),shiftA:L.a,shiftB:L.b,hand:L.h};}
  /** advance the simulation by real time dt; I = player input */
@@ -59,7 +95,13 @@ export class Game{
   else if(st==='garage'){const G=this.gv||(this.gv={an:.75,h:.95,r:5.6,y:.55,f:36,off:0,tan:.75,th:.95,tr:5.6,ty:.55,toff:0});for(const k of['an','h','r','y','off'])G[k]+=(G['t'+k]-G[k])*Math.min(1,dt*4);if(!G.hold)G.tan+=dt*.06;const an=a.psi+G.an;const cx=Math.cos(an),sx=Math.sin(an);cam.p={x:a.x+cx*G.r,y:a.y-a.zcg+G.h,z:a.z+sx*G.r};const o=G.off;cam.q={x:a.x-sx*o,y:a.y-a.zcg+G.y,z:a.z+cx*o};cam.fov=36;cam.roll=0;cam.dof=[.003,G.r];}
   else if(st==='intro'){this.sT+=dt;let S=this.shots[this.si];if(!S||this.sT>S.t){this.si++;this.sT=0;cut=true;S=this.shots[this.si];if(!S){this.grid();return this.draw(dt);}S.on&&S.on();}cam.time+=dt;if(S.cab){v.cars[0].pose(poses[0],0);cab=S.cab(this.sT,dt,v.cars[0]);eye=2;mb=0;}else{cam.shot(S,this.sT,{a,b});eye=S.eye;mb=.2;}lb=.10;}
   else if(st==='finish'){const w=this.race.winner;focus=w;if(this.fT<2.6){cam.time+=d;cam.shot(this.fshot,this.fT,{a:C[w],b:C[1-w]});lb=.10;mb=.35;}else{if(!this.fc2){this.fc2=1;cut=true;}cam.time+=d;cam.shot({t:3,f:SHOTS.nose().f},this.fT-2.6,{a:C[w]});cam.safe(cam.p,C[w].s,.4,.25);lb=.10;}}
-  else if(st==='coast'||st==='result'){this.fc2=0;const w=this.race.winner??0;focus=w;const c=C[w];const t=this.stT;cam.time+=d;const an=c.psi+.75+t*.05*(st==='result'?1:.6);const R=6.3;cam.p={x:c.x+Math.cos(an)*R,y:c.y+.40,z:c.z+Math.sin(an)*R};cam.q=local(c,0,.62,0);cam.fov=38;cam.roll=0;cam.dof=[.004,R];cam.safe(cam.p,c.s,.4,.35);lb=.10*(st==='coast'?1:0);mb=.35;}
+  else if(st==='coast'||st==='result'){this.fc2=0;const w=this.race.winner??0;focus=w;const c=C[w];const t=this.stT;cam.time+=d;const an=this.t.th_(c.s)+.60+.12*Math.sin(t*.28);const R=6.3;cam.p={x:c.x+Math.cos(an)*R,y:c.y+.82,z:c.z+Math.sin(an)*R};cam.q=local(c,0,.62,0);cam.fov=38;cam.roll=0;cam.dof=[.004,R];cam.safe(cam.p,c.s,.4,.35);
+   // Leave the right side of the frame clear for the result slip.
+   if(st==='result'){
+    const x=cam.p.x-c.x,z=cam.p.z-c.z;
+    cam.q.x+=z*.24;cam.q.z-=x*.24;
+   }
+   lb=.10*(st==='coast'?1:0);mb=.35;}
   else if(st==='replay'){focus=this.rf||0;if(this.rin){cam.mode='cockpit';v.cars[focus].pose(poses[focus],0);cam.drive(C[focus],v.cars[focus],dt,{lean:focus?0:v.cabin.lean});eye=2;}else{const c2=this.dir.step({a:C[focus],b:C[1-focus]},d,cam);cut=cut||c2;}lb=.105;mb=.6;}
   else if(drive){cam.drive(a,v.cars[0],dt,{ex:this.ex||0,lookBack:this.lookBack,lean:v.cabin.lean});eye=cam.mode==='cockpit'?2:0;if(eye)mb=.24;hideDrv=cam.mode==='hood';}
   v.cars.forEach((cv,i)=>{if(!cv)return;const on=eye&&i===(st==='replay'?focus:0);cv.u.uEye.value=on?(eye===2?-.20:-.35):-99;cv.parts.driver.visible=!(hideDrv&&i===0);});

@@ -37,7 +37,26 @@ export class Race{
 this.hT=(this.hT||0)-dt;if(h&&h.v>.30&&(this.hT<=0||h.v>1.5+(this.hV||0))){this.stat.hits++;this.emit('hit',h);this.hT=.28;this.hV=h.v;}
   // ---- slipstream -----
   for(const[a,b]of[[p,r],[r,p]]){const ds=b.s-a.s,dd=Math.abs(b.d-a.d);const q=ds>3&&ds<34&&dd<1.5&&a.spd>16?(1-(ds-3)/31)*(1-dd/1.5):0;a.draft+=(Math.min(1,q*1.5)-a.draft)*Math.min(1,dt*2.5);}
-  this.score(dt,I,ps);this.rescue(dt,I);this.flush();this.posture();}
+  this.score(dt,I,ps);
+  if(this.phase==='after'){
+   for(let i=0;i<2;i++)if(this.fin[i])this.runout(this.cars[i],i);
+  }
+  this.rescue(dt,I);this.flush();this.posture();}
+ // The timed race ends at the nose crossing. The film continues on a
+ // short stretch of real road. Limit v² by the remaining stopping distance
+ // after contact response, leaving room for the other car and cameras.
+ runout(c,i){
+  const remaining=this.t.L-(i===this.winner?32:42)-c.s;
+  const speed=Math.hypot(c.vx,c.vz);
+  const stops=this.stops??=[];
+  const decel=stops[i]??=Math.max(6,speed*speed/(2*Math.max(1,remaining)));
+  const cap=Math.sqrt(2*decel*Math.max(0,remaining));
+  if(speed>cap){
+   const scale=cap/speed;
+   c.vx*=scale;c.vz*=scale;c.spd=cap;
+   for(const wheel of c.w)wheel.om*=scale;
+  }
+ }
  // The whole car must clear the rival. A small deadband prevents flicker
  // when the gap fluctuates. A clean drift is not a driving error.
  posture(){

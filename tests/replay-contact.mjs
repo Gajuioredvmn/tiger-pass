@@ -110,3 +110,26 @@ console.log('Clean lead, close pursuit and contact lockout passed')
  assert.equal(separateCars(...player.c),null)
  assert(player.c[1].x-player.c[0].x>=4.38)
 }
+
+// Fast glancing hit and sideways slide on both banks of the first bend.
+for(const side of [-1,1])for(const slip of [0,.44]){
+ const c=new Car(buildSpec('tsubame'),track)
+ Object.assign(c.asst,MODES.normal.asst)
+ c.reset(290,side*2,46)
+ const direction=c.psi+side*.39
+ c.psi=direction-side*slip
+ c.vx=46*Math.cos(direction);c.vz=46*Math.sin(direction)
+ let hit=false
+ for(let step=0;step<240;step++){
+  c.step(DT,{thr:.7,brk:0,hb:0,st:.28*side})
+  if(c.scr)hit=true
+  for(const w of c.w){
+   if(track.typeAt(w.s,w.d>0)==='bank'){
+    const edge=Math.abs(w.d)-track.at(w.d>0?track.hr:track.hl,w.s)
+    assert(edge<.6,'wheel climbed the slope '+edge)
+   }
+  }
+ }
+ assert(hit)
+}
+console.log('Bank impacts and slides passed on both sides')

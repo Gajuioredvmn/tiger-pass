@@ -34,3 +34,136 @@ export function buildProps(pk,sh,tex){
  const w=pk.h.wire,W=pk.get(w.p),pos=[],nx=[],sd=[],ix=[];for(let i=0;i<w.n;i++)for(let j=0;j<9;j++){const a=(i*9+j)*4,b=(i*9+Math.min(8,j+1))*4,c=(i*9+Math.max(0,j-1))*4;const d=[W[b]-W[c],W[b+1]-W[c+1],W[b+2]-W[c+2]];for(const s of[-1,1]){pos.push(W[a],W[a+1],W[a+2],W[a+3]);nx.push(...d,s);}if(j<8){const k=(i*9+j)*2;ix.push(k,k+1,k+2,k+1,k+3,k+2);}}
  const wg=new T.BufferGeometry();wg.setAttribute('position',new T.BufferAttribute(new Float32Array(pos),4));wg.setAttribute('aD',new T.BufferAttribute(new Float32Array(nx),4));wg.setIndex(ix);const wm=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:Object.assign({},sh,{uPx:{value:.0012}}),side:T.DoubleSide,vertexShader:VCOM+`in vec4 position;in vec4 aD;uniform float uPx;out float vK;void main(){vec3 v=cameraPosition-position.xyz;float d=length(v);vec3 s=normalize(cross(aD.xyz,v));float r=max(position.w,uPx*d*.55);vK=position.w/r;place(position.xyz+s*aD.w*r);}`,fragmentShader:FCOM+`in float vK;void main(){float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));if(n>vK*1.6+.12||vZ>260.)discard;fin(vec3(.012)+shI(vec3(0,1,0))*.02,vW);}`});const wmesh=new T.Mesh(wg,wm);wmesh.frustumCulled=false;wmesh.matrixAutoUpdate=false;g.add(wmesh);
  return{group:g,mat:m,U,wire:wm};}
+
+// Finish street. Positions are centre-line metres at the existing arcade bays.
+// Bake the small props into one mesh, with a shared canvas for the shop signs.
+export function finishStreet(track,sh,shops,group){
+ // Clear the original ground-floor shop inserts only. The pack also contains
+ // the arch, pavement, hanging signs and upper floors in these same meshes.
+ const startS=4401.5,endS=4493.9;
+ const ref=track.pos(startS,0),ct=Math.cos(ref.th),st=Math.sin(ref.th);
+ for(const mesh of group.children){
+  const {s,o,sc}=mesh.userData;
+  if(!o||s<4288)continue;
+  const geo=mesh.geometry,p=geo.attributes.position.array,ix=geo.index.array,keep=[];
+  for(let i=0;i<ix.length;i+=3){
+   const a=4*ix[i],b=4*ix[i+1],c=4*ix[i+2];
+   const avg=k=>(p[a+k]+p[b+k]+p[c+k])*sc/3+o[k];
+   const x=avg(0)-ref.x,z=avg(2)-ref.z,along=startS+x*ct+z*st,d=Math.abs(z*ct-x*st);
+   const h=avg(1)-track.at(track.y,along);
+   if(along>startS&&along<endS&&d>5.2&&d<9.35&&h>.27&&h<3.86)continue;
+   keep.push(ix[i],ix[i+1],ix[i+2]);
+  }
+  geo.setIndex(keep);
+ }
+ const names=['溪月咖啡','阿明豆漿','合成五金','山嵐茶舖','禾光烘焙','山城書局','福安藥房','河灣洗衣'];
+ const colors=['#126682','#993523','#133653','#98291f','#a8501e','#236760','#632d44','#154c3c'];
+ const canvas=document.createElement('canvas');canvas.width=512;canvas.height=1024;
+ const ctx=canvas.getContext('2d');ctx.textAlign='center';ctx.textBaseline='middle';
+ names.forEach((name,i)=>{
+  const y=i*128;ctx.fillStyle=colors[i];ctx.fillRect(0,y,512,128);
+  ctx.strokeStyle='#f1cc84';ctx.lineWidth=3;ctx.strokeRect(8,y+7,496,114);
+  ctx.font='900 84px "Noto Serif CJK TC",serif';ctx.fillStyle='#fff0ca';
+  ctx.fillText(name,256,y+63,448);
+ });
+ const atlas=new T.CanvasTexture(canvas);atlas.flipY=false;atlas.anisotropy=4;
+ const positions=[],normals=[],colors4=[],coords=[],indices=[];
+ const block=new T.BoxGeometry(),oval=new T.SphereGeometry(1,10,7);
+ const bays=[];
+ for(const side of [-1,1]){
+  let start=startS;
+  for(const id of side<0?[0,1,4,2,3,6,5,7,5,1,3,4,0,6]:[7,5,3,1,0,2,6,4,2,7,4,1,5,3]){
+   const w=shops.h[id][0];
+   bays.push([side,start+w/2,id]);start+=w;
+  }
+ }
+ for(const [side,s,id] of bays){
+  const origin=track.pos(s,0),cs=Math.cos(origin.th),sn=Math.sin(origin.th);
+  const world=(x,y,z)=>[origin.x+cs*x-sn*z*side,track.at(track.y,s+x)+y,origin.z+sn*x+cs*z*side];
+  const put=(geo,x,y,z,w,h,d,hex,light=0,tilt=0)=>{
+   const base=positions.length/3,col=new T.Color(hex);
+   const a=geo.attributes.position,n=geo.attributes.normal;
+   for(let i=0;i<a.count;i++){
+    positions.push(...world(x+w*a.getX(i),y+h*a.getY(i)+tilt*a.getZ(i),z+d*a.getZ(i)));
+    normals.push(cs*n.getX(i)-sn*side*n.getZ(i),n.getY(i),sn*n.getX(i)+cs*side*n.getZ(i));
+    colors4.push(col.r,col.g,col.b,light);coords.push(-1,0);
+   }
+   for(const j of geo.index.array)indices.push(base+j);
+  };
+  const box=(...args)=>put(block,...args),ball=(...args)=>put(oval,...args);
+  // Outpost shell coordinates run from the left jamb toward the right,
+  // with positive Z going into the shop. Mirror the whole row across the road.
+  const [w,...buffers]=shops.h[id];
+  const [p,n,c,ix]=buffers.map(d=>shops.get(d)),offset=positions.length/3;
+  for(let j=0,k=0;j<p.length;j+=3,k+=4){
+   const depth=p[j+2]*.001,nx=-side*n[j]/127,nz=side*n[j+2]/127;
+   positions.push(...world(-side*(p[j]*.001-w*.5),.175+p[j+1]*.00084,6.4+depth*.94));
+   normals.push(cs*nx-sn*nz,n[j+1]/127,sn*nx+cs*nz);
+   const interior=Math.min(1,Math.max(0,depth/1.55)),height=p[j+1]*.001;
+   const shade=(.77-.44*interior)*(.55+.45*Math.min(1,height*2))*(1-.38*Math.max(0,Math.min(1,height-2)));
+   for(let q=k;q<k+3;q++)colors4.push((c[q]/255)**2.2*shade);
+   colors4.push(c[k+3]===4?.55:.52*interior);
+   coords.push(-2-c[k+3],height);
+  }
+  for(const j of ix)indices.push(offset+j);
+  const ink='#242531',color=colors[id],width=Math.min(w-.4,4.8);
+  box(0,.17,7.52,w,.05,4.9,'#847565');
+  box(0,1.85,9.43,w,3.4,.08,'#40352a');
+  box(0,3.66,5.65,width,.99,.19,ink);
+  const base=positions.length/3;
+  for(const [u,v] of [[0,0],[1,0],[1,1],[0,1]]){
+   positions.push(...world((.5-u)*side*(width-.09),4.11-v*.9,5.54));
+   normals.push(sn*side,0,-cs*side);colors4.push(1,1,1,1.25);coords.push(u,(id+.012+.976*v)/8);
+  }
+  indices.push(base,base+1,base+2,base,base+2,base+3);
+  // Sloping canvas, scalloped hem and fluorescent tube underneath.
+  const strips=[1,3,4].includes(id)?13:0;
+  for(let j=0;j<strips;j++){
+   const x=width*((j+.5)/strips-.5),c=j%2?'#ead7a9':color;
+   box(x,2.94,5.52,width/strips,.045,1.09,c,0,.41);
+   box(x,2.64,4.99,width/strips,.2+.028*(j%2),.044,c);
+  }
+  box(0,2.82,5.74,2.6,.052,.065,'#fff2c2',2);
+  if(id===1||id===3)for(const sideX of [-1,1]){
+   const x=sideX*1.65;
+   box(x,2.54,5.33,.018,.51,.018,ink);
+    ball(x,2.16,5.33,.165,.245,.165,id%3?'#d02b12':'#ffb547',1.1);
+    for(const dy of [-.222,.222])box(x,2.16+dy,5.33,.17,.056,.17,ink);
+    box(x,1.82,5.33,.045,.2,.045,'#dfa342');
+  }
+ }
+ const geo=new T.BufferGeometry();
+ for(const [key,data,n] of [['position',positions,3],['normal',normals,3],['color',colors4,4],['uv',coords,2]])geo.setAttribute(key,new T.Float32BufferAttribute(data,n));
+ geo.setIndex(indices);geo.computeBoundingSphere();
+ const mat=new T.RawShaderMaterial({glslVersion:T.GLSL3,side:T.DoubleSide,uniforms:{...sh,signAtlas:{value:atlas}},
+  vertexShader:VCOM+`in vec3 position,normal;in vec4 color;in vec2 uv;out vec3 N;out vec4 C;out vec2 U;
+   void main(){N=normal;C=color;U=uv;place(position);}`,
+  fragmentShader:FCOM+`in vec3 N;in vec4 C;in vec2 U;uniform sampler2D signAtlas;
+   void main(){
+    vec3 n=normalize(N),a=C.rgb;
+    a*=.89+.16*vns(vW.xz*15.+vW.y*38.);
+    float wall=vW.x+vW.z;
+    if(U.x==-3.){
+     vec2 g=vec2(wall/.25,vW.y/.09);
+     g.x+=.5*mod(floor(g.y),2.);
+     vec2 f=abs(fract(g)-.5);
+     float mortar=max(smoothstep(.45,.49,f.x),smoothstep(.40,.49,f.y));
+     a*=1.+(.2*(h21(floor(g))-.5)-.38*mortar)*(1.-smoothstep(9.,28.,distance(cameraPosition,vW)));
+    }else if(U.x==-4.)a*=.72+.45*vns(vec2(wall*2.,vW.y*38.));
+    else if(U.x==-5.){
+     float rib=fract(U.y*9.);
+     float fade=1.-smoothstep(10.,27.,distance(cameraPosition,vW));
+     a*=1.+fade*(.22*cos(rib*6.283)-.53*smoothstep(.8,.99,rib));
+     a+=.07*pow(max(0.,1.-abs(dot(n,normalize(cameraPosition-vW)))),3.);
+    }
+    else if(U.x<0.)a*=.8+.26*vns(vec2(wall*3.,vW.y*.42));
+    if(U.x>=0.)a*=pow(texture(signAtlas,U).rgb,vec3(2.2));
+    vec3 light=shI(n)*.76+uSunCol*max(0.,dot(n,uSunDir))*.17;
+    light+=vec3(1.,.72,.42)*(.10+uEmis*.22);
+    vec3 c=a*(light+C.w*(.24+uEmis*1.55)*vec3(1.,.88,.69));
+    fin(c+beams(vW,n,normalize(cameraPosition-vW),a,.6),vW);
+   }`});
+ const mesh=new T.Mesh(geo,mat);
+ mesh.userData={o:geo.boundingSphere.center.toArray(),r:geo.boundingSphere.radius};
+ return mesh;
+}

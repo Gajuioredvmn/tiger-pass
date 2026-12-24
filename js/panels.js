@@ -8,13 +8,27 @@ const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,sm=(a,b,x)=>{x=cl((x-a)/(
 const W_={brake:0,stomp:1,click:2,gear:3,boom:4,roar:5,squeal:6,whoosh:7,pops:8,crash:9,drop:10,snap:11,rev:12,howl:13,slide:14,chase:15,match:16,pass:17,hook:18,win:19};
 // --- close-up shots: pose over local time t, camera p -> q ----------------------------------------------------------------
 const FT={
+ // One continuous clutch stroke. Keep the ball of the right foot on
+ // the brake during a downshift and blip with its outside edge.
+ pedals:{set:'feet',D:(t,o)=>{
+  const u=t/o.duration;
+  const roll=o.down?sm(.25,.43,u)*(1-sm(.45,.62,u)):0;
+  return {lf:sm(0,.18,u)*(1-sm(.8,1,u)),clu:sm(.13,.32,u)*(1-sm(.62,.82,u)),
+   rf:o.down?sm(.68,.87,u):1,brk:o.down?sm(0,.15,u)*(1-sm(.6,.78,u)):0,
+   roll,gas:o.down?roll*.96+sm(.85,1,u):1-sm(.01,.17,u)+sm(.68,.96,u)};
+ },c:u=>({p:[-.09+.17*u,.32,.33],q:[-.016+.05*u,.13,-.1],fov:47,L:[.4,.85,.22]}),bg:[1,.5,.48,0]},
+ selector:{set:'hand',D:(t,o)=>{
+  const u=t/o.duration;
+  return {a:o.a0*(1-sm(.07,.32,u))+o.a1*back((u-.54)/.37),b:mix(o.b0,o.b1,sm(.31,.56,u))};
+ },c:u=>({p:[-.44+.04*u,.4,.13-.21*u],q:[.005,.222,.006],fov:39,roll:.05*Math.sin(u*5),L:[-.46,.8,.12]}),bg:[2,.5,.48,-.11]},
+
  brake:{set:'feet',D:t=>({brk:.25+.75*back(t/.10),lf:sm(.02,.16,t),clu:0,rf:0,roll:0}),c:(u)=>({p:[.42-.03*u,.31-.01*u,.17],q:[.05,.14,-.13],fov:33,L:[.6,.8,.5]}),bg:[1,.45,.5,0]},
  toe:{set:'feet',D:t=>({brk:.92,lf:1,clu:1,rf:0,roll:back(t/.12),gas:back((t-.02)/.12)*.95}),c:(u)=>({p:[.44-.03*u,.33-.01*u,.01],q:[.095,.145,-.155],fov:29,L:[.6,.8,.3]}),bg:[1,.5,.5,0]},
  clutch:{set:'feet',D:t=>({brk:.9,lf:1,clu:back(t/.09),rf:0,roll:0}),c:(u)=>({p:[-.52+.03*u,.27-.01*u,.11],q:[-.09,.14,-.13],fov:32,L:[-.5,.8,.4]}),bg:[1,.5,.55,0]},
  clutch2:{set:'feet',D:t=>({brk:.9,lf:1,clu:t<.09?1-sm(0,.07,t):back((t-.09)/.08),rf:0,roll:.6*(1-t*3)}),c:(u)=>({p:[-.60+.03*u,.19,-.20],q:[-.080,.130,-.13],fov:29,L:[-.4,.9,-.1]}),bg:[1,.5,.55,0]},
  gas:{set:'feet',D:t=>({brk:0,lf:1-sm(0,.2,t),clu:0,rf:sm(0,.08,t),gas:back((t-.05)/.10)}),c:(u)=>({p:[.60-.03*u,.17,-.14],q:[.10,.125,-.14],fov:29,L:[.6,.8,-.1]}),bg:[2,.5,.5,.25]},
  yank:{set:'hand',D:(t,o)=>({a:mix(o.a0,0,back(t/.08)),b:o.b0}),c:(u)=>({p:[-.36+.02*u,.47-.01*u,.12],q:[.01,.215,.012],fov:30,L:[-.45,.85,.25]}),bg:[1,.55,.55,0]},
- slam:{set:'hand',D:(t,o)=>({a:mix(0,o.a1,back((t-.03)/.07)),b:mix(o.b0,o.b1,sm(0,.05,t))}),c:(u)=>({p:[-.40+.02*u,.37-.01*u,-.10],q:[.0,.240,.010],fov:28,L:[-.5,.8,.05]}),bg:[1,.45,.55,0]}};
+ slam:{set:'hand',D:(t,o)=>({a:mix(0,o.a1,back((t-.045)/.15)),b:mix(o.b0,o.b1,sm(0,.076,t))}),c:(u)=>({p:[-.40+.02*u,.37-.01*u,-.10],q:[.0,.240,.010],fov:28,L:[-.5,.8,.05]}),bg:[1,.45,.55,0]}};
 // how far a lens at P would stand inside whatever closes the road there (rock, barrier); below zero: on the road side of it
 const inRock=(g,c,P)=>{const o=g.t.locate(P.x,P.z,c.s,{});return Math.abs(o.d)-g.t.lim(o.s,o.d>0);};
 /** the wheel that dropped into the gutter on side s, seen from wherever there is room for a lens: ahead of it, behind it, or from under the car's nose or tail */
@@ -37,7 +51,7 @@ export class Panels{
  /** draw everything once while loading so nothing has to compile in the middle of a corner */
  warm(){const M=this.M,r=this.v.r;for(const k of['brake','slam']){const S=FT[k];Object.assign(M.D,S.D(.1,{a0:-1,a1:1,b0:0,b1:0}));M.shoot(S.set,S.c(0));M.tile(0);}this.cp.uniforms.rc.value.set(0,0,1,1/3);r.setRenderTarget(M.atlas);r.render(this.cs,M.qc);this.lm.uniforms.k.value.set(.5,0,.5,.5);r.setRenderTarget(null);r.render(this.ls,M.qc);M.draw([{tile:0,poly:[0,0,9,0,9,9,0,9]},{tile:0,poly:[0,0,9,0,9,9,0,9],dial:{rpm:3000,max:9000,red:1,tgt:5000},tail:[40,30]}],100,60);const q=this.sq[0];q.visible=true;r.setRenderTarget(null);r.render(this.ss,M.qc);q.visible=false;}
  /** leave no trace: panels gone, and the car gets its lever back */
- clear(){const H=this.heel;if(H&&H.c){H.c.wait=0;if(H.c.hs){if(H.c.hs.auto)H.c.hs=null;else H.c.hs.go=1;}}this.heel=null;this.pend=null;this.q=[];this.seq.length=0;this.fx.length=0;this.free=[0,1,2,3,4,5,6,7,8];this.line=0;this.busy=false;this.tk=1;this.top=0;this.cool=0;}
+ clear(){const H=this.heel;if(H&&H.c){H.c.wait=0;if(H.c.hs){if(H.c.hs.auto)H.c.hs=null;else H.c.hs.go=1;}}this.heel=null;this.pend=null;this.q=[];this.seq.length=0;this.fx.length=0;this.free=[0,1,2,3,4,5,6,7,8];this.line=0;this.busy=false;this.tk=1;this.top=0;this.cool=0;this.slideTime=0;this.preview=null;}
  word(k,x,y,s,rot=0,o={}){this.fx.push({c:W_[k],x,y,s,rot,t:-(o.delay||0),life:o.life||.62,keep:o.keep,f:o.f,at:o.at});}
  add(o){if(!this.free.length)return null;const p={t:-(o.delay||0),life:9,live:.16,seed:(this.k++*37)%101,tile:o.big?0:this.free.shift(),shot:0,flash:.7,...o};this.seq.push(p);return p;}
  drop(){for(const p of this.seq)if(!p.big)this.free.push(p.tile);this.seq.length=0;this.fx=this.fx.filter(q=>q.keep);this.top=this.left=0;}
@@ -92,7 +106,63 @@ export class Panels{
  quit(){const H=this.heel;if(H&&H.auto&&!H.neu)this.cool=.6;if(H&&H.c){const c=H.c;c.wait=0;if(c.hs){if(c.hs.auto){c.hs.go=1;c.heel&&c.heel(false);}else c.hs.go=1;}}this.heel=null;this.pend=null;this.q.length=0;this.drop();this.busy=false;}
  /** eyes: a narrow strip where the gap reading is, or, once he is behind you, in your mirror */
  eyes(g,row,sec,mirror){if(this.busy)return;this.drop();const G=mirror&&g.cam.mode==='cockpit'?this.glass():null;const p=this.add({kind:'eyes',row,poly:G||[.372,.016,.632,.010,.628,.128,.376,.134]});if(!p)return;p.thin=1;this.top=G?0:1;const[t]=this.beat(sec);this.at(t,()=>this.drop());}
- evPlay(e,g){const c=g.src[0],H=this.heel;if(e.t==='pass'){this.shout('pass',.27);this.line=.5;this.lseed=this.k;this.eyes(g,2,.9,1);return;}if(e.t==='passed'){this.eyes(g,1,.8);return;}if(e.t==='crack'){this.eyes(g,2,.8);return;}if(e.w)return;
+ // Each cut keeps the preceding tile as a held drawing. New panels
+ // enter from the bleed and peel away in reverse order.
+ spread(g,action,e={}){
+  const film=g.state==='replay',pass=action==='pass'||action==='passed';
+  const f=pass?Number(action==='passed'):film?g.rf||0:0,c=g.src[f],other=g.src[1-f];
+  if(action==='finish'&&film&&!this.heel)this.clear();
+  if(this.busy||this.heel||this.pend||this.seq.length||this.q.length)return false;
+  if(action!=='finish'&&!(pass&&film)&&this.cool>0)return false;
+  const shift=action==='shift',slide=action==='slide',finish=action==='finish';
+  const s=slide?Math.sign(c.beta)||1:Math.sign(other.d-c.d)||1;
+  const eye={kind:'eyes',row:f?1:2};
+  const wheel={kind:'car',on:f,cam:WHEEL(g,c,s),live:.18};
+  const clutch={kind:'set',fn:'pedals',o:{duration:film?.88:.66,down:e.dir<0},live:film?.91:.68};
+  const stick={kind:'set',fn:'selector',o:{...this.gate(e.from||2,e.to||3),duration:film?.49:.45},live:film?.58:.51};
+  const front={kind:'car',on:f,cam:ROOM(g,c,{x:3.25,y:.43,z:1.12*s,tx:1.85,ty:.54,tz:.34*s,fov:31,roll:.09*s}),live:.24};
+  const main={kind:'car',on:f,live:.45,cam:ROOM(g,c,slide?
+   {x:-4.8,y:.48,z:3.5*s,tx:-.65,ty:.46,tz:0,fov:34,roll:-.09*s}:
+   finish?{x:6,y:.48,z:-2.1*s,tx:.4,ty:.5,tz:0,fov:32}:this.both(c,other))};
+  const life=film?(shift?1.19:pass?1.81:1.53):.82;
+  if(pass){
+   main.live=life;main.dual=true;
+   front.live=.69;
+  }
+  const put=(o,poly,dx,dy,delay,ink)=>this.add({...o,poly,delay,ink,entry:[dx,dy],end:life-delay*1.32});
+  if(film){
+   if(slide||shift){
+    put(shift?clutch:wheel,[-.02,.08,.36,.02,.29,.61,-.02,.7],-.48,0,0,-1);
+    put(shift?stick:main,[.37,.02,1.02,.02,1.02,.86,.26,.99],.77,0,.14,1);
+    put(eye,[-.01,.72,.405,.58,.35,.96,-.01,1],0,.48,.32,1);
+   }else{
+    put(eye,[-.02,-.03,.54,-.03,.45,.32,-.02,.39],0,-.5,0,1);
+    put(front,[.55,-.03,1.02,-.03,1.02,.25,.46,.32],.6,0,.12,-1);
+    main.cam.fov=finish?43:56;
+    put(main,[-.02,.40,1.02,.26,1.02,1.02,-.02,1.02],0,.75,.26,1);
+   }
+   this.tk=pass?.76:shift?.54:.34;
+   this.busy=true;
+  }else{
+   // Keep the road centre, touch pedals and steering buttons unobstructed.
+   const x=this.room[0]+.008;
+   put(shift?stick:slide?wheel:front,[x,.64,x+.19,.59,x+.158,.93,x,.95],0,.46,0,1);
+   if(shift&&this.on===2){
+    const r=this.room[1]-.008;
+    put(clutch,[r-.175,.6,r,.645,r,.95,r-.144,.92],0,.46,.03,-1);
+   }
+   if(!shift&&this.on===2)put(eye,[.36,.02,.635,.02,.612,.153,.33,.184],0,-.23,.1,-1);
+  }
+  const word=shift?'gear':slide?'squeal':finish?'win':action==='passed'?'whoosh':'pass';
+  this.word(word,film?.68:this.room[0]+.14,film?.72:.85,film?.32:.145,-.095,{delay:shift?(film?.49:.32):pass&&film?.72:film?.31:.1,life:life-(pass&&film?.78:shift?.49:.24)});
+  this.line=film?.96:.62;this.lseed=this.k;
+  this.cool=film?(shift?4:6):3.5;
+  this.at(life,()=>{if(this.seq.some(p=>p.entry))this.drop();if(film){this.busy=false;this.tk=1;}});
+  return true;
+ }
+ evPlay(e,g){const c=g.src[0],H=this.heel;if((e.t==='pass'||e.t==='passed')&&this.spread(g,e.t))return;
+  if(!e.w&&e.t==='shift'&&!e.heel&&c.spd>9&&this.on===2)this.spread(g,'shift',e);
+  if(e.t==='pass'){this.shout('pass',.27);this.line=.5;this.lseed=this.k;this.eyes(g,2,.9,1);return;}if(e.t==='passed'){this.eyes(g,1,.8);return;}if(e.t==='crack'){this.eyes(g,2,.8);return;}if(e.w)return;
   if(e.t==='hold'){e.mute=1;if(H&&H.auto&&H.ph===0)return;if(H)this.quit();const full=this.cool<=0;if(c.hs&&full)c.hs.go=0;this.pend={from:e.from,to:e.to,t:0,full};}
   else if(e.t==='shift'&&e.dir<0&&H&&H.auto){if(H.ph===0)this.step_(g,{from:c.shFrom,to:c.shTo});}
   else if(e.t==='shift'&&e.dir<0){this.pend=null;if(H&&H.ph<2){e.mute=1;if(H.hold&&H.ph===0){if(!e.heel)H.short=1;this.release(g,e);}}}
@@ -103,7 +173,8 @@ export class Panels{
  stepPlay(dt,g){const c=g.src[0];this.hk=Math.max(0,(this.hk||0)-dt);this.sq_=Math.max(0,(this.sq_||0)-dt);
   this.bk=c.brk>.25&&c.thr<.1?(this.bk||0)+dt:0;if(this.on===2&&this.bk>.05&&!this.heel&&!this.pend&&this.cool<=0&&this.big(g,c))this.auto(g,c);
   // sideways: the word comes off the tyre that is doing it
-  if(c.driftT>.30&&Math.abs(c.beta)>.32&&c.spd>9&&this.sq_<=0){this.sq_=8;const s=Math.sign(c.beta);if(g.cam.mode==='cockpit'){const hw=.07;this.word('squeal',cl(this.room[1]-hw-.187,.47,.62),.915,.140,-.05,{life:.85,keep:1});}else this.word('squeal',.5,.8,.165,-.05,{life:.85,keep:1,at:()=>{const p=this.car(c,-1.35,.05,-.95*s);return p&&[cl(p[0]+(p[0]<.5?-.05:.05),.30,.53),Math.min(.92,p[1]+.03)];}});}
+  if(c.driftT>.30&&Math.abs(c.beta)>.32&&c.spd>9&&this.sq_<=0){this.sq_=6;if(!this.spread(g,'slide')){const s=Math.sign(c.beta);if(g.cam.mode==='cockpit'){const hw=.07;this.word('squeal',cl(this.room[1]-hw-.187,.47,.62),.915,.140,-.05,{life:.85,keep:1});}else this.word('squeal',.5,.8,.165,-.05,{life:.85,keep:1,at:()=>{const p=this.car(c,-1.35,.05,-.95*s);return p&&[cl(p[0]+(p[0]<.5?-.05:.05),.30,.53),Math.min(.92,p[1]+.03)];}});}
+  }
   // he is right on your bumper: his eyes are in the mirror for a moment
   {const r=g.src[1],gap=c.s-r.s;this.nr=gap>2.5&&gap<9?(this.nr||0)+dt:0;this.mrT=Math.max(0,(this.mrT||0)-dt);if(this.nr>1.4&&this.mrT<=0&&g.cam.mode==='cockpit'&&!this.busy&&!this.seq.length&&this.glass()){this.mrT=22;this.eyes(g,1,.7,1);}}
   if(this.pend){const P=this.pend;P.t+=dt;if(!c.hs)this.pend=null;else if(P.t>.11){this.pend=null;c.hs.go=0;c.hs.tb=0;this.hold(g,P,P.full);}}
@@ -115,7 +186,7 @@ export class Panels{
  // ===== film: intro, finish, replay. Nobody is steering, so here the page may take the whole screen =======================================
  static PAGE=[-.03,-.04,1.03,-.04,1.03,1.04,-.03,1.04];
  page(o,w){const g=this.g;this.drop();const p=this.add({...o,poly:o.poly||Panels.PAGE,big:o.poly?0:1});g.emit('ev',{t:'cut',k:o.snd||(w?w[0]:o.kind),w:0});if(w)this.word(w[0],w[1],w[2],w[3],w[4]||0,{life:9,delay:.02});return p;}
- F(fn,w,x){return this.page({kind:'set',fn,o:this.heel?this.heel.o:{},...x},w);}
+ F(fn,w,x){return this.page({kind:'set',live:.38,fn,o:this.heel?this.heel.o:{},...x},w);}
  filmHeel(g,e){const f=g.rf||0,c=g.src[f];if(this.busy||this.cool>0)return false;let t1=0;const R=g.pl.R.ev;for(let i=g.pl.ei;i<R.length;i++)if(R[i].t==='shift'&&(R[i].w||0)===f&&R[i].heel){t1=R[i].f/60;this.dt_=R[i].rpm/(1+(R[i].err||0));break;}if(!t1)return false;
   this.drop();this.q.length=0;this.busy=true;const H=this.heel={c,rep:1,ph:0,t:0,t1,o:this.gate(e.from,e.to)};this.tk=.03;const on=k=>()=>{if(this.heel===H&&H.ph===0)k();};const[b,h]=this.beat(.34);
   this.F('brake',['brake',.66,.74,.46,-.06]);this.at(b,on(()=>this.F('clutch',['stomp',.24,.72,.36,-.07])));this.at(b+2*h,on(()=>this.F('yank',['click',.26,.70,.32,-.08])));this.at(b+4*h,on(()=>{H.go=1;this.F('toe',['boom',.76,.70,.36,.05]);}));
@@ -128,11 +199,28 @@ export class Panels{
  both(c,o){const a=Math.cos(c.psi),b=Math.sin(c.psi),dx=o.x-c.x,dz=o.z-c.z,x=dx*a+dz*b,z=-dx*b+dz*a;const lead=Math.max(0,x);return{x:lead+4.9,y:.40,z:z*.5+(z>0?-1.9:1.9),tx:x*.45,ty:.62,tz:z*.5,fov:40,lx:.6};}
  band(row,y=.26){return this.page({kind:'eyes',row,poly:[-.02,y,1.02,y-.06,1.02,y+.46,-.02,y+.52]});}
  evFilm(e,g){const f=g.rf||0,c=g.src[f],o=1-f,H=this.heel;if(!c)return;
-  if(e.t==='pass'||e.t==='passed'){const s=Math.sign(g.src[o].d-c.d)||1;const t=this.filmShot(g,[[4,()=>{this.band(2);this.word('whoosh',.26,.76,.34,-.05,{life:9});}],[3,()=>this.page({kind:'car',on:f,cam:ROOM(g,c,this.both(c,g.src[o])),live:.5,bg:[2,.5,.5,.06*s]},['chase',.28,.74,.44,-.05])]],8);if(t)this.at(t+.01,()=>this.word('pass',.5,.24,.42,-.03,{life:1.1,keep:1}));return;}
+  if(e.t==='pass'||e.t==='passed'||e.t==='finish'){
+   if(e!==this.preview)this.spread(g,e.t);
+   this.preview=null;return;
+  }
+  if((e.w||0)===f&&e.t==='shift'&&!e.heel&&c.spd>9)this.spread(g,'shift',e);
   if(e.t==='crack'){this.filmShot(g,[[4,()=>this.band(2)]],7);return;}
   if((e.w||0)!==f)return;if(e.t==='hold')this.filmHeel(g,e)&&(e.mute=1);else if(e.t==='shift'&&e.heel){if(H&&H.ph===0){e.mute=1;this.filmSlam(g,e);}}else if(e.t==='engage'){if(H&&H.ph<2)e.mute=1;}else if(e.t==='follow'){if(H)H.gas=1;}
   else if(e.t==='gutin'&&c.spd>12){const s=c.hookSide||-1;this.filmShot(g,[[5,()=>this.page({kind:'car',on:f,cam:WHEEL(g,c,s),live:.5},['drop',.70,.74,.42,.05])]],12);}}
- stepFilm(dt,g){const q=g.src[g.rf||0];if(q.driftT>.30&&Math.abs(q.beta)>.34&&q.spd>9&&!this.busy&&this.cool<=0){const s=Math.sign(q.beta),f=g.rf||0;this.filmShot(g,[[4,()=>this.page({kind:'car',on:f,cam:ROOM(g,q,{x:-3.2,y:.32,z:2.0*s,tx:-.6,ty:.42,tz:0,fov:36,lx:.6*s}),live:.6},['squeal',.68,.76,.48,-.04])],[3,()=>this.band(f?1:0)]],12);}
+ stepFilm(dt,g){const q=g.src[g.rf||0];// Replays record slip angle, not the simulation's drift timer.
+  // Start while the overtaking car is still behind. The event is recorded
+  // after the lead has already been held for 180 ms.
+  if(!this.busy&&g.pl&&!this.heel){
+   const {ei,R,t}=g.pl;
+   for(let i=ei;i<R.ev.length&&R.ev[i].f/60-t<.63;i++){
+    const e=R.ev[i];
+    if(e.t!=='pass'&&e.t!=='passed')continue;
+    if(e!==this.preview&&this.spread(g,e.t))this.preview=e;
+    break;
+   }
+  }
+  this.slideTime=Math.abs(q.beta)>.26&&q.spd>9?(this.slideTime||0)+dt:0;
+  if(this.slideTime>.22&&this.spread(g,'slide'))this.slideTime=0;
   const H=this.heel;if(!H)return;H.t+=dt;if(H.ph===0&&H.go)this.tk=cl(Math.max(.004,H.t1-g.pl.t)/Math.max(.02,H.end-this.t),.04,1.7);if(H.ph===2){H.wait-=dt;if((H.gas||q.thr>.3&&q.brk<.1)&&!H.due){H.due=1;const[t]=this.half(.02);this.at(t,()=>this.filmGas(g));}else if(H.wait<0&&!H.due){this.heel=null;this.busy=false;}}}
  /** eye to eye before the lights go out: first theirs, then yours */
  vs(g){
@@ -159,9 +247,17 @@ export class Panels{
  time(g){if(g.state==='replay')return this.on>=0?this.tk??1:1;if(g.state!=='race'||this.on<1)return 1;const H=this.heel;return H&&H.hold&&H.ph===0&&H.go&&(H.gt||0)<1.5?(g.S.mode==='expert'?.70:.50):1;}
  covers(){return this.seq.some(p=>p.poly===Panels.PAGE||p.page);}
  /** refresh at most one or two live tiles; called before the frame is composited */
- tiles(g){let n=0,best=null,bs=-1;for(const p of this.seq){if(p.t<0||p.kind==='dial')continue;const need=!p.shot||(p.lt<p.live+.02);if(!need)continue;const s=(p.shot?0:100)+(p.live-p.lt);if(s>bs){bs=s;best=p;}}if(!best)return;const p=best,M=this.M;p.shot++;
+ tiles(g){let n=0,best=null,bs=-1;for(const p of this.seq){if(p.t<0||p.kind==='dial')continue;const need=!p.shot||(p.lt<p.live+.02);if(!need)continue;const s=p.shot?this.t-p.updated:100-p.t;if(s>bs){bs=s;best=p;}}if(!best)return;const p=best,M=this.M;p.updated=this.t;p.shot++;
   if(p.kind==='set'){const S=FT[p.fn];Object.assign(M.D,{brk:0,clu:0,gas:0,roll:0,rf:0,lf:0,a:0,b:0},S.D(Math.max(p.lt,.001),p.o||{}));const c0=S.c(cl(p.lt/p.live,0,1)),ink={exp:S.set==='feet'?1.3:1.15};if(p.big){c0.fov*=.86;M.shoot(S.set,c0,{big:1});M.page(ink);}else{M.shoot(S.set,c0);M.tile(p.tile,ink);}p.bg=S.bg;}
-  else if(p.kind==='car'){const v=this.v,c=g.src[p.on||0],C=p.cam,k=this.pc;const P=local(c,C.x,C.y,C.z),Q=local(c,C.tx,C.ty,C.tz);k.position.set(P.x,P.y-c.zcg*0,P.z);k.up.set(0,1,0);k.lookAt(Q.x,Q.y,Q.z);if(C.roll)k.rotateZ(C.roll);k.fov=C.fov;const rt=p.big?M.bigRT():M.rt;k.aspect=rt.width/rt.height;k.updateProjectionMatrix();k.updateMatrixWorld();k.matrixWorldInverse.copy(k.matrixWorld).invert();const r=v.r,sh=v.sh;// studio light, whatever the hour: ink needs a clear lit side and a clear dark side
+  else if(p.kind==='car'){const v=this.v,c=g.src[p.on||0],C=p.cam,k=this.pc;if(p.dual){
+    const b=g.src[1-p.on],u=cl(p.lt/p.live,0,1);
+    const dx=b.x-c.x,dz=b.z-c.z,co=Math.cos(c.psi),sn=Math.sin(c.psi);
+    const ahead=co*dx+sn*dz,side=-sn*dx+co*dz;
+    C.x=Math.max(0,ahead)+5.9;C.y=.56+.56*u;C.z=side*.5+(side>0?-1:1)*(2.2-1.5*u);
+    C.tx=ahead*.5;C.ty=.6;C.tz=side*.5;C.fov=52+Math.min(15,Math.abs(side)*2);
+    C.roll=.07*(1-2*u);
+   }
+   const P=local(c,C.x,C.y,C.z),Q=local(c,C.tx,C.ty,C.tz);k.position.set(P.x,P.y-c.zcg*0,P.z);k.up.set(0,1,0);k.lookAt(Q.x,Q.y,Q.z);if(C.roll)k.rotateZ(C.roll);k.fov=C.fov;const rt=p.big?M.bigRT():M.rt;k.aspect=rt.width/rt.height;k.updateProjectionMatrix();k.updateMatrixWorld();k.matrixWorldInverse.copy(k.matrixWorld).invert();const r=v.r,sh=v.sh;// studio light, whatever the hour: ink needs a clear lit side and a clear dark side
    const S=this.sv||(this.sv={d:new T.Vector3(),c:new T.Vector3(),h:Array.from({length:9},()=>new T.Vector3())});S.d.copy(sh.uSunDir.value);S.c.copy(sh.uSunCol.value);S.n=sh.uNight.value;sh.uSH.value.forEach((q,i)=>S.h[i].copy(q));const e=k.matrixWorld.elements,sd=C.lx||.55;sh.uSunDir.value.set(e[0]*sd+e[8]*.45,.95,e[2]*sd+e[10]*.45).normalize();sh.uSunCol.value.set(3.4,3.4,3.4);sh.uNight.value=0;sh.uSH.value.forEach((q,i)=>q.setScalar(i===0?1.5:i===1?.55:0));const w=v.cars.map(q=>{const o=q.u.uOpt.value.w;q.u.uOpt.value.w=1;return o;});
    r.setRenderTarget(rt);r.setClearColor(0,1/9000);r.clear(true,true,false);r.render(v.scene,k);
    sh.uSunDir.value.copy(S.d);sh.uSunCol.value.copy(S.c);sh.uNight.value=S.n;sh.uSH.value.forEach((q,i)=>q.copy(S.h[i]));v.cars.forEach((q,i)=>q.u.uOpt.value.w=w[i]);if(p.big)M.page({exp:.62,line:1.2,dot:6});else M.tile(p.tile,{exp:g.state==='race'?1.15:.62,line:1.1,dot:5});p.bg=p.bg||[2,.5,.5,.08];}
@@ -169,6 +265,10 @@ export class Panels{
  draw(g,w,h){const r=this.v.r,M=this.M;this.asp=w/h;if(this.line>.02){this.lm.uniforms.k.value.set(cl(this.line,0,1),(this.lseed||0)+Math.floor(this.t*14),.5,.52);this.lm.uniforms.asp.value=w/h;r.setRenderTarget(null);const lb=(g.post&&g.post.lb||0)*h;if(lb>1){r.setScissorTest(true);r.setScissor(0,lb,w,h-2*lb);}r.render(this.ls,M.qc);if(lb>1)r.setScissorTest(false);}
   const L=[];const c=g.src[g.state==='replay'?g.rf||0:0];const u=h/390;for(const p of this.seq){if(p.t<0||(!p.shot&&p.kind!=='dial'))continue;if(p.stick)p.poly=p.stick();const q=eo(p.t/.09);const P=p.poly,[cx,cy]=this.cx(P);const ox=0,oy=0;const gr=p.grow,z=(gr?.45+.55*back(p.t/.13):1+.16*(1-q))+.018*Math.min(1,p.t/.5);const e1=gr?1-q:0,mx=cx+(gr?(gr[0]-cx)*e1:0),my=cy+(gr?(gr[1]-cy)*e1:0);const poly=P.map((v,i)=>i&1?((v-cy)*z+my)*h:((v-cx)*z+mx)*w);
    const it={tile:p.tile,big:p.big,round:p.round,poly,bg:p.bg,seed:p.seed+Math.floor(this.t*12)%3*(p.lt<p.live?1:0),flash:cl(p.flash*.9,0,1),zoom:p.wide?1:1+.05*cl(p.t,0,1),wide:p.wide};if(p.wide){
+     const start=p.duel?(p.row===1?.72:.41):p.entry?.255:.31;
+     const age=p.t-start;
+     it.row=p.row;
+     it.blink=p.end<start+.29?0:sm(0,.064,age)*(1-sm(.10,.205,age));
      const punch=1-Math.exp(-p.t*12);
      const dir=p.duel||(p.row===1?-1:1);
      it.zoom=1.02+.15*punch+.12*cl(p.t,0,1);
@@ -182,6 +282,16 @@ export class Panels{
    }else if(!p.round&&!p.big&&!p.stick){
      it.zoom+=.13*Math.exp(-p.t*14);
      it.pan=[.045*Math.exp(-p.t*10),0];
+   }
+   if(p.entry){
+    const travel=1-eo(p.t/.18)+sm(p.end-.14,p.end,p.t);
+    it.poly=poly.map((v,i)=>v+travel*(i%2?h*p.entry[1]:w*p.entry[0]));
+    it.fr=3.2*u;it.gut=4*u;it.accent=p.ink;
+    it.zoom+=.11*sm(0,p.end,p.t);
+   }
+   if(p.fn==='selector'){
+    const hit=Math.max(0,p.t-p.o.duration*.77);
+    it.pan[1]+=.038*Math.sin(hit*92)*Math.exp(-hit*28);
    }
    if(p.tail){const q3=p.tail();if(q3)it.tail=[q3[0]*w,q3[1]*h];}if(p.kind==='dial'){const s=c.sp.eng;it.dial={rpm:c.rpm,max:Math.ceil((s.lim+400)/1000)*1000,red:s.red,tgt:c.hs?c.hs.tg:this.heel?this.dt_||0:0};if(c.hs&&c.hs.tg)this.dt_=c.hs.tg;}L.push(it);}
   if(L.length){r.setRenderTarget(null);const s=this.seq[0]&&(this.seq[0].big||g.state!=='race')?1:.62;M.draw(L,w,h,2.6*u*s,3.2*u*s);}

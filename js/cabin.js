@@ -220,7 +220,7 @@ export class Cabin{
   if(this.reach>.97)this.pendingShift=false;
   this.reach+=cl(reach-this.reach,-dt*5.5,dt*6.5);
   const rc=this.reach;
-  const lv=new T.Matrix4().makeTranslation(...H.LP).multiply(A.makeRotationFromEuler(new T.Euler(o.a*8.5*R,0,-o.b*7.5*R,'YXZ')));this.set(p.lever,lv);
+  const lv=new T.Matrix4().makeTranslation(...H.LP).multiply(A.makeRotationFromEuler(new T.Euler(o.a*13*R,0,-o.b*10*R,'YXZ')));this.set(p.lever,lv);
   // Limit arm speed on snap reversals without delaying wheel rotation.
   this.travel+=cl(cl(s,-1.22,1.22)-this.travel,-dt*8,dt*8);
   const travel=mix(this.travel,dir*1.15,sm(0,.75,stage));
@@ -306,7 +306,9 @@ export class Cabin{
    const pr=V(),qr=new T.Quaternion(),ss=V(),pk=V(),qk=new T.Quaternion();r.decompose(pr,qr,ss);k.decompose(pk,qk,ss);const e_=r.elements,f_=k.elements;const X=(e,x,z)=>V(e[0]*x+e[8]*z,e[1]*x+e[9]*z,e[2]*x+e[10]*z);
    // way points: rim, clear of the rim, above the knob, knob
    const a1=pr.clone().add(X(e_,.085,.030)),a2=pk.clone().add(X(f_,.075,.030));const u=rc,w1=sm(0,.30,u),w2=sm(.22,.78,u),w3=sm(.72,1,u);const P=pr.clone().lerp(a1,w1);P.lerp(a2,w2);P.lerp(pk,w3);P.y+=.052*w1*(1-w3)+.030*Math.sin(Math.PI*w2)*(1-w3);
-   qr.slerp(qk,sm(.15,.75,u));const m=new T.Matrix4().compose(P,qr,V(1,1,1));this.set(p.handR,m);const x2=sm(.25,.60,u),y2=sm(0,.22,u)*(1-sm(.84,1,u));p.handR.material.uniforms.m2.value.set(x2,y2);const wl=[0,1,2].map(i=>mix(mix(this.rimWrist[i],this.shiftWrist[i],x2),this.shiftWrist[i],y2));p.handR.material.uniforms.wrist.value.fromArray(wl);arm(p.slR,m,wl,[mix(El.r[0],ek.x,rc),mix(El.r[1],ek.y,rc)+.085*Math.sin(Math.PI*Math.pow(rc,.6)),mix(El.r[2],ek.z,rc)],{i:2,s:1});}
+   // Follow the knob with the heel of the hand through neutral and the detent.
+   qk.multiply(new T.Quaternion().setFromEuler(new T.Euler(.09*o.a,-.08*o.b,.08*o.a)));
+   qr.slerp(qk,sm(.15,.75,u));const m=new T.Matrix4().compose(P,qr,V(1,1,1));this.set(p.handR,m);const x2=sm(.38,.94,u),y2=sm(.05,.37,u)*(1-sm(.66,.98,u));p.handR.material.uniforms.m2.value.set(x2,y2);const wl=[0,1,2].map(i=>mix(mix(this.rimWrist[i],this.shiftWrist[i],x2),this.shiftWrist[i],y2));p.handR.material.uniforms.wrist.value.fromArray(wl);arm(p.slR,m,wl,[mix(El.r[0],ek.x,rc),mix(El.r[1],ek.y,rc)+.085*Math.sin(Math.PI*Math.pow(rc,.6)),mix(El.r[2],ek.z,rc)],{i:2,s:1});}
   {
    const l=grip(left,El.l,-1),u=p.handL.material.uniforms;
    if(rest>0){

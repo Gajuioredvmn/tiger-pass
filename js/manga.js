@@ -50,6 +50,28 @@ void main(){vec2 a=P0.xy,b=P0.zw,c=P1.xy,d=P1.zw;float e=min(min(ed(vP,a,b),ed(v
   if(dl.y>-9.){float da=abs(mod(an-dl.y+3.14159,6.28318)-3.14159);float q=smoothstep(dl.z*2.3+.012,dl.z*2.3-.012,da)*step(.50,r)*step(r,.985);float q2=smoothstep(dl.z+.012,dl.z-.012,da)*step(.42,r)*step(r,1.03);vec2 z=mat2(.7071,-.7071,.7071,.7071)*(vP/4.);k=mix(k,vec3(1.),q*step(length(fract(z)-.5),.40));k=mix(k,vec3(1.),q2);}
   vec2 d=vec2(cos(dl.x),sin(dl.x));float al=dot(p,d)/R,ac=abs(dot(p,vec2(-d.y,d.x)))/R;float w=mix(.058,.010,sat(al/.95));float nd=step(-.20,al)*step(al,.95);k=mix(k,vec3(.02),nd*smoothstep(w+.040,w+.026,ac));k=mix(k,vec3(.90,.08,.05),nd*smoothstep(w+.008,w-.008,ac));k=mix(k,vec3(.02),smoothstep(.135,.12,r));k=mix(k,vec3(1.),smoothstep(.095,.08,r));if(rd){k=mix(k,vec3(.02),smoothstep(.99,1.005,r));k=mix(k,vec3(1.),smoothstep(1.02,1.035,r));}k=mix(k,vec3(1.),st.y);}else{
   vec2 u=(vT-.5)/sh.z+.5+sh.xy;vec4 t=texture(tA,rc.xy+clamp(u,.002,.998)*rc.zw);
+  // u follows the uncropped drawing, so eyelids stay registered through
+  // every pan, punch-in and mirror crop. Cover the iris rather than scaling it.
+  if(dl.y>0.){
+    float x=min(u.x,1.-u.x);
+    bool rival=dl.z==1.;
+    bool shock=dl.z==2.;
+    float along=clamp((x-.165)/.255,0.,1.);
+    float arc=4.*along*(1.-along);
+    float lid=mix(.527,.645,along)-(shock?.237:rival?.112:.148)*arc;
+    float low=mix(.54,.654,along)+(rival?.092:.089)*arc;
+    float y=1.-u.y;
+    float closeY=low-.026*arc;
+    float upper=mix(lid,closeY,dl.y);
+    float lower=mix(low,closeY,dl.y);
+    float ink=.012+.019*arc;
+    float visible=smoothstep(.155,.186,x)*(1.-smoothstep(.398,.425,x));
+    float mask=smoothstep(lid-.058,lid-.018,y)*(1.-smoothstep(low+.006,low+.026,y));
+    float cover=1.-smoothstep(upper-.005,upper+.005,y)*(1.-smoothstep(lower-.004,lower+.004,y));
+    float line=1.-smoothstep(ink*.52,ink*.85,abs(y-upper));
+    float shade=step(.73,fract((vP.x+vP.y)*.21))*.18*(1.-smoothstep(.01,.085,upper-y));
+    t.rgb=mix(t.rgb,vec3((1.-line)*(1.-shade)),visible*mask*max(cover,line)*smoothstep(.0,.19,dl.y));
+  }
   vec3 g=vec3(1.);vec2 q=vT-bg.yz;float aa;
   if(bg.x<1.5){q.x*=st.w;float an=atan(q.y,q.x),r=length(q);float n=74.;float x=an/6.28318*n+17.;float i=floor(x),f=fract(x);float w=h1(i+st.z*7.)*.46+.03,s0=.20+.34*h1(i*3.1+st.z);aa=.02+.02/max(r,.05);float ln=smoothstep(w*smoothstep(s0,s0+.62,r)*1.25+aa,w*smoothstep(s0,s0+.62,r)*1.25-aa,abs(f-.5))*step(s0,r);g=mix(vec3(1.),vec3(.03),ln);}
   else if(bg.x<2.5){float cs=cos(bg.w),sn=sin(bg.w);vec2 m=vec2(q.x*st.w*cs+q.y*sn,-q.x*st.w*sn+q.y*cs);float y=m.y*46.;float i=floor(y),f=fract(y);float w=h1(i+st.z*5.)*.40;float s0=h1(i*1.7+st.z)*2.2-1.1,l=.5+h1(i*2.3)*1.4;float x=m.x-s0;w*=smoothstep(0.,.25,x+l*.5)*smoothstep(l*.5,-.2*l,x)*step(.25,h1(i*9.1+st.z));g=mix(vec3(1.),vec3(.04),smoothstep(w+.05,w-.05,abs(f-.5))*step(.02,w));}
@@ -100,7 +122,7 @@ export class Manga{
   const l=D.lf,al=Math.sin(Math.PI*l);M(p.shoeL,mix(-.236,C.cx,l),0,mix(-.020,C.cz,l)+.012*al,mix(50,C.c0-(C.c0-C.c1)*D.clu,l)+7*al,mix(6,3,l),0,-1);this.heelY(p.shoeL,.012*al+(l<.02?.012:0));v.set(0,.088,-.052).applyMatrix4(p.shoeL.matrix);M(p.legL,v.x,v.y,v.z,-3+6*D.clu*l,-5,3,-1);
   // the pedals go exactly as far as the shoes push them
   const fc=this.push(p.shoeL,'C'),fb=this.push(p.shoe,'B'),ft=this.push(p.shoe,'T');this.ped=[fc,fb,ft];M(p.pedC,-.10,PV[1],PV[2],fc);M(p.pedB,.035,PV[1],PV[2],fb);M(p.pedT,.128,PV[1],PV[2],ft);
-  const la=D.a*9.5,lb=-D.b*8;M(p.console,0,0,0);M(p.boot,0,0,0,la*.62,0,lb*.62);M(p.lever,0,0,0,la,0,lb);v.set(0,this.KH,0).applyMatrix4(p.lever.matrix);M(p.hand,v.x,v.y,v.z,la*.45+D.a*3,D.b*5,lb*.5);}
+  const la=D.a*13,lb=-D.b*10;M(p.console,0,0,0);M(p.boot,0,0,0,la*.62,0,lb*.62);M(p.lever,0,0,0,la,0,lb);v.set(0,this.KH,0).applyMatrix4(p.lever.matrix);M(p.hand,v.x,v.y,v.z,la*.45+D.a*3,D.b*5,lb*.5);}
  /** render one of the sets into the working buffer */
  /** a second, wide working buffer for full-page shots; made the first time a film asks for it */
  bigRT(){if(!this.rtB){const o={type:T.HalfFloatType,format:T.RGBAFormat,minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false,stencilBuffer:false};this.rtB=new T.WebGLRenderTarget(1280,592,{...o,depthBuffer:true,samples:4});this.big=new T.WebGLRenderTarget(1280,592,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false,depthBuffer:false});}return this.rtB;}
@@ -121,6 +143,6 @@ export class Manga{
  draw(list,w,h,fr=4,gut=4){for(const p of list)if(p.tail)this.tailTo(p,w,h);const V=this.pm;for(let i=0;i<V.length;i++){const p=list[i],q=V[i];q.visible=!!p;if(!p)continue;const a=q.geometry.attributes.position.array,P=p.poly,u=q.material.uniforms;const cx=(P[0]+P[2]+P[4]+P[6])/4,cy=(P[1]+P[3]+P[5]+P[7])/4;const g=1+(gut+3)/Math.min(Math.abs(P[2]-P[0])+1,Math.abs(P[7]-P[1])+1)*2.4;
    // texture coordinates come from the panel's bounding box so the picture is not sheared
    const x0=Math.min(P[0],P[6]),x1=Math.max(P[2],P[4]),y0=Math.min(P[1],P[3]),y1=Math.max(P[5],P[7]);const uv=q.geometry.attributes.uv.array;const W=x1-x0,H=y1-y0,A=W/H,TA=p.dial?A:p.wide?2.75:p.big?1280/592:704/512;for(let j=0;j<4;j++){const x=cx+(P[j*2]-cx)*g,y=cy+(P[j*2+1]-cy)*g;a[j*3]=x;a[j*3+1]=y;let s=(x-x0)/W-.5,t=.5-(y-y0)/H;if(A>TA)t*=TA/A;else s*=A/TA;uv[j*2]=s+.5;uv[j*2+1]=t+.5;}
-   q.geometry.attributes.position.needsUpdate=true;q.geometry.attributes.uv.needsUpdate=true;u.scr.value.set(w,h);if(p.big){u.rc.value.set(0,0,1,1);u.tA.value=this.big.texture;}else{this.rc(p.tile,u.rc.value);u.tA.value=this.atlas.texture;}u.P0.value.set(P[0],P[1],P[2],P[3]);u.P1.value.set(P[4],P[5],P[6],P[7]);const b=p.bg||[1,.5,.5,0];u.bg.value.set(...b);u.st.value.set(p.alpha??1,p.flash||0,p.seed||0,TA);u.fr.value.set(p.fr??fr,p.gut??gut);u.sh.value.set(p.pan?p.pan[0]:0,p.pan?p.pan[1]:0,p.zoom||1,p.inv?1:0);u.dl.value.x=p.accent||0;if(p.dial){const d=p.dial,an=r=>(222-264*cl(r/d.max,0,1.02))*rad;u.bg.value.x=p.round?6:5;u.dl.value.set(an(d.rpm),d.tgt>300?an(d.tgt):-99,264*rad*.05*d.tgt/d.max,A);u.tD.value=this.face(d.max,d.red);}}
+   q.geometry.attributes.position.needsUpdate=true;q.geometry.attributes.uv.needsUpdate=true;u.scr.value.set(w,h);if(p.big){u.rc.value.set(0,0,1,1);u.tA.value=this.big.texture;}else{this.rc(p.tile,u.rc.value);u.tA.value=this.atlas.texture;}u.P0.value.set(P[0],P[1],P[2],P[3]);u.P1.value.set(P[4],P[5],P[6],P[7]);const b=p.bg||[1,.5,.5,0];u.bg.value.set(...b);u.st.value.set(p.alpha??1,p.flash||0,p.seed||0,TA);u.fr.value.set(p.fr??fr,p.gut??gut);u.sh.value.set(p.pan?p.pan[0]:0,p.pan?p.pan[1]:0,p.zoom||1,p.inv?1:0);u.dl.value.set(p.accent||0,p.blink||0,p.row||0,0);if(p.dial){const d=p.dial,an=r=>(222-264*cl(r/d.max,0,1.02))*rad;u.bg.value.x=p.round?6:5;u.dl.value.set(an(d.rpm),d.tgt>300?an(d.tgt):-99,264*rad*.05*d.tgt/d.max,A);u.tD.value=this.face(d.max,d.red);}}
   this.r.render(this.ps,this.qc);}
 }

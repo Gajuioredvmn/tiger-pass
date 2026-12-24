@@ -18,7 +18,7 @@ export class Track{
   o.mu=1;o.rough=0;o.gut=0;o.edge=over;
   if(over>0){const g=L?this.gl[i]:this.gr[i];const t=this.types[L?this.tl[i]:this.tr[i]];
    if(g){if(over>.05&&over<.58){const q=(over-.315)/.265;const w=1-q*q;y-=.125*w*w*(3-2*w);o.gut=1;o.mu=.95;}else o.mu=.9;}
-   else if(t==='bank'){y+=over>.6?Math.min(.5,(over-.6)*.55):-.02;o.mu=over>.55?.62:.88;o.rough=over>.55?1:.25;}
+   else if(t==='bank'){y-=.02;o.mu=over>.55?.62:.88;o.rough=over>.55?1:.25;}
    else if(t==='curb'||t==='house'||t==='bridge'||t==='tunnel'){y+=over>.05?(t==='curb'?.09:.16):0;o.mu=.85;o.rough=.55;}
    else if(t==='plaza'){o.mu=1;}
    else{o.mu=over>.35?.78:.95;o.rough=over>.35?.6:.1;y-=.02;}}
