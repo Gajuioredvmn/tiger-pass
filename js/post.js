@@ -8,8 +8,8 @@ export class Post{
   this.down=Q(`uniform sampler2D t;uniform vec2 px;uniform float th;vec3 S(vec2 u){vec3 c=min(max(texture(t,u).rgb,0.),vec3(40.));return c;}void main(){vec3 a=S(vU+px*vec2(-1,-1)),b=S(vU+px*vec2(1,-1)),c=S(vU+px*vec2(-1,1)),d=S(vU+px*vec2(1,1)),e=S(vU);
    if(th>0.){vec4 w=1./(1.+vec4(max(a.r,max(a.g,a.b)),max(b.r,max(b.g,b.b)),max(c.r,max(c.g,c.b)),max(d.r,max(d.g,d.b))));vec3 s=(a*w.x+b*w.y+c*w.z+d*w.w)/dot(w,vec4(1.));float l=max(s.r,max(s.g,s.b));s*=smoothstep(th*.35,th*1.6,l);o=vec4(s,1.);}else o=vec4((a+b+c+d)*.2+e*.2,1.);}`,{t:{value:null},px:{value:new T.Vector2()},th:{value:0}});
   this.up=Q(`uniform sampler2D t,b;uniform vec2 px;uniform float k;void main(){vec3 s=texture(t,vU+px*vec2(-1,0)).rgb*2.+texture(t,vU+px*vec2(1,0)).rgb*2.+texture(t,vU+px*vec2(0,1)).rgb*2.+texture(t,vU+px*vec2(0,-1)).rgb*2.+texture(t,vU+px*vec2(-1,-1)).rgb+texture(t,vU+px*vec2(1,-1)).rgb+texture(t,vU+px*vec2(-1,1)).rgb+texture(t,vU+px*vec2(1,1)).rgb;o=vec4(texture(b,vU).rgb+s/12.*k,1.);}`,{t:{value:null},b:{value:null},px:{value:new T.Vector2()},k:{value:1}});
-  this.U={tN:{value:null},ttl:{value:new T.Vector4(0,0,0,0)},tS:{value:null},tB:{value:null},tP:{value:null},px:{value:new T.Vector2()},ink:{value:0},slide:{value:0},shp:{value:.66},expo:{value:1},bl:{value:.06},iPV:{value:new T.Matrix4()},pPV:{value:new T.Matrix4()},cam:{value:new T.Vector3()},camF:{value:new T.Vector3()},mb:{value:0},dof:{value:new T.Vector4(0,10,.0,0)},tm:{value:0},sat:{value:1},con:{value:1},lift:{value:new T.Vector3()},tint:{value:new T.Vector3(1,1,1)},vig:{value:.35},ca:{value:0},grain:{value:.03},fade:{value:1},lb:{value:0},asp:{value:1.8},zone:{value:0},sunS:{value:new T.Vector4()},sunC:{value:new T.Vector3()},pnl:{value:new T.Vector4(0,0,0,0)},pnlS:{value:0},rad:{value:0},flash:{value:0},spd:{value:new T.Vector3()}};
-  this.fin=Q(`uniform sampler2D tS,tB,tP;uniform vec2 px;uniform float ink,slide,shp,expo,bl,mb,tm,sat,con,vig,ca,grain,fade,lb,asp,zone,pnlS,rad,flash;uniform mat4 iPV,pPV;uniform vec3 cam,camF,lift,tint,sunC;uniform vec4 dof,sunS,pnl,ttl;uniform vec3 spd;uniform sampler2D tN;
+  this.U={trails:{value:new T.Vector3()},tN:{value:null},ttl:{value:new T.Vector4(0,0,0,0)},tS:{value:null},tB:{value:null},tP:{value:null},px:{value:new T.Vector2()},ink:{value:0},slide:{value:0},shp:{value:.66},expo:{value:1},bl:{value:.06},iPV:{value:new T.Matrix4()},pPV:{value:new T.Matrix4()},cam:{value:new T.Vector3()},camF:{value:new T.Vector3()},mb:{value:0},dof:{value:new T.Vector4(0,10,.0,0)},tm:{value:0},sat:{value:1},con:{value:1},lift:{value:new T.Vector3()},tint:{value:new T.Vector3(1,1,1)},vig:{value:.35},ca:{value:0},grain:{value:.03},fade:{value:1},lb:{value:0},asp:{value:1.8},zone:{value:0},sunS:{value:new T.Vector4()},sunC:{value:new T.Vector3()},pnl:{value:new T.Vector4(0,0,0,0)},pnlS:{value:0},rad:{value:0},flash:{value:0},spd:{value:new T.Vector3()}};
+  this.fin=Q(`uniform sampler2D tS,tB,tP;uniform vec2 px;uniform float ink,slide,shp,expo,bl,mb,tm,sat,con,vig,ca,grain,fade,lb,asp,zone,pnlS,rad,flash;uniform mat4 iPV,pPV;uniform vec3 cam,camF,lift,tint,sunC;uniform vec4 dof,sunS,pnl,ttl;uniform vec3 spd,trails;uniform sampler2D tN;
    float hs(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
    vec3 agx(vec3 c){const mat3 A=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104);const mat3 B=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116);
     c=A*c;c=clamp(log2(max(c,1e-10)),-12.47393,4.026069);c=(c+12.47393)/16.5;vec3 x=c,x2=x*x,x4=x2*x2;c=15.5*x4*x2-40.14*x4*x+31.96*x4-6.868*x2*x+.4298*x2+.1191*x-.00232;return B*c;}
@@ -32,6 +32,7 @@ export class Post{
    }
    void main(){vec2 u=vU;vec2 cc=(u-.5);float r2=dot(cc*vec2(asp,1.),cc*vec2(asp,1.));vec4 s0=texture(tS,u);float z=1./max(abs(s0.a),1.5e-4);float n=hs(gl_FragCoord.xy+tm*vec2(5.588,3.17));vec3 c;
     vec2 nd=u*2.-1.;vec4 a=iPV*vec4(nd,1.,1.);vec3 rd=a.xyz/a.w-cam;rd/=dot(rd,camF);vec3 wp=cam+rd*z;vec4 pp=pPV*vec4(wp,1.);vec2 v=(u-(pp.xy/pp.w*.5+.5))*mb;// Negative depth belongs to cars or cockpit geometry. Keep them sharp.
+    float drag=0.,ribbon=0.;
     if(s0.a<0.)v=vec2(0.);
     else{
       float edge=smoothstep(.14,.49,max(abs(cc.x),abs(cc.y)*.80));
@@ -40,10 +41,24 @@ export class Post{
       v*=mix(.78,1.06+slide*.82,edge);
       v+=cc*rad*r2+away*slide*edge*(.025+.072*close);
       v.x-=spd.z*slide*edge*(.16+.20*close);
+      if(trails.x>.01){
+       // The cockpit needs a wider quiet zone around the vanishing point.
+       vec2 ray=away*vec2(asp,1.);
+       float radius=length(ray);
+       drag=trails.x*smoothstep(.07+.08*trails.z,.36+.13*trails.z,radius);
+       float theta=atan(ray.y,ray.x+.00001);
+       float lane=theta*112.;
+       float seed=hs(vec2(floor(lane),4.));
+       float pulse=.5+.5*sin(radius*11.-spd.y*10.+seed*37.);
+       ribbon=(seed-.5)*(1.-smoothstep(.08,.48,abs(fract(lane)-.5)))*(.44+.56*pulse);
+       vec2 path=ray/max(.03,radius);
+       path.x-=spd.z*slide*2.;
+       v=mix(v,path/vec2(asp,1.)*(.115+.15*seed+.04*close+.025*trails.y),drag);
+      }
     }
-    float vl=length(v*vec2(asp,1.));float limit=.075+.030*slide;if(vl>limit)v*=limit/vl;
+    float vl=length(v*vec2(asp,1.));float limit=.075+.030*slide+.18*drag;if(vl>limit)v*=limit/vl;
     float co=dof.x*clamp((z-dof.y)/max(z,.3),-1.,1.);if(s0.a<0.&&dof.w<.5)co*=.0+abs(co)/(abs(co)+.0001);float ab=abs(co);
-    if(vl*float(textureSize(tS,0).x)>1.6||ab>.0012){c=S(u);float w=1.;for(int i=0;i<8;i++){float t=(float(i)+n)/8.-.5;vec2 o2=v*t;if(ab>.0012){float an=(float(i)+n)*2.39996;float rr=sqrt((float(i)+.5)/8.)*ab;o2+=vec2(cos(an)/asp,sin(an))*rr;}vec2 q=u+o2;vec4 k=texture(tS,q);float kz=1./max(abs(k.a),1.5e-4);float ok=(s0.a>=0.&&k.a<0.&&dof.x<=0.)?0.:1.;if(ab>.0012&&kz<z*.8&&dof.x*clamp((kz-dof.y)/max(kz,.3),-1.,1.)<.001)ok=.15;vec3 tap=clamp(k.rgb,0.,30.);c+=tap*(ok/(1.+max(tap.r,max(tap.g,tap.b))*.25));w+=ok;}c/=w;}
+    if(vl*float(textureSize(tS,0).x)>1.6||ab>.0012){c=S(u);float w=1.;int taps=drag>.15?16:8;for(int i=0;i<taps;i++){float t=(float(i)+n)/float(taps)-.5;vec2 o2=v*t;if(ab>.0012){float an=(float(i)+n)*2.39996;float rr=sqrt((float(i)+.5)/float(taps))*ab;o2+=vec2(cos(an)/asp,sin(an))*rr;}vec2 q=u+o2;vec4 k=texture(tS,q);float kz=1./max(abs(k.a),1.5e-4);float ok=(s0.a>=0.&&k.a<0.&&dof.x<=0.)?0.:1.;if(ab>.0012&&kz<z*.8&&dof.x*clamp((kz-dof.y)/max(kz,.3),-1.,1.)<.001)ok=.15;vec3 tap=clamp(k.rgb,0.,30.);c+=tap*(ok/(1.+max(tap.r,max(tap.g,tap.b))*.25));w+=ok;}c/=w;}
     else{c=S(u);vec3 n4=(S(u+vec2(px.x,0.))+S(u-vec2(px.x,0.))+S(u+vec2(0.,px.y))+S(u-vec2(0.,px.y)))*.25;vec3 hi=c-n4;c=max(c+clamp(hi*shp,-.10,.10),0.);if(ca>0.){vec2 d=cc*r2*ca;c.r=S(u+d).r*.6+c.r*.4;c.b=S(u-d).b*.6+c.b*.4;}}
     c=c/max(1.-max(c.r,max(c.g,c.b))*.25,.02);
     if(z<74.)c*=relief(u,z);
@@ -53,6 +68,7 @@ export class Post{
     c*=expo;c*=1.-vig*smoothstep(.12,1.05,r2);c=max(c*tint+lift*.2,0.);
     float zl=dot(c,vec3(.2126,.7152,.0722));c=mix(c,vec3(zl)*vec3(.72,.92,1.18),zone*.55);
     c=agx(c);float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,sat);c=(c-.5)*con+.5;c=clamp(c,0.,1.);c=mix(c,c*c*(3.-2.*c),.28);
+    c=clamp(c+drag*ribbon*.48,0.,1.);
     // big letters between the car and the view behind it (choosing a car)
     if(ttl.y>0.){vec4 w=texture(tN,vec2(vU.x+ttl.z,vU.y));c=mix(c,w.rgb,w.a*ttl.y*(s0.a<0.?0.:smoothstep(ttl.x,ttl.x+1.1,z)));}
     // Print ink on the outside of the turn for a fraction of a second.

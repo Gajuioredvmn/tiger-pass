@@ -282,3 +282,33 @@ road.th_=s=>-s*.025
 assert(panels.bendInk(replay,frame,2).x>0)
 assert.equal(panels.bendInk(replay,{...frame,sweep:2},2),null)
 console.log('Curved strokes follow the road and replay lens')
+
+// Keep both vehicles sharp by applying the streaks to the scene ink pass.
+// Check the shutter envelopes independently of the word animation.
+g.src=[car(0),car(-2)]
+g.pl={ei:0,t:0,R:{ev:[]}}
+for(const [action,strength] of [['slide',1],['pass',1],['passed',1],['corner',.55],['finish',0]]){
+ panels.clear()
+ g.o={mb:1}
+ assert(panels.spread(g,action))
+ const main=panels.seq.find(p=>p.frame&&!p.detail)
+ main.t=.5
+ panels.replayFrame(g)
+ const flow=captures.at(-1)[1].flow
+ assert.equal(flow.z,strength)
+ assert(Math.abs(Math.hypot(flow.x,flow.y)-1)<1e-6)
+ g.o.mb=0
+ panels.replayFrame(g)
+ assert.equal(captures.at(-1)[1].flow.z,0)
+ g.o.mb=1
+ main.t=main.end
+ panels.replayFrame(g)
+ assert.equal(captures.at(-1)[1].flow.z,0)
+}
+panels.clear()
+g.state='race'
+panels.actionWord(g,'pass')
+assert(panels.rushTime>.7)
+for(let i=0;i<60;i++)panels.step(1/60,g)
+assert.equal(panels.rushTime,0)
+console.log('Drift and pass trails fade, respect blur preference and clear at finish')

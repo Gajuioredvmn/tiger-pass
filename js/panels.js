@@ -114,7 +114,7 @@ export function fitReplayWord(x,y,width,height,cs,sn,w,h){
   cl(y,.02*h+ry*scale,.90*h-ry*scale),width*scale,height*scale];
 }
 export class Panels{
- constructor(v,M,tex){this.v=v;this.M=M;this.on=2;this.seq=[];this.fx=[];this.cool=0;this.heel=null;this.free=[0,1,2,3,4,5,6,7,8];this.k=0;this.burst=0;this.line=0;this.t=0;this.side=-1;this.last='';this.q=[];this.n=0;this.room=[.02,.98];this.tk=1;this.top=0;
+ constructor(v,M,tex){this.v=v;this.M=M;this.on=2;this.seq=[];this.fx=[];this.cool=0;this.heel=null;this.free=[0,1,2,3,4,5,6,7,8];this.k=0;this.rushTime=0;this.burst=0;this.line=0;this.t=0;this.side=-1;this.last='';this.q=[];this.n=0;this.room=[.02,.98];this.tk=1;this.top=0;
   const r=v.r;this.sfxT=tex.sfx;this.eyeT=tex.eyes;const mat=(fs,u)=>new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:HEAD+`in vec3 position;out vec2 vU;void main(){vU=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`,fragmentShader:fs,uniforms:u,transparent:true,depthTest:false,depthWrite:false});
   this.lm=mat(LINES,{k:{value:new T.Vector4()},asp:{value:2}});const g=M.q.geometry;this.lq=new T.Mesh(g,this.lm);this.lq.frustumCulled=false;this.ls=new T.Scene();this.ls.add(this.lq);
   this.inkWords=Object.fromEntries(Object.keys(lettering).map(k=>[k,brushWord(k)]));
@@ -151,7 +151,7 @@ export class Panels{
  /** draw everything once while loading so nothing has to compile in the middle of a corner */
  warm(){const M=this.M,r=this.v.r;for(const k of['brake','slam']){const S=FT[k];Object.assign(M.D,S.D(.1,{a0:-1,a1:1,b0:0,b1:0}));M.shoot(S.set,S.c(0));M.tile(0);}this.cp.uniforms.rc.value.set(0,0,1,1/3);r.setRenderTarget(M.atlas);r.render(this.cs,M.qc);this.lm.uniforms.k.value.set(.5,0,.5,.5);r.setRenderTarget(null);r.render(this.ls,M.qc);M.draw([{tile:0,poly:[0,0,9,0,9,9,0,9]},{tile:0,poly:[0,0,9,0,9,9,0,9],dial:{rpm:3000,max:9000,red:1,tgt:5000},tail:[40,30]}],100,60);const q=this.sq[0];q.visible=true;r.setRenderTarget(null);r.render(this.ss,M.qc);q.visible=false;}
  /** leave no trace: panels gone, and the car gets its lever back */
- clear(){const H=this.heel;if(H&&H.c){H.c.wait=0;if(H.c.hs){if(H.c.hs.auto)H.c.hs=null;else H.c.hs.go=1;}}this.heel=null;this.pend=null;this.q=[];this.seq.length=0;this.fx.length=0;this.free=[0,1,2,3,4,5,6,7,8];this.burst=0;this.line=0;this.busy=false;this.tk=1;this.top=0;this.cool=0;this.slideTime=0;this.cornerTime=0;this.preview=null;this.brakeCool=0;this.braking=false;this.sq_=0;this.bk=0;}
+ clear(){const H=this.heel;if(H&&H.c){H.c.wait=0;if(H.c.hs){if(H.c.hs.auto)H.c.hs=null;else H.c.hs.go=1;}}this.heel=null;this.pend=null;this.q=[];this.seq.length=0;this.fx.length=0;this.free=[0,1,2,3,4,5,6,7,8];this.rushTime=0;this.burst=0;this.line=0;this.busy=false;this.tk=1;this.top=0;this.cool=0;this.slideTime=0;this.cornerTime=0;this.preview=null;this.brakeCool=0;this.braking=false;this.sq_=0;this.bk=0;}
  word(k,x,y,s,rot=0,o={}){this.fx.push({c:W_[k],key:k,x,y,s,rot,impact:o.impact||0,travel:o.travel,film:o.film,t:-(o.delay||0),life:o.life||.62,keep:o.keep,f:o.f,at:o.at});}
  add(o){if(!this.free.length)return null;const p={t:-(o.delay||0),life:9,live:.16,seed:(this.k++*37)%101,tile:o.big?0:this.free.shift(),shot:0,flash:.7,...o};this.seq.push(p);return p;}
  drop(){for(const p of this.seq)if(!p.big)this.free.push(p.tile);this.seq.length=0;this.fx=this.fx.filter(q=>q.keep);this.top=this.left=0;}
@@ -218,6 +218,7 @@ export class Panels{
   const key=slide?'squeal':'whoosh';
   const travel=slide?'skid':'rush';
   if(!film){
+   if(!slide)this.rushTime=.88;
    this.fx=this.fx.filter(w=>!w.travel);
    const car=g.src[0],other=g.src[1];
    const close=other&&Math.abs(car.d-other.d)<3.6;
@@ -277,7 +278,7 @@ export class Panels{
   const clutch={kind:'set',fn:'pedals',o:{duration:film?.58:.38,down:e.dir<0},live:film?.58:.38};
   const stick={kind:'set',fn:'selector',o:{...this.gate(e.from||2,e.to||3),duration:film?.49:.45},live:film?.58:.51};
   const front=!film&&{kind:'car',on:f,cam:ROOM(g,c,{x:3.25,y:.43,z:1.12*s,tx:1.85,ty:.54,tz:.34*s,fov:31,roll:.09*s}),live:.24};
-  const main={kind:'car',on:f,frame:true,dual:pass};
+  const main={kind:'car',on:f,frame:true,dual:pass,drift:slide};
   // Signed sweep distinguishes curved skid marks from straight pass lines.
   if(slide||corner||pass)main.sweep=s*(pass?2:1);
   const seated=shift&&!film&&g.cam.mode==='cockpit';
@@ -457,7 +458,7 @@ export class Panels{
  step(dt,g){this.g=g;this.t+=dt;this.cool-=dt;if(!g.src[0])return;if(g.state==='race'){if(this.on>0)this.stepPlay(dt,g);}else if(g.state==='replay'&&this.on>=0)this.stepFilm(dt,g);
   if(this.seq.length===1&&(this.seq[0].fn==='brake'||this.seq[0].leadFoot)&&this.seq[0].t>=this.seq[0].end)this.drop();
   while(this.q.length&&this.q[0][0]<=this.t){const w=this.q.shift();w[1]();}
-  for(const p of this.seq){p.t+=dt;p.lt=(p.lt??(-(p.delay||0)))+dt;p.flash*=Math.exp(-dt*26);}for(const w of this.fx)w.t+=dt;this.fx=this.fx.filter(w=>w.t<w.life+.1);this.burst=Math.max(0,this.burst-dt);this.line=Math.max(0,this.line-dt*1.15);if(!this.seq.length&&!this.q.length&&!this.heel)this.busy=false;}
+  for(const p of this.seq){p.t+=dt;p.lt=(p.lt??(-(p.delay||0)))+dt;p.flash*=Math.exp(-dt*26);}for(const w of this.fx)w.t+=dt;this.fx=this.fx.filter(w=>w.t<w.life+.1);this.rushTime=Math.max(0,this.rushTime-dt);this.burst=Math.max(0,this.burst-dt);this.line=Math.max(0,this.line-dt*1.15);if(!this.seq.length&&!this.q.length&&!this.heel)this.busy=false;}
  /** the clock. Driving runs in real time; only the player's own rev match gets a little room to read the needle. */
  time(g){if(g.state==='replay')return this.on>=0?this.tk??1:1;if(g.state!=='race'||this.on<1)return 1;const H=this.heel;return H&&H.hold&&H.ph===0&&H.go&&(H.gt||0)<1.5?(g.S.mode==='expert'?.70:.50):1;}
  covers(){return this.seq.some(p=>p.poly===Panels.PAGE||p.page);}
@@ -487,7 +488,13 @@ export class Panels{
   if(!main)return;
   const {rt,U}=this.v.post;
   main.arc=this.bendInk(g,main,rt.width/rt.height);
-  this.M.tile(main.tile,{scene:true,exp:U.expo.value,line:1,arc:main.arc},rt);
+  // Project the direction of travel into this lens for side-on passes.
+  const c=g.src[main.on],heading=c.vh??c.psi;
+  const dir=(this.travelAxis??=new T.Vector3()).set(Math.cos(heading),0,Math.sin(heading)).transformDirection(this.v.cam.matrixWorldInverse);
+  const n=Math.hypot(dir.x,dir.y);
+  const power=main.sweep&&g.o?.mb!==0?sm(0,.10,main.t)*(1-sm(main.end-.18,main.end,main.t))*(main.dual||main.drift?1:.55):0;
+  main.flow=(this.flow??=new T.Vector4()).set(n>.18?dir.x/n:1,n>.18?dir.y/n:0,power,main.t);
+  this.M.tile(main.tile,{scene:true,exp:U.expo.value,line:1,arc:main.arc,flow:main.flow},rt);
   main.shot++;
   main.aspect=rt.width/rt.height;
   const inset=this.seq.find(p=>p.detail&&p.t>=0);
@@ -541,7 +548,7 @@ export class Panels{
   else if(p.kind==='eyes'){const r=this.v.r;this.cp.uniforms.rc.value.set(0,p.row/3,1,1/3);M.atlas.viewport.set((p.tile%3)*704,Math.floor(p.tile/3)*512,704,512);M.atlas.scissor.copy(M.atlas.viewport);M.atlas.scissorTest=true;r.setRenderTarget(M.atlas);r.render(this.cs,M.qc);p.wide=1;p.lt=99;p.shot=1;}}
  draw(g,w,h){const r=this.v.r,M=this.M;this.asp=w/h;if(this.line>.02){this.lm.uniforms.k.value.set(cl(this.line,0,1),(this.lseed||0)+Math.floor(this.t*14),.5,.52);this.lm.uniforms.asp.value=w/h;r.setRenderTarget(null);const lb=(g.post&&g.post.lb||0)*h;if(lb>1){r.setScissorTest(true);r.setScissor(0,lb,w,h-2*lb);}r.render(this.ls,M.qc);if(lb>1)r.setScissorTest(false);}
   const L=[];const c=g.src[g.state==='replay'?g.rf||0:0];const u=h/390;for(const p of this.seq){if(p.hidden||p.t<0||(!p.shot&&p.kind!=='dial'))continue;if(p.stick)p.poly=p.stick();const q=eo(p.t/.09);const P=p.poly,[cx,cy]=this.cx(P);const ox=0,oy=0;const gr=p.grow,z=(gr?.45+.55*back(p.t/.13):1+.16*(1-q))+.018*Math.min(1,p.t/.5);const e1=gr?1-q:0,mx=cx+(gr?(gr[0]-cx)*e1:0),my=cy+(gr?(gr[1]-cy)*e1:0);const poly=P.map((v,i)=>i&1?((v-cy)*z+my)*h:((v-cx)*z+mx)*w);
-   const it={sweep:p.arc?0:p.sweep,age:p.t,tile:p.tile,big:p.big,round:p.round,poly,bg:p.bg,seed:p.seed+Math.floor(this.t*12)%3*(p.lt<p.live?1:0),flash:cl(p.flash*.9,0,1),zoom:p.wide?1:1+.05*cl(p.t,0,1),wide:p.wide};if(p.wide){
+   const it={sweep:p.arc||p.flow?.z?0:p.sweep,age:p.t,tile:p.tile,big:p.big,round:p.round,poly,bg:p.bg,seed:p.seed+Math.floor(this.t*12)%3*(p.lt<p.live?1:0),flash:cl(p.flash*.9,0,1),zoom:p.wide?1:1+.05*cl(p.t,0,1),wide:p.wide};if(p.wide){
      const start=p.duel?(p.row===1?.72:.41):p.entry?.255:.31;
      const age=p.t-start;
      it.row=p.row;

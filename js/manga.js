@@ -21,7 +21,7 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
  float c=a*(amb*(.65+.35*N.y)+key*sat(nl)*s)+sp+fr*(.35+.65*sat(N.y));o=vec4(vec3(c)*uTone,1./vZ);}`;
 const DF=`precision mediump float;void main(){}`;
 // ink: s = source colour (HDR) with 1/depth in alpha
-const INK=HEAD+`in vec2 vU;out vec4 o;uniform sampler2D tS;uniform vec2 px,tile;uniform vec4 uK;/* exposure, dot size, line weight, colour */ uniform float sceneInk;uniform vec4 bend;
+const INK=HEAD+`in vec2 vU;out vec4 o;uniform sampler2D tS;uniform vec2 px,tile;uniform vec4 uK;/* exposure, dot size, line weight, colour */ uniform float sceneInk;uniform vec4 bend,flow;
 float lum(vec3 c){return dot(c,vec3(.30,.55,.15));}
 // Stable screen-space tooth. No per-frame random seed: stationary lines stay still.
 float tooth(vec2 p){
@@ -51,22 +51,53 @@ void main(){vec4 s=texture(tS,vU);vec3 c=s.rgb*uK.x;float z=abs(s.a);float l=lum
    vec2 paperXY=vU*vec2(tile.x,tile.x*px.x/px.y);
    float grain=tooth(floor(vU*tile));
    float pressure=.5+.5*sin(paperXY.x*.21+paperXY.y*.15+grain*.77);
+   // Stretch the actual scenery along the projected trajectory. Neighbouring
+   // pencil strokes have different shutter lengths but share the same path.
+   float trail=body||border?0.:flow.z;
+   float striation=0.;
+   if(trail>0.){
+    vec2 ratio=vec2(px.y/px.x,1.);
+    vec2 q=(vU-.5)*ratio-bend.xy;
+    float radius=max(.05,length(q));
+    bool curved=bend.z>0.;
+    // The inside of a hairpin hardly moves. Fade near the arc centre
+    // instead of drawing a bullseye over the apex.
+    if(curved)trail*=smoothstep(.16,.85,radius/bend.z);
+    vec2 dir=curved?vec2(-q.y,q.x)/radius:flow.xy;
+    float lane=(curved?radius:dot(q,vec2(-dir.y,dir.x)))*172.;
+    float seed=tooth(vec2(floor(lane),3.));
+    float along=curved?atan(q.y,q.x+.0001):dot(q,dir)*3.;
+    float taper=.54+.46*sin(along*4.+seed*41.+flow.w*7.);
+    float nib=1.-smoothstep(.09,.49,abs(fract(lane)-.5));
+    float reach=(.095+.16*seed+.07*taper)*trail;
+    vec3 sum=c*.55;
+    float total=.55;
+    for(int i=0;i<14;i++){
+     float t=((float(i)+.5)/14.-.5)*reach;
+     vec2 offset=dir*t;
+     if(curved)offset-=q*(.5*t*t/(radius*radius));
+     vec4 tap=textureLod(tS,vU+offset/ratio,0.);
+     if(tap.a>=0.){sum+=min(tap.rgb*uK.x,vec3(6.));total+=1.;}
+    }
+    c=mix(c,sum/total,.80*trail);
+    striation=(seed-.5)*nib*(.46+.54*taper)*trail;
+   }
    float value=max(0.,lum(c));
-   float grey=pow(value/(value+.38),.55);
+   float grey=clamp(pow(value/(value+.38),.55)+striation*.72,0.,1.);
    float shade=1.-smoothstep(.12,.88,grey);
    vec2 slant=mat2(.82,.57,-.57,.82)*paperXY;
    float h=pencil(slant,4.6,1.25)*smoothstep(.08,.54,shade);
    float crossH=pencil(vec2(slant.y,-slant.x),5.7,1.1)*smoothstep(.39,.85,shade);
    float strokes=(h+crossH*.87)*(body?.87:.54);
    float crease=max(smoothstep(.022,.17,ed),smoothstep(.13,.60,g)*.86);
-   float lineWeight=border?1.:crease*(body?.94:.67);
+   float lineWeight=border?1.:crease*(body?.94:.67)*(1.-.63*trail);
    // An offset, broken second stroke follows the actual contour.
    if(body||border){
     vec2 nib=vec2(1.5+pressure,1.2-pressure*.9)/tile;
     float echo=texture(tS,vU+nib).a;
     if((echo<0.)!=body)lineWeight=max(lineWeight,.28+.4*pressure);
    }
-   float paper=1.-shade*(body?.61:.52)-strokes*.73;
+   float paper=1.-shade*(body?.61:.52)-strokes*.73*(1.-.86*trail);
    paper=mix(max(.025,paper),.012,lineWeight*(.86+.14*pressure));
    paper=clamp(paper+(grain-.5)*(.044+.20*(1.-paper)),0.,1.);
    // Long tapered arcs outside the racing line, short dry strokes inside.
@@ -85,7 +116,7 @@ void main(){vec4 s=texture(tS,vU);vec3 c=s.rgb*uK.x;float z=abs(s.a);float l=lum
     float width=(.05+.32*seed)*tip;
     float mark=1.-smoothstep(width,width+.10,abs(fract(ring)-.5));
     float dry=step(.10+.32*(1.-outside),seed)*(.68+.32*grain);
-    paper=mix(paper,step(.78,seed),mark*tip*dry*margin*(.63+.37*outside));
+    paper=mix(paper,step(.78,seed),mark*tip*dry*smoothstep(.20,.72,radius/bend.z)*(.5+.5*margin)*(.63+.37*outside));
    }
    vec3 inked=mix(vec3(.032,.035,.046),vec3(1.,.987,.948),paper);
    float brake=smoothstep(.55,.93,(c.r-max(c.g,c.b))/max(c.r,.02))*smoothstep(.65,2.5,c.r);
@@ -171,7 +202,7 @@ export class Manga{
   const o={type:T.HalfFloatType,format:T.RGBAFormat,minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false,stencilBuffer:false};this.rt=new T.WebGLRenderTarget(704,512,{...o,depthBuffer:true,samples:4});
   this.AW=2112;this.AH=1536;this.atlas=new T.WebGLRenderTarget(this.AW,this.AH,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false,depthBuffer:false});
   this.sm=new T.WebGLRenderTarget(1024,1024,{depthBuffer:true});this.sm.depthTexture=new T.DepthTexture(1024,1024,T.UnsignedIntType);this.sm.depthTexture.compareFunction=T.LessEqualCompare;this.sm.depthTexture.magFilter=this.sm.depthTexture.minFilter=T.LinearFilter;
-  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array([-1,-1,0,3,-1,0,-1,3,0]),3));this.ink=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:QV,fragmentShader:INK,uniforms:{tS:{value:this.rt.texture},px:{value:new T.Vector2(1/704,1/512)},tile:{value:new T.Vector2(704,512)},uK:{value:new T.Vector4(1,5,1.2,0)},sceneInk:{value:0},bend:{value:new T.Vector4(0,0,0,0)}},depthTest:false,depthWrite:false});
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array([-1,-1,0,3,-1,0,-1,3,0]),3));this.ink=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:QV,fragmentShader:INK,uniforms:{tS:{value:this.rt.texture},px:{value:new T.Vector2(1/704,1/512)},tile:{value:new T.Vector2(704,512)},uK:{value:new T.Vector4(1,5,1.2,0)},sceneInk:{value:0},bend:{value:new T.Vector4(0,0,0,0)},flow:{value:new T.Vector4(0,0,0,0)}},depthTest:false,depthWrite:false});
   this.q=new T.Mesh(g,this.ink);this.q.frustumCulled=false;this.qs=new T.Scene();this.qs.add(this.q);this.qc=new T.Camera();
   this.ts=new T.Scene();{const b=new T.BufferGeometry();b.setAttribute('position',new T.BufferAttribute(new Float32Array(9),3));b.setAttribute('uv',new T.BufferAttribute(new Float32Array([0,0,1,0,0,1]),2));this.tm=new T.Mesh(b,new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:PVS,fragmentShader:TFS,transparent:true,depthTest:false,depthWrite:false,side:T.DoubleSide,uniforms:{scr:{value:new T.Vector2(1,1)}}}));this.tm.frustumCulled=false;this.ts.add(this.tm);}
   this.ps=new T.Scene();this.pm=[];for(let i=0;i<9;i++){const b=new T.BufferGeometry();b.setAttribute('position',new T.BufferAttribute(new Float32Array(12),3));b.setAttribute('uv',new T.BufferAttribute(new Float32Array([0,1,1,1,1,0,0,0]),2));b.setIndex([0,1,2,0,2,3]);const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:PVS,fragmentShader:PFS,transparent:true,depthTest:false,depthWrite:false,side:T.DoubleSide,uniforms:{tA:{value:this.atlas.texture},scr:{value:new T.Vector2(1,1)},rc:{value:new T.Vector4()},P0:{value:new T.Vector4()},P1:{value:new T.Vector4()},bg:{value:new T.Vector4()},st:{value:new T.Vector4(1,0,0,1)},fr:{value:new T.Vector2(4,4)},sh:{value:new T.Vector4(0,0,1,0)},dl:{value:new T.Vector4()},tD:{value:null}}});const q=new T.Mesh(b,m);q.frustumCulled=false;q.visible=false;q.renderOrder=i;this.ps.add(q);this.pm.push(q);}}
@@ -209,7 +240,7 @@ export class Manga{
   S.overrideMaterial=null;kids.forEach(q=>{const d=q.userData.d||(q.userData.d=(()=>{const m=this.dm.clone();m.uniforms.sc.value=q.material.uniforms.sc.value;return m;})());q.material=d;});r.render(S,s);kids.forEach((q,i)=>{q.material=om[i];});
   r.setRenderTarget(RT);r.setClearColor(0,1/300);r.clear(true,true,false);r.render(S,cam);}
  /** ink the working buffer into tile i (0..8) */
- tile(i,k={},src){const r=this.r,u=this.ink.uniforms;u.sceneInk.value=k.scene?1:0;if(k.arc)u.bend.value.copy(k.arc);else u.bend.value.set(0,0,0,0);u.tS.value=(src||this.rt).texture;const w=(src||this.rt).width,h=(src||this.rt).height;u.px.value.set(1/w,1/h);u.uK.value.set(k.exp??1.15,k.dot??5.2,k.line??1.25,k.col??0);this.atlas.viewport.set((i%3)*704,Math.floor(i/3)*512,704,512);this.atlas.scissor.copy(this.atlas.viewport);this.atlas.scissorTest=true;r.setRenderTarget(this.atlas);r.render(this.qs,this.qc);}
+ tile(i,k={},src){const r=this.r,u=this.ink.uniforms;u.sceneInk.value=k.scene?1:0;if(k.flow)u.flow.value.copy(k.flow);else u.flow.value.set(0,0,0,0);if(k.arc)u.bend.value.copy(k.arc);else u.bend.value.set(0,0,0,0);u.tS.value=(src||this.rt).texture;const w=(src||this.rt).width,h=(src||this.rt).height;u.px.value.set(1/w,1/h);u.uK.value.set(k.exp??1.15,k.dot??5.2,k.line??1.25,k.col??0);this.atlas.viewport.set((i%3)*704,Math.floor(i/3)*512,704,512);this.atlas.scissor.copy(this.atlas.viewport);this.atlas.scissorTest=true;r.setRenderTarget(this.atlas);r.render(this.qs,this.qc);}
  rc(i,v){return v.set((i%3)*704/this.AW,Math.floor(i/3)*512/this.AH,704/this.AW,512/this.AH);}
  /** inked rev counter for one engine */
  face(max,red){const k=max+'_'+red;if(this.fk===k)return this.ft;this.fk=k;const c=this.fc||(this.fc=document.createElement('canvas'));c.width=c.height=640;const x=c.getContext('2d');x.fillStyle='#08080a';x.fillRect(0,0,640,640);x.translate(320,320);const an=r=>-(222-264*r/max)*rad;x.lineWidth=46;x.strokeStyle='#dc1a10';x.beginPath();x.arc(0,0,285,an(red),an(max));x.stroke();for(let r=0;r<=max;r+=200){const M=r%1000===0,h=r%500===0;x.save();x.rotate(an(r));x.fillStyle='#fff';x.beginPath();const w=M?9:h?5:2.6,l=M?56:h?36:24;x.moveTo(308,-w*.35);x.lineTo(308,w*.35);x.lineTo(308-l,w);x.lineTo(308-l,-w);x.fill();x.restore();}x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';x.font='800 74px Num,"Arial Narrow",sans-serif';for(let r=0;r<=max;r+=1000){const a=an(r);x.fillText(r/1000,Math.cos(a)*206,Math.sin(a)*206+4);}x.font='700 25px Num,sans-serif';x.fillText('×1000 r/min',0,150);if(!this.ft){this.ft=new T.CanvasTexture(c);this.ft.flipY=false;}this.ft.needsUpdate=true;return this.ft;}
