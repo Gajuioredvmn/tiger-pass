@@ -97,6 +97,7 @@ for(const aspect of [1.55,16/9,2.16,2.4])for(const room of [[.245,.742],[.245,.8
    assert(poly[4]-innerAt(.78)>.125)
    assert(poly[4]-poly[6]>.15)
   }else if(part==='L'){
+   assert.equal(poly[0],poly[6],'Left pedal panel must have a vertical outer edge')
    assert(poly[1]>poly[3]&&poly[5]>poly[7])
    // The lower point must stay left of the speed digits.
    assert(poly[4]<.30)

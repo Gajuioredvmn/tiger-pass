@@ -176,7 +176,7 @@ export class Panels{
   if(g.cam.mode==='cockpit'&&part!=='dial'){
    const right=Math.min(.808,this.room[1]-.006);
    const poly=side<0?
-    [.137,.49, .337,.372, .276,1.04, .13,.704]:
+    [.137,.49, .337,.372, .276,1.04, .137,.704]:
     [.648,.445, right,.612, right-.006,.951, .572,1.025];
    const [x,y]=this.cx(poly);
    return{poly,grow:[x+side*.022,y+.13]};
