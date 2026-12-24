@@ -38,30 +38,41 @@ const WHEEL=(g,c,s)=>{const W=c.w||[],f=s<0?0:1,ig=i=>W[i]&&W[i].sf&&W[i].sf.gut
 const ROOM=(g,c,C)=>inRock(g,c,local(c,C.x,C.y,C.z))>-.12?{...C,z:-C.z,lx:-(C.lx||0)}:C;
 const LINES=HEAD+`in vec2 vU;out vec4 o;uniform vec4 k;/* strength, seed, cx, cy */ uniform float asp;float h1(float x){return fract(sin(x*127.1)*43758.5453);}
 void main(){vec2 q=(vU-k.zw)*vec2(asp,1.);float an=atan(q.y,q.x),r=length(q);float n=120.,x=an/6.28318*n+31.,i=floor(x),f=fract(x);float w=h1(i+k.y*7.)*.42+.04,s0=mix(1.15,.52,k.x)+.45*h1(i*3.1+k.y);float t=smoothstep(s0,s0+.5,r);float aa=.012/max(r,.1)*n/20.;float l=smoothstep(w*t+aa,w*t-aa,abs(f-.5))*step(s0,r);float wh=step(.62,h1(i*5.7+k.y));o=vec4(vec3(wh),l*mix(.92,.75,wh));}`;
-// Original brush lettering. Coordinates are strokes in a 100-unit square.
-// Bake the ink once, including dry-brush cuts and long tapered motion lines.
-function brushWord(skid){
- const canvas=document.createElement('canvas');canvas.width=1536;canvas.height=512;
- const ctx=canvas.getContext('2d');ctx.scale(2,2);
- // Traditional Chinese outlines (Noto Sans CJK TC Bold). Keep the same
- // glyphs on mobile devices regardless of which local fonts have loaded.
- const marks={
-  '嘎':'M51.5 37.1H80.4V40.7H51.5ZM51.5 46.9H80.4V50.5H51.5ZM51.5 27.5H80.4V31H51.5ZM34.7 65.1 35.1 74.2 56.2 73.1C57.3 76.3 58.7 79.2 60.3 81.7C51.4 84.7 41.3 86.8 31.5 88.1C33.4 90.3 36.4 94.8 37.6 97.2C47.2 95.3 57.1 92.7 66.3 89.2C71.4 94.1 77.8 96.8 85.1 96.8C93.2 96.8 96.6 94.2 98.1 82.7C95.3 81.9 91.6 80.3 89.2 78.3C88.8 84.3 88.1 86.4 85.5 86.4C82.7 86.4 80 85.6 77.5 84.1C82.8 81.2 87.5 77.9 91.2 74.1L85 71.6L96.9 71L96.4 62.2L86.5 62.7L88.7 60.5C87.4 59.4 85.6 58.2 83.5 57H91.8V21H69.8L72 16.4H95.8V7.2H36.2V16.4H59.2L58.2 21H40.7V57H52.8C53 59.5 53.3 61.9 53.8 64.2ZM71.6 59.3C73.7 60.3 76 61.7 78.1 63.1L64.8 63.7C64.3 61.6 64 59.3 63.8 57H74ZM79.6 71.9C77.1 74 74.1 75.8 70.7 77.5C69.6 76 68.7 74.3 67.8 72.5ZM6.4 13V78.4H16.5V70.1H33.9V13ZM16.5 23.9H23.7V59.2H16.5Z',
-  '吱':'M60.6 3V17.3H39V28.4H60.6V40.4H40.9V51.2H48.8L43.2 52.8C46.7 61.5 51.2 69 56.8 75.5C49.2 80.5 40.2 84 30.4 86.2C32.6 88.8 35.5 93.8 36.6 97C47.3 94 57 89.7 65.3 83.7C72.5 89.6 81.2 94 91.4 97C93.1 93.8 96.5 89.1 99.1 86.6C89.6 84.3 81.4 80.7 74.6 75.8C82.8 67.4 89.1 56.7 92.8 43.1L85.1 40L83.1 40.4H72.4V28.4H95.5V17.3H72.4V3ZM54.6 51.2H77.8C74.8 57.8 70.8 63.4 65.8 68.3C61.1 63.3 57.3 57.6 54.6 51.2ZM6.5 11.7V79.8H17.4V71.8H36.4V11.7ZM17.4 23.3H25.5V60.1H17.4Z',
-  '咻':'M6.4 11.7V79.6H16.5V70.8H32.8V48.6C33.8 50.3 34.6 52 35.1 53.1C36.9 50.9 38.6 48.5 40.3 45.8V96.9H50.4V76.1C52.5 78 55 80.7 56.4 82.6C61.5 75.9 65.8 65.7 69.1 54.4V97H79.4V55.5C82.4 65.9 86.2 75.3 90.6 81.6C92.3 78.9 95.8 75.5 98.2 73.8C91 65.4 84.9 49.9 81.2 35.1H95.7V24.8H79.4V3.5H69.1V24.8H53.3V35.1H66.7C63.2 49.4 57.4 64.2 50.4 73V25.5C53 19.1 55.2 12.3 56.9 5.5L46.5 3C43.6 15.5 38.8 27.8 32.8 37V11.7ZM16.5 22.7H22.8V59.7H16.5Z',
-  '——':'M-4 48 L16 37 12 41 96 33 92 36 119 34 103 43 107 47 80 49 85 46 11 59 0 65Z',
-  '！':'M25 0 L59 -6 24 71 9 73Z M8 79 L29 76 22 98 0 101Z'
- };
- const layout=skid?
-  [['嘎',60,56,1.85,-.14],['吱',255,39,1.80,-.035],['——',446,61,1.56,.06],['！',643,47,1.60,.12]]:
-  [['咻',78,55,1.93,-.15],['——',321,24,2.66,.016],['！',653,34,1.65,.12]];
+// Brush silhouettes in local coordinates. Broken tips, pooled corners and
+// split tails stay attached to each stroke as the individual letters lean.
+const mouth='M-6 20Q1 22 6 27Q36 5 36 22Q36 32 26 55L36 54Q32 65 14 69Q13 80 8 79Q2 73 2 53Q1 30 -6 20Z M9 36Q13 46 13 60Q22 52 23 26Z ';
+const marks={
+ '嘎':mouth+'M25 9C42 16 81 -8 99 4L87 7 101 5Q96 11 66 15 59 22 90 16 85 49 44 56 39 24 49 25 52 17 35 22Z M50 29L51 33 76 28 77 25Z M51 38L52 41 75 37 76 33Z M52 46L53 50 74 46 75 43Z M28 64Q37 66 54 60L48 51 61 51 66 58Q97 44 103 54L88 61 69 67 76 75 86 61 94 68 82 81Q100 93 119 64L108 85 119 77Q105 116 70 88Q54 100 21 101L44 93 12 98Q47 90 63 80L57 70Q31 86 28 64Z',
+ '吱':mouth+'M29 22L57 16Q57 6 49 -5Q76 -5 70 12Q93 1 104 9L92 14 99 13 68 25 64 36Q102 18 96 40L75 72Q94 84 132 72L105 85 120 83Q96 99 66 81Q43 101 11 102Q43 90 57 74L40 55Q50 49 65 65L80 43Q39 67 34 42L54 39 56 28Q34 41 29 22Z',
+ '咻':mouth+'M19 59Q45 19 39 -5Q64 -4 46 27L50 29Q50 85 36 103L36 85 31 97 36 47Z M48 29L70 24Q70 4 61 -6Q88 -5 81 22Q103 10 111 19L82 34Q97 70 146 71L115 75 132 78Q95 83 79 50Q79 99 66 106L66 90 62 100 68 53Q57 77 34 89Q51 68 61 38Q45 50 48 29Z',
+ '喀':mouth+'M53 0L70 5 66 12 100 5 89 30 86 19 45 27 36 39 35 14 45 17 57 14Z M35 52L54 24 65 25 61 31 84 24 89 32 74 50 107 60 96 63 108 68 88 69 66 56 31 74 39 66 29 68 56 50 51 44Z M59 39L66 44 73 35Z M43 71L89 63 84 94 56 96 51 104Z M55 79L57 87 75 84 77 75Z',
+ '砰':'M-4 18L44 5 40 18 28 22 20 43 41 33 35 79 16 84 12 93 9 56 -5 65 15 23 3 31Z M19 54L18 73 26 69 30 48Z M42 11L106 -3 96 10 77 14 75 49 107 40 99 54 74 61 68 105 65 96 61 102 61 64 38 71 41 56 63 51 64 17 48 23Z M40 27L57 30 56 50Z M79 46L90 15 103 21Z',
+ '吼':mouth+'M30 10L62 3 65 13 52 36 56 47 71 39 58 57 58 85 51 101 30 82 46 86 47 63 28 76 31 60 45 53 39 36 52 18 36 25Z M69 -2L85 3 76 76 91 74 106 44 101 90 68 96 63 80Z',
+ '—':'M-8 42C4 53 53 14 121 29L92 30 111 33Q51 33 7 64Q-3 68 -8 42Z M17 62Q51 39 106 36Q63 40 17 62Z',
+ '！':'M14 72Q11 43 25 6Q27 -7 64 -6Q37 21 14 72Z M1 90Q3 78 25 77Q29 94 7 103Q-6 103 1 90Z'
+};
+const blast=[['！',624,59,1.52,.22]];
+const lettering={
+ skid:[['嘎',83,70,1.88,-.28],['吱',304,32,1.4,.19],['—',436,72,1.26,-.08],...blast],
+ rush:[['咻',95,75,1.8,-.32],['—',323,74,2.28,-.15],['！',661,29,1.65,.18]],
+ brake:[['嘎',84,69,1.88,-.25],['—',321,18,2.38,.12],...blast],
+ gear:[['喀',95,73,1.84,-.31],['喀',330,28,1.49,.21],['！',524,65,1.54,-.12],['！',650,37,1.34,.23]],
+ click:[['喀',113,30,1.86,.13],['—',303,68,2.34,-.13],...blast],
+ stomp:[['砰',124,68,1.86,-.25],['！',407,42,1.84,.1],['！',577,20,1.48,.31]],
+ roar:[['吼',86,70,1.84,-.25],['—',311,50,2.5,-.04],...blast]
+};
+function brushWord(key){
+ const canvas=document.createElement('canvas');const scale=key==='skid'||key==='rush'?2:1;
+ canvas.width=768*scale;canvas.height=256*scale;
+ const ctx=canvas.getContext('2d');ctx.scale(scale,scale);
+ const layout=lettering[key],skid=key==='skid';
  let seed=skid?29:47;
  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
  const wedge=(x,y,dx,dy,w,color)=>{
   ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx,y+dy);ctx.lineTo(x+1,y+w);ctx.fill();
  };
  const ink='#09080c',paper='#fffdf4';
- for(let i=0;i<103;i++){
+ for(let i=0;i<67;i++){
   const x=rand()*770,y=rand()*243,dx=(x<360?-1:1)*(25+rand()*191);
   const dy=dx*(skid?(x-380)*.00087:-.18)+(rand()-.5)*18;
   wedge(x,y,dx,dy,1+rand()**4*6,i%4?ink:paper);
@@ -73,17 +84,23 @@ function brushWord(skid){
   letters.push(glyph);path.addPath(glyph);
  }
  ctx.lineJoin='round';
- for(const glyph of letters)for(const [dx,dy,width,color] of [[3,7,18,ink],[0,0,19,paper],[0,0,3,ink]]){
-  ctx.save();ctx.translate(dx,dy);ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke(glyph);if(color===ink){ctx.fillStyle=ink;ctx.fill(glyph);}ctx.restore();
+ for(const glyph of letters)for(const [dx,dy,width,color] of [[4,9,17,ink],[0,0,18,paper],[0,0,2,ink]]){
+  ctx.save();ctx.translate(dx,dy);ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke(glyph);if(color===ink){ctx.fillStyle=ink;ctx.fill(glyph,'evenodd');}ctx.restore();
  }
  // Solid black on the road, reversed ink for the high-contrast replay panels.
 
- ctx.save();ctx.clip(path);
- for(let i=0;i<460;i++){
+ ctx.save();ctx.clip(path,'evenodd');
+ for(let i=0;i<500;i++){
   const x=rand()*704,y=rand()*256;
-  wedge(x,y,4+rand()**5*82,-rand()*9,.4+rand()*1.5,paper);
+  wedge(x,y,5+rand()**4*76,-rand()*14,.6+rand()**3*3.6,paper);
  }
  ctx.restore();
+ // Spatter follows the flick of the brush, with a few large pooled drops.
+ for(let i=0;i<148;i++){
+  const x=30+rand()*680,y=25+rand()*205;
+  ctx.beginPath();ctx.ellipse(x,y,1+rand()**4*8,.6+rand()*2.3,-.48,0,Math.PI*2);
+  ctx.fillStyle=ink;ctx.fill();
+ }
  const tex=new T.CanvasTexture(canvas);tex.flipY=false;return tex;
 }
 const SV_=HEAD+`in vec3 position;in vec2 uv;uniform vec2 scr;out vec2 vU;void main(){vU=uv;gl_Position=vec4(position.x/scr.x*2.-1.,1.-position.y/scr.y*2.,0.,1.);}`;
@@ -91,7 +108,7 @@ export class Panels{
  constructor(v,M,tex){this.v=v;this.M=M;this.on=2;this.seq=[];this.fx=[];this.cool=0;this.heel=null;this.free=[0,1,2,3,4,5,6,7,8];this.k=0;this.line=0;this.t=0;this.side=-1;this.last='';this.q=[];this.n=0;this.room=[.02,.98];this.tk=1;this.top=0;
   const r=v.r;this.sfxT=tex.sfx;this.eyeT=tex.eyes;const mat=(fs,u)=>new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:HEAD+`in vec3 position;out vec2 vU;void main(){vU=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`,fragmentShader:fs,uniforms:u,transparent:true,depthTest:false,depthWrite:false});
   this.lm=mat(LINES,{k:{value:new T.Vector4()},asp:{value:2}});const g=M.q.geometry;this.lq=new T.Mesh(g,this.lm);this.lq.frustumCulled=false;this.ls=new T.Scene();this.ls.add(this.lq);
-  this.inkWords={skid:brushWord(true),rush:brushWord(false)};
+  this.inkWords=Object.fromEntries(Object.keys(lettering).map(k=>[k,brushWord(k)]));
   this.ss=new T.Scene();this.sq=[];for(let i=0;i<8;i++){const b=new T.BufferGeometry();b.setAttribute('position',new T.BufferAttribute(new Float32Array(12),3));b.setAttribute('uv',new T.BufferAttribute(new Float32Array(8),2));b.setIndex([0,1,2,0,2,3]);const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:SV_,fragmentShader:HEAD+`in vec2 vU;out vec4 o;uniform sampler2D t;uniform float a,impact;uniform vec2 sweep;
    void main(){
     if(sweep.x!=0.){
@@ -126,7 +143,7 @@ export class Panels{
  warm(){const M=this.M,r=this.v.r;for(const k of['brake','slam']){const S=FT[k];Object.assign(M.D,S.D(.1,{a0:-1,a1:1,b0:0,b1:0}));M.shoot(S.set,S.c(0));M.tile(0);}this.cp.uniforms.rc.value.set(0,0,1,1/3);r.setRenderTarget(M.atlas);r.render(this.cs,M.qc);this.lm.uniforms.k.value.set(.5,0,.5,.5);r.setRenderTarget(null);r.render(this.ls,M.qc);M.draw([{tile:0,poly:[0,0,9,0,9,9,0,9]},{tile:0,poly:[0,0,9,0,9,9,0,9],dial:{rpm:3000,max:9000,red:1,tgt:5000},tail:[40,30]}],100,60);const q=this.sq[0];q.visible=true;r.setRenderTarget(null);r.render(this.ss,M.qc);q.visible=false;}
  /** leave no trace: panels gone, and the car gets its lever back */
  clear(){const H=this.heel;if(H&&H.c){H.c.wait=0;if(H.c.hs){if(H.c.hs.auto)H.c.hs=null;else H.c.hs.go=1;}}this.heel=null;this.pend=null;this.q=[];this.seq.length=0;this.fx.length=0;this.free=[0,1,2,3,4,5,6,7,8];this.line=0;this.busy=false;this.tk=1;this.top=0;this.cool=0;this.slideTime=0;this.preview=null;this.brakeCool=0;this.braking=false;this.sq_=0;this.bk=0;}
- word(k,x,y,s,rot=0,o={}){this.fx.push({c:W_[k],x,y,s,rot,impact:o.impact||0,travel:o.travel,film:o.film,t:-(o.delay||0),life:o.life||.62,keep:o.keep,f:o.f,at:o.at});}
+ word(k,x,y,s,rot=0,o={}){this.fx.push({c:W_[k],key:k,x,y,s,rot,impact:o.impact||0,travel:o.travel,film:o.film,t:-(o.delay||0),life:o.life||.62,keep:o.keep,f:o.f,at:o.at});}
  add(o){if(!this.free.length)return null;const p={t:-(o.delay||0),life:9,live:.16,seed:(this.k++*37)%101,tile:o.big?0:this.free.shift(),shot:0,flash:.7,...o};this.seq.push(p);return p;}
  drop(){for(const p of this.seq)if(!p.big)this.free.push(p.tile);this.seq.length=0;this.fx=this.fx.filter(q=>q.keep);this.top=this.left=0;}
  at(t,f){this.q.push([this.t+t,f]);this.q.sort((x,y)=>x[0]-y[0]);}
@@ -145,6 +162,16 @@ export class Panels{
  // The short inward edges keep the panel clear of the wheel even on entry.
  nook(g,part){
   const side=part==='R'?1:-1,as=this.asp||2.16;
+  // Keep the long diagonal against the wheel. Clip the outer shoulder
+  // to the available space beside the touch brake.
+  if(g.cam.mode==='cockpit'&&part!=='dial'){
+   const right=Math.min(.808,this.room[1]-.002);
+   const poly=side<0?
+    [.137,.49, .337,.372, .276,1.04, .13,.704]:
+    [.651,.48, right,.655, right-.008,.953, .649,1.025];
+   const [x,y]=this.cx(poly);
+   return{poly,grow:[x+side*.022,y+.13]};
+  }
   const [lo,hi]=this.room,hw=Math.min(.044,.101/as),hh=Math.min(.108,hw*as);
   const x=side<0?Math.max(.145,lo+hw+.005):Math.min(.855,hi-hw-.005);
   // Speed is low on the left. On the right sit three high auxiliary gauges.
@@ -171,9 +198,10 @@ export class Panels{
   }
  }
  punch(p,key,side,delay=0){
-  const [x,y]=this.cx(p.poly),size=Math.min(.128,.28/(this.asp||2.16));
-  const offset=side>0&&this.room[1]<.80?-.003:side*.015;
-  this.word(key,x+offset,y-.124,size,-.18*side,{delay,impact:side,life:.38});
+  const [x,y]=this.cx(p.poly),size=Math.min(.228,.48/(this.asp||2.16));
+  const tall=p.poly[7]>.95||p.poly[5]>.95;
+  this.word(key,x+side*.023,tall?(side>0?.414:.39):y-.13,size,-.265*side,{delay,impact:side,life:.38});
+
  }
  // The tyre noise judders across the outside of the turn. A passing car
  // sweeps the lettering out toward the side occupied by the rival.
@@ -182,8 +210,8 @@ export class Panels{
   const key=slide?'squeal':'whoosh';
   const travel=slide?'skid':'rush';
   if(!film)this.fx=this.fx.filter(w=>!w.travel);
-  this.word(key,film?(slide?.60:.47):.5+side*.278,film?.765:.362,
-   film?.576:Math.min(.372,.81/(this.asp||2.16)),side*(slide?-.105:.055),
+  this.word(key,film?(slide?.60:.47):.5+side*.278,film?.727:.325,
+   film?.576:Math.min(.372,.81/(this.asp||2.16)),side*(slide?-.214:-.155),
    {film,travel,impact:side,keep:!film,delay:film?(slide?.31:.72):.035,life:slide?(film?.93:.71):.45});
   if(action==='pass'){
    this.word('pass',film?.68:.5+side*.277,film?.72:.38,film?.28:.171,-side*.19,
@@ -416,7 +444,10 @@ export class Panels{
   if(p.kind==='set'){const S=FT[p.fn];Object.assign(M.D,{brk:0,clu:0,gas:0,roll:0,rf:0,lf:0,a:0,b:0},S.D(Math.max(p.lt,.001),p.o||{}));if(S.set==='hand'&&g.state==='race'&&g.cam.mode==='cockpit'){
     M.D.a=g.lev[0].a;M.D.b=g.lev[0].b;
    }
-   const c0=S.c(cl(p.lt/p.live,0,1)),ink={exp:S.set==='feet'?1.3:1.15};if(p.big){c0.fov*=.86;M.shoot(S.set,c0,{big:1});M.page(ink);}else{M.shoot(S.set,c0);M.tile(p.tile,ink);}p.bg=S.bg;}
+   const c0=S.c(cl(p.lt/p.live,0,1));
+   // A portrait crop needs a wider shot to keep the hand and lever together.
+   if(g.state==='race'&&g.cam.mode==='cockpit')c0.fov*=S.set==='hand'?1.86:1.27;
+   const ink={exp:S.set==='feet'?1.3:1.15};if(p.big){c0.fov*=.86;M.shoot(S.set,c0,{big:1});M.page(ink);}else{M.shoot(S.set,c0);M.tile(p.tile,ink);}p.bg=S.bg;}
   else if(p.kind==='car'){const v=this.v,c=g.src[p.on||0],C=p.cam,k=this.pc;if(p.dual){
     const b=g.src[1-p.on],u=cl(p.lt/p.live,0,1);
     const dx=b.x-c.x,dz=b.z-c.z,co=Math.cos(c.psi),sn=Math.sin(c.psi);
@@ -425,7 +456,7 @@ export class Panels{
     C.tx=ahead*.5;C.ty=.6;C.tz=side*.5;C.fov=52+Math.min(15,Math.abs(side)*2);
     C.roll=.07*(1-2*u);
    }
-   const P=local(c,C.x,C.y,C.z),Q=local(c,C.tx,C.ty,C.tz);k.position.set(P.x,P.y-c.zcg*0,P.z);k.up.set(0,1,0);k.lookAt(Q.x,Q.y,Q.z);if(C.roll)k.rotateZ(C.roll);k.fov=C.fov;const rt=p.big?M.bigRT():M.rt;k.aspect=rt.width/rt.height;k.updateProjectionMatrix();k.updateMatrixWorld();k.matrixWorldInverse.copy(k.matrixWorld).invert();const r=v.r,sh=v.sh;// studio light, whatever the hour: ink needs a clear lit side and a clear dark side
+   const P=local(c,C.x,C.y,C.z),Q=local(c,C.tx,C.ty,C.tz);k.position.set(P.x,P.y-c.zcg*0,P.z);k.up.set(0,1,0);k.lookAt(Q.x,Q.y,Q.z);if(C.roll)k.rotateZ(C.roll);k.fov=C.fov*(g.state==='race'&&g.cam.mode==='cockpit'?1.65:1);const rt=p.big?M.bigRT():M.rt;k.aspect=rt.width/rt.height;k.updateProjectionMatrix();k.updateMatrixWorld();k.matrixWorldInverse.copy(k.matrixWorld).invert();const r=v.r,sh=v.sh;// studio light, whatever the hour: ink needs a clear lit side and a clear dark side
    const S=this.sv||(this.sv={d:new T.Vector3(),c:new T.Vector3(),h:Array.from({length:9},()=>new T.Vector3())});S.d.copy(sh.uSunDir.value);S.c.copy(sh.uSunCol.value);S.n=sh.uNight.value;sh.uSH.value.forEach((q,i)=>S.h[i].copy(q));const e=k.matrixWorld.elements,sd=C.lx||.55;sh.uSunDir.value.set(e[0]*sd+e[8]*.45,.95,e[2]*sd+e[10]*.45).normalize();sh.uSunCol.value.set(3.4,3.4,3.4);sh.uNight.value=0;sh.uSH.value.forEach((q,i)=>q.setScalar(i===0?1.5:i===1?.55:0));const w=v.cars.map(q=>{const o=q.u.uOpt.value.w;q.u.uOpt.value.w=1;return o;});
    r.setRenderTarget(rt);r.setClearColor(0,1/9000);r.clear(true,true,false);r.render(v.scene,k);
    sh.uSunDir.value.copy(S.d);sh.uSunCol.value.copy(S.c);sh.uNight.value=S.n;sh.uSH.value.forEach((q,i)=>q.copy(S.h[i]));v.cars.forEach((q,i)=>q.u.uOpt.value.w=w[i]);if(p.big)M.page({exp:.62,line:1.2,dot:6});else M.tile(p.tile,{exp:g.state==='race'?1.15:.62,line:1.1,dot:5});p.bg=p.bg||[2,.5,.5,.08];}
@@ -467,13 +498,13 @@ export class Panels{
    q.material.uniforms.impact.value=hit;
    const skid=f.travel==='skid',rush=f.travel==='rush',u=f.t/f.life;
    const shake=skid?Math.sin(f.t*93)*(1-u):0;
-   const brush=skid||rush;
-   q.material.uniforms.t.value=brush?this.inkWords[f.travel]:this.sfxT;
-   q.material.uniforms.sweep.value.set(brush?(f.film?-1:1):0,u);
+   const brush=this.inkWords[f.travel||f.key];
+   q.material.uniforms.t.value=brush||this.sfxT;
+   q.material.uniforms.sweep.value.set(brush?(f.film?-1:1):0,skid||rush?u:1);
    const stretch=rush?1+.105*Math.sin(Math.PI*u):1+.08*shake;
    const k=hit?1+(f.travel?.32:.17)*decay+.15*wave:
     f.t<.08?1.75-.75*(f.t/.08):1+.02*Math.sin(f.t*70)*Math.exp(-f.t*5);
-   const S=f.s*w*k*(f.f?f.f():1)*stretch,Hh=S/stretch*(brush?(f.film?.353:.284):.5)*(hit?1+.24*wave:1);
+   const S=f.s*w*k*(f.f?f.f():1)*stretch,Hh=S/stretch*(brush?(f.film?.385:.346):.5)*(hit?1+.24*wave:1);
    const a=f.rot+.053*shake+(hit?hit*.14*wave:(f.t<.08?.12*(1-f.t/.08):0)),cs=Math.cos(a),sn=Math.sin(a);const A=q.geometry.attributes.position.array,V=q.geometry.attributes.uv.array;
    const x=(f.x+hit*((f.travel?.014:.006)*wave+(rush?.082*eo(u)-.053:0)))*w,y=(f.y+.013*shake+(rush?.056*(u-.5):0)+Math.abs(hit)*.026*wave)*h;
    [[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].forEach(([e,d],j)=>{const px=e*S,py=d*Hh;A[j*3]=x+px*cs-py*sn;A[j*3+1]=y+px*sn+py*cs;V[j*2]=brush?e+.5:((f.c%4)+(e+.5))/4;V[j*2+1]=brush?d+.5:(Math.floor(f.c/4)+(d+.5))/5;});q.geometry.attributes.position.needsUpdate=true;q.geometry.attributes.uv.needsUpdate=true;q.material.uniforms.scr.value.set(w,h);q.material.uniforms.a.value=f.t>f.life-.10?cl((f.life-f.t)/.10,0,1):1;}

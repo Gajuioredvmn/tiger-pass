@@ -88,10 +88,18 @@ for(const aspect of [1.55,16/9,2.16,2.4])for(const room of [[.245,.742],[.245,.8
   if(part==='R'){
    panels.punch({poly},'gear',1)
    const caption=panels.fx.pop()
-   assert(caption.y>.66&&caption.y<y)
-   assert(Math.min(...poly.filter((_,i)=>i%2))>.65)
+   assert(caption.y>.32&&caption.y<poly[1])
+   assert(Math.max(poly[2],poly[4])<=room[1])
+   assert(poly[1]<poly[3]&&poly[7]>poly[5])
+  }else if(part==='L'){
+   assert(poly[1]>poly[3]&&poly[5]>poly[7])
+   // The lower point must stay left of the speed digits.
+   assert(poly[4]<.30)
   }else assert(Math.max(...poly.filter((_,i)=>i%2))<.81)
+  if(part!=='dial')assert(Math.max(poly[5],poly[7])-Math.min(poly[1],poly[3])>.50)
   for(let j=0;j<8;j+=2){
+   const at=i=>poly[(j+i)%8]
+   assert((at(2)-at(0))*(at(5)-at(3))>(at(3)-at(1))*(at(4)-at(2)))
    const edge=x+(poly[j]-x)*1.16
    assert(part==='R'?edge>.635:edge<.365)
   }
