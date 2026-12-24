@@ -7,6 +7,9 @@ const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,sm=(a,b,x)=>{x=cl((x-a)/(
 const GRIP_OFFSET=[-.019,0,.023];
 const VS=VCOM+`in vec4 position;in vec4 aN;in vec2 aU;in vec4 aC;uniform float sc,us,mk;uniform vec2 m2;
 uniform vec4 fingers;
+uniform mat4 rimInv;
+uniform vec3 wrist;
+uniform float radius,releaseGrip;
 uniform float thumb;in vec4 aP2;in vec4 aN2;in vec4 aP3;in vec4 aN3;uniform mat4 uCab;out vec3 vN,vC,vP,vL;out vec2 vU;out float vAo;flat out float vG;flat out int vM;
 void main(){vec3 p=position.xyz*sc,n=aN.xyz;if(mk>.5){p=mix(p,aP2.xyz*sc,m2.x);n=mix(n,aN2.xyz,m2.x);
   // The spread pose separates the digits along local Y, even where the
@@ -20,14 +23,36 @@ void main(){vec3 p=position.xyz*sc,n=aN.xyz;if(mk>.5){p=mix(p,aP2.xyz*sc,m2.x);n
   flex=mix(flex,thumb,isThumb);
   float weight=1.-smoothstep(-.025,.028,spread.z);
   float openHand=mix(flex*weight*(1.-m2.x),1.,m2.y);
+  openHand=mix(openHand,.54*weight,releaseGrip);
   p=mix(p,spread,openHand);
   n=normalize(mix(n,aN3.xyz,openHand));
   // Centre the closed palm on the leather and oppose the thumb across the rim.
   float onRim=(1.-m2.x)*(1.-m2.y);
   p+=vec3(${GRIP_OFFSET.join(",")})*onRim;
-  p+=vec3(-.018,.029,.037)*isThumb*(1.-smoothstep(-.018,.020,spread.z))*onRim;
+  p+=vec3(-.018,.029,.037)*(1.-releaseGrip)*isThumb*(1.-smoothstep(-.018,.020,spread.z))*onRim;
   p.z-=.014*(1.-isThumb)*weight*onRim;
-}vec4 c=modelMatrix*vec4(p,1.);vP=c.xyz;vL=p;vec3 nn=mat3(modelMatrix)*n;vN=mat3(uCab)*nn;vC=pow(aC.rgb,vec3(2.2));int q=int(aC.a*255.+.5);vG=float(q>>4)/15.;vM=q&15;vU=aU*us;vAo=position.w/255.;place((uCab*c).xyz);}`;
+  p*=1.095;
+  // Taper the buried wrist cap inside the cuff, including the shift pose.
+  vec3 delta=p-wrist;
+  float cuff=smoothstep(-.025,.009,delta.z);
+  delta.xy*=mix(1.,min(1.,.021/max(.001,length(delta.xy))),cuff);
+  delta.z=min(delta.z,.011);
+  p=wrist+delta;
+ }
+ vec4 c=modelMatrix*vec4(p,1.);
+ if(mk>.5){
+   // Nearest point on the tilted rim centreline. Keep the skin outside
+   // the 14–16 mm leather cross section, including during the handoff.
+   vec3 w=(rimInv*c).xyz;
+   vec3 centre=vec3(w.xy*(radius/max(.001,length(w.xy))),0.);
+   vec3 d=w-centre;
+   float dist=length(d);
+   if(dist<.0175){
+     vec3 dir=dist<.0001?vec3(0.,0.,1.):d/dist;
+     c.xyz+=transpose(mat3(rimInv))*dir*(.0175-dist);
+   }
+ }
+ vP=c.xyz;vL=p;vec3 nn=mat3(modelMatrix)*n;vN=mat3(uCab)*nn;vC=pow(aC.rgb,vec3(2.2));int q=int(aC.a*255.+.5);vG=float(q>>4)/15.;vM=q&15;vU=aU*us;vAo=position.w/255.;place((uCab*c).xyz);}`;
 const FS=FCOM+`uniform samplerCube uEnv;uniform sampler2D uFace,uMir;uniform mat3 uInv;uniform vec3 uSunL,uB0,uB1,uT0,uT1,uRoad,uPaint;uniform vec4 uK;/* sun on road, sky open, lamp glow, brake glow */ uniform float uMip;uniform vec4 uTrk,uTrk2;uniform sampler2D uLMs,uLMa,uLM2;
 vec2 luv(vec3 g){float s=uTrk.w+g.x*uTrk2.x+g.z*uTrk2.y,d=uTrk2.z-g.x*uTrk2.y+g.z*uTrk2.x;float r=floor(s/512.);return vec2((s-r*512.)/512.,(r*113.+56.5+clamp(d,-13.8,13.8)*4.)/1024.);}
 in vec3 vN,vC,vP,vL;in vec2 vU;in float vAo;flat in float vG;flat in int vM;
@@ -47,7 +72,9 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
  else if(vM==1){sp=a*1.16+.06;a*=.26;ro=clamp(ro,.2,.42);}
  else if(vM==2){float st=fract(vU.x);a*=.8+.4*vns(vU*vec2(9.,40.));float se=smoothstep(.030,.018,abs(vU.y-.40+.05*(st-.5)))*step(.30,st)*step(st,.70);a=mix(a,vec3(.62,.046,.014),se);}
  else if(vM==3){float q=vns(vP.xy*640.)*.5+vns(vP.zy*600.+vP.x*300.)*.5;a*=.55+.9*q;sp=vec3(.01);ro=.95;}
- else if(vM==5){float q=vns(vL.xy*900.)*.5+vns(vL.yz*860.)*.5;a*=.80+.36*q;sp=vec3(.012);ro=.95;}
+ else if(vM==5){float q=vns(vL.xy*900.)*.5+vns(vL.yz*860.)*.5;float wrist=smoothstep(.038,.100,vL.z);
+   a=mix(vec3(.53,.224,.115),vec3(.39,.153,.078),wrist)*(.94+.12*q);
+   sp=vec3(.025,.018,.014);ro=.67;}
  else if(vM==6){vec2 u=vec2(vU.x,vU.y*.5);vec3 f=texture(uFace,u).rgb;a=f*.10;em=f*mix(.62,1.05,uNight);ro=.35;sp=vec3(.02);}
  else if(vM==9){em=a*mix(.9,.55,uNight);a*=.1;}
  else if(vM==10){a*=1.;}
@@ -71,33 +98,73 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
  c+=em;if(inside<.5){c+=beams(vW,N,V,a,.5);c=fogC(c,vW);}oC=vec4(min(max(c,0.),vec3(40.)),-1./vZ);}`;
 export class Cabin{
  constructor(sh,pk,tex){this.h=pk.h;this.g=new T.Group();this.g.matrixAutoUpdate=false;this.g.matrixWorldAutoUpdate=false;this.g.visible=false;const H=pk.h;const v=x=>({value:x});const V3=a=>new T.Vector3(...a);
-  this.U={...sh,uCab:v(new T.Matrix4()),uInv:v(new T.Matrix3()),uEnv:v(null),uMip:v(1),uFace:v(tex.face),uMir:v(tex.mirror),uSunL:v(new T.Vector3()),uB0:v(V3(H.W.B0)),uB1:v(V3(H.W.B1)),uT0:v(V3(H.W.T0)),uT1:v(V3(H.W.T1)),uRoad:v(new T.Vector3()),uPaint:v(new T.Vector3(.8,.8,.8)),uK:v(new T.Vector4(1,1,0,0)),uTrk:v(new T.Vector4()),uTrk2:v(new T.Vector4(1,0,0,0))};
+  this.U={...sh,rimInv:v(new T.Matrix4()),radius:v(H.RR),uCab:v(new T.Matrix4()),uInv:v(new T.Matrix3()),uEnv:v(null),uMip:v(1),uFace:v(tex.face),uMir:v(tex.mirror),uSunL:v(new T.Vector3()),uB0:v(V3(H.W.B0)),uB1:v(V3(H.W.B1)),uT0:v(V3(H.W.T0)),uT1:v(V3(H.W.T1)),uRoad:v(new T.Vector3()),uPaint:v(new T.Vector3(.8,.8,.8)),uK:v(new T.Vector4(1,1,0,0)),uTrk:v(new T.Vector4()),uTrk2:v(new T.Vector4(1,0,0,0))};
   const geo={};const mk=(k)=>{const p=H.parts[k];let g=geo[k];if(!g){g=geo[k]=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pk.get(p.p),4));g.setAttribute('aN',new T.BufferAttribute(pk.get(p.n),4,true));g.setAttribute('aU',new T.BufferAttribute(pk.get(p.u),2));g.setAttribute('aC',new T.BufferAttribute(pk.get(p.c),4,true));if(p.p2){g.setAttribute('aP2',new T.BufferAttribute(pk.get(p.p2),4));g.setAttribute('aN2',new T.BufferAttribute(pk.get(p.n2),4,true));}if(p.p3){g.setAttribute('aP3',new T.BufferAttribute(pk.get(p.p3),4));g.setAttribute('aN3',new T.BufferAttribute(pk.get(p.n3),4,true));}g.setIndex(new T.BufferAttribute(pk.get(p.i),1));}
-   const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,uniforms:{...this.U,sc:v(p.sc),us:v(p.us),mk:v(p.p2?1:0),m2:v(new T.Vector2()),fingers:v(new T.Vector4(0,0,0,0)),thumb:v(0)}});const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;q.renderOrder=-5;this.g.add(q);return q;};
+   const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,uniforms:{...this.U,sc:v(p.sc),us:v(p.us),mk:v(p.p2?1:0),m2:v(new T.Vector2()),fingers:v(new T.Vector4(0,0,0,0)),thumb:v(0),releaseGrip:v(0),wrist:v(new T.Vector3())}});const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;q.renderOrder=-5;this.g.add(q);return q;};
   this.p={};for(const k of['shell','face','pod','mir','dm','bonnet','wiper','wheel','horn','lever','charm'])this.p[k]=mk(k);this.p.handR=mk('hand');this.p.handL=mk('hand');this.p.slR=mk('sleeve');this.p.slL=mk('sleeve');
-  this.rimWrist=H.wa.map((x,i)=>x+GRIP_OFFSET[i]);
+  this.rimWrist=H.wa.map((x,i)=>(x+GRIP_OFFSET[i])*1.095);
+  this.shiftWrist=H.wb.map(x=>x*1.095);
+  this.phase=0;this.target=0;this.pendingShift=false;this.travel=0;
   this.WR=new T.Matrix4().makeRotationX(H.WT*R);this.pen={x:0,z:0,vx:0,vz:0};this.reach=0;this.st=0;this.la=0;this.lb=0;this.jolt=0;
   this.mcam=new T.PerspectiveCamera(17,4.4,.3,260);this.mcam.layers.set(3);}
  set(q,m){q.matrix.copy(m);q.matrixWorld.copy(m);}
  /** o: steer (road wheel angle x ratio), a,b lever, reach 0..1 right hand on the lever, ax, ay, dt */
  pose(o){const H=this.h,p=this.p,dt=o.dt;const M=(...a)=>new T.Matrix4(...a),A=new T.Matrix4(),B=new T.Matrix4(),C=new T.Matrix4(),v=new T.Vector3(),w=new T.Vector3();const W=new T.Matrix4().makeTranslation(H.WC[0],H.WC[1]+.044,H.WC[2]).multiply(this.WR);
+  this.U.rimInv.value.copy(W).invert();
   const prevSteer=this.st;this.st+=(o.steer-this.st)*Math.min(1,dt*22);const s=this.st;const turn=new T.Matrix4().makeRotationZ(-s);const wheel=W.clone().multiply(turn);this.set(p.wheel,wheel);this.set(p.horn,wheel);
-  const reach=Number.isFinite(o.reach)?cl(o.reach,0,1):0;
-  this.reach+=(reach-this.reach)*Math.min(1,dt*(reach>this.reach?17:11));
-  const rc=sm(0,1,this.reach);
-  // lever
+  // Signed stages: home, arms crossed, then the lower hand regripped.
+  // Complete each reach even when the driver holds a constant wheel angle.
+  // Countersteering towards the slide calls for an earlier handoff.
+  const shift=Number.isFinite(o.reach)?cl(o.reach,0,1):0;
+  const beta=o.car?.beta||0;
+  const counter=beta*s>0?sm(.12,.36,Math.abs(beta)):0;
+  const demand=Math.abs(s)+counter*.50;
+  const forward=Math.sign(s);
+  const last=this.target*forward;
+  const first=last>=1?1.02:1.30,second=last===2?2.06:2.36;
+  if(shift>.6&&this.reach<.2)this.pendingShift=true;
+  const shifting=shift>.02||this.pendingShift;
+  this.target=shifting||this.reach>.03?0:forward*(demand>second?2:demand>first?1:0);
+  const reversing=this.phase*s<0;
+  const speed=shifting||reversing?6.4:4.6+counter*1.2;
+  const step=Math.min(.30,dt*speed);
+  // Sample the two-handed grip before starting the next transfer, even
+  // when a low frame rate would take the phase past that contact.
+  const stop=this.target>this.phase?Math.floor(this.phase)+1:
+             this.target<this.phase?Math.ceil(this.phase)-1:this.phase;
+  this.phase+=cl(stop-this.phase,-step,step);
+  if(Math.abs(this.phase)<1e-6)this.phase=0;
+  const stage=Math.abs(this.phase),dir=Math.sign(this.phase)||forward||1;
+  // Never let the gear lever and the crossing hand take both grips away.
+  const reach=stage===0?(this.pendingShift?1:shift):0;
+  if(this.reach>.97)this.pendingShift=false;
+  this.reach+=cl(reach-this.reach,-dt*5.5,dt*6.5);
+  const rc=this.reach;
   const lv=new T.Matrix4().makeTranslation(...H.LP).multiply(A.makeRotationFromEuler(new T.Euler(o.a*8.5*R,0,-o.b*7.5*R,'YXZ')));this.set(p.lever,lv);
-  // Rest just above the spokes. The pushing hand travels further than the
-  // pulling hand. At deep lock the latter relaxes and guides the sliding rim.
-  const handAngle=side=>{
-   const travel=-side*s;
-   const limit=travel>0?.96:.62;
-   const excess=Math.max(0,Math.abs(travel)-limit);
-   const arc=travel-Math.sign(travel)*(excess-.14*(1-Math.exp(-excess/.14)));
-   const angle=.255+arc;
-   return side>0?angle:Math.PI-angle;
+  // Limit arm speed on snap reversals without delaying wheel rotation.
+  this.travel+=cl(cl(s,-1.22,1.22)-this.travel,-dt*8,dt*8);
+  const travel=mix(this.travel,dir*1.15,sm(0,.75,stage));
+  const hand=(side,mesh)=>{
+   const over=side===dir;
+   const t=cl(stage-(over?0:1),0,1);
+   const lift=sm(0,.28,t)*(1-sm(.72,1,t));
+   const sweep=sm(.09,.91,t);
+   const leave=sm(0,.20,t)*(1-sm(.80,1,t));
+   mesh.material.uniforms.releaseGrip.value=leave;
+   // Mirror both trajectories for left lock. The leading hand passes
+   // above the other wrist; the trailing hand returns below the spokes.
+   const home=.255+cl(-side*travel,-.59,1.14);
+   const turn=sm(1.08,1.92,stage);
+   const across=over?2.35-1.91*turn:.94;
+   const normal=side>0?home:Math.PI-home;
+   const crossed=dir>0?across:Math.PI-across;
+   const angle=over?mix(normal,crossed,sweep):mix(mix(normal,crossed,sm(0,1,stage)),side>0?.255:Math.PI-.255,sweep);
+   const radial=H.RR+(over?.036:.015)*lift;
+   const x=radial*Math.cos(angle);
+   const y=radial*Math.sin(angle)-(over?0:.185*lift);
+   return {angle,lift,over,x,y,z:(over?.115:.122)*lift};
   };
-  const right=handAngle(1),left=handAngle(-1);
+  const right=hand(1,p.handR),left=hand(-1,p.handL);
   // Relax individual digits as the rim slides. The middle fingers stay
   // hooked, and the support hand closes when its partner leaves to shift.
   const velocity=(s-prevSteer)/Math.max(.001,dt);
@@ -117,15 +184,16 @@ export class Cabin{
    u.thumb.value=approach(u.thumb.value,.06*settle+.27*release,24);
   };
   curl(p.handL,-1);curl(p.handR,1);
-  const rim=ang=>W.clone().multiply(A.makeRotationZ(ang)).multiply(B.makeTranslation(H.RR,0,0));
+  const rim=h=>W.clone().multiply(B.makeTranslation(h.x,h.y,h.z)).multiply(A.makeRotationZ(h.angle));
   // Bring the elbow forward and inward as the hand goes over the wheel.
   const elbow=(side,ang)=>{
-   const lift=Math.sin(ang);
-   return [side*(.215+.10*Math.abs(Math.cos(ang))),-.35+.08*lift,.055-.10*lift];
+   const lift=Math.sin(ang.angle);
+   const stack=(ang.over?1:-1)*sm(.35,.94,stage)*(1-sm(1.10,1.70,stage));
+   return [side*(.215+.10*Math.abs(Math.cos(ang.angle))),-.35+.08*lift+.044*stack,.055-.10*lift+.085*stack];
   };
   const El={r:elbow(1,right),l:elbow(-1,left)};
   // the forearm carries straight on from the hand; the wrist may only give a little (natural range, never a hinge)
-  const arm=(q,m,wl,el,k)=>{const wr=new T.Vector3(...wl).applyMatrix4(m),e=m.elements,ax=new T.Vector3(e[4*k.i]*k.s,e[4*k.i+1]*k.s,e[4*k.i+2]*k.s).normalize();const d=new T.Vector3(...el).sub(wr);const L=cl(d.length(),.24,.36);d.normalize();const an=Math.acos(cl(d.dot(ax),-1,1)),mx=20*R;if(an>mx){d.lerp(ax,1-mx/an).normalize();let g=0;while(Math.acos(cl(d.dot(ax),-1,1))>mx+.01&&g++<8)d.lerp(ax,.15).normalize();}this.bend=Math.max(this.bend||0,Math.acos(cl(d.dot(ax),-1,1))/R);const up=new T.Vector3(0,1,0),x=up.clone().cross(d).normalize(),y=d.clone().cross(x);const M2=new T.Matrix4().makeBasis(x,y,d.multiplyScalar(L/.30));M2.setPosition(wr);this.set(q,M2);};
+  const arm=(q,m,wl,el,k)=>{const wr=new T.Vector3(...wl).applyMatrix4(m),e=m.elements,ax=new T.Vector3(e[4*k.i]*k.s,e[4*k.i+1]*k.s,e[4*k.i+2]*k.s).normalize();const d=new T.Vector3(...el).sub(wr);const L=cl(d.length(),.24,.36);d.normalize();const an=Math.acos(cl(d.dot(ax),-1,1)),mx=20*R;if(an>mx){d.lerp(ax,1-mx/an).normalize();let g=0;while(Math.acos(cl(d.dot(ax),-1,1))>mx+.01&&g++<8)d.lerp(ax,.15).normalize();}this.bend=Math.max(this.bend||0,Math.acos(cl(d.dot(ax),-1,1))/R);const up=new T.Vector3(0,1,0),x=up.clone().cross(d).normalize(),y=d.clone().cross(x);const M2=new T.Matrix4().makeBasis(x.multiplyScalar(.82),y.multiplyScalar(.82),d.multiplyScalar(L/.30));M2.setPosition(wr);this.set(q,M2);};
   // hand on the rim: free to turn about the rim itself, so it always faces its own elbow
   const grip=(ang,el)=>{
    const f=rim(ang);
@@ -143,8 +211,8 @@ export class Cabin{
    const pr=V(),qr=new T.Quaternion(),ss=V(),pk=V(),qk=new T.Quaternion();r.decompose(pr,qr,ss);k.decompose(pk,qk,ss);const e_=r.elements,f_=k.elements;const X=(e,x,z)=>V(e[0]*x+e[8]*z,e[1]*x+e[9]*z,e[2]*x+e[10]*z);
    // way points: rim, clear of the rim, above the knob, knob
    const a1=pr.clone().add(X(e_,.085,.030)),a2=pk.clone().add(X(f_,.075,.030));const u=rc,w1=sm(0,.30,u),w2=sm(.22,.78,u),w3=sm(.72,1,u);const P=pr.clone().lerp(a1,w1);P.lerp(a2,w2);P.lerp(pk,w3);P.y+=.052*w1*(1-w3)+.030*Math.sin(Math.PI*w2)*(1-w3);
-   qr.slerp(qk,sm(.15,.75,u));const m=new T.Matrix4().compose(P,qr,V(1,1,1));this.set(p.handR,m);const x2=sm(.25,.60,u),y2=sm(0,.22,u)*(1-sm(.84,1,u));p.handR.material.uniforms.m2.value.set(x2,y2);const wl=[0,1,2].map(i=>mix(mix(this.rimWrist[i],H.wb[i],x2),H.wb[i],y2));arm(p.slR,m,wl,[mix(El.r[0],ek.x,rc),mix(El.r[1],ek.y,rc)+.085*Math.sin(Math.PI*Math.pow(rc,.6)),mix(El.r[2],ek.z,rc)],{i:2,s:1});}
-  {const l=grip(left,El.l).multiply(new T.Matrix4().makeScale(1,-1,1));this.set(p.handL,l);arm(p.slL,l,this.rimWrist,El.l,{i:2,s:1});}
+   qr.slerp(qk,sm(.15,.75,u));const m=new T.Matrix4().compose(P,qr,V(1,1,1));this.set(p.handR,m);const x2=sm(.25,.60,u),y2=sm(0,.22,u)*(1-sm(.84,1,u));p.handR.material.uniforms.m2.value.set(x2,y2);const wl=[0,1,2].map(i=>mix(mix(this.rimWrist[i],this.shiftWrist[i],x2),this.shiftWrist[i],y2));p.handR.material.uniforms.wrist.value.fromArray(wl);arm(p.slR,m,wl,[mix(El.r[0],ek.x,rc),mix(El.r[1],ek.y,rc)+.085*Math.sin(Math.PI*Math.pow(rc,.6)),mix(El.r[2],ek.z,rc)],{i:2,s:1});}
+  {const l=grip(left,El.l).multiply(new T.Matrix4().makeScale(1,-1,1));this.set(p.handL,l);p.handL.material.uniforms.wrist.value.fromArray(this.rimWrist);arm(p.slL,l,this.rimWrist,El.l,{i:2,s:1});}
   // the charm swings with the car
   const q=this.pen,k=o.dt>0?Math.min(o.dt,.03):0;q.vx+=(-o.ay*.9-q.x*78-q.vx*1.3)*k;q.vz+=(o.ax*.9-q.z*78-q.vz*1.3)*k;q.x=cl(q.x+q.vx*k,-1,1);q.z=cl(q.z+q.vz*k,-1,1);this.set(p.charm,new T.Matrix4().makeTranslation(...H.mc).multiply(A.makeRotationFromEuler(new T.Euler(q.z,q.x*.6,q.x,'YXZ'))));for(const n of['shell','face','pod','mir','dm','bonnet','wiper'])if(!p[n].userData.k){p[n].userData.k=1;this.set(p[n],new T.Matrix4());}}
  /** place the cabin: m = matrix of its origin in the world */
