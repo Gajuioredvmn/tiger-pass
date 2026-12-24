@@ -34,8 +34,8 @@ export class Auto{
 }
 export const LEVELS=[
  {id:0,n:'在地快手',c:.68,pw:.85,react:.16,late:.0,nerve:.55,shift:.25,launch:.80,err:1.25,hook:0,drift:.6,ang:.46,tune:{}},
- {id:1,n:'山路老手',c:.90,pw:.97,react:.12,late:.35,nerve:.75,shift:.65,launch:.93,err:1.0,hook:0,drift:.8,ang:.42,tune:{weight:1}},
- {id:2,n:'虎口山主',c:.95,pw:1,react:.08,late:.7,nerve:.92,shift:.95,launch:1,err:.72,hook:1,drift:.75,ang:.30,tw:.45,tune:{tire:1,engine:1,weight:1,aero:1}},
+ {id:1,n:'山路老手',c:.90,pw:.97,react:.12,late:.35,nerve:.75,shift:.65,launch:.93,err:1.0,hook:0,drift:.8,ang:.42,tw:.32,tune:{weight:1}},
+ {id:2,n:'虎口山主',c:.95,pw:1,react:.08,late:.7,nerve:.92,shift:.95,launch:1,err:.72,hook:1,drift:.75,ang:.30,tw:.56,tune:{tire:1,engine:1,weight:1,aero:1}},
 ];
 export class Driver{
  constructor(car,line,lv,seed=7){this.c=car;this.line=line;this.lv=lv;this.sd=seed;this.auto=new Auto();if(lv.hook)line=line.hooked(car);this.line=line;this.V=line.profile(car.sp,1);this.I={st:0,thr:0,brk:0,hb:0};this.off=0;this.offT=0;this.nerve=1;this.press=0;this.mist=null;this.mistT=0;this.block=0;this.cool=6;this.gain=1;this.t=0;this.state='line';this.side=0;this.say=[];this.thrF=0;this.brkF=0;this.stF=0;this.dr=null;car.asst={abs:1,steer:.95,spin:.9,line:0,tc:0,auto:1,al:1,arc:1,mag:0,grd:0,tw:lv.tw||0};

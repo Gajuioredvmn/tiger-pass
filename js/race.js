@@ -2,9 +2,9 @@
 import {Car,collide,wrap} from './sim.js';import {Driver,Auto,LEVELS} from './ai.js';import {buildSpec} from './cars.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v;export const DT=1/240;
 export const MODES={ // nobody drives for you: these only keep the tyres and the tail in check. Steering, throttle and brake are always the player's own
- easy:{n:'新手',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.85,lim:1,ga:1.4,nm:.14,wl:.75,fl:.68,bt:2.4},auto:true,autoThr:false,cue:1},
- normal:{n:'標準',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.72,lim:.95,ga:1.6,nm:.20,wl:1,fl:.60,bt:3},auto:true,autoThr:false,cue:1},
- expert:{n:'高手',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:0,arc:1,mag:0,lim:.5,nm:.30,gx:1.06,/* nobody holds your hand, and the car gives everything it has */wl:1.3,fl:.48,bt:3.2},auto:false,autoThr:false,cue:0},
+ easy:{n:'新手',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.85,lim:1,ga:1.4,nm:.14,wl:.75,fl:.68,bt:2.4,bh:1.1},auto:true,autoThr:false,cue:1},
+ normal:{n:'標準',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.72,lim:.95,ga:1.6,nm:.20,wl:1,fl:.60,bt:3,bh:1},auto:true,autoThr:false,cue:1},
+ expert:{n:'高手',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:0,arc:1,mag:0,lim:.5,nm:.30,gx:1.06,/* nobody holds your hand, and the car gives everything it has */wl:1.3,fl:.48,bt:3.2,bh:.62},auto:false,autoThr:false,cue:0},
 };
 export class Race{
  constructor(track,line,o){this.t=track;this.line=line;this.o=o;const sp=buildSpec(o.car,o.tune);sp.brkA=.50;/* a thumb's brake is gentler than the rival's foot: the braking marks lie further out */this.p=new Car(sp,track);Object.assign(this.p.asst,o.asst||MODES[o.mode||'normal'].asst);this.auto=new Auto(.14);this.autoGear=o.auto??MODES[o.mode||'normal'].auto;
@@ -25,13 +25,16 @@ export class Race{
   if(A.brk>0&&this.phase==='race'){const v=p.spd,vs=this.t.at(this.vSafe,p.s+v*.32);const over=v-vs*1.02;if(over>0)Q.brk=Math.max(Q.brk,cl(over*.16*A.brk,0,.75));if(Q.brk>.1&&I.brk<.05)Q.thr=0;}
   if(this.time<1.6&&this.launchQ===2)Q.thr=Math.min(Q.thr,1);
   if(this.phase==='race'&&I.thr<.05&&p.spd<2.4)Q.brk=Math.max(Q.brk,.4);// no gas, no go: it stands where you leave it
-  if(this.phase==='after'&&this.fin[0]){Q.thr=0;Q.brk=p.s>this.t.L-70?1:.28;Q.hb=0;p.asst.line=1;/* the race is over and the film runs: now, and only now, the car keeps to the road by itself */{const v=Math.max(p.spd,4),cap=Math.min(p.sp.aM*9.81/v,v/4.6),s=p.s+v*.3;Q.st=cl((v*this.t.at(this.t.k,s)-wrap(p.psi-this.t.th_(s))*2.4-cl(p.d,-2,2)*.25)/cap,-.7,.7);}if(p.spd<1)Q.hold=true;}
+  if(this.phase==='after'){if(this.fin[0]){Q.thr=0;Q.brk=p.s>this.t.L-70?1:.28;}else{/* the other one is home already: roll down after him */const v=p.spd,w=this.t.at(this.vSafe,p.s+v*.9)*.72;Q.thr=cl((w-v)*.25,0,.6);Q.brk=cl((v-w*1.06)*.12,0,.5);}Q.hb=0;p.asst.line=1;/* the race is over and the film runs: now, and only now, the car keeps to the road by itself */{const v=Math.max(p.spd,4),cap=Math.min(p.sp.aM*9.81/v,v/4.6),s=p.s+v*.3;Q.st=cl((v*this.t.at(this.t.k,s)-wrap(p.psi-this.t.th_(s))*2.4-cl(p.d,-2,2)*.25)/cap,-.7,.7);}if(p.spd<1)Q.hold=true;}
   if((this.autoGear||this.phase==='after')&&!(p.wait>0)&&!p.hs){const g=this.auto.step(dt,p,Q.thr,Q.brk);if(g)p.shift(g,false);}
   const ps=p.s;p.step(dt,Q);
   // ---- rival -----
   this.strategy(dt);let J;if(this.phase==='after'&&this.fin[1]){J=this.endI||(this.endI={st:0,thr:0,brk:.28,hb:0});r.asst.line=1;J.brk=r.s>this.t.L-90?1:.28;const g=this.ai.auto.step(dt,r,0,J.brk);if(g)r.shift(g,false);if(r.spd<1)J.hold=true;}else J=this.ai.step(dt,p);r.step(dt,J);
   // ---- contact -----
-  const h=collide(p,r);this.hT=(this.hT||0)-dt;if(h&&h.v>.30&&(this.hT<=0||h.v>1.5+(this.hV||0))){this.stat.hits++;this.emit('hit',h);this.hT=.28;this.hV=h.v;}
+  const v0=Math.hypot(p.vx,p.vz),h=collide(p,r);
+  // the player is nudged, not stopped: half of what the knock took comes off, and over half a second
+  if(h&&h.v>.3&&p.asst.lim>0){const v1=Math.hypot(p.vx,p.vz),l=v0-v1;if(l>.15&&v1>1){const k=v0*.995/v1;p.vx*=k;p.vz*=k;p.ease(v0*.995,v0-Math.min(7,l*.5));}}
+this.hT=(this.hT||0)-dt;if(h&&h.v>.30&&(this.hT<=0||h.v>1.5+(this.hV||0))){this.stat.hits++;this.emit('hit',h);this.hT=.28;this.hV=h.v;}
   // ---- slipstream -----
   for(const[a,b]of[[p,r],[r,p]]){const ds=b.s-a.s,dd=Math.abs(b.d-a.d);const q=ds>3&&ds<34&&dd<1.5&&a.spd>16?(1-(ds-3)/31)*(1-dd/1.5):0;a.draft+=(Math.min(1,q*1.5)-a.draft)*Math.min(1,dt*2.5);}
   this.score(dt,I,ps);this.rescue(dt,I);return this.flush();}

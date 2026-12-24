@@ -8,7 +8,7 @@ export const wrap=a=>{while(a>PI)a-=2*PI;while(a<-PI)a+=2*PI;return a;};
 export const ARC={path:12,glide:5.2,nose:21,ang:9.5,rMin:4.6,lean:.17,pull:.30,ebrk:.62,sw:1,w0:.02,burn:.88,bite:2.4};
 export const OUT={fx:0,fy:0,Tb:[0,0,0,0]};
 export function arcReset(C){Object.assign(C,{r:0,rw:0,rf:0,bT:0,bV:0,kd:0,kk:0,ks:1,k1:1,kT:9,fT:9,fd:0,ws:0,wd:0,hot:0,over:0,
- /* the player's: */crT:0,crK:1,yk:0,vb:99,bm:0,bs:0,sT:9,sS:1,bi:1,bkT:0,bkA:9,lfA:9,shA:9,pwT:0,sv:0,s1:0,lamp:0,lampT:0,exT:0,exK:0,gl:0,brn:0,bc:0});}
+ /* the player's: */crT:0,crK:1,yk:0,vb:99,bm:0,bs:0,sT:9,sS:1,bi:1,bkT:0,bkA:9,lfA:9,shA:9,pwT:0,sv:0,s1:0,lamp:0,lampT:0,exT:0,exK:0,gl:0,brn:0,bc:0,ov:0,nd:0,cv:0,ct:0,cr:0,ta0:0});}
 /** engine, clutch, gears and what the driven wheels push with; the same for both cars.
  *  sing: how much higher a sliding tail lets the revs run; keep: the share of the push that reaches the road */
 export function motor(C,dt,I,V,load,sing,keep){const p=C.sp,e=p.eng,awd=p.drive==='AWD',m=p.m;

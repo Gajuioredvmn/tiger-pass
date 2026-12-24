@@ -19,6 +19,8 @@ export const DR={rMin:4.6,
  bi:.42,bt:.62,        // right after it the tyres hold this much: the car carries straight on, sideways, and takes this long to bite again (s)
  wf:.42,net:.9,        // what rubbing along a barrier costs; how much harder the tyres dig in when the car would leave the road (not for one that came in far too fast)
  br0:.55,br1:1.0,brS:.22,brO:.60,brL:.62,ebrk:.62,// brakes at 60 and at 160 km/h (g); what is left of them sliding round a bend, coming in too fast, and sliding down a straight; engine braking
+ bh:2.4,bf:1.3,bv:1.10,bs:.45,   // late on the brake it bites as hard as the bend ahead asks for: up to this (g), with so much in hand; how much faster than the bend it lets go again; what is left of it below that
+ hx:1.1,hs:7,h0:1.02,h1:1.45,hb:.6,// too fast for the bend and sliding: how much harder the car comes round, what that costs (m/s2), from what speed on, fully at, and how much of it there is with the brake let go
  c0:.7,c1:1.8,c2:3,ck:1.5,cm:6.5,// what a slide costs (m/s2): any, wide, nearly sideways; for each m/s too fast for the bend, at most
  x1:1.8,x2:4,xt:1.5, // the push out of the bend after a slide, teal lamp and gold (m/s2), and how long the gold one lasts (s)
  sing:.15};
@@ -58,6 +60,8 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  const sr=su===0?.84:su===2?1.16:1;if(back)C.r*=Math.max(0,1-dt*8);else C.r+=(cl(r,-4.4,4.4)-C.r)*Math.min(1,dt*(Math.abs(r)<Math.abs(C.r)&&r*C.r>=0?DR.yr:DR.yl)*sr);
  // ---- the mass follows ------------------------------------------------------------------------------------------------
  const sg=sl<0?-1:1,x=b/DR.b1;let aL=mix(aG*Math.min(1,b/DR.b0),aS*(x<1?x*(1.45-.45*x*x):1)*(1-(1-DR.bi)*(1-sm(.08,DR.bt,C.kT))*C.bi),K)+K*.6*Math.max(0,C.fd/m)*Math.sin(b);
+ // too fast for this bend, wheel in and tail out: the slide itself takes the speed off and brings the car round
+ const ov=C.ov=A.lim*K*C.bm*sm(DR.h0,DR.h1,V/vb)*sm(.08,.30,b)*(sl*ss>0?1:0)*mix(DR.hb,1,sm(.1,.7,C.brk));aL*=1+DR.hx*ov;
  // the edge of the road: sliding tyres dig in a little harder on the way out, and let it run a little on the way in
  if(A.lim>0&&V>5&&K>.05){const he=wrap(hv-t.th_(S))*sg,d=sg>0?C.loc.d:-C.loc.d,T=.5,q=S+V*.30,ri=t.lim(q,sg>0)-d-p.W/2-.25,ro=t.lim(q,sg<0)+d-p.W/2-.30-p.L*.30*Math.sin(b),x1=V*Math.sin(he)*T+.5*(aL-V*V*t.at(t.k,S+V*.25)*sg)*T*T;
   C.bi+=(1-sm(.2,1.4,-x1-ro+.7)-C.bi)*Math.min(1,dt*12);if(x1>ri)aL*=1-A.lim*K*.9*sm(0,1,x1-ri);else if(-x1>ro)aL*=1+A.lim*K*DR.net*sm(0,1.2,-x1-ro)*(1-sm(1.04,1.22,V/vb));}
@@ -77,7 +81,11 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  // ---- push, brakes, and what a slide costs --------------------------------------------------------------------------------------------
  motor(C,dt,I,V,load,DR.sing*(1+.35*Math.sin(C.kT*17)*Math.exp(-C.kT*1.2))*C.kd*sm(.12,.30,b),1-.92*A.lim*Math.max(C.kd,.35*as)*C.bm*sm(-1,1.8,V-vb));
  const R=C.ratio(),thr=C.stun>0?0:C.thr,drag=.5*1.2*p.cda*(1-.42*C.draft)*V*V+.013*m*G,eb=C.hs||I.hold?0:(1-Math.min(1,thr*3))*(e.fric[0]+e.fric[1]*C.rpm)*R/p.Rw*DR.ebrk*(1-.9*C.kd)+(C.shBad>0?m*3:0);if(C.shBad>0)C.shBad-=dt;
- C.bkT=C.brk>.05?C.bkT+dt:0;const ab=(C.brk*(DR.br0+(DR.br1-DR.br0)*sm(17,44,V))*(.45+.55*sm(0,.32,C.bkT))+(C.hb||0)*.22)*G*Math.sqrt(1-(.50*load)**2)*(1-(1-mix(DR.brL,mix(DR.brS,DR.brO,sm(1.04,1.22,V/vb)),C.bm))*sm(.15,.6,C.kd));
- const scrub=V>3?.28*load*load*sm(12,30,V)*(1-K)+C.kd*(DR.c0*sm(.06,.20,b)+DR.c1*sm(.30,.80,b)+DR.c2*sm(.72,.95,b)+C.bm*sm(.08,.30,b)*Math.min(DR.cm,Math.max(0,V-vb)*DR.ck))+(rough>0?rough*2.4:0)+(C.gl>0?DR.wf*C.gl*sm(5,13,V)*(A.wl||1)*sm(0,5,V-C.floorV()):0):0;
+ C.bkT=C.brk>.05?C.bkT+dt:0;let bg=DR.br0+(DR.br1-DR.br0)*sm(17,44,V);
+ // the brake knows the bends ahead: pressed late it bites as hard as they ask for; once the car is slow enough for them it only holds, so nobody is parked in front of a bend
+ if(C.brk>.05&&A.bh>0&&V>6){let nd=-9,nr=0;for(let z=4;z<112;z+=4){const k=Math.abs(t.at(t.k,S+z));if(k<.007)continue;const q=aG*(DR.gs-(DR.gs-DR.gh)*sm(18,34,Math.sqrt(aG*1.25/k)))*.96/k*DR.bv*DR.bv,a=(V*V-q)/(2*Math.max(z-V*.10,3));if(a>nd)nd=a;if(k>.016&&z<V*1.1+14)nr=1;}
+  C.nd=nd;if(nd>0)bg=Math.max(bg,Math.min(A.bh*DR.bh,nd/G*DR.bf));else if(nr)bg*=mix(DR.bs,1,sm(1.6,2.8,C.bkT));}
+ const ab=(C.brk*bg*(.45+.55*sm(0,.26,C.bkT))+(C.hb||0)*.22)*G*Math.sqrt(1-(.50*load)**2)*(1-(1-mix(DR.brL,mix(DR.brS,DR.brO,sm(1.04,1.22,V/vb)),C.bm))*sm(.15,.6,C.kd));
+ const scrub=V>3?.28*load*load*sm(12,30,V)*(1-K)+C.kd*(DR.c0*sm(.06,.20,b)+DR.c1*sm(.30,.80,b)+DR.c2*sm(.72,.95,b)+C.bm*sm(.08,.30,b)*Math.min(DR.cm,Math.max(0,V-vb)*DR.ck))+DR.hs*ov+(rough>0?rough*2.4:0)+(C.gl>0?DR.wf*C.gl*sm(5,13,V)*(A.wl||1)*sm(0,5,V-C.floorV()):0):0;
  const lowK=sm(1.5,5.5,V);C.over=0;
  return roll(C,dt,I,{V,hv,back,ob:b,thr,aF:(C.fd*Math.cos(b)-drag-eb)/m+(C.exT>0&&thr>.5?[0,DR.x1,DR.x2][C.exK]*Math.min(1,C.exT*3):0),aB:ab+scrub,ag:gx*Math.cos(hv)+gz*Math.sin(hv),lowK,sp:.26*C.kd*thr*sm(.12,.30,b)});}
