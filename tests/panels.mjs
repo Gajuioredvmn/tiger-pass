@@ -67,3 +67,45 @@ for(const room of [[.245,.742],[.03,.97]]){
  c.brk=0
 }
 console.log('Cockpit grip, pedal placement and impact lettering OK')
+
+// The in-car instruments occupy the middle of the lower half. Check the
+// outer edges at full size, including the initial scale overshoot.
+for(const aspect of [1.55,16/9,2.16,2.4])for(const room of [[.245,.742],[.245,.822],[.03,.97]]){
+ panels.clear()
+ panels.asp=aspect
+ panels.room=room
+ for(const part of ['L','R','dial']){
+  const {poly}=panels.nook(g,part)
+  const [x,y]=panels.cx(poly)
+  if(part==='R'){
+   panels.punch({poly},'gear',1)
+   const caption=panels.fx.pop()
+   assert(caption.y>.66&&caption.y<y)
+   assert(Math.min(...poly.filter((_,i)=>i%2))>.65)
+  }else assert(Math.max(...poly.filter((_,i)=>i%2))<.81)
+  for(let j=0;j<8;j+=2){
+   const edge=x+(poly[j]-x)*1.16
+   assert(part==='R'?edge>.635:edge<.365)
+  }
+ }
+ for(const t of ['pass','passed']){
+  panels.clear()
+  panels.cool=2
+  panels.seq=[{kind:'set',fn:'selector'}]
+  panels.evPlay({t},g)
+  assert.equal(panels.seq[0].fn,'selector')
+  assert.equal(panels.fx[0].travel,'rush')
+  assert.equal(panels.fx[0].c,7)
+  assert.equal(panels.fx.some(f=>f.travel==='stamp'),t==='pass')
+  assert(panels.fx[0].impact)
+ }
+ panels.clear()
+ panels.cool=1
+ Object.assign(g.src[0],{driftT:.4,beta:-.34})
+ panels.step(.016,g)
+ assert.equal(panels.fx[0].travel,'skid')
+ assert.equal(panels.fx[0].impact,-1)
+ panels.step(.016,g)
+ assert.equal(panels.fx.length,1)
+}
+console.log('Gauge clearance and action lettering during cooldown OK')

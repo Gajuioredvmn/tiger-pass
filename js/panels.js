@@ -63,8 +63,8 @@ export class Panels{
  /** draw everything once while loading so nothing has to compile in the middle of a corner */
  warm(){const M=this.M,r=this.v.r;for(const k of['brake','slam']){const S=FT[k];Object.assign(M.D,S.D(.1,{a0:-1,a1:1,b0:0,b1:0}));M.shoot(S.set,S.c(0));M.tile(0);}this.cp.uniforms.rc.value.set(0,0,1,1/3);r.setRenderTarget(M.atlas);r.render(this.cs,M.qc);this.lm.uniforms.k.value.set(.5,0,.5,.5);r.setRenderTarget(null);r.render(this.ls,M.qc);M.draw([{tile:0,poly:[0,0,9,0,9,9,0,9]},{tile:0,poly:[0,0,9,0,9,9,0,9],dial:{rpm:3000,max:9000,red:1,tgt:5000},tail:[40,30]}],100,60);const q=this.sq[0];q.visible=true;r.setRenderTarget(null);r.render(this.ss,M.qc);q.visible=false;}
  /** leave no trace: panels gone, and the car gets its lever back */
- clear(){const H=this.heel;if(H&&H.c){H.c.wait=0;if(H.c.hs){if(H.c.hs.auto)H.c.hs=null;else H.c.hs.go=1;}}this.heel=null;this.pend=null;this.q=[];this.seq.length=0;this.fx.length=0;this.free=[0,1,2,3,4,5,6,7,8];this.line=0;this.busy=false;this.tk=1;this.top=0;this.cool=0;this.slideTime=0;this.preview=null;this.brakeCool=0;this.braking=false;this.bk=0;}
- word(k,x,y,s,rot=0,o={}){this.fx.push({c:W_[k],x,y,s,rot,impact:o.impact||0,t:-(o.delay||0),life:o.life||.62,keep:o.keep,f:o.f,at:o.at});}
+ clear(){const H=this.heel;if(H&&H.c){H.c.wait=0;if(H.c.hs){if(H.c.hs.auto)H.c.hs=null;else H.c.hs.go=1;}}this.heel=null;this.pend=null;this.q=[];this.seq.length=0;this.fx.length=0;this.free=[0,1,2,3,4,5,6,7,8];this.line=0;this.busy=false;this.tk=1;this.top=0;this.cool=0;this.slideTime=0;this.preview=null;this.brakeCool=0;this.braking=false;this.sq_=0;this.bk=0;}
+ word(k,x,y,s,rot=0,o={}){this.fx.push({c:W_[k],x,y,s,rot,impact:o.impact||0,travel:o.travel,t:-(o.delay||0),life:o.life||.62,keep:o.keep,f:o.f,at:o.at});}
  add(o){if(!this.free.length)return null;const p={t:-(o.delay||0),life:9,live:.16,seed:(this.k++*37)%101,tile:o.big?0:this.free.shift(),shot:0,flash:.7,...o};this.seq.push(p);return p;}
  drop(){for(const p of this.seq)if(!p.big)this.free.push(p.tile);this.seq.length=0;this.fx=this.fx.filter(q=>q.keep);this.top=this.left=0;}
  at(t,f){this.q.push([this.t+t,f]);this.q.sort((x,y)=>x[0]-y[0]);}
@@ -73,24 +73,29 @@ export class Panels{
  beat(min){const c=this.g&&this.g.clock&&this.g.clock();const h=c?c.h:.1923;let t=c?c.t:.3846;while(t<min)t+=2*h;while(t-2*h>=min)t-=2*h;return[t,h];}
  half(min){const[b,h]=this.beat(0);let t=b%h;while(t<min)t+=h;return[t,h];}
  // ---- places -----------------------------------------------------------------------------------------------------------------
- // points inside the cabin, seen from the driver's eye (x right, y up, -z ahead)
- static IN={dial:[0,-.274,-.667]};
  proj(P){const c=this.v.cam,v=this._pv||(this._pv=new T.Vector4());v.set(P.x,P.y,P.z,1).applyMatrix4(c.matrixWorldInverse).applyMatrix4(c.projectionMatrix);return v.w>.02?[v.x/v.w*.5+.5,.5-v.y/v.w*.5]:null;}
  cab(q){const e=this.v.cabin.U.uCab.value.elements;return this.proj({x:e[0]*q[0]+e[4]*q[1]+e[8]*q[2]+e[12],y:e[1]*q[0]+e[5]*q[1]+e[9]*q[2]+e[13],z:e[2]*q[0]+e[6]*q[1]+e[10]*q[2]+e[14]});}
  car(c,x,y,z){return this.proj(local(c,x,y,z));}
  cx(p){return[(p[0]+p[2]+p[4]+p[6])/4,(p[1]+p[3]+p[5]+p[7])/4];}
  /** the four corners of the mirror glass on screen: the rival's eyes look out of it */
  glass(){const m=this._gm||(this._gm=[[-.110,.0245],[.110,.0245],[.110,-.0245],[-.110,-.0245]].map(([x,y])=>new T.Vector3(x,y,.002).applyEuler(new T.Euler(7*Math.PI/180,-19*Math.PI/180,0,'YXZ')).add(new T.Vector3(.300,.128,-.560))));const P=m.map(q=>this.cab([q.x,q.y,q.z]));return P.every(q=>q&&q[0]>-.05&&q[0]<1.05)?P.flat():null;}
- /** driving: a thumb-size panel in a place that hides nothing. From the seat that is the dash, below the glass: left foot on the
-     left, right foot and shift hand on the right, the needle straight out of its own dial. From outside it is the tarmac beside
-     the driver's door. Never the road, the rival, or a button (this.room = the free stretch between the controls). */
- nook(g,part){const n=this.n++,k=(n&1?1:-1)*.007,as=this.asp||2.16,q=2.164/as,[r0,r1]=this.room;const box=(cx,cy,hw,hh)=>[cx-hw+k,cy-hh+.008,cx+hw+k,cy-hh-.006,cx+hw-k,cy+hh-.004,cx-hw-k,cy+hh+.006];
-  if(g.cam.mode==='cockpit'||part==='R'||part==='L'){if(part==='dial'){const A=this.cab(Panels.IN.dial)||[.5,.77],hh=.178,hw=hh/as;const cx=cl(A[0],r0+hw+.004,r1-hw-.004),cy=cl(A[1],.765,.812);return{poly:[cx-hw,cy-hh,cx+hw,cy-hh,cx+hw,cy+hh,cx-hw,cy+hh],round:1,grow:A};}
-   const hw=.086*q,hh=.178;const cx={L:r0+hw+.012,M:Math.min(.640,r1-hw-.012),R:Math.min(.745,r1-hw-.012)}[part];return{poly:box(cx,.804,hw,hh),grow:[cx,1.05]};}
-  const c=g.src[0],hw=.078*q,hh=.152;const a=this.car(c,-2.15,.45,-.92),b=this.car(c,1.7,.45,-.92);const xl=Math.min(a?a[0]:.40,b?b[0]:.40);const hood=g.cam.mode==='hood';const cx=hood?r0+hw+.012:Math.max(r0+hw+.008,Math.min(xl-.020-hw,.62)),cy=hood?.80:.738;return{poly:box(cx,cy,hw,hh),tail:hood?null:()=>this.car(c,-1.25,.92,-.58)};}
- /** hard cut to one small panel; w = [word, x, y (panel units from its centre), size of the word on screen, tilt] */
- flash(part,o,w){const g=this.g;this.drop();this.left=part==='L'?1:0;/* the speed stands there when you sit inside: it makes way */const p=this.add({...o,...this.nook(g,part)});if(!p)return null;g.emit('ev',{t:'cut',k:o.snd||(w?w[0]:o.kind),w:0});if(w)this.tag(p.poly,w,{life:9});return p;}
- tag(P,w,o){const q=2.164/(this.asp||2.164),S=w[3]*q,hh=S*.20*(this.asp||2.164);const c=this.cx(P),W=P[2]-P[0],H=P[5]-P[1];this.word(w[0],cl(c[0]+w[1]*W,S*.42,1-S*.42),Math.min(.99-hh,c[1]+w[2]*H),S,w[4]||0,{delay:.02,...o});}
+ // Reserve the centre for the real gauges, and the bottom for speed and pedals.
+ // The short inward edges keep the panel clear of the wheel even on entry.
+ nook(g,part){
+  const side=part==='R'?1:-1,as=this.asp||2.16;
+  const [lo,hi]=this.room,hw=Math.min(.044,.101/as),hh=Math.min(.108,hw*as);
+  const x=side<0?Math.max(.145,lo+hw+.005):Math.min(.855,hi-hw-.005);
+  // Speed is low on the left. On the right sit three high auxiliary gauges.
+  const y=g.cam.mode==='cockpit'?(side>0?.815:.685):.54;
+  const poly=[];
+  for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+   if(part==='dial')poly.push(x+hw*u,y+hh*v);
+   else poly.push(x+hw*(u-side*.075*v),y+hh*(v*(u===side?1:.80)+side*.09*u));
+  }
+  return{poly,grow:[x,y+.095],round:part==='dial'};
+ }
+ /** Live cut-ins share the same two positions as the paired shift panels. */
+ flash(part,o,w){const g=this.g;this.drop();const p=this.add({...o,...this.nook(g,part)});if(!p)return null;g.emit('ev',{t:'cut',k:o.snd||(w?w[0]:o.kind),w:0});if(w)this.punch(p,w[0],part==='R'?1:-1,.02);return p;}
  // ---- heel and toe while driving ----------------------------------------------------------------------------------------------------
  // It runs in real time, spread over the braking zone, because that is where a driver does it:
  //   brake . . | clutch | neutral | blip , needle . . | clutch | GEAR . . |  the road  | throttle . .
@@ -104,9 +109,24 @@ export class Panels{
   }
  }
  punch(p,key,side,delay=0){
-  const [x,y]=this.cx(p.poly),size=Math.min(.20, .41/(this.asp||2.16),(this.room[1]-this.room[0])*.36);
-  const pad=size*.69;
-  this.word(key,cl(x,this.room[0]+pad,this.room[1]-pad),y-.129,size,-.16*side,{delay,impact:side,life:.38});
+  const [x,y]=this.cx(p.poly),size=Math.min(.128,.28/(this.asp||2.16));
+  const offset=side>0&&this.room[1]<.80?-.003:side*.015;
+  this.word(key,x+offset,y-.124,size,-.18*side,{delay,impact:side,life:.38});
+ }
+ // The tyre noise judders across the outside of the turn. A passing car
+ // sweeps the lettering out toward the side occupied by the rival.
+ actionWord(g,action,film=false){
+  const slide=action==='slide',side=Math.sign(slide?g.src[0].beta:g.src[1].d-g.src[0].d)||1;
+  const key=slide?'squeal':'whoosh';
+  const travel=slide?'skid':'rush';
+  if(!film)this.fx=this.fx.filter(w=>!w.travel);
+  this.word(key,film?.68:.5+side*.274,film?.72:.39,
+   film?.32:Math.min(.205,.435/(this.asp||2.16)),side*(slide?-.26:.14),
+   {travel,impact:side,keep:!film,delay:film?(slide?.31:.72):.035,life:slide?(film?.93:.71):.45});
+  if(action==='pass'){
+   this.word('pass',film?.68:.5+side*.277,film?.72:.38,film?.28:.171,-side*.19,
+    {travel:'stamp',impact:side,keep:!film,delay:film?1.17:.485,life:film?.50:.34});
+  }
  }
  gripShift(g,e){
   if(!e.heel&&this.on===2&&g.src[0].spd>9)this.spread(g,'shift',e);
@@ -123,10 +143,10 @@ export class Panels{
   if(!full){H.neu=1;go();if(fp)this.needle(g,1);else this.S('R','yank',['click',-.30,.32,.108,-.08]);}
   else{const[t,h]=this.half(.16);this.S('L','clutch',['stomp',-.30,.32,.112,-.07]);this.at(t,on(()=>{H.neu=1;this.S('R','yank',['click',-.30,.32,.108,-.08]);}));this.at(t+h,on(()=>{go();if(fp)this.needle(g,1);else this.S('M','toe',['boom',.30,.32,.122,.05],{live:.3});}));}// the needle is up from the first revolution: there has to be time to read it
   this.cool=Math.max(this.cool,full?6:3);}
- needle(g,w){const p=this.flash('dial',{kind:'dial',live:9,snd:w?'boom':'needle'},w?['boom',.50,.30,.105,.05]:null);if(p)p.stick=()=>this.nook(g,'dial').poly;}// stays on its own dial while the head turns
+ needle(g,w){const p=this.flash('dial',{kind:'dial',live:9,snd:w?'boom':'needle'},w?['boom']:null);if(p)p.stick=()=>this.nook(g,'dial').poly;}
  /** let go: clutch, and the gear goes home on the next half beat */
  release(g,e){const H=this.heel;if(!H||H.ph)return;H.q=e.q;if(H.short){this.slam(g);return;}H.ph=1;this.q.length=0;const[t]=this.half(.13);this.S('L','clutch2',['stomp',-.30,.32,.116,-.07]);this.at(t,()=>{if(this.heel===H)this.slam(g);});}
- slam(g,own){const H=this.heel,c=H.c;H.ph=1;this.q.length=0;if(own&&c.hs)c.heel(false);c.wait=own?.8:0;this.S('R','slam',['gear',-.10,.33,.158,-.05],{live:.2});if(H.q===2){const fp=g.cam.mode==='cockpit';this.shout('match',.215,fp?{x:.36,y:.90}:{y:.945});}const[,h]=this.beat(0);const[t]=this.half(h*1.6);this.at(t,()=>{if(this.heel!==H)return;H.ph=2;H.wait=2.2;this.drop();});}
+ slam(g,own){const H=this.heel,c=H.c;H.ph=1;this.q.length=0;if(own&&c.hs)c.heel(false);c.wait=own?.8:0;this.S('R','slam',['gear',-.10,.33,.158,-.05],{live:.2});if(H.q===2){const fp=g.cam.mode==='cockpit';this.shout('match',.17,fp?{x:.24,y:.39}:{y:.945});}const[,h]=this.beat(0);const[t]=this.half(h*1.6);this.at(t,()=>{if(this.heel!==H)return;H.ph=2;H.wait=2.2;this.drop();});}
  gas(g){const H=this.heel;if(!H||H.ph===3)return;H.ph=3;const c=H.c;this.S('M','gas',['roar',.10,.33,.168,-.05]);if(g.cam.mode!=='cockpit')this.word('roar',.5,.93,.170,-.04,{life:.7,keep:1,at:()=>{const p=this.car(c,-2.35,.10,-.25);return p&&[p[0],Math.min(.935,p[1]+.055)];}});this.line=.42;this.lseed=this.k;const[t]=this.half(.34);this.at(t,()=>{if(this.heel===H)this.heel=null;this.drop();});}
  /** a short caption low in the picture: under the car, or on the dash */
  shout(k,s,o={}){const fp=this.g.cam.mode==='cockpit';this.word(k,o.x??(fp||this.room[1]>.9?.5:.425),o.y??(fp?.90:.905),s*(2.164/(this.asp||2.164)),-.03,{life:.95,delay:.04,keep:1,...o});}
@@ -174,22 +194,23 @@ export class Panels{
    this.busy=true;
   }else{
    // Keep the road centre, touch pedals and steering buttons unobstructed.
-   const x=this.room[0]+.008;
+   const left=this.nook(g,'L').poly,right=this.nook(g,'R').poly;
    if(shift){
-    const r=this.room[1]-.012;
-    put(stick,[r-.174,.60,r,.63,r,.96,r-.151,.92],0,.45,0,1);
+    put(stick,right,0,.105,0,1);
     if(this.on===2){
-     put(clutch,[x,.64,x+.17,.59,x+.148,.93,x,.95],0,.46,0,-1);
+     put(clutch,left,0,.14,0,-1);
      this.punch(this.seq[1],e.dir<0?'brake':'stomp',-1,.05);
     }
     if(seated)this.seq[0].caption='gear';
     else this.punch(this.seq[0],'gear',1,.32);
-   }else put(slide?wheel:front,[x,.64,x+.19,.59,x+.158,.93,x,.95],0,.46,0,1);
-   if(!shift&&this.on===2)put(eye,[.36,.02,.635,.02,.612,.153,.33,.184],0,-.23,.1,-1);
+   }else put(slide?wheel:front,s>0?right:left,0,.14,0,s);
+   if(!shift&&this.on===2)put(eye,[.174,.012,.408,.012,.388,.134,.155,.16],0,-.20,.1,-1);
   }
-  const word=shift?'gear':slide?'squeal':finish?'win':action==='passed'?'whoosh':'pass';
-  if(film&&shift)this.word(e.dir<0?'brake':'stomp',.185,.43,.24,.13,{impact:-1,delay:.16,life:.46});
-  if(film||!shift)this.word(word,film?.68:this.room[0]+.14,film?.72:.85,film?.32:.145,-.095,{impact:shift?1:0,delay:shift?.49:pass&&film?.72:film?.31:.1,life:life-(pass&&film?.78:shift?.49:.24)});
+  if(slide||pass)this.actionWord(g,action,film);
+  else if(film&&shift){
+   this.word(e.dir<0?'brake':'stomp',.185,.43,.24,.13,{impact:-1,delay:.16,life:.46});
+   this.word('gear',.68,.72,.32,-.095,{impact:1,delay:.49,life:.70});
+  }else if(finish)this.word('win',.68,.72,.32,-.095,{delay:.31,life:life-.24});
   this.line=film?.96:.62;this.lseed=this.k;
   this.cool=film?(shift?4:6):3.5;
   this.at(life,()=>{if(this.seq.some(p=>p.entry))this.drop();if(film){this.busy=false;this.tk=1;}});
@@ -197,7 +218,12 @@ export class Panels{
  }
  evPlay(e,g){const c=g.src[0],H=this.heel;if((e.t==='pass'||e.t==='passed')&&this.spread(g,e.t))return;
   if(!e.w&&e.t==='shift'&&g.cam.mode!=='cockpit')this.gripShift(g,e);
-  if(e.t==='pass'){this.shout('pass',.27);this.line=.5;this.lseed=this.k;this.eyes(g,2,.9,1);return;}if(e.t==='passed'){this.eyes(g,1,.8);return;}if(e.t==='crack'){this.eyes(g,2,.8);return;}if(e.w)return;
+  if(e.t==='pass'||e.t==='passed'){
+   this.actionWord(g,e.t);this.line=.55;this.lseed=this.k;
+   if(!this.seq.length)this.eyes(g,e.t==='pass'?2:1,.85,e.t==='pass');
+   return;
+  }
+  if(e.t==='crack'){this.eyes(g,2,.8);return;}if(e.w)return;
   if(e.t==='hold'){e.mute=1;if(H&&H.auto&&H.ph===0)return;if(H)this.quit();const full=this.cool<=0;if(c.hs&&full)c.hs.go=0;this.pend={from:e.from,to:e.to,t:0,full};}
   else if(e.t==='shift'&&e.dir<0&&H&&H.auto){if(H.ph===0)this.step_(g,{from:c.shFrom,to:c.shTo});}
   else if(e.t==='shift'&&e.dir<0){this.pend=null;if(H&&H.ph<2){e.mute=1;if(H.hold&&H.ph===0){if(!e.heel)H.short=1;this.release(g,e);}}}
@@ -212,11 +238,12 @@ export class Panels{
   if(c.brk<.28)this.braking=false;
   if(this.on===2&&!this.braking&&c.brk>.58&&c.spd>9&&!this.brakeCool&&!this.heel&&!this.pend&&!this.seq.length&&!this.q.length){
    this.braking=true;this.brakeCool=3;
-   const p=this.add({kind:'set',fn:'brake',...this.nook(g,'L'),live:.22,entry:[-.35,0],ink:-1,end:.55});
+   const p=this.add({kind:'set',fn:'brake',...this.nook(g,'L'),live:.22,entry:[0,.14],ink:-1,end:.55});
    this.punch(p,'brake',-1,.07);
   }
-  // sideways: the word comes off the tyre that is doing it
-  if(c.driftT>.30&&Math.abs(c.beta)>.32&&c.spd>9&&this.sq_<=0){this.sq_=6;if(!this.spread(g,'slide')){const s=Math.sign(c.beta);if(g.cam.mode==='cockpit'){const hw=.07;this.word('squeal',cl(this.room[1]-hw-.187,.47,.62),.915,.140,-.05,{life:.85,keep:1});}else this.word('squeal',.5,.8,.165,-.05,{life:.85,keep:1,at:()=>{const p=this.car(c,-1.35,.05,-.95*s);return p&&[cl(p[0]+(p[0]<.5?-.05:.05),.30,.53),Math.min(.92,p[1]+.03)];}});}
+  if(c.driftT>.24&&Math.abs(c.beta)>.26&&c.spd>9&&this.sq_<=0){
+   this.sq_=4;
+   if(!this.spread(g,'slide'))this.actionWord(g,'slide');
   }
   // he is right on your bumper: his eyes are in the mirror for a moment
   {const r=g.src[1],gap=c.s-r.s;this.nr=gap>2.5&&gap<9?(this.nr||0)+dt:0;this.mrT=Math.max(0,(this.mrT||0)-dt);if(this.nr>1.4&&this.mrT<=0&&g.cam.mode==='cockpit'&&!this.busy&&!this.seq.length&&this.glass()){this.mrT=22;this.eyes(g,1,.7,1);}}
@@ -350,6 +377,14 @@ export class Panels{
   if(L.length){r.setRenderTarget(null);const s=this.seq[0]&&(this.seq[0].big||g.state!=='race')?1:.62;M.draw(L,w,h,2.6*u*s,3.2*u*s);}
   let i=0;for(const f of this.fx){if(f.t<0||f.t>f.life||i>=8)continue;const q=this.sq[i++];q.visible=true;if(f.at){const P=f.at();if(P){f.x=P[0];f.y=P[1];}}const hit=f.impact,decay=Math.exp(-f.t*14),wave=Math.sin(61*f.t)*decay;
    q.material.uniforms.impact.value=hit;
-   const k=hit?1+.32*decay+.19*wave:f.t<.08?1.75-.75*(f.t/.08):1+.02*Math.sin(f.t*70)*Math.exp(-f.t*5);const S=f.s*w*k*(f.f?f.f():1),Hh=S*.5*(hit?1+.24*wave:1);const a=f.rot+(hit?hit*.14*wave:(f.t<.08?.12*(1-f.t/.08):0)),cs=Math.cos(a),sn=Math.sin(a);const A=q.geometry.attributes.position.array,V=q.geometry.attributes.uv.array;const x=(f.x+hit*.022*wave)*w,y=(f.y+Math.abs(hit)*.030*wave)*h;[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].forEach(([e,d],j)=>{const px=e*S,py=d*Hh;A[j*3]=x+px*cs-py*sn;A[j*3+1]=y+px*sn+py*cs;V[j*2]=((f.c%4)+(e+.5))/4;V[j*2+1]=(Math.floor(f.c/4)+(d+.5))/5;});q.geometry.attributes.position.needsUpdate=true;q.geometry.attributes.uv.needsUpdate=true;q.material.uniforms.scr.value.set(w,h);q.material.uniforms.a.value=f.t>f.life-.10?cl((f.life-f.t)/.10,0,1):1;}
+   const skid=f.travel==='skid',rush=f.travel==='rush',u=f.t/f.life;
+   const shake=skid?Math.sin(f.t*93)*(1-u):0;
+   const stretch=rush?1+.28*Math.sin(Math.PI*u):1+.105*shake;
+   const k=hit?1+(f.travel?.32:.17)*decay+.15*wave:
+    f.t<.08?1.75-.75*(f.t/.08):1+.02*Math.sin(f.t*70)*Math.exp(-f.t*5);
+   const S=f.s*w*k*(f.f?f.f():1)*stretch,Hh=S/stretch*.5*(hit?1+.24*wave:1);
+   const a=f.rot+.053*shake+(hit?hit*.14*wave:(f.t<.08?.12*(1-f.t/.08):0)),cs=Math.cos(a),sn=Math.sin(a);const A=q.geometry.attributes.position.array,V=q.geometry.attributes.uv.array;
+   const x=(f.x+hit*((f.travel?.014:.006)*wave+(rush?.122*eo(u)-.046:0)))*w,y=(f.y+.013*shake+(rush?.056*(u-.5):0)+Math.abs(hit)*.026*wave)*h;
+   [[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].forEach(([e,d],j)=>{const px=e*S,py=d*Hh;A[j*3]=x+px*cs-py*sn;A[j*3+1]=y+px*sn+py*cs;V[j*2]=((f.c%4)+(e+.5))/4;V[j*2+1]=(Math.floor(f.c/4)+(d+.5))/5;});q.geometry.attributes.position.needsUpdate=true;q.geometry.attributes.uv.needsUpdate=true;q.material.uniforms.scr.value.set(w,h);q.material.uniforms.a.value=f.t>f.life-.10?cl((f.life-f.t)/.10,0,1):1;}
   for(let j=i;j<8;j++)this.sq[j].visible=false;if(i){r.setRenderTarget(null);r.render(this.ss,M.qc);}}
 }
