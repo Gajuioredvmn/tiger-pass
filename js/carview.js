@@ -186,6 +186,12 @@ export function carMaterials(sh,tex){
     c+=vec3(.65,.84,1.)*(.045*cut+.25*glint+uLamp.y*.19);
    }vec3 tint=vec3(.004,.012,.020);
    if(vM==4){
+     // The rear interface of laminated glass picks up a softer, slightly
+     // displaced image. Increase absorption along the longer grazing path.
+     float rim=pow(1.-sat(nv),3.);
+     vec3 rear=normalize(R+.016*(N-R*dot(N,R)));
+     c+=env(rear,.105)*(.037+.105*rim)*vec3(.72,.91,1.);
+     al+=.12*rim;
      float horizon=1.-smoothstep(.0,.15,abs(R.y-.12));
      c+=vec3(.085,.15,.22)*(.25+horizon)*(.48+F)*(1.-.73*uNight);
      float upper=smoothstep(.82,1.33,vO.y);

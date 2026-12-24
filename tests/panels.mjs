@@ -98,11 +98,17 @@ for(const aspect of [1.55,16/9,2.16,2.4])for(const room of [[.245,.742],[.245,.8
    assert(poly[4]-poly[6]>.15)
   }else if(part==='L'){
    assert.equal(poly[0],poly[6],'Left pedal panel must have a vertical outer edge')
+   assert.equal(poly[2],poly[4],'Pedal panel sides must stay parallel')
+   assert(poly[1]>=.78&&poly[3]>=.62,'Clear the side glass and the base of the windscreen')
    assert(poly[1]>poly[3]&&poly[5]>poly[7])
    // The lower point must stay left of the speed digits.
    assert(poly[4]<.30)
   }else assert(Math.max(...poly.filter((_,i)=>i%2))<.81)
-  if(part!=='dial')assert(Math.max(poly[5],poly[7])-Math.min(poly[1],poly[3])>.50)
+  if(part!=='dial'){
+   const top=Math.min(poly[1],poly[3])
+   assert(Math.max(poly[5],poly[7])-top>.40)
+   assert(y+(top-y)*1.16>.54,'Keep the expanded cut-in below the windshield')
+  }
   for(let j=0;j<8;j+=2){
    const at=i=>poly[(j+i)%8]
    assert((at(2)-at(0))*(at(5)-at(3))>(at(3)-at(1))*(at(4)-at(2)))

@@ -171,13 +171,12 @@ export class Panels{
  // The short inward edges keep the panel clear of the wheel even on entry.
  nook(g,part){
   const side=part==='R'?1:-1,as=this.asp||2.16;
-  // Keep the long diagonal against the wheel. Clip the outer shoulder
-  // to the available space beside the touch brake.
+  // Keep the pedal edges parallel and the cut-ins below the windscreen.
   if(g.cam.mode==='cockpit'&&part!=='dial'){
    const right=Math.min(.808,this.room[1]-.006);
    const poly=side<0?
-    [.137,.49, .337,.372, .276,1.04, .137,.704]:
-    [.648,.445, right,.612, right-.006,.951, .572,1.025];
+    [.137,.792, .287,.628, .287,1.035, .137,.947]:
+    [.637,.578, right,.675, right-.004,.951, .570,1.025];
    const [x,y]=this.cx(poly);
    return{poly,grow:[x+side*.022,y+.13]};
   }
@@ -209,7 +208,7 @@ export class Panels{
  punch(p,key,side,delay=0){
   const [x,y]=this.cx(p.poly),size=Math.min(.228,.48/(this.asp||2.16));
   const tall=p.poly[7]>.95||p.poly[5]>.95;
-  this.word(key,x+side*.023,tall?(side>0?.414:.39):y-.13,size,-.265*side,{delay,impact:side,life:.38});
+  this.word(key,x+side*.023,tall?(side>0?.49:.561):y-.13,size,-.265*side,{delay,impact:side,life:.38});
 
  }
  // The tyre noise judders across the outside of the turn. A passing car

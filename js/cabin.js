@@ -198,9 +198,60 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
    c+=a*vec3(.48,.12,.035)*uNight*ao*sat(-vP.z);
  }
  c+=em;if(inside<.5){c+=beams(vW,N,V,a,.5);c=fogC(c,vW);}oC=vec4(min(max(c,0.),vec3(40.)),-1./vZ);}`;
+// One transparent draw for the windscreen and both door windows. Keep the
+// opaque scene's signed depth in alpha for motion blur and the mirror.
+function cabinGlass(W,uniforms){
+ const points=[],normals=[],uv=[],indices=[];
+ function pane(a,b,c,d){
+  const i=points.length/3;
+  const n=new T.Vector3().crossVectors(new T.Vector3(...b).sub(new T.Vector3(...a)),
+   new T.Vector3(...d).sub(new T.Vector3(...a))).normalize();
+  for(const v of [a,b,c,d]){points.push(...v);normals.push(n.x,n.y,n.z);}
+  uv.push(0,0,1,0,1,1,0,1);
+  indices.push(i,i+1,i+2,i,i+2,i+3);
+ }
+ pane(W.B0,W.T0,W.T1,W.B1);
+ for(const x of [-.545,1.085])pane([x,-.16,-.98],[x,-.16,.36],[x,.19,.36],[x,.19,-.42]);
+ const geo=new T.BufferGeometry();
+ for(const [key,data,size] of [['position',points,3],['normal',normals,3],['uv',uv,2]])
+  geo.setAttribute(key,new T.Float32BufferAttribute(data,size));
+ geo.setIndex(indices);
+ const mat=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms,side:T.DoubleSide,
+  transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.OneFactor,
+  blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,
+  vertexShader:VCOM+`
+   uniform mat4 uCab;in vec3 position,normal;in vec2 uv;
+   out vec3 n;out vec2 st;
+   void main(){n=mat3(uCab)*normal;st=uv;place((uCab*vec4(position,1.)).xyz);}`,
+  fragmentShader:FCOM+`
+   in vec3 n;in vec2 st;uniform mat3 uInv;uniform samplerCube uEnv;uniform float uMip;
+   void main(){
+    vec3 V=normalize(cameraPosition-vW);
+    vec3 N=normalize(n+transpose(uInv)*vec3(.105*(st.x-.5),.044*(st.y-.5),0.));
+    float grazing=pow(1.-sat(abs(dot(V,N))),4.);
+    vec3 ray=reflect(-V,N);
+    vec3 local=uInv*ray;
+    vec2 edge=min(st,1.-st)*vec2(1.55,.60);
+    float d=min(edge.x,edge.y);
+    float seal=1.-smoothstep(.009,.033,d);
+    float lip=1.-smoothstep(.001,.004,abs(d-.024));
+    float band=smoothstep(.68,1.,st.y);
+    float fresnel=.035+.16*grazing;
+    vec3 sky=min(textureLod(uEnv,ray,.29*uMip).rgb,vec3(1.4));
+    // A soft secondary reflection from the dashboard and laminated edge.
+    float dash=1.-smoothstep(.0,.12,abs(local.z-.38+.06*local.x));
+    vec3 cool=vec3(.42,.76,.84);
+    vec3 ink=sky*fresnel+cool*(.008+.034*band+.025*dash+.115*lip)*(1.-.87*uNight);
+    float opacity=.048+.14*grazing+.22*band+.32*seal;
+    oC=vec4(ink,opacity);
+   }`});
+ const mesh=new T.Mesh(geo,mat);mesh.frustumCulled=false;mesh.renderOrder=20;
+ return mesh;
+}
 export class Cabin{
  constructor(sh,pk,tex){this.h=pk.h;this.g=new T.Group();this.g.matrixAutoUpdate=false;this.g.matrixWorldAutoUpdate=false;this.g.visible=false;const H=pk.h;const v=x=>({value:x});const V3=a=>new T.Vector3(...a);
   this.U={...sh,rimInv:v(new T.Matrix4()),radius:v(H.RR),uCab:v(new T.Matrix4()),uInv:v(new T.Matrix3()),uEnv:v(null),uMip:v(1),uFace:v(tex.face),uMir:v(tex.mirror),uSunL:v(new T.Vector3()),uB0:v(V3(H.W.B0)),uB1:v(V3(H.W.B1)),uT0:v(V3(H.W.T0)),uT1:v(V3(H.W.T1)),uRoad:v(new T.Vector3()),uPaint:v(new T.Vector3(.8,.8,.8)),uK:v(new T.Vector4(1,1,0,0)),uTrk:v(new T.Vector4()),uTrk2:v(new T.Vector4(1,0,0,0))};
+  this.g.add(cabinGlass(H.W,this.U));
   const geo={};const mk=(k)=>{const p=H.parts[k];let g=geo[k];if(!g){g=geo[k]=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pk.get(p.p),4));g.setAttribute('aN',new T.BufferAttribute(pk.get(p.n),4,true));g.setAttribute('aU',new T.BufferAttribute(pk.get(p.u),2));g.setAttribute('aC',new T.BufferAttribute(pk.get(p.c),4,true));if(p.p2){g.setAttribute('aP2',new T.BufferAttribute(pk.get(p.p2),4));g.setAttribute('aN2',new T.BufferAttribute(pk.get(p.n2),4,true));}if(p.p3){g.setAttribute('aP3',new T.BufferAttribute(pk.get(p.p3),4));g.setAttribute('aN3',new T.BufferAttribute(pk.get(p.n3),4,true));}g.setIndex(new T.BufferAttribute(pk.get(p.i),1));}
    const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,uniforms:{...this.U,sc:v(p.sc),us:v(p.us),mk:v(p.p2?1:0),m2:v(new T.Vector2()),fingers:v(new T.Vector4(0,0,0,0)),thumb:v(0),releaseGrip:v(0),relaxed:v(0),wrist:v(new T.Vector3())}});const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;q.renderOrder=-5;this.g.add(q);return q;};
   this.p={};for(const k of['shell','face','pod','mir','dm','bonnet','wiper','wheel','horn','lever','charm'])this.p[k]=mk(k);this.p.handR=mk('hand');this.p.handL=mk('hand');this.p.slR=mk('sleeve');this.p.slL=mk('sleeve');
