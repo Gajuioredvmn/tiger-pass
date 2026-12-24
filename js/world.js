@@ -34,7 +34,7 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
  const VS=VCOM+`in vec4 position;in vec4 aN;in vec2 aS;out vec3 vN;out vec3 vSD;flat out int vM;
  void main(){vec3 w=(modelMatrix*vec4(position.xyz,1.)).xyz;float s0=modelMatrix[0][3];vN=aN.xyz;vM=int(aN.w*127.+.5);vSD=vec3(s0+aS.x*.004,aS.y*.004,position.w*.004);place(w);}`;
  const road=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:VS,fragmentShader:FCOM+SURF+`uniform sampler2D uSg;in vec3 vN;in vec3 vSD;flat in int vM;
- void main(){vec2 vL=lmUV(vSD.xy);float s=vSD.x,d=vSD.y,hw=vSD.z;vec2 p=vec2(d,s);vec4 fx=texture(uFx,vec2(s*uTk.z,.75));float ad=abs(d);
+ void main(){if(beyondRange(vW,uRange.z))discard;vec2 vL=lmUV(vSD.xy);float s=vSD.x,d=vSD.y,hw=vSD.z;vec2 p=vec2(d,s);vec4 fx=texture(uFx,vec2(s*uTk.z,.75));float ad=abs(d);
   vec2 dv=fwidth(p);float lay=step(hw+.16,ad);if(lay>.5)p=vW.xz;vec3 a=texture(uA,vec3(p.x/2.6,p.y/2.6,8.)).rgb;vec3 q=texture(uN,vec3(p/2.6,8.)).rgb;vec3 m=texture(uA,vec3(p/11.+.3,9.)).rgb;float mg=m.g*9.;
   float n1=vns(p*vec2(.6,.09)),n2=vns(p*vec2(3.,.8)+3.),n3=vns(p*vec2(9.,7.));
   a*=mix(.72,1.32,sat(mg))*(.86+.28*n1);
@@ -75,7 +75,7 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
   float fr=pow(1.-sat(dot(N0,V)),5.);c+=shI(normalize(reflect(-V,N0)+N0*.7))*fr*(.086+.043*wt+.065*inset${lm.pl?'*smoothstep(.15,.40,uSunDir.y)':''})*(1.-.5*ro)*ao*bl;
   c+=l2*l2*lampK(vSD.x)*(a/PI*2.2+fr*.015)*bl;c+=(beams(vW,N,V,a,ro)+tails(vW,N0,a))*smoothstep(.0,.36,bl);fin(c,vW);}`});
  const strip=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,side:T.DoubleSide,vertexShader:VS,fragmentShader:FCOM+SURF+GRD+`in vec3 vN;in vec3 vSD;flat in int vM;
- void main(){vec2 vL=lmUV(vSD.xy);float s=vSD.x,d=vSD.y,h=vSD.z;vec3 n=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(dot(n,V)<0.&&vM!=2)n=-n;vec3 N=n,a;float ro=.9;vec3 l2=texture(uLM2,vL).rgb;float ao=texture(uLMa,vL).r;
+ void main(){if(beyondRange(vW,uRange.w))discard;vec2 vL=lmUV(vSD.xy);float s=vSD.x,d=vSD.y,h=vSD.z;vec3 n=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(dot(n,V)<0.&&vM!=2)n=-n;vec3 N=n,a;float ro=.9;vec3 l2=texture(uLM2,vL).rgb;float ao=texture(uLMa,vL).r;
   vec3 T1=normalize(vec3(dFdx(vW)*dFdy(s)-dFdy(vW)*dFdx(s)));vec2 uv=vec2(s,-h);float n1=vns(vec2(s*.21,h*.6)),n2=vns(vec2(s*1.3,h*1.7)),dk=1.;
   if(vM==2${MUD?'||vM==4':''}){vec4 fx=texture(uFx,vec2(s*uTk.z,.25));a=ground(vW,n,${ld?'0.':'fx.r*1.4-.5'},N,ro);}
   else{float L=0.,sc=2.4,ns=.8;vec2 u=uv;if(vM==3){L=5.;sc=2.9;ns=1.15;}else if(vM==4){L=${ld?"14.":"4."};sc=${ld?"6.2":"4.6"};ns=1.25;}else if(vM==5){L=6.;sc=2.1;ns=1.2;}else if(vM==6){L=7.;sc=3.6;ns=.6;}

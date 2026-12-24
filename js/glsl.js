@@ -11,7 +11,7 @@ float vns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(
 `;
 export const FCOM=HEAD+`
 uniform vec3 cameraPosition;uniform mat4 viewMatrix;
-uniform vec3 uSunDir,uSunCol,uSH[9];uniform vec4 uLmSel,uTk,uTs;/* road: tunnel from, to, 1/length of the parameter strip, 1/height of the light atlas; start, finish, tea */uniform vec3 uLampK;uniform float uNight,uTime,uEmis,uWetK;
+uniform vec3 uSunDir,uSunCol,uSH[9];uniform vec4 uRange,uLmSel,uTk,uTs;/* road: tunnel from, to, 1/length of the parameter strip, 1/height of the light atlas; start, finish, tea */uniform vec3 uLampK;uniform float uNight,uTime,uEmis,uWetK;
 // street lamps follow the hour, tunnel lamps never go out
 vec3 lampK(float s){return max(uLampK,vec3(8.1)*(smoothstep(uTk.x,uTk.x+13.,s)*(1.-smoothstep(uTk.y-13.,uTk.y,s))));}
 uniform float uSnow;uniform vec4 uFog;uniform vec3 uFogA,uFogB,uFogS;uniform vec4 uSea;uniform vec3 uSeaA,uSeaS;uniform sampler2D uSeaT;
@@ -46,10 +46,18 @@ vec4 seaT(vec2 q,float l){return textureLod(uSeaT,(q+uTime*vec2(1.1,.45))/1600.,
 vec4 sea(vec3 r,float d,float yP){float Y=uSea.x,H=uSea.y,c=cameraPosition.y;if(r.y>-.0012&&c>Y+H)return vec4(0.);float t=c>Y+H?(Y+H-c)/r.y:0.;if(t>=d)return vec4(0.);float sl=max(-r.y,.02),l=0.;vec4 s;bool hit=false;
  for(int i=0;i<13;i++){l=log2(max(t*.00058*(1.+.35/(sl+.05)),1.));s=seaT(cameraPosition.xz+r.xz*t,l);float h=c+r.y*t-(Y+(s.r-.5)*2.*H);if(h<1.5+t*.0012){hit=true;break;}t+=h/(sl+.75)*(1.+t*.00022);if(t>=d)return vec4(0.);}
  float L=dot(s.gba,vec3(uLmSel.x,uLmSel.y,uLmSel.w)),g=max(dot(r,uSunDir),0.);L=mix(L,.55,smoothstep(1500.,9000.,t)*.6);vec3 a=uSeaA*(.52+.75*s.r)+uSeaS*(.10+.90*L)+uSeaS*.45*pow(g,7.)*(.4+.6*s.r);return vec4(a,(1.-exp(-(d-t)*uSea.w))*uSea.z*exp(-t*.000075));}
+// Feather distant opaque surfaces before their bounds leave the draw list.
+bool beyondRange(vec3 p,float limit){
+ float range2=dot(p-cameraPosition,p-cameraPosition);
+ if(range2<.64*limit*limit)return false;
+ float threshold=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+ return smoothstep(.64,1.,range2/(limit*limit))>=threshold;
+}
 vec3 fogC(vec3 c,vec3 P){vec3 v=P-cameraPosition;float d=length(v);vec3 r=v/d;if(uSea.z>0.&&P.y<uSea.x+uSea.y){vec4 w=sea(r,d,P.y);c=mix(c,w.rgb,w.a);}
  float y0=cameraPosition.y-uFog.z,dy=v.y;float k=dy/uFog.y;float f=abs(k)>.001?(1.-exp(-k))/k:1.;float t=uFog.x*exp(-max(y0,-60.)/uFog.y)*f*d;t+=d*uFog.w;
  // Aerial perspective rises gradually beyond the next corner.
- t+=smoothstep(58.,600.,d)*(.28-.17*uNight)*uTs.w;
+ t+=smoothstep(48.,590.,d)*(.30-.18*uNight)*uTs.w;
+ t+=smoothstep(90.,980.,d)*(.095-.06*uNight);
  t=1.-exp(-t);float s=max(dot(r,uSunDir),0.);vec3 a=mix(uFogA,uFogB,sat(r.y*3.+.25));a+=uFogS*(pow(s,5.)*.35+pow(s,40.)*.8);return mix(c,a,t);}
 void fin(vec3 c,vec3 P){c=fogC(c,P);oC=vec4(min(max(c,0.),vec3(60.)),1./vZ);}
 `;

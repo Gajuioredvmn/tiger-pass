@@ -200,17 +200,13 @@ panels.actionWord(g,'pass',true)
 assert.equal(panels.burst,0)
 console.log('Live ink intensity, duration and replay isolation OK')
 
-// Only the main car panel gets an animated ink sweep. Its sign tracks the turn.
+// Vehicle panels carry the scene without a speed-line overlay.
 g.state='replay'
-for(const [action,beta,expected] of [['slide',-.39,-1],['slide',.36,1],['pass',0,2],['passed',0,-2]]){
+for(const action of ['slide','pass','passed']){
  panels.clear()
- g.src[0].beta=beta
- g.src[1].d=g.src[0].d+2
  assert(panels.spread(g,action))
- const marked=panels.seq.filter(p=>p.sweep)
- assert.equal(marked.length,1)
- assert.equal(marked[0].kind,'car')
- assert.equal(marked[0].sweep,expected)
+ assert(panels.seq.some(p=>p.frame&&!p.detail))
+ assert(!panels.seq.some(p=>p.sweep))
 }
 
 // A cut must sample the new world buffer, even past the old freeze time.
@@ -241,7 +237,7 @@ for(const action of ['pass','passed','slide','finish']){
   assert.equal(tile,main.tile)
   assert.equal(inset.source,tile)
   assert.equal(main.aspect,2)
-  assert.equal(style.scene,true)
+  assert.deepEqual(style,{scene:true,exp:1.2,line:1})
   assert.equal(Math.sign(inset.pan[0]),Math.sign(x))
  }
  assert.equal(captures.length,before+2)
@@ -264,51 +260,7 @@ for(const [ay,steer,ev,expected] of [
  for(let i=0;i<15;i++)panels.step(1/60,g)
  assert.equal(panels.seq.length,0)
  for(let i=0;i<9;i++)panels.step(1/60,g)
- assert.equal(panels.seq.find(p=>p.frame&&!p.detail)?.sweep??0,expected)
+ assert.equal(panels.seq.some(p=>p.frame&&!p.detail),!!expected)
  assert(!panels.fx.some(w=>w.travel==='skid'))
 }
-console.log('Sustained corner sketches respect pass priority and direction')
-
-// A reversed lens must reverse the projected inside of the same turn.
-const road={th_:s=>s*.025,pos:(s,d,h)=>({x:d,y:0,z:-10})}
-const replay={t:road,src:[{x:0,y:0,z:-10,d:0,s:40,zcg:.5,spd:24}]}
-const frame={on:0,t:.4,sweep:1}
-assert(panels.bendInk(replay,frame,2).x>0)
-cam.position.z=-20
-cam.rotation.y=Math.PI
-cam.updateMatrixWorld()
-assert(panels.bendInk(replay,frame,2).x<0)
-road.th_=s=>-s*.025
-assert(panels.bendInk(replay,frame,2).x>0)
-assert.equal(panels.bendInk(replay,{...frame,sweep:2},2),null)
-console.log('Curved strokes follow the road and replay lens')
-
-// Keep both vehicles sharp by applying the streaks to the scene ink pass.
-// Check the shutter envelopes independently of the word animation.
-g.src=[car(0),car(-2)]
-g.pl={ei:0,t:0,R:{ev:[]}}
-for(const [action,strength] of [['slide',1],['pass',1],['passed',1],['corner',.55],['finish',0]]){
- panels.clear()
- g.o={mb:1}
- assert(panels.spread(g,action))
- const main=panels.seq.find(p=>p.frame&&!p.detail)
- main.t=.5
- panels.replayFrame(g)
- const flow=captures.at(-1)[1].flow
- assert.equal(flow.z,strength)
- assert(Math.abs(Math.hypot(flow.x,flow.y)-1)<1e-6)
- g.o.mb=0
- panels.replayFrame(g)
- assert.equal(captures.at(-1)[1].flow.z,0)
- g.o.mb=1
- main.t=main.end
- panels.replayFrame(g)
- assert.equal(captures.at(-1)[1].flow.z,0)
-}
-panels.clear()
-g.state='race'
-panels.actionWord(g,'pass')
-assert(panels.rushTime>.7)
-for(let i=0;i<60;i++)panels.step(1/60,g)
-assert.equal(panels.rushTime,0)
-console.log('Drift and pass trails fade, respect blur preference and clear at finish')
+console.log('Sustained corner sketches respect pass priority')
