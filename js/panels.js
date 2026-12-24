@@ -151,7 +151,7 @@ export class Panels{
  /** draw everything once while loading so nothing has to compile in the middle of a corner */
  warm(){const M=this.M,r=this.v.r;for(const k of['brake','slam']){const S=FT[k];Object.assign(M.D,S.D(.1,{a0:-1,a1:1,b0:0,b1:0}));M.shoot(S.set,S.c(0));M.tile(0);}this.cp.uniforms.rc.value.set(0,0,1,1/3);r.setRenderTarget(M.atlas);r.render(this.cs,M.qc);this.lm.uniforms.k.value.set(.5,0,.5,.5);r.setRenderTarget(null);r.render(this.ls,M.qc);M.draw([{tile:0,poly:[0,0,9,0,9,9,0,9]},{tile:0,poly:[0,0,9,0,9,9,0,9],dial:{rpm:3000,max:9000,red:1,tgt:5000},tail:[40,30]}],100,60);const q=this.sq[0];q.visible=true;r.setRenderTarget(null);r.render(this.ss,M.qc);q.visible=false;}
  /** leave no trace: panels gone, and the car gets its lever back */
- clear(){const H=this.heel;if(H&&H.c){H.c.wait=0;if(H.c.hs){if(H.c.hs.auto)H.c.hs=null;else H.c.hs.go=1;}}this.heel=null;this.pend=null;this.q=[];this.seq.length=0;this.fx.length=0;this.free=[0,1,2,3,4,5,6,7,8];this.burst=0;this.line=0;this.busy=false;this.tk=1;this.top=0;this.cool=0;this.slideTime=0;this.preview=null;this.brakeCool=0;this.braking=false;this.sq_=0;this.bk=0;}
+ clear(){const H=this.heel;if(H&&H.c){H.c.wait=0;if(H.c.hs){if(H.c.hs.auto)H.c.hs=null;else H.c.hs.go=1;}}this.heel=null;this.pend=null;this.q=[];this.seq.length=0;this.fx.length=0;this.free=[0,1,2,3,4,5,6,7,8];this.burst=0;this.line=0;this.busy=false;this.tk=1;this.top=0;this.cool=0;this.slideTime=0;this.cornerTime=0;this.preview=null;this.brakeCool=0;this.braking=false;this.sq_=0;this.bk=0;}
  word(k,x,y,s,rot=0,o={}){this.fx.push({c:W_[k],key:k,x,y,s,rot,impact:o.impact||0,travel:o.travel,film:o.film,t:-(o.delay||0),life:o.life||.62,keep:o.keep,f:o.f,at:o.at});}
  add(o){if(!this.free.length)return null;const p={t:-(o.delay||0),life:9,live:.16,seed:(this.k++*37)%101,tile:o.big?0:this.free.shift(),shot:0,flash:.7,...o};this.seq.push(p);return p;}
  drop(){for(const p of this.seq)if(!p.big)this.free.push(p.tile);this.seq.length=0;this.fx=this.fx.filter(q=>q.keep);this.top=this.left=0;}
@@ -270,7 +270,8 @@ export class Panels{
   if(this.busy||this.heel||this.pend||this.seq.length||this.q.length)return false;
   if(action!=='finish'&&!(pass&&film)&&this.cool>0)return false;
   const shift=action==='shift',slide=action==='slide',finish=action==='finish';
-  const s=slide?Math.sign(c.beta)||1:Math.sign(other.d-c.d)||1;
+  const corner=action==='corner';
+  const s=corner?Math.sign(c.ay)||1:slide?Math.sign(c.beta)||1:Math.sign(other.d-c.d)||1;
   const eye={kind:'eyes',row:f?1:2};
   const wheel=!film&&{kind:'car',on:f,cam:WHEEL(g,c,s),live:.18};
   const clutch={kind:'set',fn:'pedals',o:{duration:film?.58:.38,down:e.dir<0},live:film?.58:.38};
@@ -278,9 +279,9 @@ export class Panels{
   const front=!film&&{kind:'car',on:f,cam:ROOM(g,c,{x:3.25,y:.43,z:1.12*s,tx:1.85,ty:.54,tz:.34*s,fov:31,roll:.09*s}),live:.24};
   const main={kind:'car',on:f,frame:true,dual:pass};
   // Signed sweep distinguishes curved skid marks from straight pass lines.
-  if(slide||pass)main.sweep=s*(slide?1:2);
+  if(slide||corner||pass)main.sweep=s*(pass?2:1);
   const seated=shift&&!film&&g.cam.mode==='cockpit';
-  const life=film?(shift?1.42:pass?1.81:1.53):seated?.45:.82;
+  const life=film?(corner?1.12:shift?1.42:pass?1.81:1.53):seated?.45:.82;
 
   const put=(o,poly,dx,dy,delay,ink)=>this.add({...o,poly,delay,ink,entry:[dx,dy],end:life-delay*1.32});
   if(film){
@@ -300,7 +301,7 @@ export class Panels{
     // The main frame and the inset share the exact replay exposure and pose.
     put(main,[0,0,1,0,1,1,0,1],0,0,0,0);
     const detail={kind:'car',on:f,frame:true,detail:true};
-    if((slide&&s<0)||(pass&&s>0)){
+    if(((slide||corner)&&s<0)||(pass&&s>0)){
      put(detail,[-.01,.01,.32,-.02,.27,.29,-.01,.35],-.4,0,.12,0);
      put(eye,[.67,.01,1.01,-.02,1.01,.20,.62,.26],0,-.32,.23,1);
     }else{
@@ -308,7 +309,7 @@ export class Panels{
      put(eye,[-.01,-.02,.33,.01,.38,.26,-.01,.20],0,-.32,.23,-1);
     }
    }
-   this.tk=pass?.76:shift?.54:.34;
+   this.tk=corner?.73:pass?.76:shift?.54:.34;
    this.busy=true;
   }else{
    // Keep the road centre, touch pedals and steering buttons unobstructed.
@@ -420,6 +421,18 @@ export class Panels{
     break;
    }
   }
+  // A gripped bend also deserves a drawing. Require sustained lateral
+  // acceleration and steering, and leave the next cut free for a pass.
+  const turn=q.spd>10&&Math.abs(q.ay)>4.8&&Math.abs(q.steerA)>.035&&Math.abs(q.beta)<.20;
+  this.cornerTime=turn?(this.cornerTime||0)+dt:0;
+  if(this.cornerTime>.32&&!this.busy&&this.cool<=0){
+   const pl=g.pl;
+   let imminent=false;
+   if(pl)for(let i=pl.ei;i<pl.R.ev.length&&pl.R.ev[i].f/60-pl.t<1.55;i++){
+    if(['pass','passed','finish'].includes(pl.R.ev[i].t)){imminent=true;break;}
+   }
+   if(!imminent&&this.spread(g,'corner'))this.cornerTime=0;
+  }
   this.slideTime=Math.abs(q.beta)>.26&&q.spd>9?(this.slideTime||0)+dt:0;
   if(this.slideTime>.22&&this.spread(g,'slide'))this.slideTime=0;
   const H=this.heel;if(!H)return;H.t+=dt;if(H.ph===0&&H.go)this.tk=cl(Math.max(.004,H.t1-g.pl.t)/Math.max(.02,H.end-this.t),.04,1.7);if(H.ph===2){H.wait-=dt;if((H.gas||q.thr>.3&&q.brk<.1)&&!H.due){H.due=1;const[t]=this.half(.02);this.at(t,()=>this.filmGas(g));}else if(H.wait<0&&!H.due){this.heel=null;this.busy=false;}}}
@@ -448,14 +461,33 @@ export class Panels{
  /** the clock. Driving runs in real time; only the player's own rev match gets a little room to read the needle. */
  time(g){if(g.state==='replay')return this.on>=0?this.tk??1:1;if(g.state!=='race'||this.on<1)return 1;const H=this.heel;return H&&H.hold&&H.ph===0&&H.go&&(H.gt||0)<1.5?(g.S.mode==='expert'?.70:.50):1;}
  covers(){return this.seq.some(p=>p.poly===Panels.PAGE||p.page);}
- /** refresh at most one or two live tiles; called before the frame is composited */
+ // Project the inside of the bend in the current replay lens, so reverse
+ // and aerial shots put the long brush trails on the correct side.
+ bendInk(g,main,aspect){
+  const car=g.src[main.on],road=g.t;
+  if(Math.abs(main.sweep)!==1||!road?.pos||!road.th_)return null;
+  const delta=road.th_(car.s+9)-road.th_(car.s-3);
+  const side=Math.abs(delta)>.02?Math.sign(delta):Math.sign(car.ay)||main.sweep;
+  const lens=this.v.cam;
+  const a=(this.arcA??=new T.Vector3()).set(car.x,car.y,car.z).project(lens);
+  const inner=road.pos(car.s,car.d+side,car.zcg,this.arcRoad??={});
+  const b=(this.arcB??=new T.Vector3()).copy(inner).project(lens);
+  const dx=(b.x-a.x)*aspect,dy=b.y-a.y;
+  const len=Math.hypot(dx,dy);
+  const visible=!g.rin&&len>.001&&Math.abs(a.z)<1&&Math.abs(a.x)<1&&Math.abs(a.y)<1;
+  const radius=cl(1.15-Math.abs(delta)*1.5,.56,1.10);
+  const x=visible?a.x*.5*aspect+dx/len*radius:side*.92;
+  const y=visible?a.y*.5+dy/len*radius:.16;
+  return (this.arc??=new T.Vector4()).set(x,y,radius,main.t*(.45+cl(car.spd/48,0,1)));
+ }
  // The view just rendered the world into post.rt. Ink it once per frame,
  // before post-processing and the HUD. Never freeze it on a camera cut.
  replayFrame(g){
   const main=this.seq.find(p=>p.frame&&!p.detail&&p.t>=0);
   if(!main)return;
   const {rt,U}=this.v.post;
-  this.M.tile(main.tile,{scene:true,exp:U.expo.value,line:1,dot:4.5},rt);
+  main.arc=this.bendInk(g,main,rt.width/rt.height);
+  this.M.tile(main.tile,{scene:true,exp:U.expo.value,line:1,arc:main.arc},rt);
   main.shot++;
   main.aspect=rt.width/rt.height;
   const inset=this.seq.find(p=>p.detail&&p.t>=0);
@@ -509,7 +541,7 @@ export class Panels{
   else if(p.kind==='eyes'){const r=this.v.r;this.cp.uniforms.rc.value.set(0,p.row/3,1,1/3);M.atlas.viewport.set((p.tile%3)*704,Math.floor(p.tile/3)*512,704,512);M.atlas.scissor.copy(M.atlas.viewport);M.atlas.scissorTest=true;r.setRenderTarget(M.atlas);r.render(this.cs,M.qc);p.wide=1;p.lt=99;p.shot=1;}}
  draw(g,w,h){const r=this.v.r,M=this.M;this.asp=w/h;if(this.line>.02){this.lm.uniforms.k.value.set(cl(this.line,0,1),(this.lseed||0)+Math.floor(this.t*14),.5,.52);this.lm.uniforms.asp.value=w/h;r.setRenderTarget(null);const lb=(g.post&&g.post.lb||0)*h;if(lb>1){r.setScissorTest(true);r.setScissor(0,lb,w,h-2*lb);}r.render(this.ls,M.qc);if(lb>1)r.setScissorTest(false);}
   const L=[];const c=g.src[g.state==='replay'?g.rf||0:0];const u=h/390;for(const p of this.seq){if(p.hidden||p.t<0||(!p.shot&&p.kind!=='dial'))continue;if(p.stick)p.poly=p.stick();const q=eo(p.t/.09);const P=p.poly,[cx,cy]=this.cx(P);const ox=0,oy=0;const gr=p.grow,z=(gr?.45+.55*back(p.t/.13):1+.16*(1-q))+.018*Math.min(1,p.t/.5);const e1=gr?1-q:0,mx=cx+(gr?(gr[0]-cx)*e1:0),my=cy+(gr?(gr[1]-cy)*e1:0);const poly=P.map((v,i)=>i&1?((v-cy)*z+my)*h:((v-cx)*z+mx)*w);
-   const it={sweep:p.sweep,age:p.t,tile:p.tile,big:p.big,round:p.round,poly,bg:p.bg,seed:p.seed+Math.floor(this.t*12)%3*(p.lt<p.live?1:0),flash:cl(p.flash*.9,0,1),zoom:p.wide?1:1+.05*cl(p.t,0,1),wide:p.wide};if(p.wide){
+   const it={sweep:p.arc?0:p.sweep,age:p.t,tile:p.tile,big:p.big,round:p.round,poly,bg:p.bg,seed:p.seed+Math.floor(this.t*12)%3*(p.lt<p.live?1:0),flash:cl(p.flash*.9,0,1),zoom:p.wide?1:1+.05*cl(p.t,0,1),wide:p.wide};if(p.wide){
      const start=p.duel?(p.row===1?.72:.41):p.entry?.255:.31;
      const age=p.t-start;
      it.row=p.row;

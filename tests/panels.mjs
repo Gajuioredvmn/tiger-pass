@@ -251,3 +251,34 @@ for(const action of ['pass','passed','slide','finish']){
  for(const c of g.src)c.z=-10
 }
 console.log('Replay drawings sample the current scene and track the visible car')
+
+// Grip turns use the replay's lateral load and steering without inventing
+// a skid sound. Short corrections and upcoming passes leave the frame free.
+for(const [ay,steer,ev,expected] of [
+ [-6,-.13,[], -1],[7,.12,[],1],[1,.12,[],0],[8,0,[],0],
+ [6,.12,[{t:'pass',f:70}],0],[6,.12,[{t:'passed',f:65}],0]
+]){
+ panels.clear()
+ g.pl={ei:0,t:0,R:{ev}}
+ Object.assign(g.src[0],{spd:24,beta:.05,ay,steerA:steer})
+ for(let i=0;i<15;i++)panels.step(1/60,g)
+ assert.equal(panels.seq.length,0)
+ for(let i=0;i<9;i++)panels.step(1/60,g)
+ assert.equal(panels.seq.find(p=>p.frame&&!p.detail)?.sweep??0,expected)
+ assert(!panels.fx.some(w=>w.travel==='skid'))
+}
+console.log('Sustained corner sketches respect pass priority and direction')
+
+// A reversed lens must reverse the projected inside of the same turn.
+const road={th_:s=>s*.025,pos:(s,d,h)=>({x:d,y:0,z:-10})}
+const replay={t:road,src:[{x:0,y:0,z:-10,d:0,s:40,zcg:.5,spd:24}]}
+const frame={on:0,t:.4,sweep:1}
+assert(panels.bendInk(replay,frame,2).x>0)
+cam.position.z=-20
+cam.rotation.y=Math.PI
+cam.updateMatrixWorld()
+assert(panels.bendInk(replay,frame,2).x<0)
+road.th_=s=>-s*.025
+assert(panels.bendInk(replay,frame,2).x>0)
+assert.equal(panels.bendInk(replay,{...frame,sweep:2},2),null)
+console.log('Curved strokes follow the road and replay lens')
