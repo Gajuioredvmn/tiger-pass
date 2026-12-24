@@ -85,7 +85,7 @@ void main(){vec2 a=P0.xy,b=P0.zw,c=P1.xy,d=P1.zw;float e=min(min(ed(vP,a,b),ed(v
     float hatch=step(.68,fract((vP.x+dl.x*vP.y*2.)*.09));
     k=mix(vec3(.026,.032,.056),vec3(1.,.974,.90),k.g);
     k=mix(k,accent,edge*(.33+.46*hatch));
-    if(e<fr.x*2.)k=accent;
+    if(e<fr.x*2.)k=dl.x>0.?vec3(.02):accent;
   }k=mix(k,vec3(1.),st.y);}
  o=vec4(k,rd?st.x*rA:st.x*smoothstep(-fr.y,-fr.y+1.2,e));}`;
 const TFS=HEAD+`in vec2 vT;out vec4 o;void main(){float a=vT.x,b=vT.y;float w=max(fwidth(a),fwidth(b))*1.6+.0001;float e=min(a/(a+b+.0001),b/(a+b+.0001))*(a+b);float ln=smoothstep(w*2.1,w*1.1,min(a,b));vec3 c=mix(vec3(1.),vec3(.02),ln);o=vec4(c,mix(.62,1.,ln));}`;

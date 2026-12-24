@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {Panels} from '../js/panels.js'
+import {Panels,fitReplayWord} from '../js/panels.js'
 
 const panels=Object.assign(Object.create(Panels.prototype),{t:0,k:0,seq:[],fx:[],on:2})
 const car=d=>({d,x:0,y:.5,z:d,zcg:.5,psi:0,s:100,spd:30,beta:0})
@@ -91,6 +91,11 @@ for(const aspect of [1.55,16/9,2.16,2.4])for(const room of [[.245,.742],[.245,.8
    assert(caption.y>.32&&caption.y<poly[1])
    assert(Math.max(poly[2],poly[4])<=room[1])
    assert(poly[1]<poly[3]&&poly[7]>poly[5])
+   // The inner edge opens below the gauges to show the stick and boot.
+   const innerAt=y=>poly[0]+(poly[6]-poly[0])*(y-poly[1])/(poly[7]-poly[1])
+   assert(innerAt(.75)>.605)
+   assert(poly[4]-innerAt(.78)>.125)
+   assert(poly[4]-poly[6]>.15)
   }else if(part==='L'){
    assert(poly[1]>poly[3]&&poly[5]>poly[7])
    // The lower point must stay left of the speed digits.
@@ -101,7 +106,8 @@ for(const aspect of [1.55,16/9,2.16,2.4])for(const room of [[.245,.742],[.245,.8
    const at=i=>poly[(j+i)%8]
    assert((at(2)-at(0))*(at(5)-at(3))>(at(3)-at(1))*(at(4)-at(2)))
    const edge=x+(poly[j]-x)*1.16
-   assert(part==='R'?edge>.635:edge<.365)
+   if(part==='R')assert(edge>(poly[j+1]>.9?.54:.625))
+   else assert(edge<.365)
   }
  }
  for(const t of ['pass','passed']){
@@ -149,3 +155,17 @@ for(const state of ['race','replay'])for(const fps of [30,60,120]){
  assert.deepEqual([...seen],['foot','hand'])
 }
 console.log('Sequential braking and shifting at 30/60/120 fps OK')
+
+for(const [w,h] of [[856,396],[740,360],[1920,1080],[2560,1080]]){
+ for(const angle of [-.45,-.214,0,.155,.42])for(const scale of [.9,1,1.45,1.75]){
+  const cs=Math.cos(angle),sn=Math.sin(angle)
+  for(const [fx,fy] of [[.60,.727],[.47,.555],[.18,.9],[.78,.16]]){
+   const [x,y,W,H]=fitReplayWord(fx*w,fy*h,w*.576*scale,w*.222*scale,cs,sn,w,h)
+   for(const dx of [-W/2,W/2])for(const dy of [-H/2,H/2]){
+    const X=x+dx*cs-dy*sn,Y=y+dx*sn+dy*cs
+    assert(X>=.019*w&&X<=.981*w&&Y>=.019*h&&Y<=.901*h)
+   }
+  }
+ }
+}
+console.log('Rotated replay lettering stays clear of the frame and controls')

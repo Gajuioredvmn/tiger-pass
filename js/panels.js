@@ -104,6 +104,15 @@ function brushWord(key){
  const tex=new T.CanvasTexture(canvas);tex.flipY=false;return tex;
 }
 const SV_=HEAD+`in vec3 position;in vec2 uv;uniform vec2 scr;out vec2 vU;void main(){vU=uv;gl_Position=vec4(position.x/scr.x*2.-1.,1.-position.y/scr.y*2.,0.,1.);}`;
+// Fit the rotated, animated texture, including the full brush tails.
+// Reserve the replay controls along the bottom of the screen.
+export function fitReplayWord(x,y,width,height,cs,sn,w,h){
+ const rx=(Math.abs(cs)*width+Math.abs(sn)*height)*.5;
+ const ry=(Math.abs(sn)*width+Math.abs(cs)*height)*.5;
+ const scale=Math.min(1,.48*w/rx,.44*h/ry);
+ return [cl(x,.02*w+rx*scale,.98*w-rx*scale),
+  cl(y,.02*h+ry*scale,.90*h-ry*scale),width*scale,height*scale];
+}
 export class Panels{
  constructor(v,M,tex){this.v=v;this.M=M;this.on=2;this.seq=[];this.fx=[];this.cool=0;this.heel=null;this.free=[0,1,2,3,4,5,6,7,8];this.k=0;this.line=0;this.t=0;this.side=-1;this.last='';this.q=[];this.n=0;this.room=[.02,.98];this.tk=1;this.top=0;
   const r=v.r;this.sfxT=tex.sfx;this.eyeT=tex.eyes;const mat=(fs,u)=>new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:HEAD+`in vec3 position;out vec2 vU;void main(){vU=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`,fragmentShader:fs,uniforms:u,transparent:true,depthTest:false,depthWrite:false});
@@ -165,10 +174,10 @@ export class Panels{
   // Keep the long diagonal against the wheel. Clip the outer shoulder
   // to the available space beside the touch brake.
   if(g.cam.mode==='cockpit'&&part!=='dial'){
-   const right=Math.min(.808,this.room[1]-.002);
+   const right=Math.min(.808,this.room[1]-.006);
    const poly=side<0?
     [.137,.49, .337,.372, .276,1.04, .13,.704]:
-    [.651,.48, right,.655, right-.008,.953, .649,1.025];
+    [.648,.445, right,.612, right-.006,.951, .572,1.025];
    const [x,y]=this.cx(poly);
    return{poly,grow:[x+side*.022,y+.13]};
   }
@@ -210,7 +219,7 @@ export class Panels{
   const key=slide?'squeal':'whoosh';
   const travel=slide?'skid':'rush';
   if(!film)this.fx=this.fx.filter(w=>!w.travel);
-  this.word(key,film?(slide?.60:.47):.5+side*.278,film?.727:.325,
+  this.word(key,film?(slide?.60:.47):.5+side*.278,film?.555:.325,
    film?.576:Math.min(.372,.81/(this.asp||2.16)),side*(slide?-.214:-.155),
    {film,travel,impact:side,keep:!film,delay:film?(slide?.31:.72):.035,life:slide?(film?.93:.71):.45});
   if(action==='pass'){
@@ -446,7 +455,16 @@ export class Panels{
    }
    const c0=S.c(cl(p.lt/p.live,0,1));
    // A portrait crop needs a wider shot to keep the hand and lever together.
-   if(g.state==='race'&&g.cam.mode==='cockpit')c0.fov*=S.set==='hand'?1.86:1.27;
+   if(g.state==='race'&&g.cam.mode==='cockpit'){
+    if(S.set==='hand'){
+     // Face the fingers. Follow part of the lever's throw so the knob
+     // stays inside the sloped edge without cancelling the shift motion.
+     c0.p=[.18,.365,-.40];
+     c0.q=[.012+.018*M.D.b,.23,.024*M.D.a];
+     c0.L=[.45,.76,-.42];
+     c0.fov=44;
+    }else c0.fov*=1.27;
+   }
    const ink={exp:S.set==='feet'?1.3:1.15};if(p.big){c0.fov*=.86;M.shoot(S.set,c0,{big:1});M.page(ink);}else{M.shoot(S.set,c0);M.tile(p.tile,ink);}p.bg=S.bg;}
   else if(p.kind==='car'){const v=this.v,c=g.src[p.on||0],C=p.cam,k=this.pc;if(p.dual){
     const b=g.src[1-p.on],u=cl(p.lt/p.live,0,1);
@@ -485,7 +503,7 @@ export class Panels{
    if(p.entry){
     const travel=1-eo(p.t/.18)+sm(p.end-.14,p.end,p.t);
     it.poly=poly.map((v,i)=>v+travel*(i%2?h*p.entry[1]:w*p.entry[0]));
-    it.fr=3.2*u;it.gut=4*u;it.accent=p.ink;
+    it.fr=3.2*u;it.gut=4*u;it.accent=g.state==='race'&&p.ink>0?0:p.ink;
     it.zoom+=.11*sm(0,p.end,p.t);
    }
    if(p.fn==='selector'){
@@ -504,9 +522,10 @@ export class Panels{
    const stretch=rush?1+.105*Math.sin(Math.PI*u):1+.08*shake;
    const k=hit?1+(f.travel?.32:.17)*decay+.15*wave:
     f.t<.08?1.75-.75*(f.t/.08):1+.02*Math.sin(f.t*70)*Math.exp(-f.t*5);
-   const S=f.s*w*k*(f.f?f.f():1)*stretch,Hh=S/stretch*(brush?(f.film?.385:.346):.5)*(hit?1+.24*wave:1);
+   let S=f.s*w*k*(f.f?f.f():1)*stretch,Hh=S/stretch*(brush?(f.film?.385:.346):.5)*(hit?1+.24*wave:1);
    const a=f.rot+.053*shake+(hit?hit*.14*wave:(f.t<.08?.12*(1-f.t/.08):0)),cs=Math.cos(a),sn=Math.sin(a);const A=q.geometry.attributes.position.array,V=q.geometry.attributes.uv.array;
-   const x=(f.x+hit*((f.travel?.014:.006)*wave+(rush?.082*eo(u)-.053:0)))*w,y=(f.y+.013*shake+(rush?.056*(u-.5):0)+Math.abs(hit)*.026*wave)*h;
+   let x=(f.x+hit*((f.travel?.014:.006)*wave+(rush?.082*eo(u)-.053:0)))*w,y=(f.y+.013*shake+(rush?.056*(u-.5):0)+Math.abs(hit)*.026*wave)*h;
+   if(g.state==='replay')[x,y,S,Hh]=fitReplayWord(x,y,S,Hh,cs,sn,w,h);
    [[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].forEach(([e,d],j)=>{const px=e*S,py=d*Hh;A[j*3]=x+px*cs-py*sn;A[j*3+1]=y+px*sn+py*cs;V[j*2]=brush?e+.5:((f.c%4)+(e+.5))/4;V[j*2+1]=brush?d+.5:(Math.floor(f.c/4)+(d+.5))/5;});q.geometry.attributes.position.needsUpdate=true;q.geometry.attributes.uv.needsUpdate=true;q.material.uniforms.scr.value.set(w,h);q.material.uniforms.a.value=f.t>f.life-.10?cl((f.life-f.t)/.10,0,1):1;}
   for(let j=i;j<8;j++)this.sq[j].visible=false;if(i){r.setRenderTarget(null);r.render(this.ss,M.qc);}}
 }
