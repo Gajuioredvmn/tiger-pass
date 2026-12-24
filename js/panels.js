@@ -43,17 +43,18 @@ void main(){vec2 q=(vU-k.zw)*vec2(asp,1.);float an=atan(q.y,q.x),r=length(q);flo
 function brushWord(skid){
  const canvas=document.createElement('canvas');canvas.width=1536;canvas.height=512;
  const ctx=canvas.getContext('2d');ctx.scale(2,2);
+ // Traditional Chinese outlines (Noto Sans CJK TC Bold). Keep the same
+ // glyphs on mobile devices regardless of which local fonts have loaded.
  const marks={
-  gi:'M6 29 L94 9 83 30 5 47Z M0 57 L107 31 98 52 2 76Z M22 4 L51 -4 67 98 46 113Z M66 1 L83 -10 84 7 72 16Z M86 -6 L104 -15 99 3 89 9Z',
-  ya:'M2 34 L106 5 79 57 59 61 72 34 0 56Z M15 13 L39 2 61 99 40 106Z',
-  a:'M-6 18 L112 -3 62 55 45 58 65 24 0 41Z M27 38 L55 31 40 73 -6 110 17 68Z',
-  go:'M-2 18 L99 1 81 87 3 106 -5 81 60 68 69 33 4 46Z M64 -8 L80 -17 83 -1 72 6Z M86 -15 L104 -24 100 -7 90 0Z',
-  o:'M-3 34 L104 13 98 34 1 53Z M55 7 L81 -1 78 100 44 89 56 82Z M44 38 L67 47 20 86 -11 94Z',
-  tsu:'M-4 29 L17 18 25 57 8 59Z M23 18 L46 9 49 49 32 49Z M73 14 L108 0 81 64 10 105 61 52Z'
+  '嘎':'M51.5 37.1H80.4V40.7H51.5ZM51.5 46.9H80.4V50.5H51.5ZM51.5 27.5H80.4V31H51.5ZM34.7 65.1 35.1 74.2 56.2 73.1C57.3 76.3 58.7 79.2 60.3 81.7C51.4 84.7 41.3 86.8 31.5 88.1C33.4 90.3 36.4 94.8 37.6 97.2C47.2 95.3 57.1 92.7 66.3 89.2C71.4 94.1 77.8 96.8 85.1 96.8C93.2 96.8 96.6 94.2 98.1 82.7C95.3 81.9 91.6 80.3 89.2 78.3C88.8 84.3 88.1 86.4 85.5 86.4C82.7 86.4 80 85.6 77.5 84.1C82.8 81.2 87.5 77.9 91.2 74.1L85 71.6L96.9 71L96.4 62.2L86.5 62.7L88.7 60.5C87.4 59.4 85.6 58.2 83.5 57H91.8V21H69.8L72 16.4H95.8V7.2H36.2V16.4H59.2L58.2 21H40.7V57H52.8C53 59.5 53.3 61.9 53.8 64.2ZM71.6 59.3C73.7 60.3 76 61.7 78.1 63.1L64.8 63.7C64.3 61.6 64 59.3 63.8 57H74ZM79.6 71.9C77.1 74 74.1 75.8 70.7 77.5C69.6 76 68.7 74.3 67.8 72.5ZM6.4 13V78.4H16.5V70.1H33.9V13ZM16.5 23.9H23.7V59.2H16.5Z',
+  '吱':'M60.6 3V17.3H39V28.4H60.6V40.4H40.9V51.2H48.8L43.2 52.8C46.7 61.5 51.2 69 56.8 75.5C49.2 80.5 40.2 84 30.4 86.2C32.6 88.8 35.5 93.8 36.6 97C47.3 94 57 89.7 65.3 83.7C72.5 89.6 81.2 94 91.4 97C93.1 93.8 96.5 89.1 99.1 86.6C89.6 84.3 81.4 80.7 74.6 75.8C82.8 67.4 89.1 56.7 92.8 43.1L85.1 40L83.1 40.4H72.4V28.4H95.5V17.3H72.4V3ZM54.6 51.2H77.8C74.8 57.8 70.8 63.4 65.8 68.3C61.1 63.3 57.3 57.6 54.6 51.2ZM6.5 11.7V79.8H17.4V71.8H36.4V11.7ZM17.4 23.3H25.5V60.1H17.4Z',
+  '咻':'M6.4 11.7V79.6H16.5V70.8H32.8V48.6C33.8 50.3 34.6 52 35.1 53.1C36.9 50.9 38.6 48.5 40.3 45.8V96.9H50.4V76.1C52.5 78 55 80.7 56.4 82.6C61.5 75.9 65.8 65.7 69.1 54.4V97H79.4V55.5C82.4 65.9 86.2 75.3 90.6 81.6C92.3 78.9 95.8 75.5 98.2 73.8C91 65.4 84.9 49.9 81.2 35.1H95.7V24.8H79.4V3.5H69.1V24.8H53.3V35.1H66.7C63.2 49.4 57.4 64.2 50.4 73V25.5C53 19.1 55.2 12.3 56.9 5.5L46.5 3C43.6 15.5 38.8 27.8 32.8 37V11.7ZM16.5 22.7H22.8V59.7H16.5Z',
+  '——':'M-4 48 L16 37 12 41 96 33 92 36 119 34 103 43 107 47 80 49 85 46 11 59 0 65Z',
+  '！':'M25 0 L59 -6 24 71 9 73Z M8 79 L29 76 22 98 0 101Z'
  };
  const layout=skid?
-  [['gi',58,47,1.76,-.20],['ya',226,80,1.13,-.20],['a',349,49,1.34,.04],['a',499,55,1.18,.16],['tsu',632,89,.97,.23]]:
-  [['go',79,80,1.71,-.19],['o',263,76,1.41,-.15],['o',432,61,1.22,-.06],['tsu',590,59,1.08,.03]];
+  [['嘎',60,56,1.85,-.14],['吱',255,39,1.80,-.035],['——',446,61,1.56,.06],['！',643,47,1.60,.12]]:
+  [['咻',78,55,1.93,-.15],['——',321,24,2.66,.016],['！',653,34,1.65,.12]];
  let seed=skid?29:47;
  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
  const wedge=(x,y,dx,dy,w,color)=>{
@@ -72,7 +73,7 @@ function brushWord(skid){
   letters.push(glyph);path.addPath(glyph);
  }
  ctx.lineJoin='round';
- for(const glyph of letters)for(const [dx,dy,width,color] of [[3,7,18,ink],[0,0,19,paper],[0,0,5,ink]]){
+ for(const glyph of letters)for(const [dx,dy,width,color] of [[3,7,18,ink],[0,0,19,paper],[0,0,3,ink]]){
   ctx.save();ctx.translate(dx,dy);ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke(glyph);if(color===ink){ctx.fillStyle=ink;ctx.fill(glyph);}ctx.restore();
  }
  // Solid black on the road, reversed ink for the high-contrast replay panels.
@@ -219,7 +220,7 @@ export class Panels{
  spread(g,action,e={}){
   const film=g.state==='replay',pass=action==='pass'||action==='passed';
   const f=pass?Number(action==='passed'):film?g.rf||0:0,c=g.src[f],other=g.src[1-f];
-  if(action==='shift'&&!film&&this.seq.length===1&&this.seq[0].fn==='brake'&&!this.heel)this.drop();
+  if(action==='shift'&&!film&&this.seq.length===1&&(this.seq[0].fn==='brake'||this.seq[0].leadFoot)&&!this.heel)this.drop();
   if(action==='finish'&&film&&!this.heel)this.clear();
   if(this.busy||this.heel||this.pend||this.seq.length||this.q.length)return false;
   if(action!=='finish'&&!(pass&&film)&&this.cool>0)return false;
@@ -227,23 +228,35 @@ export class Panels{
   const s=slide?Math.sign(c.beta)||1:Math.sign(other.d-c.d)||1;
   const eye={kind:'eyes',row:f?1:2};
   const wheel={kind:'car',on:f,cam:WHEEL(g,c,s),live:.18};
-  const clutch={kind:'set',fn:'pedals',o:{duration:film?.88:.66,down:e.dir<0},live:film?.91:.68};
+  const clutch={kind:'set',fn:'pedals',o:{duration:film?.58:.38,down:e.dir<0},live:film?.58:.38};
   const stick={kind:'set',fn:'selector',o:{...this.gate(e.from||2,e.to||3),duration:film?.49:.45},live:film?.58:.51};
   const front={kind:'car',on:f,cam:ROOM(g,c,{x:3.25,y:.43,z:1.12*s,tx:1.85,ty:.54,tz:.34*s,fov:31,roll:.09*s}),live:.24};
   const main={kind:'car',on:f,live:.45,cam:ROOM(g,c,slide?
    {x:-4.8,y:.48,z:3.5*s,tx:-.65,ty:.46,tz:0,fov:34,roll:-.09*s}:
    finish?{x:6,y:.48,z:-2.1*s,tx:.4,ty:.5,tz:0,fov:32}:this.both(c,other))};
   const seated=shift&&!film&&g.cam.mode==='cockpit';
-  const life=film?(shift?1.19:pass?1.81:1.53):seated?.45:.82;
+  const life=film?(shift?1.42:pass?1.81:1.53):seated?.45:.82;
   if(pass){
    main.live=life;main.dual=true;
    front.live=.69;
   }
   const put=(o,poly,dx,dy,delay,ink)=>this.add({...o,poly,delay,ink,entry:[dx,dy],end:life-delay*1.32});
   if(film){
-   if(slide||shift){
-    put(shift?clutch:wheel,[-.02,.08,.36,.02,.29,.61,-.02,.7],-.48,0,0,-1);
-    put(shift?stick:main,[.37,.02,1.02,.02,1.02,.86,.26,.99],.77,0,.14,1);
+   if(shift){
+    const foot=put(clutch,[-.02,.05,.69,.01,.55,.92,-.02,1],-.55,0,0,-1);
+    foot.end=.56;
+    this.word(e.dir<0?'brake':'stomp',.32,.68,.26,.13,{impact:-1,delay:.09,life:.43});
+    this.at(.56,()=>{
+     if(!this.seq.includes(foot))return;
+     this.drop();
+     const hand=put(stick,[.37,.02,1.02,.02,1.02,.86,.26,.99],.77,0,0,1);
+     hand.end=life-.56;
+     put(eye,[-.01,.72,.405,.58,.35,.96,-.01,1],0,.48,.12,1);
+     this.word('gear',.68,.72,.32,-.095,{impact:1,delay:.37,life:.44});
+    });
+   }else if(slide){
+    put(wheel,[-.02,.08,.36,.02,.29,.61,-.02,.7],-.48,0,0,-1);
+    put(main,[.37,.02,1.02,.02,1.02,.86,.26,.99],.77,0,.14,1);
     put(eye,[-.01,.72,.405,.58,.35,.96,-.01,1],0,.48,.32,1);
    }else{
     put(eye,[-.02,-.03,.54,-.03,.45,.32,-.02,.39],0,-.5,0,1);
@@ -257,28 +270,42 @@ export class Panels{
    // Keep the road centre, touch pedals and steering buttons unobstructed.
    const left=this.nook(g,'L').poly,right=this.nook(g,'R').poly;
    if(shift){
-    put(stick,right,0,.105,0,1);
-    if(this.on===2){
-     put(clutch,left,0,.14,0,-1);
-     this.punch(this.seq[1],e.dir<0?'brake':'stomp',-1,.05);
+    if(seated){
+     const hand=put(stick,right,0,.105,0,1);
+     hand.caption='gear';
+    }else{
+     const foot=put(clutch,left,0,.14,0,-1);
+     foot.end=.32;
+     this.punch(foot,e.dir<0?'brake':'stomp',-1,.035);
+     this.at(.32,()=>{
+      if(!this.seq.includes(foot))return;
+      this.drop();
+      const hand=put(stick,right,0,.105,0,1);
+      hand.end=life-.32;
+      this.punch(hand,'gear',1,.27);
+     });
     }
-    if(seated)this.seq[0].caption='gear';
-    else this.punch(this.seq[0],'gear',1,.32);
    }else put(slide?wheel:front,s>0?right:left,0,.14,0,s);
    if(!shift&&this.on===2)put(eye,[.174,.012,.408,.012,.388,.134,.155,.16],0,-.20,.1,-1);
   }
   if(slide||pass)this.actionWord(g,action,film);
-  else if(film&&shift){
-   this.word(e.dir<0?'brake':'stomp',.185,.43,.24,.13,{impact:-1,delay:.16,life:.46});
-   this.word('gear',.68,.72,.32,-.095,{impact:1,delay:.49,life:.70});
-  }else if(finish)this.word('win',.68,.72,.32,-.095,{delay:.31,life:life-.24});
+  else if(finish)this.word('win',.68,.72,.32,-.095,{delay:.31,life:life-.24});
   this.line=film?.96:.62;this.lseed=this.k;
   this.cool=film?(shift?4:6):3.5;
   this.at(life,()=>{if(this.seq.some(p=>p.entry))this.drop();if(film){this.busy=false;this.tk=1;}});
   return true;
  }
  evPlay(e,g){const c=g.src[0],H=this.heel;if((e.t==='pass'||e.t==='passed')&&this.spread(g,e.t))return;
-  if(!e.w&&e.t==='shift'&&g.cam.mode!=='cockpit')this.gripShift(g,e);
+  if(!e.w&&e.t==='shift'&&!e.heel&&this.on===2&&c.spd>9){
+   if(g.cam.mode!=='cockpit')this.gripShift(g,e);
+   else if(!this.busy&&!H&&!this.pend&&this.cool<=0&&!this.seq.length&&!this.q.length){
+    // The foot moves while the hand is reaching. gripShift removes this
+    // inset and its lettering on contact, even after a delayed regrip.
+    const foot=this.add({kind:'set',fn:'pedals',o:{duration:.32,down:e.dir<0},
+     ...this.nook(g,'L'),live:.32,leadFoot:true,entry:[0,.08],ink:-1,end:.48});
+    this.punch(foot,e.dir<0?'brake':'stomp',-1,.025);
+   }
+  }
   if(e.t==='pass'||e.t==='passed'){
    this.actionWord(g,e.t);this.line=.55;this.lseed=this.k;
    if(!this.seq.length)this.eyes(g,e.t==='pass'?2:1,.85,e.t==='pass');
@@ -372,7 +399,7 @@ export class Panels{
  /** on: 2 every big braking zone, 1 only what the player does himself, 0 films only, -1 off */
  ev(e,g){this.g=g;if(g.state==='race'){if(this.on>0)this.evPlay(e,g);}else if(g.state==='replay'&&this.on>=0)this.evFilm(e,g);}
  step(dt,g){this.g=g;this.t+=dt;this.cool-=dt;if(!g.src[0])return;if(g.state==='race'){if(this.on>0)this.stepPlay(dt,g);}else if(g.state==='replay'&&this.on>=0)this.stepFilm(dt,g);
-  if(this.seq.length===1&&this.seq[0].fn==='brake'&&this.seq[0].t>=this.seq[0].end)this.drop();
+  if(this.seq.length===1&&(this.seq[0].fn==='brake'||this.seq[0].leadFoot)&&this.seq[0].t>=this.seq[0].end)this.drop();
   while(this.q.length&&this.q[0][0]<=this.t){const w=this.q.shift();w[1]();}
   for(const p of this.seq){p.t+=dt;p.lt=(p.lt??(-(p.delay||0)))+dt;p.flash*=Math.exp(-dt*26);}for(const w of this.fx)w.t+=dt;this.fx=this.fx.filter(w=>w.t<w.life+.1);this.line=Math.max(0,this.line-dt*1.15);if(!this.seq.length&&!this.q.length&&!this.heel)this.busy=false;}
  /** the clock. Driving runs in real time; only the player's own rev match gets a little room to read the needle. */

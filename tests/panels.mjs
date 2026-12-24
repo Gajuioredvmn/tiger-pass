@@ -24,6 +24,9 @@ for(const t of ['pass','passed']){
 panels.clear()
 panels.evFilm({t:'shift',dir:-1,from:4,to:3},g)
 assert(panels.seq.find(p=>p.fn==='pedals').o.down)
+assert(!panels.seq.some(p=>p.fn==='selector'))
+panels.step(.57,g)
+assert(!panels.seq.some(p=>p.fn==='pedals'))
 assert.equal(panels.seq.find(p=>p.fn==='selector').o.a1,-1)
 console.log('Replay passes in both directions and downshift panels OK')
 
@@ -44,19 +47,22 @@ for(const room of [[.245,.742],[.03,.97]]){
  Game.prototype.onEvent.call(g,e)
  c.gear=3
  for(let i=0;i<10;i++)update()
- assert.equal(panels.seq.length,0)
+ assert.deepEqual(panels.seq.map(p=>p.fn),['pedals'])
+ assert.deepEqual(panels.fx.map(f=>f.impact),[-1])
+ const feet=panels.seq[0]
  cabin.reach=1
  update()
- const [hand,feet]=panels.seq
+ assert.equal(panels.seq.length,1)
+ const [hand]=panels.seq
  assert.equal(hand.fn,'selector')
  assert(Math.min(...hand.poly.filter((v,i)=>i%2===0))>.5)
  assert(Math.max(...feet.poly.filter((v,i)=>i%2===0))<.5)
  panels.tiles(g)
  assert.equal(panels.M.D.a,lever.a)
- assert.deepEqual(panels.fx.map(f=>f.impact),[-1])
+ assert.equal(panels.fx.length,0)
  for(let i=0;i<6;i++)update()
  panels.tiles(g)
- assert.deepEqual(panels.fx.map(f=>f.impact),[-1,1])
+ assert.deepEqual(panels.fx.map(f=>f.impact),[1])
  cabin.reach=.4
  panels.tiles(g)
  assert(hand.hidden)
@@ -114,3 +120,24 @@ for(const aspect of [1.55,16/9,2.16,2.4])for(const room of [[.245,.742],[.245,.8
  assert.equal(panels.fx.length,1)
 }
 console.log('Gauge clearance and action lettering during cooldown OK')
+
+for(const state of ['race','replay'])for(const fps of [30,60,120]){
+ panels.clear()
+ Object.assign(g.src[0],{driftT:0,beta:0,brk:.9})
+ Object.assign(g,{state,cam:{mode:'chase'},pl:{ei:0,R:{ev:[]},t:0}})
+ panels.ev({t:'shift',dir:-1,from:3,to:2},g)
+ const seen=new Set()
+ for(let i=0;i<fps*1.5;i++){
+  panels.step(1/fps,g)
+  const frames=panels.seq.map(p=>p.fn)
+  const foot=frames.includes('pedals')||frames.includes('brake')
+  const hand=frames.includes('selector')
+  assert(!(foot&&hand))
+  const ink=panels.fx.map(f=>f.impact)
+  assert(!(ink.includes(-1)&&ink.includes(1)))
+  if(foot)seen.add('foot')
+  if(hand)seen.add('hand')
+ }
+ assert.deepEqual([...seen],['foot','hand'])
+}
+console.log('Sequential braking and shifting at 30/60/120 fps OK')
