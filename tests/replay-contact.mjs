@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {fetchBuf,parsePack} from '../js/pack.js'
 import {trackFromPack} from '../js/track.js'
-import {Car} from '../js/sim.js'
+import {Car,separateCars} from '../js/sim.js'
 import {Race,MODES,DT} from '../js/race.js'
 import {buildSpec} from '../js/cars.js'
 import {poseOf} from '../js/view.js'
@@ -62,6 +62,7 @@ for(const id of Object.keys(GEO)){
  for(let frame=0;frame<cut;frame+=.25){
   player.seek(frame/60)
   player.c.forEach(check)
+  assert.equal(separateCars(...player.c),null,'overlap during slow replay')
  }
  player.seek((cut-.5)/60)
  assert(Math.abs(player.c[0].x-last)<.001)
@@ -88,3 +89,24 @@ race.p.scr=0
 race.posture()
 assert.equal(race.p.cruise,false)
 console.log('Clean lead, close pursuit and contact lockout passed')
+
+// Two clear samples can still overlap between frames as the car turns.
+// Rotate two end-to-end cars around a common point. The interpolated chord is shorter.
+{
+ const cars=[0,1].map(()=>new Car(buildSpec('tsubame'),track))
+ for(const c of cars){c.reset(2774,0,7);c.step(DT,{st:0,thr:0,brk:0,hb:0});c.x=c.z=0}
+ const rec=new Recorder(1)
+ rec.clear()
+ for(const angle of [-.1,.1]){
+  cars[0].psi=angle
+  cars[1].psi=angle
+  cars[1].x=4.40*Math.cos(angle)
+  cars[1].z=4.40*Math.sin(angle)
+  assert.equal(separateCars(...cars),null)
+  rec.step(1/60,cars)
+ }
+ const player=new Player(rec,cars)
+ player.seek(.5/60)
+ assert.equal(separateCars(...player.c),null)
+ assert(player.c[1].x-player.c[0].x>=4.38)
+}

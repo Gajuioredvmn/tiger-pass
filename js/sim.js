@@ -138,10 +138,52 @@ export class Car{
    fh: the floor after a real crash; bc: what is let off for a driver who was braking. soft: how deep an earth bank gives way (m). bn: how fast it comes off a barrier; et, er: how the speed is given up (s, at least m/s2). The rival: k0, k1, and how long the driver needs to find the pedals again */
 export const SL={stop:7,tail:6,turn:1.9,lean:1.5,t0:2.6,p0:.022,p1:.012,p2:.6,max:.88,kf:.016,h0:11,h1:19,fh:1,o0:1.4,o1:2.1,bc:.3,soft:.22,bn:2.2,et:.5,er:22,k0:.07,k1:.04,st:.05};
 export const wrap=a=>{while(a>PI)a-=2*PI;while(a<-PI)a+=2*PI;return a;};
-// box vs box contact between the two cars
-export function collide(A,B){const dx=B.x-A.x,dz=B.z-A.z;if(dx*dx+dz*dz>26||Math.abs(A.y-B.y)>2)return null;let best=1e9,bn=null,own=null;const q=c=>({c:Math.cos(c.psi),s:Math.sin(c.psi),l:c.sp.L/2*.97,w:c.sp.W/2*.97});const a=q(A),b=q(B);
- for(const[k,o]of[[a,0],[b,1]])for(let j=0;j<2;j++){const nx=j?-k.s:k.c,nz=j?k.c:k.s;const ra=a.l*Math.abs(nx*a.c+nz*a.s)+a.w*Math.abs(-nx*a.s+nz*a.c),rb=b.l*Math.abs(nx*b.c+nz*b.s)+b.w*Math.abs(-nx*b.s+nz*b.c);const ds=dx*nx+dz*nz;const pen=ra+rb-Math.abs(ds);if(pen<=0)return null;if(pen<best){best=pen;const sg=ds<0?-1:1;bn=[nx*sg,nz*sg];}}
- const[nx,nz]=bn;const mA=1/A.sp.m,mB=1/B.sp.m;const tot=mA+mB;A.x-=nx*best*mA/tot;A.z-=nz*best*mA/tot;B.x+=nx*best*mB/tot;B.z+=nz*best*mB/tot;
+// Front, tail, flank and mirror extents measured from the rendered meshes.
+// Widen the hull only near the mirrors so bumpers can still run close.
+const bounds={
+ tsubame:[2.11,2.27,.845,.968],
+ kitsune:[2.28,2.35,.886,.999],
+ okami:[2.30,2.43,.908,1.018]
+};
+function footprint(car){
+ const {L,W,id}=car.sp;
+ const [front,tail,w,mirror]=bounds[id]||[L/2,L/2,W/2,W/2];
+ const c=Math.cos(car.psi),s=Math.sin(car.psi);
+ const points=[[-tail,-w],[.25,-mirror],[.75,-mirror],[front,-w],
+               [front,w],[.75,mirror],[.25,mirror],[-tail,w]]
+  .map(([x,z])=>[c*x-s*z,s*x+c*z]);
+ return {c,s,l:L/2,w,points};
+}
+function support(points,x,z){
+ let max=-Infinity;
+ for(const p of points)max=Math.max(max,p[0]*x+p[1]*z);
+ return max;
+}
+// Separate interpolated replay poses without changing recorded velocities.
+export function separateCars(A,B){
+ const dx=B.x-A.x,dz=B.z-A.z;
+ if(dx*dx+dz*dz>29||Math.abs(A.y-B.y)>2)return null;
+ const a=footprint(A),b=footprint(B);
+ let best=Infinity,nx=0,nz=0;
+ for(const {points} of [a,b])for(let i=0;i<points.length;i++){
+  const u=points[i],v=points[(i+1)%points.length];
+  const x=v[1]-u[1],z=u[0]-v[0],len=Math.hypot(x,z);
+  if(len<1e-8)continue;
+  const sign=points===a.points?1:-1;
+  const X=sign*x/len,Z=sign*z/len;
+  const depth=support(a.points,X,Z)+support(b.points,-X,-Z)-dx*X-dz*Z;
+  if(depth<=0)return null;
+  if(depth<best){best=depth;nx=X;nz=Z;}
+ }
+ const mA=1/A.sp.m,mB=1/B.sp.m,tot=mA+mB;
+ const push=(best+.0001)/tot;
+ A.x-=nx*push*mA;A.z-=nz*push*mA;B.x+=nx*push*mB;B.z+=nz*push*mB;
+ return {a,b,nx,nz,mA,mB,tot};
+}
+export function collide(A,B){
+ const contact=separateCars(A,B);
+ if(!contact)return null;
+ const {a,b,nx,nz,mA,mB,tot}=contact;
  // contact point: support corner average
  const sup=(C,k,sx,sz)=>{const f=(sx*k.c+sz*k.s),r=(-sx*k.s+sz*k.c);const lf=Math.abs(f)<.25?0:Math.sign(f)*k.l,rr=Math.abs(r)<.25?0:Math.sign(r)*k.w;return[C.x+k.c*lf-k.s*rr,C.z+k.s*lf+k.c*rr];};const pa=sup(A,a,nx,nz),pb=sup(B,b,-nx,-nz);const px=(pa[0]+pb[0])/2,pz=(pa[1]+pb[1])/2;
  const ax=px-A.x,az=pz-A.z,bx=px-B.x,bz=pz-B.z;const vx=(B.vx-B.r*bz)-(A.vx-A.r*az),vz=(B.vz+B.r*bx)-(A.vz+A.r*ax);const vn=vx*nx+vz*nz;if(vn>=0)return{v:0,x:px,z:pz};const ca=ax*nz-az*nx,cb=bx*nz-bz*nx;const J=-(1.12)*vn/(tot+ca*ca/A.Iz+cb*cb/B.Iz);const tx=-nz,tz=nx,vt=vx*tx+vz*tz;const Jt=Math.max(-J*.22,Math.min(J*.22,-vt/(tot*2)));const ix=nx*J+tx*Jt,iz=nz*J+tz*Jt;

@@ -9,7 +9,7 @@ const VS=VCOM+`in vec4 position;in vec4 aN;in vec2 aU;in vec4 aC;uniform float s
 uniform vec4 fingers;
 uniform mat4 rimInv;
 uniform vec3 wrist;
-uniform float radius,releaseGrip;
+uniform float radius,releaseGrip,relaxed;
 uniform float thumb;in vec4 aP2;in vec4 aN2;in vec4 aP3;in vec4 aN3;uniform mat4 uCab;out vec3 vN,vC,vP,vL;out vec2 vU;out float vAo;flat out float vG;flat out int vM;
 void main(){float padLight=0.;vec3 p=position.xyz*sc,n=aN.xyz;if(mk>.5){p=mix(p,aP2.xyz*sc,m2.x);n=mix(n,aN2.xyz,m2.x);
   // The spread pose separates the digits along local Y, even where the
@@ -29,7 +29,12 @@ void main(){float padLight=0.;vec3 p=position.xyz*sc,n=aN.xyz;if(mk>.5){p=mix(p,
   float fan=index-outer-little;
   float openHand=mix(flex*weight*(1.-m2.x),1.,m2.y);
   float uncurl=.58+.13*little+.07*index-.12*isThumb;
-  openHand=mix(openHand,uncurl*weight,releaseGrip);
+  // Index and little finger let go first. The middle pair catch the
+  // leather first on return. The last joints follow the knuckles.
+  float distal=1.-smoothstep(-.075,-.025,spread.z);
+  float lag=.27-.25*index-.07*outer-.11*little+.10*distal;
+  float unfold=smoothstep(lag,lag+.62,releaseGrip);
+  openHand=mix(openHand,uncurl*weight,unfold);
   p=mix(p,spread,openHand);
   n=normalize(mix(n,aN3.xyz,openHand));
   // Centre the closed palm on the leather and oppose the thumb across the rim.
@@ -46,7 +51,7 @@ void main(){float padLight=0.;vec3 p=position.xyz*sc,n=aN.xyz;if(mk>.5){p=mix(p,
   padLight=oppose;
   p.z-=.014*(1.-isThumb)*weight*onRim;
   float split=1.-smoothstep(-.044,-.005,spread.z);
-  p.y+=fan*(.0021+.0018*releaseGrip)*split*(1.-isThumb);
+  p.y+=fan*(.0021+.0024*unfold)*split*(1.-isThumb);
   p*=1.095;
   // Taper the buried wrist cap inside the cuff, including the shift pose.
   vec3 delta=p-wrist;
@@ -71,6 +76,28 @@ void main(){float padLight=0.;vec3 p=position.xyz*sc,n=aN.xyz;if(mk>.5){p=mix(p,
    padShift.z=max(0.,.018+.36*(w.z-.018)-w.z)*guide;
    w+=padShift;
    c.xyz+=transpose(mat3(rimInv))*padShift;
+   // Flex the distal thumb joint around the inner edge of the rim.
+   // Rotate the tip and its normal together about a radial hinge.
+   float hook=guide*(.33+.67*relaxed)*smoothstep(.001,.027,-aP3.z*sc);
+   if(hook>0.){
+     vec3 base=(rimInv*modelMatrix)[3].xyz;
+     vec3 along=normalize(vec3(-base.y,base.x,0.));
+     along*=sign(dot(along,(rimInv*modelMatrix)[1].xyz));
+     vec2 lever=vec2(dot(w-base,along)-.036,w.z-.043);
+     float angle=hook*.77;
+     float co=cos(angle),si=sin(angle);
+     mat2 curl=mat2(co,-si,si,co);
+     vec2 change=curl*lever-lever;
+     vec3 shift=along*change.x+vec3(0.,0.,change.y)-radial*.009*hook;
+     w+=shift;
+     c.xyz+=transpose(mat3(rimInv))*shift;
+     centre=vec3(normalize(w.xy)*radius,0.);
+     mat3 frame=mat3(rimInv*modelMatrix);
+     vec3 norm=frame*n;
+     vec2 plane=vec2(dot(norm,along),norm.z);
+     vec2 delta=curl*plane-plane;
+     n+=transpose(frame)*(along*delta.x+vec3(0.,0.,delta.y));
+   }
    vec3 d=w-centre;
    float dist=length(d);
    if(dist<.0175){
@@ -126,7 +153,7 @@ export class Cabin{
  constructor(sh,pk,tex){this.h=pk.h;this.g=new T.Group();this.g.matrixAutoUpdate=false;this.g.matrixWorldAutoUpdate=false;this.g.visible=false;const H=pk.h;const v=x=>({value:x});const V3=a=>new T.Vector3(...a);
   this.U={...sh,rimInv:v(new T.Matrix4()),radius:v(H.RR),uCab:v(new T.Matrix4()),uInv:v(new T.Matrix3()),uEnv:v(null),uMip:v(1),uFace:v(tex.face),uMir:v(tex.mirror),uSunL:v(new T.Vector3()),uB0:v(V3(H.W.B0)),uB1:v(V3(H.W.B1)),uT0:v(V3(H.W.T0)),uT1:v(V3(H.W.T1)),uRoad:v(new T.Vector3()),uPaint:v(new T.Vector3(.8,.8,.8)),uK:v(new T.Vector4(1,1,0,0)),uTrk:v(new T.Vector4()),uTrk2:v(new T.Vector4(1,0,0,0))};
   const geo={};const mk=(k)=>{const p=H.parts[k];let g=geo[k];if(!g){g=geo[k]=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pk.get(p.p),4));g.setAttribute('aN',new T.BufferAttribute(pk.get(p.n),4,true));g.setAttribute('aU',new T.BufferAttribute(pk.get(p.u),2));g.setAttribute('aC',new T.BufferAttribute(pk.get(p.c),4,true));if(p.p2){g.setAttribute('aP2',new T.BufferAttribute(pk.get(p.p2),4));g.setAttribute('aN2',new T.BufferAttribute(pk.get(p.n2),4,true));}if(p.p3){g.setAttribute('aP3',new T.BufferAttribute(pk.get(p.p3),4));g.setAttribute('aN3',new T.BufferAttribute(pk.get(p.n3),4,true));}g.setIndex(new T.BufferAttribute(pk.get(p.i),1));}
-   const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,uniforms:{...this.U,sc:v(p.sc),us:v(p.us),mk:v(p.p2?1:0),m2:v(new T.Vector2()),fingers:v(new T.Vector4(0,0,0,0)),thumb:v(0),releaseGrip:v(0),wrist:v(new T.Vector3())}});const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;q.renderOrder=-5;this.g.add(q);return q;};
+   const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,uniforms:{...this.U,sc:v(p.sc),us:v(p.us),mk:v(p.p2?1:0),m2:v(new T.Vector2()),fingers:v(new T.Vector4(0,0,0,0)),thumb:v(0),releaseGrip:v(0),relaxed:v(0),wrist:v(new T.Vector3())}});const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;q.renderOrder=-5;this.g.add(q);return q;};
   this.p={};for(const k of['shell','face','pod','mir','dm','bonnet','wiper','wheel','horn','lever','charm'])this.p[k]=mk(k);this.p.handR=mk('hand');this.p.handL=mk('hand');this.p.slR=mk('sleeve');this.p.slL=mk('sleeve');
   this.rimWrist=H.wa.map((x,i)=>(x+GRIP_OFFSET[i])*1.095);
   this.shiftWrist=H.wb.map(x=>x*1.095);
@@ -150,6 +177,7 @@ export class Cabin{
   this.restTime=easy?this.restTime+dt:0;
   this.lean=cl(this.lean+dt*(this.restTime>.85?1.8:-6.5),0,1);
   const rest=sm(0,1,this.lean);
+  p.handR.material.uniforms.relaxed.value=rest;
   const counter=beta*s>0?sm(.12,.36,Math.abs(beta)):0;
   const demand=Math.abs(s)+counter*.50;
   const forward=Math.sign(s);
@@ -182,7 +210,7 @@ export class Cabin{
    const t=cl(stage-(over?0:1),0,1);
    const lift=sm(0,.28,t)*(1-sm(.72,1,t));
    const sweep=sm(.09,.91,t);
-   const leave=sm(0,.20,t)*(1-sm(.80,1,t));
+   const leave=sm(0,.36,t)*(1-sm(.62,1,t));
    mesh.material.uniforms.releaseGrip.value=leave;
    // Mirror both trajectories for left lock. The leading hand passes
    // above the other wrist; the trailing hand returns below the spokes.
