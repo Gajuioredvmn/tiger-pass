@@ -214,7 +214,7 @@ export class Panels{
  // The tyre noise judders across the outside of the turn. A passing car
  // sweeps the lettering out toward the side occupied by the rival.
  actionWord(g,action,film=false){
-  const slide=action==='slide',side=Math.sign(slide?g.src[0].beta:g.src[1].d-g.src[0].d)||1;
+  const slide=action==='slide',side=Math.sign(slide?g.src[film?g.rf||0:0].beta:g.src[1].d-g.src[0].d)||1;
   const key=slide?'squeal':'whoosh';
   const travel=slide?'skid':'rush';
   if(!film){
@@ -227,11 +227,11 @@ export class Panels{
     this.lseed=this.k;
    }
   }
-  this.word(key,film?(slide?.60:.47):.5+side*.278,film?.555:.325,
-   film?.576:Math.min(.372,.81/(this.asp||2.16)),side*(slide?-.214:-.155),
+  this.word(key,film?(side>0?.796:.204):.5+side*.278,film?.788:.325,
+   film?.325:Math.min(.372,.81/(this.asp||2.16)),side*(slide?-.214:-.155),
    {film,travel,impact:side,keep:!film,delay:film?(slide?.31:.72):.035,life:slide?(film?.93:.71):.45});
   if(action==='pass'){
-   this.word('pass',film?.68:.5+side*.277,film?.72:.38,film?.28:.171,-side*.19,
+   this.word('pass',film?(side>0?.18:.82):.5+side*.277,film?.72:.38,film?.28:.171,-side*.19,
     {travel:'stamp',impact:side,keep:!film,delay:film?1.17:.485,life:film?.50:.34});
   }
  }
@@ -272,21 +272,16 @@ export class Panels{
   const shift=action==='shift',slide=action==='slide',finish=action==='finish';
   const s=slide?Math.sign(c.beta)||1:Math.sign(other.d-c.d)||1;
   const eye={kind:'eyes',row:f?1:2};
-  const wheel={kind:'car',on:f,cam:WHEEL(g,c,s),live:.18};
+  const wheel=!film&&{kind:'car',on:f,cam:WHEEL(g,c,s),live:.18};
   const clutch={kind:'set',fn:'pedals',o:{duration:film?.58:.38,down:e.dir<0},live:film?.58:.38};
   const stick={kind:'set',fn:'selector',o:{...this.gate(e.from||2,e.to||3),duration:film?.49:.45},live:film?.58:.51};
-  const front={kind:'car',on:f,cam:ROOM(g,c,{x:3.25,y:.43,z:1.12*s,tx:1.85,ty:.54,tz:.34*s,fov:31,roll:.09*s}),live:.24};
-  const main={kind:'car',on:f,live:.45,cam:ROOM(g,c,slide?
-   {x:-4.8,y:.48,z:3.5*s,tx:-.65,ty:.46,tz:0,fov:34,roll:-.09*s}:
-   finish?{x:6,y:.48,z:-2.1*s,tx:.4,ty:.5,tz:0,fov:32}:this.both(c,other))};
+  const front=!film&&{kind:'car',on:f,cam:ROOM(g,c,{x:3.25,y:.43,z:1.12*s,tx:1.85,ty:.54,tz:.34*s,fov:31,roll:.09*s}),live:.24};
+  const main={kind:'car',on:f,frame:true,dual:pass};
   // Signed sweep distinguishes curved skid marks from straight pass lines.
   if(slide||pass)main.sweep=s*(slide?1:2);
   const seated=shift&&!film&&g.cam.mode==='cockpit';
   const life=film?(shift?1.42:pass?1.81:1.53):seated?.45:.82;
-  if(pass){
-   main.live=life;main.dual=true;
-   front.live=.69;
-  }
+
   const put=(o,poly,dx,dy,delay,ink)=>this.add({...o,poly,delay,ink,entry:[dx,dy],end:life-delay*1.32});
   if(film){
    if(shift){
@@ -301,15 +296,17 @@ export class Panels{
      put(eye,[-.01,.72,.405,.58,.35,.96,-.01,1],0,.48,.12,1);
      this.word('gear',.68,.72,.32,-.095,{impact:1,delay:.37,life:.44});
     });
-   }else if(slide){
-    put(wheel,[-.02,.08,.36,.02,.29,.61,-.02,.7],-.48,0,0,-1);
-    put(main,[.37,.02,1.02,.02,1.02,.86,.26,.99],.77,0,.14,1);
-    put(eye,[-.01,.72,.405,.58,.35,.96,-.01,1],0,.48,.32,1);
    }else{
-    put(eye,[-.02,-.03,.54,-.03,.45,.32,-.02,.39],0,-.5,0,1);
-    put(front,[.55,-.03,1.02,-.03,1.02,.25,.46,.32],.6,0,.12,-1);
-    main.cam.fov=finish?43:56;
-    put(main,[-.02,.40,1.02,.26,1.02,1.02,-.02,1.02],0,.75,.26,1);
+    // The main frame and the inset share the exact replay exposure and pose.
+    put(main,[0,0,1,0,1,1,0,1],0,0,0,0);
+    const detail={kind:'car',on:f,frame:true,detail:true};
+    if((slide&&s<0)||(pass&&s>0)){
+     put(detail,[-.01,.01,.32,-.02,.27,.29,-.01,.35],-.4,0,.12,0);
+     put(eye,[.67,.01,1.01,-.02,1.01,.20,.62,.26],0,-.32,.23,1);
+    }else{
+     put(detail,[.68,-.02,1.01,.01,1.01,.35,.73,.29],.4,0,.12,0);
+     put(eye,[-.01,-.02,.33,.01,.38,.26,-.01,.20],0,-.32,.23,-1);
+    }
    }
    this.tk=pass?.76:shift?.54:.34;
    this.busy=true;
@@ -401,7 +398,6 @@ export class Panels{
  filmGas(g){const H=this.heel;if(!H||H.ph===3)return;H.ph=3;this.tk=.25;this.F('gas',['roar',.60,.74,.54,-.05]);const[b]=this.beat(.40);this.at(b,()=>{this.drop();this.tk=1;this.word('roar',.5,.24,.46,-.03,{life:.9,keep:1});this.heel=null;this.busy=false;this.line=.9;this.lseed=this.k;});}
  filmShot(g,steps,cool){if(this.busy||this.cool>0)return;this.drop();this.q.length=0;this.busy=true;this.tk=.22;const[b,h]=this.beat(.3);let t=0;steps.forEach(([k,f],i)=>{if(i)this.at(t,f);else f();t+=i?k*h:b+(k-2)*h;});this.at(t,()=>{this.drop();this.busy=false;this.tk=1;this.line=.7;this.lseed=this.k;});this.cool=cool;return t;}
  /** both cars from low in front: the lens stands ahead of whoever leads */
- both(c,o){const a=Math.cos(c.psi),b=Math.sin(c.psi),dx=o.x-c.x,dz=o.z-c.z,x=dx*a+dz*b,z=-dx*b+dz*a;const lead=Math.max(0,x);return{x:lead+4.9,y:.40,z:z*.5+(z>0?-1.9:1.9),tx:x*.45,ty:.62,tz:z*.5,fov:40,lx:.6};}
  band(row,y=.26){return this.page({kind:'eyes',row,poly:[-.02,y,1.02,y-.06,1.02,y+.46,-.02,y+.52]});}
  evFilm(e,g){const f=g.rf||0,c=g.src[f],o=1-f,H=this.heel;if(!c)return;
   if(e.t==='pass'||e.t==='passed'||e.t==='finish'){
@@ -411,7 +407,7 @@ export class Panels{
   if((e.w||0)===f&&e.t==='shift'&&!e.heel&&c.spd>9)this.spread(g,'shift',e);
   if(e.t==='crack'){this.filmShot(g,[[4,()=>this.band(2)]],7);return;}
   if((e.w||0)!==f)return;if(e.t==='hold')this.filmHeel(g,e)&&(e.mute=1);else if(e.t==='shift'&&e.heel){if(H&&H.ph===0){e.mute=1;this.filmSlam(g,e);}}else if(e.t==='engage'){if(H&&H.ph<2)e.mute=1;}else if(e.t==='follow'){if(H)H.gas=1;}
-  else if(e.t==='gutin'&&c.spd>12){const s=c.hookSide||-1;this.filmShot(g,[[5,()=>this.page({kind:'car',on:f,cam:WHEEL(g,c,s),live:.5},['drop',.70,.74,.42,.05])]],12);}}
+  else if(e.t==='gutin'&&c.spd>12)this.filmShot(g,[[5,()=>this.page({kind:'car',on:f,frame:true,poly:Panels.PAGE.slice()},['drop',.70,.74,.42,.05])]],12);}
  stepFilm(dt,g){const q=g.src[g.rf||0];// Replays record slip angle, not the simulation's drift timer.
   // Start while the overtaking car is still behind. The event is recorded
   // after the lead has already been held for 180 ms.
@@ -453,7 +449,37 @@ export class Panels{
  time(g){if(g.state==='replay')return this.on>=0?this.tk??1:1;if(g.state!=='race'||this.on<1)return 1;const H=this.heel;return H&&H.hold&&H.ph===0&&H.go&&(H.gt||0)<1.5?(g.S.mode==='expert'?.70:.50):1;}
  covers(){return this.seq.some(p=>p.poly===Panels.PAGE||p.page);}
  /** refresh at most one or two live tiles; called before the frame is composited */
- tiles(g){let n=0,best=null,bs=-1;for(const p of this.seq){if(p.t<0||p.kind==='dial')continue;const hand=g.state==='race'&&g.cam.mode==='cockpit'&&FT[p.fn]?.set==='hand';
+ // The view just rendered the world into post.rt. Ink it once per frame,
+ // before post-processing and the HUD. Never freeze it on a camera cut.
+ replayFrame(g){
+  const main=this.seq.find(p=>p.frame&&!p.detail&&p.t>=0);
+  if(!main)return;
+  const {rt,U}=this.v.post;
+  this.M.tile(main.tile,{scene:true,exp:U.expo.value,line:1,dot:4.5},rt);
+  main.shot++;
+  main.aspect=rt.width/rt.height;
+  const inset=this.seq.find(p=>p.detail&&p.t>=0);
+  if(!inset)return;
+  inset.hidden=true;
+  for(const i of [inset.on,1-inset.on]){
+   const c=g.src[i];
+   if(!c||c.vis===false||(g.rin&&i===(g.rf||0)))continue;
+   const pt=(this.projected??=new T.Vector3()).set(c.x,c.y+.14,c.z).project(this.v.cam);
+   if(!Number.isFinite(pt.x+pt.y+pt.z)||Math.abs(pt.x)>.98||Math.abs(pt.y)>.96||Math.abs(pt.z)>1)continue;
+   // Keep the crop on the projected body, with more road around close shots.
+   const depth=-(this.depthPoint??=new T.Vector3()).set(c.x,c.y,c.z).applyMatrix4(this.v.cam.matrixWorldInverse).z;
+   inset.zoom=cl(depth*.18,1.85,3.6);
+   const limit=.5-.5/inset.zoom;
+   inset.source=main.tile;
+   inset.aspect=main.aspect;
+   inset.pan=[cl(pt.x*.5,-limit,limit),cl(pt.y*.5,-limit,limit)];
+   inset.hidden=false;
+   inset.shot++;
+   break;
+  }
+ }
+ tiles(g){if(g.state==='replay')this.replayFrame(g);
+  let best=null,bs=-1;for(const p of this.seq){if(p.frame||p.t<0||p.kind==='dial')continue;const hand=g.state==='race'&&g.cam.mode==='cockpit'&&FT[p.fn]?.set==='hand';
    p.hidden=hand&&this.v.cabin.reach<.93;
    if(p.hidden)continue;
    if(hand&&p.caption&&(p.fn==='yank'||g.lev[0].move?.time>=.162)){
@@ -475,14 +501,7 @@ export class Panels{
     c0.fov=36;
    }else if(g.state==='race'&&g.cam.mode==='cockpit')c0.fov*=1.27;
    const ink={exp:S.set==='feet'?1.3:1.15};if(p.big){c0.fov*=.86;M.shoot(S.set,c0,{big:1});M.page(ink);}else{M.shoot(S.set,c0);M.tile(p.tile,ink);}p.bg=S.bg;}
-  else if(p.kind==='car'){const v=this.v,c=g.src[p.on||0],C=p.cam,k=this.pc;if(p.dual){
-    const b=g.src[1-p.on],u=cl(p.lt/p.live,0,1);
-    const dx=b.x-c.x,dz=b.z-c.z,co=Math.cos(c.psi),sn=Math.sin(c.psi);
-    const ahead=co*dx+sn*dz,side=-sn*dx+co*dz;
-    C.x=Math.max(0,ahead)+5.9;C.y=.56+.56*u;C.z=side*.5+(side>0?-1:1)*(2.2-1.5*u);
-    C.tx=ahead*.5;C.ty=.6;C.tz=side*.5;C.fov=52+Math.min(15,Math.abs(side)*2);
-    C.roll=.07*(1-2*u);
-   }
+  else if(p.kind==='car'){const v=this.v,c=g.src[p.on||0],C=p.cam,k=this.pc;
    const P=local(c,C.x,C.y,C.z),Q=local(c,C.tx,C.ty,C.tz);k.position.set(P.x,P.y-c.zcg*0,P.z);k.up.set(0,1,0);k.lookAt(Q.x,Q.y,Q.z);if(C.roll)k.rotateZ(C.roll);k.fov=C.fov*(g.state==='race'&&g.cam.mode==='cockpit'?1.65:1);const rt=p.big?M.bigRT():M.rt;k.aspect=rt.width/rt.height;k.updateProjectionMatrix();k.updateMatrixWorld();k.matrixWorldInverse.copy(k.matrixWorld).invert();const r=v.r,sh=v.sh;// studio light, whatever the hour: ink needs a clear lit side and a clear dark side
    const S=this.sv||(this.sv={d:new T.Vector3(),c:new T.Vector3(),h:Array.from({length:9},()=>new T.Vector3())});S.d.copy(sh.uSunDir.value);S.c.copy(sh.uSunCol.value);S.n=sh.uNight.value;sh.uSH.value.forEach((q,i)=>S.h[i].copy(q));const e=k.matrixWorld.elements,sd=C.lx||.55;sh.uSunDir.value.set(e[0]*sd+e[8]*.45,.95,e[2]*sd+e[10]*.45).normalize();sh.uSunCol.value.set(3.4,3.4,3.4);sh.uNight.value=0;sh.uSH.value.forEach((q,i)=>q.setScalar(i===0?1.5:i===1?.55:0));const w=v.cars.map(q=>{const o=q.u.uOpt.value.w;q.u.uOpt.value.w=1;return o;});
    r.setRenderTarget(rt);r.setClearColor(0,1/9000);r.clear(true,true,false);r.render(v.scene,k);
@@ -514,6 +533,15 @@ export class Panels{
     it.poly=poly.map((v,i)=>v+travel*(i%2?h*p.entry[1]:w*p.entry[0]));
     it.fr=3.2*u;it.gut=4*u;it.accent=g.state==='race'&&p.ink>0?0:p.ink;
     it.zoom+=.11*sm(0,p.end,p.t);
+   }
+   if(p.frame){
+    it.aspect=p.aspect;
+    it.tile=p.source??p.tile;
+    it.zoom=p.zoom||1;
+    it.pan=p.pan||[0,0];
+    it.alpha=sm(0,.085,p.t)*(p.end?1-sm(p.end-.14,p.end,p.t):1);
+    it.flash=0;
+    if(!p.detail)it.poly=[0,0,w,0,w,h,0,h];
    }
    if(p.fn==='selector'){
     const hit=Math.max(0,p.t-(p.hit??p.o.duration*.77));

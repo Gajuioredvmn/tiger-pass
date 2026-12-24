@@ -15,7 +15,7 @@ for(const t of ['pass','passed']){
  panels.stepFilm(.016,g)
  assert.equal(panels.preview,e)
  const rush=panels.fx.find(w=>w.travel==='rush')
- assert(rush.film&&rush.s>.5&&rush.impact)
+ assert(rush.film&&rush.s>.30&&rush.s<.4&&rush.impact)
  assert.equal(panels.seq.find(p=>p.dual).on,Number(t==='passed'))
  panels.evFilm(e,g)
  assert.equal(panels.preview,null)
@@ -212,3 +212,42 @@ for(const [action,beta,expected] of [['slide',-.39,-1],['slide',.36,1],['pass',0
  assert.equal(marked[0].kind,'car')
  assert.equal(marked[0].sweep,expected)
 }
+
+// A cut must sample the new world buffer, even past the old freeze time.
+// The inset is a crop of the same exposure, with no second studio render.
+const {PerspectiveCamera}=await import('../lib/three.module.min.js')
+const cam=new PerspectiveCamera(60,2,.1,100)
+cam.updateMatrixWorld()
+const captures=[]
+panels.v={cam,post:{U:{expo:{value:1.2}},rt:{width:800,height:400}}}
+panels.M={tile:(...args)=>captures.push(args)}
+g.src=[car(0),car(2)]
+for(const c of g.src)c.z=-10
+for(const action of ['pass','passed','slide','finish']){
+ panels.clear()
+ assert(panels.spread(g,action))
+ assert(!panels.covers())
+ const main=panels.seq.find(p=>p.frame&&!p.detail)
+ const inset=panels.seq.find(p=>p.detail)
+ assert(main&&!main.cam)
+ for(const p of panels.seq)p.t=p.lt=1
+ const before=captures.length
+ for(const x of [-2,2]){
+  g.src[inset.on].x=x
+  const rt=panels.v.post.rt={width:800,height:400}
+  panels.replayFrame(g)
+  const [tile,style,src]=captures.at(-1)
+  assert.equal(src,rt)
+  assert.equal(tile,main.tile)
+  assert.equal(inset.source,tile)
+  assert.equal(main.aspect,2)
+  assert.equal(style.scene,true)
+  assert.equal(Math.sign(inset.pan[0]),Math.sign(x))
+ }
+ assert.equal(captures.length,before+2)
+ for(const c of g.src)c.z=10
+ panels.replayFrame(g)
+ assert(inset.hidden)
+ for(const c of g.src)c.z=-10
+}
+console.log('Replay drawings sample the current scene and track the visible car')

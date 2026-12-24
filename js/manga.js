@@ -21,7 +21,7 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
  float c=a*(amb*(.65+.35*N.y)+key*sat(nl)*s)+sp+fr*(.35+.65*sat(N.y));o=vec4(vec3(c)*uTone,1./vZ);}`;
 const DF=`precision mediump float;void main(){}`;
 // ink: s = source colour (HDR) with 1/depth in alpha
-const INK=HEAD+`in vec2 vU;out vec4 o;uniform sampler2D tS;uniform vec2 px,tile;uniform vec4 uK;/* exposure, dot size, line weight, colour */ uniform float seed;
+const INK=HEAD+`in vec2 vU;out vec4 o;uniform sampler2D tS;uniform vec2 px,tile;uniform vec4 uK;/* exposure, dot size, line weight, colour */ uniform float sceneInk;
 float lum(vec3 c){return dot(c,vec3(.30,.55,.15));}
 float Z(vec2 u){return abs(texture(tS,u).a);}
 void main(){vec4 s=texture(tS,vU);vec3 c=s.rgb*uK.x;float z=abs(s.a);float l=lum(c);l=1.-exp(-l*1.55);
@@ -29,6 +29,22 @@ void main(){vec4 s=texture(tS,vU);vec3 c=s.rgb*uK.x;float z=abs(s.a);float l=lum
  float ed=max(abs(zl+zr-2.*z),abs(zu+zd-2.*z))/max(z,.0001);float line=smoothstep(.018,.045,ed);
  vec3 a=texture(tS,vU+e*vec2(1,1)).rgb,b=texture(tS,vU-e*vec2(1,1)).rgb,d=texture(tS,vU+e*vec2(1,-1)).rgb,f=texture(tS,vU+e*vec2(-1,1)).rgb;
  float la=1.-exp(-lum(a)*uK.x*1.55),lb=1.-exp(-lum(b)*uK.x*1.55),ld=1.-exp(-lum(d)*uK.x*1.55),lf=1.-exp(-lum(f)*uK.x*1.55);float g=abs(la-lb)+abs(ld-lf);line=max(line,smoothstep(.22,.42,g)*.9);
+ if(sceneInk>.5){
+   // Keep mountains, barriers and sky opaque. Compress HDR highlights and
+   // lift shadow detail before screening the road and the bodywork.
+   float value=max(0.,lum(c));
+   float grey=pow(value/(value+.38),.55);
+   float outline=max(smoothstep(.025,.19,ed),smoothstep(.20,.65,g)*.73);
+   vec2 printSize=vec2(tile.x,tile.x*px.x/px.y);
+   vec2 grid=mat2(.80,-.60,.60,.80)*(vU*printSize/uK.y);
+   float dotDist=length(fract(grid)-.5);
+   float screen=smoothstep(.32,.61,dotDist+grey*.64-.27);
+   float paper=mix(grey,screen,.29)*(1.-outline*.88);
+   vec3 inked=mix(vec3(.022,.024,.038),vec3(1.,.974,.90),paper);
+   float brake=smoothstep(.55,.93,(c.r-max(c.g,c.b))/max(c.r,.02))*smoothstep(.65,2.5,c.r);
+   o=vec4(mix(inked,vec3(.93,.095,.04),brake*.82),1.);
+   return;
+ }
  float lm=l*.5+(la+lb+ld+lf)*.125;
  vec2 q=vU*tile/uK.y;q=mat2(.7071,-.7071,.7071,.7071)*q;vec2 h=fract(q)-.5;float r=length(h);
  float ink;float aa=.9/uK.y;
@@ -108,7 +124,7 @@ export class Manga{
   const o={type:T.HalfFloatType,format:T.RGBAFormat,minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false,stencilBuffer:false};this.rt=new T.WebGLRenderTarget(704,512,{...o,depthBuffer:true,samples:4});
   this.AW=2112;this.AH=1536;this.atlas=new T.WebGLRenderTarget(this.AW,this.AH,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false,depthBuffer:false});
   this.sm=new T.WebGLRenderTarget(1024,1024,{depthBuffer:true});this.sm.depthTexture=new T.DepthTexture(1024,1024,T.UnsignedIntType);this.sm.depthTexture.compareFunction=T.LessEqualCompare;this.sm.depthTexture.magFilter=this.sm.depthTexture.minFilter=T.LinearFilter;
-  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array([-1,-1,0,3,-1,0,-1,3,0]),3));this.ink=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:QV,fragmentShader:INK,uniforms:{tS:{value:this.rt.texture},px:{value:new T.Vector2(1/704,1/512)},tile:{value:new T.Vector2(704,512)},uK:{value:new T.Vector4(1,5,1.2,0)},seed:{value:0}},depthTest:false,depthWrite:false});
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array([-1,-1,0,3,-1,0,-1,3,0]),3));this.ink=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:QV,fragmentShader:INK,uniforms:{tS:{value:this.rt.texture},px:{value:new T.Vector2(1/704,1/512)},tile:{value:new T.Vector2(704,512)},uK:{value:new T.Vector4(1,5,1.2,0)},sceneInk:{value:0}},depthTest:false,depthWrite:false});
   this.q=new T.Mesh(g,this.ink);this.q.frustumCulled=false;this.qs=new T.Scene();this.qs.add(this.q);this.qc=new T.Camera();
   this.ts=new T.Scene();{const b=new T.BufferGeometry();b.setAttribute('position',new T.BufferAttribute(new Float32Array(9),3));b.setAttribute('uv',new T.BufferAttribute(new Float32Array([0,0,1,0,0,1]),2));this.tm=new T.Mesh(b,new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:PVS,fragmentShader:TFS,transparent:true,depthTest:false,depthWrite:false,side:T.DoubleSide,uniforms:{scr:{value:new T.Vector2(1,1)}}}));this.tm.frustumCulled=false;this.ts.add(this.tm);}
   this.ps=new T.Scene();this.pm=[];for(let i=0;i<9;i++){const b=new T.BufferGeometry();b.setAttribute('position',new T.BufferAttribute(new Float32Array(12),3));b.setAttribute('uv',new T.BufferAttribute(new Float32Array([0,1,1,1,1,0,0,0]),2));b.setIndex([0,1,2,0,2,3]);const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:PVS,fragmentShader:PFS,transparent:true,depthTest:false,depthWrite:false,side:T.DoubleSide,uniforms:{tA:{value:this.atlas.texture},scr:{value:new T.Vector2(1,1)},rc:{value:new T.Vector4()},P0:{value:new T.Vector4()},P1:{value:new T.Vector4()},bg:{value:new T.Vector4()},st:{value:new T.Vector4(1,0,0,1)},fr:{value:new T.Vector2(4,4)},sh:{value:new T.Vector4(0,0,1,0)},dl:{value:new T.Vector4()},tD:{value:null}}});const q=new T.Mesh(b,m);q.frustumCulled=false;q.visible=false;q.renderOrder=i;this.ps.add(q);this.pm.push(q);}}
@@ -139,14 +155,14 @@ export class Manga{
  /** render one of the sets into the working buffer */
  /** a second, wide working buffer for full-page shots; made the first time a film asks for it */
  bigRT(){if(!this.rtB){const o={type:T.HalfFloatType,format:T.RGBAFormat,minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false,stencilBuffer:false};this.rtB=new T.WebGLRenderTarget(1280,592,{...o,depthBuffer:true,samples:4});this.big=new T.WebGLRenderTarget(1280,592,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false,depthBuffer:false});}return this.rtB;}
- page(k={}){const r=this.r,u=this.ink.uniforms,b=this.bigRT();u.tS.value=b.texture;u.px.value.set(1/b.width,1/b.height);u.tile.value.set(b.width,b.height);u.uK.value.set(k.exp??1.15,k.dot??6,k.line??1.5,k.col??0);r.setRenderTarget(this.big);r.render(this.qs,this.qc);u.tile.value.set(704,512);}
+ page(k={}){const r=this.r,u=this.ink.uniforms,b=this.bigRT();u.sceneInk.value=0;u.tS.value=b.texture;u.px.value.set(1/b.width,1/b.height);u.tile.value.set(b.width,b.height);u.uK.value.set(k.exp??1.15,k.dot??6,k.line??1.5,k.col??0);r.setRenderTarget(this.big);r.render(this.qs,this.qc);u.tile.value.set(704,512);}
  shoot(set,c,o={}){const r=this.r,S=this[set],cam=this.cam,RT=o.big?this.bigRT():this.rt;this.pose();cam.aspect=RT.width/RT.height;cam.fov=c.fov||34;cam.near=.02;cam.far=60;cam.position.set(...c.p);cam.up.set(0,1,0);cam.lookAt(...c.q);if(c.roll)cam.rotateZ(c.roll);cam.updateProjectionMatrix();cam.updateMatrixWorld();cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
   const L=this.U.L.value.set(...(c.L||[.45,.75,.5])).normalize();const s=this.sc,t=set==='feet'?[0,.16,-.10]:[0,.18,.02];s.position.set(t[0]+L.x*1.5,t[1]+L.y*1.5,t[2]+L.z*1.5);s.up.set(0,1,0);s.lookAt(...t);s.updateMatrixWorld();s.matrixWorldInverse.copy(s.matrixWorld).invert();s.updateProjectionMatrix();this.U.uSM.value.multiplyMatrices(s.projectionMatrix,s.matrixWorldInverse);this.U.amb.value=c.amb??.42;this.U.key.value=c.key??1.5;
   const kids=S.children,om=kids.map(q=>q.material);r.setRenderTarget(this.sm);r.setClearColor(0,1);r.clear(true,true,false);for(const q of kids){this.dm.uniforms.sc.value=q.material.uniforms.sc.value;this.dm.uniformsNeedUpdate=true;}
   S.overrideMaterial=null;kids.forEach(q=>{const d=q.userData.d||(q.userData.d=(()=>{const m=this.dm.clone();m.uniforms.sc.value=q.material.uniforms.sc.value;return m;})());q.material=d;});r.render(S,s);kids.forEach((q,i)=>{q.material=om[i];});
   r.setRenderTarget(RT);r.setClearColor(0,1/300);r.clear(true,true,false);r.render(S,cam);}
  /** ink the working buffer into tile i (0..8) */
- tile(i,k={},src){const r=this.r,u=this.ink.uniforms;u.tS.value=(src||this.rt).texture;const w=(src||this.rt).width,h=(src||this.rt).height;u.px.value.set(1/w,1/h);u.uK.value.set(k.exp??1.15,k.dot??5.2,k.line??1.25,k.col??0);this.atlas.viewport.set((i%3)*704,Math.floor(i/3)*512,704,512);this.atlas.scissor.copy(this.atlas.viewport);this.atlas.scissorTest=true;r.setRenderTarget(this.atlas);r.render(this.qs,this.qc);}
+ tile(i,k={},src){const r=this.r,u=this.ink.uniforms;u.sceneInk.value=k.scene?1:0;u.tS.value=(src||this.rt).texture;const w=(src||this.rt).width,h=(src||this.rt).height;u.px.value.set(1/w,1/h);u.uK.value.set(k.exp??1.15,k.dot??5.2,k.line??1.25,k.col??0);this.atlas.viewport.set((i%3)*704,Math.floor(i/3)*512,704,512);this.atlas.scissor.copy(this.atlas.viewport);this.atlas.scissorTest=true;r.setRenderTarget(this.atlas);r.render(this.qs,this.qc);}
  rc(i,v){return v.set((i%3)*704/this.AW,Math.floor(i/3)*512/this.AH,704/this.AW,512/this.AH);}
  /** inked rev counter for one engine */
  face(max,red){const k=max+'_'+red;if(this.fk===k)return this.ft;this.fk=k;const c=this.fc||(this.fc=document.createElement('canvas'));c.width=c.height=640;const x=c.getContext('2d');x.fillStyle='#08080a';x.fillRect(0,0,640,640);x.translate(320,320);const an=r=>-(222-264*r/max)*rad;x.lineWidth=46;x.strokeStyle='#dc1a10';x.beginPath();x.arc(0,0,285,an(red),an(max));x.stroke();for(let r=0;r<=max;r+=200){const M=r%1000===0,h=r%500===0;x.save();x.rotate(an(r));x.fillStyle='#fff';x.beginPath();const w=M?9:h?5:2.6,l=M?56:h?36:24;x.moveTo(308,-w*.35);x.lineTo(308,w*.35);x.lineTo(308-l,w);x.lineTo(308-l,-w);x.fill();x.restore();}x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';x.font='800 74px Num,"Arial Narrow",sans-serif';for(let r=0;r<=max;r+=1000){const a=an(r);x.fillText(r/1000,Math.cos(a)*206,Math.sin(a)*206+4);}x.font='700 25px Num,sans-serif';x.fillText('×1000 r/min',0,150);if(!this.ft){this.ft=new T.CanvasTexture(c);this.ft.flipY=false;}this.ft.needsUpdate=true;return this.ft;}
@@ -155,7 +171,7 @@ export class Manga{
  /** panels: [{tile,poly:[x,y ×4] px clockwise from top left,bg,alpha,flash,pan,zoom,inv,seed}] */
  draw(list,w,h,fr=4,gut=4){for(const p of list)if(p.tail)this.tailTo(p,w,h);const V=this.pm;for(let i=0;i<V.length;i++){const p=list[i],q=V[i];q.visible=!!p;if(!p)continue;const a=q.geometry.attributes.position.array,P=p.poly,u=q.material.uniforms;const cx=(P[0]+P[2]+P[4]+P[6])/4,cy=(P[1]+P[3]+P[5]+P[7])/4;const g=1+(gut+3)/Math.min(Math.abs(P[2]-P[0])+1,Math.abs(P[7]-P[1])+1)*2.4;
    // texture coordinates come from the panel's bounding box so the picture is not sheared
-   const x0=Math.min(P[0],P[6]),x1=Math.max(P[2],P[4]),y0=Math.min(P[1],P[3]),y1=Math.max(P[5],P[7]);const uv=q.geometry.attributes.uv.array;const W=x1-x0,H=y1-y0,A=W/H,TA=p.dial?A:p.wide?2.75:p.big?1280/592:704/512;for(let j=0;j<4;j++){const x=cx+(P[j*2]-cx)*g,y=cy+(P[j*2+1]-cy)*g;a[j*3]=x;a[j*3+1]=y;let s=(x-x0)/W-.5,t=.5-(y-y0)/H;if(A>TA)t*=TA/A;else s*=A/TA;uv[j*2]=s+.5;uv[j*2+1]=t+.5;}
+   const x0=Math.min(P[0],P[6]),x1=Math.max(P[2],P[4]),y0=Math.min(P[1],P[3]),y1=Math.max(P[5],P[7]);const uv=q.geometry.attributes.uv.array;const W=x1-x0,H=y1-y0,A=W/H,TA=p.aspect||(p.dial?A:p.wide?2.75:p.big?1280/592:704/512);for(let j=0;j<4;j++){const x=cx+(P[j*2]-cx)*g,y=cy+(P[j*2+1]-cy)*g;a[j*3]=x;a[j*3+1]=y;let s=(x-x0)/W-.5,t=.5-(y-y0)/H;if(A>TA)t*=TA/A;else s*=A/TA;uv[j*2]=s+.5;uv[j*2+1]=t+.5;}
    q.geometry.attributes.position.needsUpdate=true;q.geometry.attributes.uv.needsUpdate=true;u.scr.value.set(w,h);if(p.big){u.rc.value.set(0,0,1,1);u.tA.value=this.big.texture;}else{this.rc(p.tile,u.rc.value);u.tA.value=this.atlas.texture;}u.P0.value.set(P[0],P[1],P[2],P[3]);u.P1.value.set(P[4],P[5],P[6],P[7]);const b=p.bg||[1,.5,.5,0];u.bg.value.set(...b);u.st.value.set(p.alpha??1,p.flash||0,p.seed||0,TA);u.fr.value.set(p.fr??fr,p.gut??gut);u.sh.value.set(p.pan?p.pan[0]:0,p.pan?p.pan[1]:0,p.zoom||1,p.inv?1:0);u.dl.value.set(p.accent||0,p.blink||0,p.row||0,p.sweep||0);if(p.sweep)u.dl.value.y=p.age;if(p.dial){const d=p.dial,an=r=>(222-264*cl(r/d.max,0,1.02))*rad;u.bg.value.x=p.round?6:5;u.dl.value.set(an(d.rpm),d.tgt>300?an(d.tgt):-99,264*rad*.05*d.tgt/d.max,A);u.tD.value=this.face(d.max,d.red);}}
   this.r.render(this.ps,this.qc);}
 }
