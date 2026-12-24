@@ -225,7 +225,13 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
    // Soft warm bounce from the instrument binnacle on nearby trim.
    vec3 gauge=vP-vec3(0.,-.19,-.63);
    c+=vec3(1.,.31,.065)*uNight*ao*(a+.032)*(.15+.85*rim)/(1.+38.*dot(gauge,gauge));
-   c*=mix(.49,1.09,smoothstep(-.47,-.12,vP.y))*mix(.42,1.,ao);
+   // Shade undersides of the instrument hood and vent slats, retaining
+   // the separate emissive gauge layer and the reflected window above.
+   float up=(uInv*N).y;
+   float returnShade=smoothstep(-.76,.24,up);
+   float hardTrim=(vM==0||vM==1||vM==2)?1.:0.;
+   c*=mix(1.,mix(.58,1.06,returnShade),hardTrim);
+   c*=mix(.43,1.10,smoothstep(-.47,-.12,vP.y))*mix(.34,1.,ao);
    c+=a*vec3(.48,.12,.035)*uNight*ao*sat(-vP.z);
  }
  c+=em;if(inside<.5){c+=beams(vW,N,V,a,.5);c=fogC(c,vW);}oC=vec4(min(max(c,0.),vec3(40.)),-1./vZ);}`;

@@ -37,7 +37,15 @@ export class Post{
     vec2 r=px*clamp(.008/px.y,2.,9.);
     float k=recess(u,vec2(r.x,0.),z)+recess(u,vec2(0.,r.y),z);
     k+=recess(u,r*1.39,z)+recess(u,vec2(r.x,-r.y)*1.39,z);
-    return 1.-clamp(k*.19,-.065,.51)*(1.-smoothstep(30.,88.,z));
+    // A second, wider pair of opposing samples darkens contact areas
+    // under rails and around the dashboard. Shrink it with distance.
+    float nearWeight=1.-smoothstep(9.,36.,z);
+    float soft=0.;
+    if(nearWeight>0.){
+     vec2 span=r*clamp(4.5/(1.+z*.16),1.5,3.8);
+     soft=recess(u,span*vec2(1.,.36),z)+recess(u,span*vec2(-.36,1.),z);
+    }
+    return 1.-clamp(k*.16+nearWeight*soft*.14,-.065,.53)*(1.-smoothstep(30.,88.,z));
    }
    void main(){vec2 u=vU;vec2 cc=(u-.5);float r2=dot(cc*vec2(asp,1.),cc*vec2(asp,1.));vec4 s0=texture(tS,u);float z=1./max(abs(s0.a),1.5e-4);float n=hs(gl_FragCoord.xy+tm*vec2(5.588,3.17));vec3 c;
     vec2 nd=u*2.-1.;vec4 a=iPV*vec4(nd,1.,1.);vec3 rd=a.xyz/a.w-cam;rd/=dot(rd,camF);vec3 wp=cam+rd*z;vec4 pp=pPV*vec4(wp,1.);vec2 v=(u-(pp.xy/pp.w*.5+.5))*mb;// Negative depth belongs to cars or cockpit geometry. Keep them sharp.

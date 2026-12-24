@@ -36,7 +36,9 @@ float carAO(vec3 P){float a=1.;for(int i=0;i<2;i++){vec3 r=P-uBlob[i].xyz;if(dot
  vec2 patchDist=max(delta-vec2(.064,.43*hub.w),0.)*vec2(5.4,8.);
  float gap=abs(r.y+.02-hub.y);
  float contact=exp(-dot(patchDist,patchDist)-gap*12.);
- a*=1.-.91*contact;}return a;}
+ // A wider penumbra connects the contact patches to the underside.
+ float falloff=exp(-dot(d,d)*2.4)*sat(1.-abs(r.y)*1.3);
+ a*=(1.-.23*falloff)*(1.-.91*contact);}return a;}
 // the sea of clouds that fills the valleys on both sides of the ridge: a heap of puffs in a texture (height, light by day, dusk, moon), met by walking down the line of sight
 uniform sampler2D uDap;
 // soft shade of a crown breaks into spots of light: same mean, but with the grain of leaves. The pattern lies along the sun, so it wraps over walls and cars
@@ -57,7 +59,12 @@ vec3 fogC(vec3 c,vec3 P){vec3 v=P-cameraPosition;float d=length(v);vec3 r=v/d;if
  float y0=cameraPosition.y-uFog.z,dy=v.y;float k=dy/uFog.y;float f=abs(k)>.001?(1.-exp(-k))/k:1.;float t=uFog.x*exp(-max(y0,-60.)/uFog.y)*f*d;t+=d*uFog.w;
  // Aerial perspective rises gradually beyond the next corner.
  t+=smoothstep(48.,590.,d)*(.30-.18*uNight)*uTs.w;
- t+=smoothstep(90.,980.,d)*(.095-.06*uNight);
+ // More suspended haze down in the valley than along the ridgeline.
+ // Blend in only beyond the roadside, scaled by each course's air clarity.
+ float valley=1.-smoothstep(-.20,.09,r.y);
+ float layers=smoothstep(85.,520.,d)*(.55+.45*uTs.w);
+ t+=layers*valley*(.13-.085*uNight);
+ t+=smoothstep(180.,1450.,d)*(.14-.09*uNight);
  t=1.-exp(-t);float s=max(dot(r,uSunDir),0.);vec3 a=mix(uFogA,uFogB,sat(r.y*3.+.25));a+=uFogS*(pow(s,5.)*.35+pow(s,40.)*.8);return mix(c,a,t);}
 void fin(vec3 c,vec3 P){c=fogC(c,P);oC=vec4(min(max(c,0.),vec3(60.)),1./vZ);}
 `;

@@ -68,10 +68,21 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
   pw=max(pw,step(abs(s-uTs.x),.22)*smoothstep(hw-.3,hw-.35,ad));pw=max(pw,step(abs(s-uTs.y),.6)*smoothstep(hw-.3,hw-.35,ad)*step(.5,fract((floor(d/.6)+floor(s/.6))*.5)));vec3 cc=vec3(.62,.38,.035);vec3 pt=pw>ce?mix(pc,cc,yk):cc;pw=max(pw,ce)*wear*(1.-.35*wt)*(1.-.5*sk);a=mix(a,pt*(.75+.35*n3),pw*.92);ro=mix(ro,.55,pw*.6);
   // dirt and leaves gathered at the edge
   float eg=smoothstep(hw-.75,hw+.25,ad+(n2-.5)*.7)*(1.-.80*lay*step(4.9,hw));vec3 lf=texture(uA,vec3(p/1.9,1.)).rgb*vec3(.62,.62,.44);a=mix(a,lf,eg*smoothstep(.50,.78,n3*.5+n2*.6)*.72);a=mix(a,a*vec3(.8,.74,.62),eg*.6);${ld?"if(uSnow>.01){/* ploughed: bare wheel tracks, a grey film between them, a white rim */float f1=vns(p*vec2(.8,.16)+3.),f2=vns(p*vec2(2.1,.62)+9.),f3=vns(p*vec2(6.,3.1));float rim=smoothstep(hw-1.0,hw-.15,ad+(f2-.5)*1.1+(f1-.5)*.8+(f3-.5)*.25),sl=smoothstep(.50,.86,f1*.55+f2*.33+f3*.16)*(1.-.92*wt)*.42;vec3 sw=mix(vec3(.46,.47,.49),vec3(.74,.77,.82),rim)*(.86+.2*f3);float k=sat(max(rim,sl))*uSnow;a=mix(a*mix(1.,.70,uSnow),sw,k);ro=mix(ro*.88,.72,k);}":''}
-  vec3 N0=normalize(vN);vec3 tg=normalize(cross(N0,vec3(0.,0.,1.)));vec2 g=(q.xy*2.-1.)*(.55+.19*closeUp-.25*pw);vec3 N=normalize(N0+vec3(g.x,0.,-g.y)*.6);
+  vec3 N0=normalize(vN);// Recover the road's local frame, including camber, from its UV gradients.
+  vec3 wx=dFdx(vW),wy=dFdy(vW);
+  vec3 tx=cross(wy,N0),ty=cross(N0,wx);
+  vec3 across=tx*dFdx(p.x)+ty*dFdy(p.x);
+  vec3 along=tx*dFdx(p.y)+ty*dFdy(p.y);
+  float handed=sign(dot(wx,tx));
+  vec2 grainSlope=(q.xy*2.-1.)*(.36+.16*closeUp-.17*pw);
+  float height=(.0028*pw-.005*inset-.0035*tar-.003*cr)*closeUp;
+  vec3 relief=(tx*dFdx(height)+ty*dFdy(height))/max(abs(dot(wx,tx)),.000001);
+  vec3 fine=grainSlope.x*across/max(length(across),.000001)+grainSlope.y*along/max(length(along),.000001);
+  vec3 N=normalize(N0+handed*(fine-clamp(relief,vec3(-.23),vec3(.23))));
   vec3 V=normalize(cameraPosition-vW);vec3 l2=texture(uLM2,vL).rgb;float ao=texture(uLMa,vL).r,sn=dap(texture(uLMs,vL).r,vW,vZ);float cs=carShadow(vW);float bl=carAO(vW);
   // dry, coarse tarmac: it never shows a picture of what is above it. Only looking far along it, a faint broad sheen of the sky
-  vec3 c=a*shI(N)*ao*bl;c+=uSunCol*sn*cs*mix(.28,1.,smoothstep(.015,.22,bl))*lit(uSunDir,N,V,a,ro,.035);
+  float edgeShade=smoothstep(hw-.58,hw+.04,ad)*(1.-lay);
+  vec3 c=a*shI(N)*ao*bl*(1.-.26*edgeShade);c+=uSunCol*sn*cs*mix(.28,1.,smoothstep(.015,.22,bl))*lit(uSunDir,N,V,a,ro,.035);
   float fr=pow(1.-sat(dot(N0,V)),5.);c+=shI(normalize(reflect(-V,N0)+N0*.7))*fr*(.086+.043*wt+.065*inset${lm.pl?'*smoothstep(.15,.40,uSunDir.y)':''})*(1.-.5*ro)*ao*bl;
   c+=l2*l2*lampK(vSD.x)*(a/PI*2.2+fr*.015)*bl;c+=(beams(vW,N,V,a,ro)+tails(vW,N0,a))*smoothstep(.0,.36,bl);fin(c,vW);}`});
  const strip=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,side:T.DoubleSide,vertexShader:VS,fragmentShader:FCOM+SURF+GRD+`in vec3 vN;in vec3 vSD;flat in int vM;

@@ -23,7 +23,7 @@ void main(){vec4 lp=vec4(position.xyz,1.);vM=int(position.w+.5);
  if(vM>=29&&vM<=32&&uSt.w>-90.){float S=length(modelMatrix[0].xyz);vec3 p=lp.xyz*S;vec3 q=p-uSt.xyz;float r=length(q);float k=1.-smoothstep(.17,.52,r);if(k>0.&&p.x>uSt.x-.44){float left=step(uSt.z,p.z);float a=clamp(uSt.w,-1.9,1.9)*k*(1.-left*uSh.w);vec3 ax=vec3(.9272,-.3746,0.);float c=cos(a),s=sin(a);q=q*c+cross(ax,q)*s+ax*dot(ax,q)*(1.-c);vec3 hand=uSt.xyz+vec3(-.01,.02,.175);p=uSt.xyz+q+left*uSh.w*k*(uSh.xyz-hand);lp.xyz=p/S;}}
  vec4 w=modelMatrix*lp;mat3 m=mat3(modelMatrix);vN=vec4(normalize(m*aN.xyz),aN.w);vec4 o=uObj*w;vO=o.xyz;vON=mat3(uObj)*vN.xyz;vU=aU;place(w.xyz);}`;
 const CAR_F=`
-uniform samplerCube uEnv;uniform sampler2D uSg,uGauge;uniform sampler2D uLMs,uLMa,uLM2;uniform vec4 uTrk,uTrk2;uniform vec4 uPaint,uPaint2;uniform vec3 uRim;uniform vec4 uLamp,uLamp2;uniform vec4 uOpt;uniform vec2 uPl;uniform float uMip,uSelf,uDisc,uEye,uRow;uniform vec4 uCab,uDk,uBd;uniform sampler2D uDec;
+uniform samplerCube uEnv;uniform sampler2D uSg,uGauge;uniform sampler2D uLMs,uLMa,uLM2;uniform vec4 uTrk,uTrk2;uniform vec4 uPaint,uPaint2;uniform vec3 uRim;uniform vec4 uLamp,uLamp2;uniform vec4 uOpt;uniform vec2 uPl;uniform float uMip,uSelf,uDisc,uEye,uRow;uniform vec4 uCab,uDk,uBd,uAxle;uniform sampler2D uDec;
 in vec4 vN;in vec3 vO;in vec3 vON;flat in int vM;in vec2 vU;
 vec3 env(vec3 r,float l){vec3 c=textureLod(uEnv,r,l*uMip).rgb;float m=max(c.r,max(c.g,c.b));return c*(min(m,mix(9.,3.2,uNight))/max(m,.001));}
 // The probe is one metre above the axle midpoint. Approximate nearby
@@ -43,7 +43,7 @@ vec3 carBeams(vec3 N,vec3 V,vec3 alb,float ro,float cc){vec3 c=vec3(0.);if(uNigh
 float sbar(float x,float w){return smoothstep(w,w*.6,abs(x));}
 `;
 export function carMaterials(sh,tex){
- const U=()=>({...sh,uEnv:{value:null},uSg:tex.sg,uDec:{value:tex.decal},uRow:{value:0},uDk:{value:new T.Vector4(-.40,.50,.56,.30)},uBd:{value:new T.Vector4(.685,.42,.735,0)},uGauge:{value:tex.gauge},uTrk:{value:new T.Vector4()},uTrk2:{value:new T.Vector4(1,0,0,0)},uPaint:{value:new T.Vector4(.8,.8,.8,.25)},uPaint2:{value:new T.Vector4(.02,.02,.02,0)},uRim:{value:new T.Vector3(.6,.6,.62)},uLamp:{value:new T.Vector4()},uLamp2:{value:new T.Vector4()},uOpt:{value:new T.Vector4()},uPl:{value:new T.Vector2()},uMip:{value:1},uSelf:{value:1},uDisc:{value:0},uObj:{value:new T.Matrix4()},uSt:{value:new T.Vector4(0,0,0,-99)},uSh:{value:new T.Vector4()},uEye:{value:-99},uCab:{value:new T.Vector4()},uBlurW:{value:new T.Vector4()}});
+ const U=()=>({...sh,uEnv:{value:null},uSg:tex.sg,uDec:{value:tex.decal},uRow:{value:0},uDk:{value:new T.Vector4(-.40,.50,.56,.30)},uAxle:{value:new T.Vector4()},uBd:{value:new T.Vector4(.685,.42,.735,0)},uGauge:{value:tex.gauge},uTrk:{value:new T.Vector4()},uTrk2:{value:new T.Vector4(1,0,0,0)},uPaint:{value:new T.Vector4(.8,.8,.8,.25)},uPaint2:{value:new T.Vector4(.02,.02,.02,0)},uRim:{value:new T.Vector3(.6,.6,.62)},uLamp:{value:new T.Vector4()},uLamp2:{value:new T.Vector4()},uOpt:{value:new T.Vector4()},uPl:{value:new T.Vector2()},uMip:{value:1},uSelf:{value:1},uDisc:{value:0},uObj:{value:new T.Matrix4()},uSt:{value:new T.Vector4(0,0,0,-99)},uSh:{value:new T.Vector4()},uEye:{value:-99},uCab:{value:new T.Vector4()},uBlurW:{value:new T.Vector4()}});
  return{U,make(u){
   const solid=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:u,side:T.DoubleSide,vertexShader:CAR_V,fragmentShader:FCOM+CAR_F+`
   void main(){vec3 N=normalize(vN.xyz);vec3 V=normalize(cameraPosition-vW);float ao=clamp(vN.w,0.,1.);ao*=ao*.35+.65;int m=vM;if(!gl_FrontFacing)N=-N;
@@ -166,7 +166,12 @@ export function carMaterials(sh,tex){
    }
    if(m>=36&&m<=41){
     ao*=.46+.54*smoothstep(.005,.24,vO.y);
-    ao*=1.-.36*smoothstep(.35,.61,vO.y);
+    // The upper tyre and the recessed barrel see less sky than the rim lip.
+    float tucked=1.-smoothstep(uAxle.z-.05,uAxle.z+uAxle.w,abs(vO.z));
+    float arch=smoothstep(.94,1.93,vO.y/uAxle.y);
+    ao*=(1.-.63*arch)*(1.-.44*tucked);
+    a*=1.-arch*.27;
+    sp*=1.-.52*tucked;
     if(m==38||m==39)ro=clamp(ro+.055*(vns(vO.xy*vec2(18.,140.))-.5),.12,.36);
    }
    float ik=1.-.80*inn;
@@ -192,6 +197,19 @@ export function carMaterials(sh,tex){
        coat+=vec3(.66,.81,1.)*(.43*skyBand+1.25*streak)*(.32+.68*openSky)*sky*mix(1.,.24,uNight);
        float side=smoothstep(.35,.92,abs(vON.z));
        float shoulder=smoothstep(.44,.89,vO.y);
+       // Roll the fender highlight around the wheel opening in body space.
+       vec2 hub=vec2(abs(vO.x)-uAxle.x,vO.y-uAxle.y);
+       float lip=length(hub)-uAxle.y;
+       float flank=side*smoothstep(-.12,.05,hub.y)*(1.-smoothstep(8.,23.,vZ));
+       float crown=flank*exp(-abs(lip-.091)*29.);
+       float cavity=flank*(1.-smoothstep(.025,.083,lip));
+       c*=1.-.45*cavity;
+       coat*=1.-.60*cavity;
+       coat+=vec3(.63,.76,1.)*crown*sky*(.35+1.25*sat(hub.y/uAxle.y))*(1.-.82*uNight);
+       // Sky-facing panels and downward returns receive different indirect light.
+       float facing=smoothstep(-.46,.48,vON.y);
+       c*=mix(.67,1.09,facing);
+       coat*=mix(.54,1.10,facing);
        // Diffuse road bounce along the lower valance instead of a mirror-white strip.
        float sill=1.-smoothstep(.18,.51,vO.y);
        coat=mix(coat,min(coat,vec3(.45,.39,.34)),sill);
@@ -279,7 +297,7 @@ function noseGeometry(id){
  return frontTrim[id]=geo;
 }
 export class CarView{
- constructor(id,pk,mats,slot){this.id=id;this.slot=slot;this.g=new T.Group();this.g.matrixAutoUpdate=true;this.u=mats.U();const M=mats.make(this.u);this.mat=M;const d=pk.h.cars[id];this.d=d;this.geo=GEO[id];this.lods={};this.wheels=[];this.parts={};const PL=slot===1?[-(8+340*Object.keys(PLATE).indexOf(id)),776]:PLATE[id];this.u.uPl.value.set(PL[0],PL[1]);this.u.uCab.value.set(this.geo.cab[0],this.geo.cab[1],this.geo.cab[2],-1.25);
+ constructor(id,pk,mats,slot){this.id=id;this.slot=slot;this.g=new T.Group();this.g.matrixAutoUpdate=true;this.u=mats.U();const M=mats.make(this.u);this.mat=M;const d=pk.h.cars[id];this.d=d;this.geo=GEO[id];this.u.uAxle.value.set(this.geo.ax,this.geo.R,this.geo.tr*.5,this.geo.W*.5);this.lods={};this.wheels=[];this.parts={};const PL=slot===1?[-(8+340*Object.keys(PLATE).indexOf(id)),776]:PLATE[id];this.u.uPl.value.set(PL[0],PL[1]);this.u.uCab.value.set(this.geo.cab[0],this.geo.cab[1],this.geo.cab[2],-1.25);
   const geom=(l)=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pk.get(l.p),4));g.setAttribute('aN',new T.BufferAttribute(pk.get(l.n),4,true));if(l.u)g.setAttribute('aU',new T.BufferAttribute(pk.get(l.u),2,true));g.setIndex(new T.BufferAttribute(pk.get(l.i),1));g.boundingSphere=new T.Sphere(new T.Vector3(),2.9/l.sc);return g;};
   const mesh=(l,mt,par,o)=>{const m=new T.Mesh(l.geo||(l.geo=geom(l)),mt);m.scale.setScalar(l.sc);par.add(m);m.frustumCulled=false;if(o)m.renderOrder=o;m.layers.enable(1);return m;};
   this.body=new T.Group();this.g.add(this.body);this.trim=new T.Mesh(noseGeometry(id),M.solid);this.body.add(this.trim);this.meshL=d.body.map((l,i)=>mesh(l,M.solid,this.body));this.glassL=d.glass.map((l,i)=>mesh(l,M.glass,this.body,40));
