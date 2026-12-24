@@ -167,6 +167,16 @@ export class Cabin{
   const geo={};const mk=(k)=>{const p=H.parts[k];let g=geo[k];if(!g){g=geo[k]=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pk.get(p.p),4));g.setAttribute('aN',new T.BufferAttribute(pk.get(p.n),4,true));g.setAttribute('aU',new T.BufferAttribute(pk.get(p.u),2));g.setAttribute('aC',new T.BufferAttribute(pk.get(p.c),4,true));if(p.p2){g.setAttribute('aP2',new T.BufferAttribute(pk.get(p.p2),4));g.setAttribute('aN2',new T.BufferAttribute(pk.get(p.n2),4,true));}if(p.p3){g.setAttribute('aP3',new T.BufferAttribute(pk.get(p.p3),4));g.setAttribute('aN3',new T.BufferAttribute(pk.get(p.n3),4,true));}g.setIndex(new T.BufferAttribute(pk.get(p.i),1));}
    const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,uniforms:{...this.U,sc:v(p.sc),us:v(p.us),mk:v(p.p2?1:0),m2:v(new T.Vector2()),fingers:v(new T.Vector4(0,0,0,0)),thumb:v(0),releaseGrip:v(0),relaxed:v(0),wrist:v(new T.Vector3())}});const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;q.renderOrder=-5;this.g.add(q);return q;};
   this.p={};for(const k of['shell','face','pod','mir','dm','bonnet','wiper','wheel','horn','lever','charm'])this.p[k]=mk(k);this.p.handR=mk('hand');this.p.handL=mk('hand');this.p.slR=mk('sleeve');this.p.slL=mk('sleeve');
+  // Extend only the shaft above the boot. Keep the knob spherical and
+  // place the hand at its new centre, in view above the centre console.
+  const lever=this.p.lever,scale=H.parts.lever.sc;
+  const points=new Float32Array(lever.geometry.attributes.position.array);
+  this.knob=new T.Vector3(0,H.KH+.146,-.092);
+  for(let i=0;i<points.length;i+=4){
+   if(points[i+1]*scale<.20)continue;
+   points[i+1]+=.146/scale;points[i+2]-=.092/scale;
+  }
+  lever.geometry.setAttribute('position',new T.BufferAttribute(points,4));
   this.rimWrist=H.wa.map((x,i)=>(x+GRIP_OFFSET[i])*1.095);
   this.shiftWrist=H.wb.map(x=>x*1.095);
   this.restTime=0;this.lean=0;this.plannedReturn=false;this.catchTime=0;this.wrists=[null,null];this.phase=0;this.target=0;this.pendingShift=false;this.travel=0;
@@ -220,7 +230,7 @@ export class Cabin{
   if(this.reach>.97)this.pendingShift=false;
   this.reach+=cl(reach-this.reach,-dt*5.5,dt*6.5);
   const rc=this.reach;
-  const lv=new T.Matrix4().makeTranslation(...H.LP).multiply(A.makeRotationFromEuler(new T.Euler(o.a*13*R,0,-o.b*10*R,'YXZ')));this.set(p.lever,lv);
+  const lv=new T.Matrix4().makeTranslation(...H.LP).multiply(A.makeRotationFromEuler(new T.Euler(o.a*8*R,0,-o.b*6*R,'YXZ')));this.set(p.lever,lv);
   // Limit arm speed on snap reversals without delaying wheel rotation.
   this.travel+=cl(cl(s,-1.22,1.22)-this.travel,-dt*8,dt*8);
   const travel=mix(this.travel,dir*1.15,sm(0,.75,stage));
@@ -301,7 +311,7 @@ export class Cabin{
    return f.multiply(new T.Matrix4().makeRotationY(joint.yaw)).multiply(new T.Matrix4().makeRotationX(joint.pit));};
   // right hand: opens off the rim, crosses to the lever with open fingers, comes down on the knob from above and closes round it.
   // Once there it belongs to the lever and tilts with it.
-  {const V=(x,y,z)=>new T.Vector3(x,y,z);const r=grip(right,El.r,1);const lr=new T.Matrix4().extractRotation(lv);const kp=V(0,H.KH,0).applyMatrix4(lv);const k0=V(H.LP[0],H.LP[1]+H.KH,H.LP[2]);const ek=V(.270,-.330,.200);
+  {const V=(x,y,z)=>new T.Vector3(x,y,z);const r=grip(right,El.r,1);const lr=new T.Matrix4().extractRotation(lv);const kp=this.knob.clone().applyMatrix4(lv);const k0=V(...H.LP).add(this.knob);const ek=V(.270,-.330,.200);
    const dz=ek.clone().sub(k0).normalize();dz.y+=.06;dz.normalize();const uy=V(.06,1,0);uy.addScaledVector(dz,-uy.dot(dz)).normalize();const k=new T.Matrix4().makeBasis(uy,dz.clone().cross(uy),dz);k.premultiply(lr);k.setPosition(kp);
    const pr=V(),qr=new T.Quaternion(),ss=V(),pk=V(),qk=new T.Quaternion();r.decompose(pr,qr,ss);k.decompose(pk,qk,ss);const e_=r.elements,f_=k.elements;const X=(e,x,z)=>V(e[0]*x+e[8]*z,e[1]*x+e[9]*z,e[2]*x+e[10]*z);
    // way points: rim, clear of the rim, above the knob, knob

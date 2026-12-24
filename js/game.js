@@ -39,7 +39,15 @@ export class Game{
    Object.assign(L,{car:c,gear,a:row(gear),b:col(gear),h:0,move:null,active:false});
   }
   L.s=c.s;
+  // A short shift can start and finish between renders. Keep its destination
+  // and attach the panel to this same reach, including rapid successive shifts.
+  const request=L.request;
+  L.request=null;
   const shifting=c.shT>0;
+  if(request){
+   L.move={time:0,a:L.a,b:L.b,to:request.to,event:request};
+   L.gear=gear;
+  }
   if((shifting&&!L.active)||gear!==L.gear){
    if(!L.move||L.move.to!==gear&&gear!==L.gear){
     L.move={time:0,a:L.a,b:L.b,to:shifting&&c.shTo||gear};
@@ -53,15 +61,20 @@ export class Game{
    // the knob, keep the selector in its old gate.
    L.h=1;
    if(inside&&this.v.cabin.reach<.96&&m.time===0)return L;
+   if(m.event&&inside&&this.state==='race'){
+    this.v.panels?.gripShift(this,m.event);
+    m.event=null;
+   }
    const prev=m.time,t=m.time+=dt;
    const push=sm(.105,.181,t);
    L.a=m.a*(1-sm(.012,.078,t))+row(m.to)*(push+.105*sm(.155,.18,t)*(1-sm(.18,.227,t)));
    L.b=mix(m.b,col(m.to),sm(.062,.124,t));
    if(prev<.162&&t>=.162&&(this.state==='race'||this.state==='replay'))
     this.emit('ev',{t:'detent',w:i,dir:row(m.to)});
-   if(t>=.255)L.move=null;
+   if(t>=(inside?.34:.255))L.move=null;
   }else{
    L.h=c.hs||own?1:0;
+   if(inside&&c.hs&&this.v.cabin.reach<.96)return L;
    L.a=mix(L.a,c.hs?0:row(gear),Math.min(1,dt*18));
    L.b=col(gear);
   }
@@ -80,7 +93,9 @@ export class Game{
   if(st==='finish'){this.fT+=dt;if(this.fT<1.5)this.ts=mix(.20,.34,this.fT/1.5);else if(this.ts<1)this.ts=Math.min(1,this.ts+dt*1.6);if(this.fT>4.6&&this.state==='finish'){this.go('coast');this.shots=null;this.ts=1;}}
   if(st==='coast'&&this.stT>3.2&&(R.fin[0]&&R.fin[1]||this.stT>7)){this.rec.end=this.rec.len;this.rec.on=false;this.result();}}
  idleI(st){const a=this.ia||(this.ia={st:0,thr:0,brk:0,hb:0});const e=this.race.p;let thr=0;if(this.blip>0){this.blip-=DT;thr=.8;}a.thr=thr;return a;}
- onEvent(e){const v=this.v,c=this.src[e.w??0];if(e.t==='kick'&&!e.w)this.cam.slide(e.sw?.75:e.k||1);if(e.t==='out'&&!e.w)this.cam.kick=e.g?1.25:.45;if(e.t==='shift'&&!e.w)this.cam.kick=e.dir>0?(e.manual?e.q===2?1.3:.8:.35):.15;if(e.t==='go'&&this.race.launchQ===2)this.cam.kick=1.4;
+ onEvent(e){
+  if(e.t==='shift'&&e.to&&(this.state==='race'||this.state==='replay'))this.lev[e.w||0].request=e;
+  const v=this.v,c=this.src[e.w??0];if(e.t==='kick'&&!e.w)this.cam.slide(e.sw?.75:e.k||1);if(e.t==='out'&&!e.w)this.cam.kick=e.g?1.25:.45;if(e.t==='shift'&&!e.w)this.cam.kick=e.dir>0?(e.manual?e.q===2?1.3:.8:.35):.15;if(e.t==='go'&&this.race.launchQ===2)this.cam.kick=1.4;
   if(e.t==='wall'&&!e.w)this.cam.hit(cl(e.v*.13,.1,1));if(e.t==='wall'&&c){v.fx.sparks(e.x,c.y+.05,e.z,c.vx*.7,.8,c.vz*.7,Math.min(26,6+e.v*3|0),c.y-c.zcg);}
   if(e.t==='hit'){this.cam.hit(cl(e.v*.10,.1,.8));v.fx.sparks(e.x,this.src[0].y,e.z,this.src[0].vx*.8,.5,this.src[0].vz*.8,Math.min(16,4+e.v*2|0),this.src[0].y-this.src[0].zcg);}
   if((e.t==='shift'&&e.dir>0&&e.rpm>5200)||e.t==='bov'){if(c&&Math.random()<.75){const cv=v.cars[e.w??0];if(cv&&cv.g.visible){const g=cv.geo.ex;const p=local(c,g[0],g[1],g[2]);for(let q=0;q<3;q++)v.fx.fire(p.x,p.y,p.z,-Math.cos(c.psi),.05,-Math.sin(c.psi),.30+.35*Math.random());this.popL=.09;}}}

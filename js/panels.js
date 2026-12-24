@@ -43,7 +43,19 @@ export class Panels{
  constructor(v,M,tex){this.v=v;this.M=M;this.on=2;this.seq=[];this.fx=[];this.cool=0;this.heel=null;this.free=[0,1,2,3,4,5,6,7,8];this.k=0;this.line=0;this.t=0;this.side=-1;this.last='';this.q=[];this.n=0;this.room=[.02,.98];this.tk=1;this.top=0;
   const r=v.r;this.sfxT=tex.sfx;this.eyeT=tex.eyes;const mat=(fs,u)=>new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:HEAD+`in vec3 position;out vec2 vU;void main(){vU=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`,fragmentShader:fs,uniforms:u,transparent:true,depthTest:false,depthWrite:false});
   this.lm=mat(LINES,{k:{value:new T.Vector4()},asp:{value:2}});const g=M.q.geometry;this.lq=new T.Mesh(g,this.lm);this.lq.frustumCulled=false;this.ls=new T.Scene();this.ls.add(this.lq);
-  this.ss=new T.Scene();this.sq=[];for(let i=0;i<8;i++){const b=new T.BufferGeometry();b.setAttribute('position',new T.BufferAttribute(new Float32Array(12),3));b.setAttribute('uv',new T.BufferAttribute(new Float32Array(8),2));b.setIndex([0,1,2,0,2,3]);const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:SV_,fragmentShader:HEAD+`in vec2 vU;out vec4 o;uniform sampler2D t;uniform float a;void main(){vec4 c=texture(t,vU);o=vec4(c.rgb,c.a*a);}`,uniforms:{t:{value:this.sfxT},a:{value:1},scr:{value:new T.Vector2(1,1)}},transparent:true,depthTest:false,depthWrite:false,side:T.DoubleSide});const q=new T.Mesh(b,m);q.frustumCulled=false;q.visible=false;q.renderOrder=i;this.ss.add(q);this.sq.push(q);}
+  this.ss=new T.Scene();this.sq=[];for(let i=0;i<8;i++){const b=new T.BufferGeometry();b.setAttribute('position',new T.BufferAttribute(new Float32Array(12),3));b.setAttribute('uv',new T.BufferAttribute(new Float32Array(8),2));b.setIndex([0,1,2,0,2,3]);const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:SV_,fragmentShader:HEAD+`in vec2 vU;out vec4 o;uniform sampler2D t;uniform float a,impact;
+   void main(){
+    vec4 c=texture(t,vU);
+    if(impact!=0.){
+     vec2 stepUV=vec2(sign(impact)*.003,.006);
+     float edge=texture(t,vU-stepUV).a;
+     float shadow=texture(t,vU-stepUV*2.).a;
+     vec3 ink=mix(vec3(.025,.012,.04),vec3(1.,.09,.025),edge);
+     c.rgb=mix(ink,c.rgb,c.a);
+     c.a=max(c.a,max(edge,shadow));
+    }
+    o=vec4(c.rgb,c.a*a);
+   }`,uniforms:{t:{value:this.sfxT},impact:{value:0},a:{value:1},scr:{value:new T.Vector2(1,1)}},transparent:true,depthTest:false,depthWrite:false,side:T.DoubleSide});const q=new T.Mesh(b,m);q.frustumCulled=false;q.visible=false;q.renderOrder=i;this.ss.add(q);this.sq.push(q);}
   this.pmat=mat(HEAD+`in vec2 vU;out vec4 o;uniform float a;void main(){float n=fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.9898,78.233)))*43758.5453);o=vec4(vec3(.965,.955,.93)-n*.02,a);}`,{a:{value:1}});this.pq=new T.Mesh(g,this.pmat);this.pq.frustumCulled=false;this.pps=new T.Scene();this.pps.add(this.pq);this.paper=0;this.pages=0;
   // copies a still (eyes) into a tile
   this.cp=mat(HEAD+`in vec2 vU;out vec4 o;uniform sampler2D t;uniform vec4 rc;void main(){o=vec4(texture(t,rc.xy+vec2(vU.x,1.-vU.y)*rc.zw).rgb,1.);}`,{t:{value:this.eyeT},rc:{value:new T.Vector4()}});this.cp.transparent=false;this.cq=new T.Mesh(g,this.cp);this.cq.frustumCulled=false;this.cs=new T.Scene();this.cs.add(this.cq);
@@ -51,8 +63,8 @@ export class Panels{
  /** draw everything once while loading so nothing has to compile in the middle of a corner */
  warm(){const M=this.M,r=this.v.r;for(const k of['brake','slam']){const S=FT[k];Object.assign(M.D,S.D(.1,{a0:-1,a1:1,b0:0,b1:0}));M.shoot(S.set,S.c(0));M.tile(0);}this.cp.uniforms.rc.value.set(0,0,1,1/3);r.setRenderTarget(M.atlas);r.render(this.cs,M.qc);this.lm.uniforms.k.value.set(.5,0,.5,.5);r.setRenderTarget(null);r.render(this.ls,M.qc);M.draw([{tile:0,poly:[0,0,9,0,9,9,0,9]},{tile:0,poly:[0,0,9,0,9,9,0,9],dial:{rpm:3000,max:9000,red:1,tgt:5000},tail:[40,30]}],100,60);const q=this.sq[0];q.visible=true;r.setRenderTarget(null);r.render(this.ss,M.qc);q.visible=false;}
  /** leave no trace: panels gone, and the car gets its lever back */
- clear(){const H=this.heel;if(H&&H.c){H.c.wait=0;if(H.c.hs){if(H.c.hs.auto)H.c.hs=null;else H.c.hs.go=1;}}this.heel=null;this.pend=null;this.q=[];this.seq.length=0;this.fx.length=0;this.free=[0,1,2,3,4,5,6,7,8];this.line=0;this.busy=false;this.tk=1;this.top=0;this.cool=0;this.slideTime=0;this.preview=null;}
- word(k,x,y,s,rot=0,o={}){this.fx.push({c:W_[k],x,y,s,rot,t:-(o.delay||0),life:o.life||.62,keep:o.keep,f:o.f,at:o.at});}
+ clear(){const H=this.heel;if(H&&H.c){H.c.wait=0;if(H.c.hs){if(H.c.hs.auto)H.c.hs=null;else H.c.hs.go=1;}}this.heel=null;this.pend=null;this.q=[];this.seq.length=0;this.fx.length=0;this.free=[0,1,2,3,4,5,6,7,8];this.line=0;this.busy=false;this.tk=1;this.top=0;this.cool=0;this.slideTime=0;this.preview=null;this.brakeCool=0;this.braking=false;this.bk=0;}
+ word(k,x,y,s,rot=0,o={}){this.fx.push({c:W_[k],x,y,s,rot,impact:o.impact||0,t:-(o.delay||0),life:o.life||.62,keep:o.keep,f:o.f,at:o.at});}
  add(o){if(!this.free.length)return null;const p={t:-(o.delay||0),life:9,live:.16,seed:(this.k++*37)%101,tile:o.big?0:this.free.shift(),shot:0,flash:.7,...o};this.seq.push(p);return p;}
  drop(){for(const p of this.seq)if(!p.big)this.free.push(p.tile);this.seq.length=0;this.fx=this.fx.filter(q=>q.keep);this.top=this.left=0;}
  at(t,f){this.q.push([this.t+t,f]);this.q.sort((x,y)=>x[0]-y[0]);}
@@ -73,7 +85,7 @@ export class Panels{
      left, right foot and shift hand on the right, the needle straight out of its own dial. From outside it is the tarmac beside
      the driver's door. Never the road, the rival, or a button (this.room = the free stretch between the controls). */
  nook(g,part){const n=this.n++,k=(n&1?1:-1)*.007,as=this.asp||2.16,q=2.164/as,[r0,r1]=this.room;const box=(cx,cy,hw,hh)=>[cx-hw+k,cy-hh+.008,cx+hw+k,cy-hh-.006,cx+hw-k,cy+hh-.004,cx-hw-k,cy+hh+.006];
-  if(g.cam.mode==='cockpit'){if(part==='dial'){const A=this.cab(Panels.IN.dial)||[.5,.77],hh=.178,hw=hh/as;const cx=cl(A[0],r0+hw+.004,r1-hw-.004),cy=cl(A[1],.765,.812);return{poly:[cx-hw,cy-hh,cx+hw,cy-hh,cx+hw,cy+hh,cx-hw,cy+hh],round:1,grow:A};}
+  if(g.cam.mode==='cockpit'||part==='R'||part==='L'){if(part==='dial'){const A=this.cab(Panels.IN.dial)||[.5,.77],hh=.178,hw=hh/as;const cx=cl(A[0],r0+hw+.004,r1-hw-.004),cy=cl(A[1],.765,.812);return{poly:[cx-hw,cy-hh,cx+hw,cy-hh,cx+hw,cy+hh,cx-hw,cy+hh],round:1,grow:A};}
    const hw=.086*q,hh=.178;const cx={L:r0+hw+.012,M:Math.min(.640,r1-hw-.012),R:Math.min(.745,r1-hw-.012)}[part];return{poly:box(cx,.804,hw,hh),grow:[cx,1.05]};}
   const c=g.src[0],hw=.078*q,hh=.152;const a=this.car(c,-2.15,.45,-.92),b=this.car(c,1.7,.45,-.92);const xl=Math.min(a?a[0]:.40,b?b[0]:.40);const hood=g.cam.mode==='hood';const cx=hood?r0+hw+.012:Math.max(r0+hw+.008,Math.min(xl-.020-hw,.62)),cy=hood?.80:.738;return{poly:box(cx,cy,hw,hh),tail:hood?null:()=>this.car(c,-1.25,.92,-.58)};}
  /** hard cut to one small panel; w = [word, x, y (panel units from its centre), size of the word on screen, tilt] */
@@ -83,7 +95,22 @@ export class Panels{
  // It runs in real time, spread over the braking zone, because that is where a driver does it:
  //   brake . . | clutch | neutral | blip , needle . . | clutch | GEAR . . |  the road  | throttle . .
  // The gearbox (or the player's own hand) does each step when its picture is shown, so picture, sound and car are one thing.
- S(part,fn,w,x){return this.flash(part,{kind:'set',fn,o:this.heel?this.heel.o:{},...x},w);}
+ S(part,fn,w,x){
+  const hand=FT[fn].set==='hand';
+  const p=this.flash(hand?'R':'L',{kind:'set',fn,o:this.heel?this.heel.o:{},snd:w?.[0],...x});
+  if(p&&w){
+   if(hand&&this.g.cam.mode==='cockpit')p.caption=w[0];
+   else this.punch(p,w[0],hand?1:-1,.04);
+  }
+ }
+ punch(p,key,side,delay=0){
+  const [x,y]=this.cx(p.poly),size=Math.min(.20, .41/(this.asp||2.16),(this.room[1]-this.room[0])*.36);
+  const pad=size*.69;
+  this.word(key,cl(x,this.room[0]+pad,this.room[1]-pad),y-.129,size,-.16*side,{delay,impact:side,life:.38});
+ }
+ gripShift(g,e){
+  if(!e.heel&&this.on===2&&g.src[0].spd>9)this.spread(g,'shift',e);
+ }
  gate(a,b){const A=q=>q%2?-1:1,B=q=>q<=2?-1:q<=4?0:1;return{a0:A(a),b0:B(a),a1:A(b),b1:B(b)};}
  /** a real braking zone ahead? */
  big(g,c){if(!(c.brk>.25)||c.spd<17||c.gear<3||c.hs||c.shT>0||!g.race.autoGear)return false;const V=g.race.vSafe,L=g.t;let m=99;for(let q=14;q<96;q+=8)m=Math.min(m,L.at(V,c.s+q));return m<c.spd*.68&&m<18.5;}
@@ -111,6 +138,7 @@ export class Panels{
  spread(g,action,e={}){
   const film=g.state==='replay',pass=action==='pass'||action==='passed';
   const f=pass?Number(action==='passed'):film?g.rf||0:0,c=g.src[f],other=g.src[1-f];
+  if(action==='shift'&&!film&&this.seq.length===1&&this.seq[0].fn==='brake'&&!this.heel)this.drop();
   if(action==='finish'&&film&&!this.heel)this.clear();
   if(this.busy||this.heel||this.pend||this.seq.length||this.q.length)return false;
   if(action!=='finish'&&!(pass&&film)&&this.cool>0)return false;
@@ -124,7 +152,8 @@ export class Panels{
   const main={kind:'car',on:f,live:.45,cam:ROOM(g,c,slide?
    {x:-4.8,y:.48,z:3.5*s,tx:-.65,ty:.46,tz:0,fov:34,roll:-.09*s}:
    finish?{x:6,y:.48,z:-2.1*s,tx:.4,ty:.5,tz:0,fov:32}:this.both(c,other))};
-  const life=film?(shift?1.19:pass?1.81:1.53):.82;
+  const seated=shift&&!film&&g.cam.mode==='cockpit';
+  const life=film?(shift?1.19:pass?1.81:1.53):seated?.45:.82;
   if(pass){
    main.live=life;main.dual=true;
    front.live=.69;
@@ -146,22 +175,28 @@ export class Panels{
   }else{
    // Keep the road centre, touch pedals and steering buttons unobstructed.
    const x=this.room[0]+.008;
-   put(shift?stick:slide?wheel:front,[x,.64,x+.19,.59,x+.158,.93,x,.95],0,.46,0,1);
-   if(shift&&this.on===2){
-    const r=this.room[1]-.008;
-    put(clutch,[r-.175,.6,r,.645,r,.95,r-.144,.92],0,.46,.03,-1);
-   }
+   if(shift){
+    const r=this.room[1]-.012;
+    put(stick,[r-.174,.60,r,.63,r,.96,r-.151,.92],0,.45,0,1);
+    if(this.on===2){
+     put(clutch,[x,.64,x+.17,.59,x+.148,.93,x,.95],0,.46,0,-1);
+     this.punch(this.seq[1],e.dir<0?'brake':'stomp',-1,.05);
+    }
+    if(seated)this.seq[0].caption='gear';
+    else this.punch(this.seq[0],'gear',1,.32);
+   }else put(slide?wheel:front,[x,.64,x+.19,.59,x+.158,.93,x,.95],0,.46,0,1);
    if(!shift&&this.on===2)put(eye,[.36,.02,.635,.02,.612,.153,.33,.184],0,-.23,.1,-1);
   }
   const word=shift?'gear':slide?'squeal':finish?'win':action==='passed'?'whoosh':'pass';
-  this.word(word,film?.68:this.room[0]+.14,film?.72:.85,film?.32:.145,-.095,{delay:shift?(film?.49:.32):pass&&film?.72:film?.31:.1,life:life-(pass&&film?.78:shift?.49:.24)});
+  if(film&&shift)this.word(e.dir<0?'brake':'stomp',.185,.43,.24,.13,{impact:-1,delay:.16,life:.46});
+  if(film||!shift)this.word(word,film?.68:this.room[0]+.14,film?.72:.85,film?.32:.145,-.095,{impact:shift?1:0,delay:shift?.49:pass&&film?.72:film?.31:.1,life:life-(pass&&film?.78:shift?.49:.24)});
   this.line=film?.96:.62;this.lseed=this.k;
   this.cool=film?(shift?4:6):3.5;
   this.at(life,()=>{if(this.seq.some(p=>p.entry))this.drop();if(film){this.busy=false;this.tk=1;}});
   return true;
  }
  evPlay(e,g){const c=g.src[0],H=this.heel;if((e.t==='pass'||e.t==='passed')&&this.spread(g,e.t))return;
-  if(!e.w&&e.t==='shift'&&!e.heel&&c.spd>9&&this.on===2)this.spread(g,'shift',e);
+  if(!e.w&&e.t==='shift'&&g.cam.mode!=='cockpit')this.gripShift(g,e);
   if(e.t==='pass'){this.shout('pass',.27);this.line=.5;this.lseed=this.k;this.eyes(g,2,.9,1);return;}if(e.t==='passed'){this.eyes(g,1,.8);return;}if(e.t==='crack'){this.eyes(g,2,.8);return;}if(e.w)return;
   if(e.t==='hold'){e.mute=1;if(H&&H.auto&&H.ph===0)return;if(H)this.quit();const full=this.cool<=0;if(c.hs&&full)c.hs.go=0;this.pend={from:e.from,to:e.to,t:0,full};}
   else if(e.t==='shift'&&e.dir<0&&H&&H.auto){if(H.ph===0)this.step_(g,{from:c.shFrom,to:c.shTo});}
@@ -172,6 +207,14 @@ export class Panels{
   else if(e.t==='gutin'&&c.spd>12&&this.hk<=0){this.hk=9;const s=c.hookSide||-1;if(!this.busy&&(s<0||g.cam.mode==='cockpit')){this.flash(s<0?'L':'R',{kind:'car',on:0,cam:WHEEL(g,c,s),live:.24},['drop',.0,.33,.150,.05]);const[t]=this.half(.5);this.at(t,()=>{if(!this.heel)this.drop();});}else this.word('drop',.5,.8,.15,.05,{life:.6,keep:1,at:()=>this.car(c,1.2,.1,.95*s)});}}
  stepPlay(dt,g){const c=g.src[0];this.hk=Math.max(0,(this.hk||0)-dt);this.sq_=Math.max(0,(this.sq_||0)-dt);
   this.bk=c.brk>.25&&c.thr<.1?(this.bk||0)+dt:0;if(this.on===2&&this.bk>.05&&!this.heel&&!this.pend&&this.cool<=0&&this.big(g,c))this.auto(g,c);
+  // Short, independent brake inset. Yield immediately to a shift or a full sequence.
+  this.brakeCool=Math.max(0,(this.brakeCool||0)-dt);
+  if(c.brk<.28)this.braking=false;
+  if(this.on===2&&!this.braking&&c.brk>.58&&c.spd>9&&!this.brakeCool&&!this.heel&&!this.pend&&!this.seq.length&&!this.q.length){
+   this.braking=true;this.brakeCool=3;
+   const p=this.add({kind:'set',fn:'brake',...this.nook(g,'L'),live:.22,entry:[-.35,0],ink:-1,end:.55});
+   this.punch(p,'brake',-1,.07);
+  }
   // sideways: the word comes off the tyre that is doing it
   if(c.driftT>.30&&Math.abs(c.beta)>.32&&c.spd>9&&this.sq_<=0){this.sq_=6;if(!this.spread(g,'slide')){const s=Math.sign(c.beta);if(g.cam.mode==='cockpit'){const hw=.07;this.word('squeal',cl(this.room[1]-hw-.187,.47,.62),.915,.140,-.05,{life:.85,keep:1});}else this.word('squeal',.5,.8,.165,-.05,{life:.85,keep:1,at:()=>{const p=this.car(c,-1.35,.05,-.95*s);return p&&[cl(p[0]+(p[0]<.5?-.05:.05),.30,.53),Math.min(.92,p[1]+.03)];}});}
   }
@@ -241,14 +284,24 @@ export class Panels{
  /** on: 2 every big braking zone, 1 only what the player does himself, 0 films only, -1 off */
  ev(e,g){this.g=g;if(g.state==='race'){if(this.on>0)this.evPlay(e,g);}else if(g.state==='replay'&&this.on>=0)this.evFilm(e,g);}
  step(dt,g){this.g=g;this.t+=dt;this.cool-=dt;if(!g.src[0])return;if(g.state==='race'){if(this.on>0)this.stepPlay(dt,g);}else if(g.state==='replay'&&this.on>=0)this.stepFilm(dt,g);
+  if(this.seq.length===1&&this.seq[0].fn==='brake'&&this.seq[0].t>=this.seq[0].end)this.drop();
   while(this.q.length&&this.q[0][0]<=this.t){const w=this.q.shift();w[1]();}
   for(const p of this.seq){p.t+=dt;p.lt=(p.lt??(-(p.delay||0)))+dt;p.flash*=Math.exp(-dt*26);}for(const w of this.fx)w.t+=dt;this.fx=this.fx.filter(w=>w.t<w.life+.1);this.line=Math.max(0,this.line-dt*1.15);if(!this.seq.length&&!this.q.length&&!this.heel)this.busy=false;}
  /** the clock. Driving runs in real time; only the player's own rev match gets a little room to read the needle. */
  time(g){if(g.state==='replay')return this.on>=0?this.tk??1:1;if(g.state!=='race'||this.on<1)return 1;const H=this.heel;return H&&H.hold&&H.ph===0&&H.go&&(H.gt||0)<1.5?(g.S.mode==='expert'?.70:.50):1;}
  covers(){return this.seq.some(p=>p.poly===Panels.PAGE||p.page);}
  /** refresh at most one or two live tiles; called before the frame is composited */
- tiles(g){let n=0,best=null,bs=-1;for(const p of this.seq){if(p.t<0||p.kind==='dial')continue;const need=!p.shot||(p.lt<p.live+.02);if(!need)continue;const s=p.shot?this.t-p.updated:100-p.t;if(s>bs){bs=s;best=p;}}if(!best)return;const p=best,M=this.M;p.updated=this.t;p.shot++;
-  if(p.kind==='set'){const S=FT[p.fn];Object.assign(M.D,{brk:0,clu:0,gas:0,roll:0,rf:0,lf:0,a:0,b:0},S.D(Math.max(p.lt,.001),p.o||{}));const c0=S.c(cl(p.lt/p.live,0,1)),ink={exp:S.set==='feet'?1.3:1.15};if(p.big){c0.fov*=.86;M.shoot(S.set,c0,{big:1});M.page(ink);}else{M.shoot(S.set,c0);M.tile(p.tile,ink);}p.bg=S.bg;}
+ tiles(g){let n=0,best=null,bs=-1;for(const p of this.seq){if(p.t<0||p.kind==='dial')continue;const hand=g.state==='race'&&g.cam.mode==='cockpit'&&FT[p.fn]?.set==='hand';
+   p.hidden=hand&&this.v.cabin.reach<.93;
+   if(p.hidden)continue;
+   if(hand&&p.caption&&(p.fn==='yank'||g.lev[0].move?.time>=.162)){
+    this.punch(p,p.caption,1);p.caption=null;p.hit=p.t;
+   }
+   const need=hand||!p.shot||(p.lt<p.live+.02);if(!need)continue;const s=p.hit===p.t?200:p.shot?this.t-p.updated:100-p.t;if(s>bs){bs=s;best=p;}}if(!best)return;const p=best,M=this.M;p.updated=this.t;p.shot++;
+  if(p.kind==='set'){const S=FT[p.fn];Object.assign(M.D,{brk:0,clu:0,gas:0,roll:0,rf:0,lf:0,a:0,b:0},S.D(Math.max(p.lt,.001),p.o||{}));if(S.set==='hand'&&g.state==='race'&&g.cam.mode==='cockpit'){
+    M.D.a=g.lev[0].a;M.D.b=g.lev[0].b;
+   }
+   const c0=S.c(cl(p.lt/p.live,0,1)),ink={exp:S.set==='feet'?1.3:1.15};if(p.big){c0.fov*=.86;M.shoot(S.set,c0,{big:1});M.page(ink);}else{M.shoot(S.set,c0);M.tile(p.tile,ink);}p.bg=S.bg;}
   else if(p.kind==='car'){const v=this.v,c=g.src[p.on||0],C=p.cam,k=this.pc;if(p.dual){
     const b=g.src[1-p.on],u=cl(p.lt/p.live,0,1);
     const dx=b.x-c.x,dz=b.z-c.z,co=Math.cos(c.psi),sn=Math.sin(c.psi);
@@ -263,7 +316,7 @@ export class Panels{
    sh.uSunDir.value.copy(S.d);sh.uSunCol.value.copy(S.c);sh.uNight.value=S.n;sh.uSH.value.forEach((q,i)=>q.copy(S.h[i]));v.cars.forEach((q,i)=>q.u.uOpt.value.w=w[i]);if(p.big)M.page({exp:.62,line:1.2,dot:6});else M.tile(p.tile,{exp:g.state==='race'?1.15:.62,line:1.1,dot:5});p.bg=p.bg||[2,.5,.5,.08];}
   else if(p.kind==='eyes'){const r=this.v.r;this.cp.uniforms.rc.value.set(0,p.row/3,1,1/3);M.atlas.viewport.set((p.tile%3)*704,Math.floor(p.tile/3)*512,704,512);M.atlas.scissor.copy(M.atlas.viewport);M.atlas.scissorTest=true;r.setRenderTarget(M.atlas);r.render(this.cs,M.qc);p.wide=1;p.lt=99;p.shot=1;}}
  draw(g,w,h){const r=this.v.r,M=this.M;this.asp=w/h;if(this.line>.02){this.lm.uniforms.k.value.set(cl(this.line,0,1),(this.lseed||0)+Math.floor(this.t*14),.5,.52);this.lm.uniforms.asp.value=w/h;r.setRenderTarget(null);const lb=(g.post&&g.post.lb||0)*h;if(lb>1){r.setScissorTest(true);r.setScissor(0,lb,w,h-2*lb);}r.render(this.ls,M.qc);if(lb>1)r.setScissorTest(false);}
-  const L=[];const c=g.src[g.state==='replay'?g.rf||0:0];const u=h/390;for(const p of this.seq){if(p.t<0||(!p.shot&&p.kind!=='dial'))continue;if(p.stick)p.poly=p.stick();const q=eo(p.t/.09);const P=p.poly,[cx,cy]=this.cx(P);const ox=0,oy=0;const gr=p.grow,z=(gr?.45+.55*back(p.t/.13):1+.16*(1-q))+.018*Math.min(1,p.t/.5);const e1=gr?1-q:0,mx=cx+(gr?(gr[0]-cx)*e1:0),my=cy+(gr?(gr[1]-cy)*e1:0);const poly=P.map((v,i)=>i&1?((v-cy)*z+my)*h:((v-cx)*z+mx)*w);
+  const L=[];const c=g.src[g.state==='replay'?g.rf||0:0];const u=h/390;for(const p of this.seq){if(p.hidden||p.t<0||(!p.shot&&p.kind!=='dial'))continue;if(p.stick)p.poly=p.stick();const q=eo(p.t/.09);const P=p.poly,[cx,cy]=this.cx(P);const ox=0,oy=0;const gr=p.grow,z=(gr?.45+.55*back(p.t/.13):1+.16*(1-q))+.018*Math.min(1,p.t/.5);const e1=gr?1-q:0,mx=cx+(gr?(gr[0]-cx)*e1:0),my=cy+(gr?(gr[1]-cy)*e1:0);const poly=P.map((v,i)=>i&1?((v-cy)*z+my)*h:((v-cx)*z+mx)*w);
    const it={tile:p.tile,big:p.big,round:p.round,poly,bg:p.bg,seed:p.seed+Math.floor(this.t*12)%3*(p.lt<p.live?1:0),flash:cl(p.flash*.9,0,1),zoom:p.wide?1:1+.05*cl(p.t,0,1),wide:p.wide};if(p.wide){
      const start=p.duel?(p.row===1?.72:.41):p.entry?.255:.31;
      const age=p.t-start;
@@ -290,11 +343,13 @@ export class Panels{
     it.zoom+=.11*sm(0,p.end,p.t);
    }
    if(p.fn==='selector'){
-    const hit=Math.max(0,p.t-p.o.duration*.77);
+    const hit=Math.max(0,p.t-(p.hit??p.o.duration*.77));
     it.pan[1]+=.038*Math.sin(hit*92)*Math.exp(-hit*28);
    }
    if(p.tail){const q3=p.tail();if(q3)it.tail=[q3[0]*w,q3[1]*h];}if(p.kind==='dial'){const s=c.sp.eng;it.dial={rpm:c.rpm,max:Math.ceil((s.lim+400)/1000)*1000,red:s.red,tgt:c.hs?c.hs.tg:this.heel?this.dt_||0:0};if(c.hs&&c.hs.tg)this.dt_=c.hs.tg;}L.push(it);}
   if(L.length){r.setRenderTarget(null);const s=this.seq[0]&&(this.seq[0].big||g.state!=='race')?1:.62;M.draw(L,w,h,2.6*u*s,3.2*u*s);}
-  let i=0;for(const f of this.fx){if(f.t<0||f.t>f.life||i>=8)continue;const q=this.sq[i++];q.visible=true;if(f.at){const P=f.at();if(P){f.x=P[0];f.y=P[1];}}const k=f.t<.08?1.75-.75*(f.t/.08):1+.02*Math.sin(f.t*70)*Math.exp(-f.t*5);const S=f.s*w*k*(f.f?f.f():1),Hh=S*.5;const a=f.rot+(f.t<.08?.12*(1-f.t/.08):0),cs=Math.cos(a),sn=Math.sin(a);const A=q.geometry.attributes.position.array,V=q.geometry.attributes.uv.array;const x=f.x*w,y=f.y*h;[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].forEach(([e,d],j)=>{const px=e*S,py=d*Hh;A[j*3]=x+px*cs-py*sn;A[j*3+1]=y+px*sn+py*cs;V[j*2]=((f.c%4)+(e+.5))/4;V[j*2+1]=(Math.floor(f.c/4)+(d+.5))/5;});q.geometry.attributes.position.needsUpdate=true;q.geometry.attributes.uv.needsUpdate=true;q.material.uniforms.scr.value.set(w,h);q.material.uniforms.a.value=f.t>f.life-.10?cl((f.life-f.t)/.10,0,1):1;}
+  let i=0;for(const f of this.fx){if(f.t<0||f.t>f.life||i>=8)continue;const q=this.sq[i++];q.visible=true;if(f.at){const P=f.at();if(P){f.x=P[0];f.y=P[1];}}const hit=f.impact,decay=Math.exp(-f.t*14),wave=Math.sin(61*f.t)*decay;
+   q.material.uniforms.impact.value=hit;
+   const k=hit?1+.32*decay+.19*wave:f.t<.08?1.75-.75*(f.t/.08):1+.02*Math.sin(f.t*70)*Math.exp(-f.t*5);const S=f.s*w*k*(f.f?f.f():1),Hh=S*.5*(hit?1+.24*wave:1);const a=f.rot+(hit?hit*.14*wave:(f.t<.08?.12*(1-f.t/.08):0)),cs=Math.cos(a),sn=Math.sin(a);const A=q.geometry.attributes.position.array,V=q.geometry.attributes.uv.array;const x=(f.x+hit*.022*wave)*w,y=(f.y+Math.abs(hit)*.030*wave)*h;[[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].forEach(([e,d],j)=>{const px=e*S,py=d*Hh;A[j*3]=x+px*cs-py*sn;A[j*3+1]=y+px*sn+py*cs;V[j*2]=((f.c%4)+(e+.5))/4;V[j*2+1]=(Math.floor(f.c/4)+(d+.5))/5;});q.geometry.attributes.position.needsUpdate=true;q.geometry.attributes.uv.needsUpdate=true;q.material.uniforms.scr.value.set(w,h);q.material.uniforms.a.value=f.t>f.life-.10?cl((f.life-f.t)/.10,0,1):1;}
   for(let j=i;j<8;j++)this.sq[j].visible=false;if(i){r.setRenderTarget(null);r.render(this.ss,M.qc);}}
 }

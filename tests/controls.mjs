@@ -22,6 +22,11 @@ for(const fps of [30,60,120]){
   car.shTo=3
   if(i/fps>=.042)car.gear=3
   update()
+  if(cabin.reach===1){
+   const knob=cabin.knob.clone().applyMatrix4(cabin.p.lever.matrix)
+   const palm=knob.clone().setFromMatrixPosition(cabin.p.handR.matrix)
+   assert(palm.distanceTo(knob)<1e-6)
+  }
   if(lever.b>-.95&&lever.b<-.05){middle=true;assert(cabin.reach>.95)}
   if(events.length&&lever.a<-.8&&cabin.reach>.95)landed=true
  }
