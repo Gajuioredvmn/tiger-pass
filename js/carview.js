@@ -63,7 +63,7 @@ export function carMaterials(sh,tex){
        ro=uPaint2.w;cc=1.-.78*smoothstep(.32,.55,ro);if(met>.05&&vZ<7.){vec3 g=floor(vO*900.);float s=h21(g.xy+g.z*3.1);vec3 fn=normalize(N+(vec3(h21(g.yz),h21(g.zx+1.7),h21(g.xy+4.1))-.5)*.35);em+=c*pow(max(dot(fn,normalize(uSunDir+V)),0.),90.)*step(.86,s)*met*uSunCol*.10*smoothstep(7.,2.,vZ);}}
      // lettering and stickers
      {vec2 du=vec2(-9.);float sd=vO.z>0.?1.:-1.;if(nx>.55){vec2 a1=vec2((vO.x*sd+.40)/.80,(vO.y-uDk.y)/.173),a2=vec2((sd>0.?vO.x-uDk.z:uDk.z+.30-vO.x)/.30,(vO.y-uDk.w)/.0686);if(a1.x>0.&&a1.x<1.&&a1.y>0.&&a1.y<1.)du=vec2(16.+a1.x*480.,140.+(1.-a1.y)*104.);else if(a2.x>0.&&a2.x<1.&&a2.y>0.&&a2.y<1.)du=vec2(522.+a2.x*494.,134.+(1.-a2.y)*116.);}else if(vON.x<-.5){vec2 a3=vec2((vO.z+uBd.y*.5)/uBd.y,(vO.y-uBd.x)/(uBd.y*.27));if(a3.x>0.&&a3.x<1.&&a3.y>0.&&a3.y<1.)du=vec2(16.+a3.x*480.,10.+(1.-a3.y)*112.);}
-      vec4 dc=textureLod(uDec,(du+vec2(0.,uRow*256.))/vec2(1024.,768.),clamp(log2(vZ*.32),0.,5.));if(du.x>-1.&&uOpt.x>.5){vec3 tc=du.x>512.&&du.y>128.?dc.rgb:(dot(c,vec3(.3,.6,.1))>.22?vec3(.025):vec3(.80));a=mix(a,tc,dc.a);met*=1.-dc.a;sp=mix(sp,vec3(.04),dc.a);}}
+      vec4 dc=textureLod(uDec,(du+vec2(0.,uRow*256.))/1024.,clamp(log2(vZ*.32),0.,5.));if(du.x>-1.&&uOpt.x>.5){vec3 tc=du.x>512.&&du.y>128.?dc.rgb:(dot(c,vec3(.3,.6,.1))>.22?vec3(.025):vec3(.80));a=mix(a,tc,dc.a);met*=1.-dc.a;sp=mix(sp,vec3(.04),dc.a);}}
      // Stamped bonnet edges, retractable lamp doors and the bumper joint.
      if(vO.x>.78){
        float z=abs(vO.z),front=smoothstep(1.35,1.82,vO.x);
@@ -89,7 +89,7 @@ export function carMaterials(sh,tex){
      float crease=abs(vO.y-(uBd.z-.146));
      a*=1.-.68*rear*(1.-smoothstep(.002,.009,crease));
      float dt=(1.-smoothstep(.12,.55,vO.y))*.075;a=mix(a,vec3(.12,.10,.075),dt*nx);}
-   else if(m==2){a=vec3(.016);ro=.52;if(vON.x<-.5&&vO.x<-1.){vec2 a3=vec2((vO.z+uBd.y*.5)/uBd.y,(vO.y-uBd.x)/(uBd.y*.27));vec4 dc=textureLod(uDec,(vec2(16.+a3.x*480.,10.+(1.-a3.y)*112.)+vec2(0.,uRow*256.))/vec2(1024.,768.),clamp(log2(vZ*.32),0.,5.));if(a3.x>0.&&a3.x<1.&&a3.y>0.&&a3.y<1.){a=mix(a,vec3(.42,.42,.44),dc.a);sp=mix(sp,vec3(.3),dc.a);ro=mix(ro,.25,dc.a);}}}
+   else if(m==2){a=vec3(.016);ro=.52;if(vON.x<-.5&&vO.x<-1.){vec2 a3=vec2((vO.z+uBd.y*.5)/uBd.y,(vO.y-uBd.x)/(uBd.y*.27));vec4 dc=textureLod(uDec,(vec2(16.+a3.x*480.,10.+(1.-a3.y)*112.)+vec2(0.,uRow*256.))/1024.,clamp(log2(vZ*.32),0.,5.));if(a3.x>0.&&a3.x<1.&&a3.y>0.&&a3.y<1.){a=mix(a,vec3(.42,.42,.44),dc.a);sp=mix(sp,vec3(.3),dc.a);ro=mix(ro,.25,dc.a);}}}
    else if(m==3){a=vec3(.002);ro=1.;sp=vec3(0.);ao*=.4;}
    else if(m==6||m==7||m==8||m==17||m==18){
      // Glass flutes over a chromed bowl. Use the popup pivot radius
@@ -146,7 +146,7 @@ export function carMaterials(sh,tex){
    else if(m==24||m==33){a=vec3(.10);sp=vec3(.42);ro=.38;if(m==33){a=uPaint.rgb*.8;sp=vec3(.05);ro=.3;}}
    else if(m==25){vec3 g=texture(uGauge,vU).rgb;a=g*.05;ro=.4;em+=g*mix(.55,1.35,uNight);}
    else if(m==26){a=vec3(.01);sp=vec3(0.);ro=.3;em+=min(env(reflect(-V,normalize(N+vec3(0.,.22,0.))),.25),vec3(2.2)/(1.+uNight*3.))*.42;}
-   else if(m==28){vec2 q=(uPl+vec2(vU.x*192.,vU.y*96.))/1280.;a=pow(texture(uSg,q).rgb,vec3(1.));ro=.35;em+=a*uLamp.z*.55;}
+   else if(m==28){if(uPl.x<0.)a=texture(uDec,vec2(-uPl.x+vU.x*320.,uPl.y+vU.y*160.)/1024.).rgb;else{vec2 q=(uPl+vec2(vU.x*192.,vU.y*96.))/1280.;a=texture(uSg,q).rgb;}ro=.35;em+=a*uLamp.z*.55;}
    else if(m==29){a=vec3(.028,.032,.045);ro=.9;}else if(m==30){a=vec3(.42,.24,.16);ro=.6;}else if(m==31){a=vec3(.010);ro=.55;}else if(m==32){a=vec3(.05,.03,.02);ro=.7;}
    else if(m==34){vec2 w=vec2(vO.x+vO.z,vO.x-vO.z)*50.;float q=step(.5,fract((floor(w.x)+floor(w.y))*.5));a=mix(vec3(.010),vec3(.026),q);ro=.3;cc=.8;}
    else if(m==35){a=vec3(.7);ro=.25;}
@@ -279,7 +279,7 @@ function noseGeometry(id){
  return frontTrim[id]=geo;
 }
 export class CarView{
- constructor(id,pk,mats,slot){this.id=id;this.slot=slot;this.g=new T.Group();this.g.matrixAutoUpdate=true;this.u=mats.U();const M=mats.make(this.u);this.mat=M;const d=pk.h.cars[id];this.d=d;this.geo=GEO[id];this.lods={};this.wheels=[];this.parts={};const PL=PLATE[id];this.u.uPl.value.set(PL[0],PL[1]);this.u.uCab.value.set(this.geo.cab[0],this.geo.cab[1],this.geo.cab[2],-1.25);
+ constructor(id,pk,mats,slot){this.id=id;this.slot=slot;this.g=new T.Group();this.g.matrixAutoUpdate=true;this.u=mats.U();const M=mats.make(this.u);this.mat=M;const d=pk.h.cars[id];this.d=d;this.geo=GEO[id];this.lods={};this.wheels=[];this.parts={};const PL=slot===1?[-(8+340*Object.keys(PLATE).indexOf(id)),776]:PLATE[id];this.u.uPl.value.set(PL[0],PL[1]);this.u.uCab.value.set(this.geo.cab[0],this.geo.cab[1],this.geo.cab[2],-1.25);
   const geom=(l)=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pk.get(l.p),4));g.setAttribute('aN',new T.BufferAttribute(pk.get(l.n),4,true));if(l.u)g.setAttribute('aU',new T.BufferAttribute(pk.get(l.u),2,true));g.setIndex(new T.BufferAttribute(pk.get(l.i),1));g.boundingSphere=new T.Sphere(new T.Vector3(),2.9/l.sc);return g;};
   const mesh=(l,mt,par,o)=>{const m=new T.Mesh(l.geo||(l.geo=geom(l)),mt);m.scale.setScalar(l.sc);par.add(m);m.frustumCulled=false;if(o)m.renderOrder=o;m.layers.enable(1);return m;};
   this.body=new T.Group();this.g.add(this.body);this.trim=new T.Mesh(noseGeometry(id),M.solid);this.body.add(this.trim);this.meshL=d.body.map((l,i)=>mesh(l,M.solid,this.body));this.glassL=d.glass.map((l,i)=>mesh(l,M.glass,this.body,40));

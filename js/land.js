@@ -73,7 +73,7 @@ void woods(inout vec3 a,inout vec3 N,vec3 n,vec3 P,float cv,float f){if(f<.02)re
 void snowOn(inout vec3 a,inout float ro,vec3 N,vec3 n,vec3 P,float cv,float open){}
 uniform vec4 uFp[4];uniform vec3 uFc[4];
 // coloured lamps on the cliffs behind the pond
-vec3 flood(vec3 P,vec3 N){vec3 c=vec3(0.);if(uNight<.5)return c;for(int i=0;i<4;i++){vec3 L=uFp[i].xyz-P;float d2=dot(L,L),r=uFp[i].w;if(d2>r*r*2.)continue;float d=sqrt(d2);c+=uFc[i]*sat(dot(N,L/d)*.75+.25)*smoothstep(r*1.4,r*.35,d)*(420./(d2+420.)+.12);}return c*1.9;}
+vec3 flood(vec3 P,vec3 N){vec3 c=vec3(0.);if(uNight<.6)return c;for(int i=0;i<4;i++){vec3 L=uFp[i].xyz-P;float d2=dot(L,L),r=uFp[i].w;if(d2>r*r*2.)continue;float d=sqrt(d2);c+=uFc[i]*sat(dot(N,L/d)*.75+.25)*smoothstep(r*1.4,r*.35,d)*(420./(d2+420.)+.12);}return c*1.9;}
 `+COM+`
 // rills washed into a bare slope. The picture always hangs down the slope: eight faces of the compass, two neighbours mixed
 void rill(vec3 P,vec3 n,vec3 X,vec3 Y,float sc,float s,out float al,out vec3 dn){float a=atan(n.z,n.x)*1.2732395,k=floor(a),f=smoothstep(.38,.62,a-k),h=s<0.?.66:-1.25;al=0.;dn=vec3(0.);

@@ -17,7 +17,7 @@ export class Game{
  go(state,o={}){if(this.v.panels&&state!=='finish'&&state!=='coast')this.v.panels.clear();this.prev=this.state;this.state=state;this.stT=0;this.sc=o;this.emit('state',state,this.prev);this.v.cut=true;}
  title(){this.setup(this.S.tod);this.go('title');}
  /** drive both cars to the viewpoint once after every rebuild */
- stage(){const K=this.t.kit&&this.t.kit.title,R=this.race;if(!K||R.ttl)return;R.ttl=1;R.cars.forEach((c,i)=>{c.reset(K.s-(i?1.2:0),i?1.9:-1.9,0);c.psi+=Math.PI;c.pit=-c.pit;});for(let i=0;i<240;i++)R.step(DT,this.I0);R.ev.length=0;R.time=0;for(const c of R.cars)c.vh=c.psi;this.v.cut=true;}
+ stage(){const K=this.t.kit&&this.t.kit.title,R=this.race;if(!K||R.ttl)return;R.ttl=1;R.cars.forEach((c,i)=>{c.reset(K.s-(i?1.2:0),(i?1.9:-1.9)*(K.fl||1),0);c.psi+=Math.PI;c.pit=-c.pit;});for(let i=0;i<240;i++)R.step(DT,this.I0);R.ev.length=0;R.time=0;for(const c of R.cars)c.vh=c.psi;this.v.cut=true;}
  garage(){this.go('garage');}
  intro(){this.setup(this.S.tod);this.go('intro');this.rec.clear();this.rec.on=false;this.shots=this.introShots();this.si=0;this.sT=0;/* both cars stand cold: you turn the key, he answers, and his lamps come up as his engine catches */this.ig={t:0,at:[.35,3.4+.35-.71],k:[-1,-1],ca:[.73,.73]};}
  /** lamps, a rocking body and a cough from the pipe go with the engine catching */
