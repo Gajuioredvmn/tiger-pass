@@ -38,24 +38,85 @@ const WHEEL=(g,c,s)=>{const W=c.w||[],f=s<0?0:1,ig=i=>W[i]&&W[i].sf&&W[i].sf.gut
 const ROOM=(g,c,C)=>inRock(g,c,local(c,C.x,C.y,C.z))>-.12?{...C,z:-C.z,lx:-(C.lx||0)}:C;
 const LINES=HEAD+`in vec2 vU;out vec4 o;uniform vec4 k;/* strength, seed, cx, cy */ uniform float asp;float h1(float x){return fract(sin(x*127.1)*43758.5453);}
 void main(){vec2 q=(vU-k.zw)*vec2(asp,1.);float an=atan(q.y,q.x),r=length(q);float n=120.,x=an/6.28318*n+31.,i=floor(x),f=fract(x);float w=h1(i+k.y*7.)*.42+.04,s0=mix(1.15,.52,k.x)+.45*h1(i*3.1+k.y);float t=smoothstep(s0,s0+.5,r);float aa=.012/max(r,.1)*n/20.;float l=smoothstep(w*t+aa,w*t-aa,abs(f-.5))*step(s0,r);float wh=step(.62,h1(i*5.7+k.y));o=vec4(vec3(wh),l*mix(.92,.75,wh));}`;
+// Original brush lettering. Coordinates are strokes in a 100-unit square.
+// Bake the ink once, including dry-brush cuts and long tapered motion lines.
+function brushWord(skid){
+ const canvas=document.createElement('canvas');canvas.width=1536;canvas.height=512;
+ const ctx=canvas.getContext('2d');ctx.scale(2,2);
+ const marks={
+  gi:'M6 29 L94 9 83 30 5 47Z M0 57 L107 31 98 52 2 76Z M22 4 L51 -4 67 98 46 113Z M66 1 L83 -10 84 7 72 16Z M86 -6 L104 -15 99 3 89 9Z',
+  ya:'M2 34 L106 5 79 57 59 61 72 34 0 56Z M15 13 L39 2 61 99 40 106Z',
+  a:'M-6 18 L112 -3 62 55 45 58 65 24 0 41Z M27 38 L55 31 40 73 -6 110 17 68Z',
+  go:'M-2 18 L99 1 81 87 3 106 -5 81 60 68 69 33 4 46Z M64 -8 L80 -17 83 -1 72 6Z M86 -15 L104 -24 100 -7 90 0Z',
+  o:'M-3 34 L104 13 98 34 1 53Z M55 7 L81 -1 78 100 44 89 56 82Z M44 38 L67 47 20 86 -11 94Z',
+  tsu:'M-4 29 L17 18 25 57 8 59Z M23 18 L46 9 49 49 32 49Z M73 14 L108 0 81 64 10 105 61 52Z'
+ };
+ const layout=skid?
+  [['gi',58,47,1.76,-.20],['ya',226,80,1.13,-.20],['a',349,49,1.34,.04],['a',499,55,1.18,.16],['tsu',632,89,.97,.23]]:
+  [['go',79,80,1.71,-.19],['o',263,76,1.41,-.15],['o',432,61,1.22,-.06],['tsu',590,59,1.08,.03]];
+ let seed=skid?29:47;
+ const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+ const wedge=(x,y,dx,dy,w,color)=>{
+  ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+dx,y+dy);ctx.lineTo(x+1,y+w);ctx.fill();
+ };
+ const ink='#09080c',paper='#fffdf4';
+ for(let i=0;i<103;i++){
+  const x=rand()*770,y=rand()*243,dx=(x<360?-1:1)*(25+rand()*191);
+  const dy=dx*(skid?(x-380)*.00087:-.18)+(rand()-.5)*18;
+  wedge(x,y,dx,dy,1+rand()**4*6,i%4?ink:paper);
+ }
+ const path=new Path2D(),letters=[];
+ for(const [key,x,y,size,angle] of layout){
+  const m=new DOMMatrix().translate(x,y).rotate(angle*57.296).scale(size).skewX(-13).translate(-10,0);
+  const glyph=new Path2D();glyph.addPath(new Path2D(marks[key]),m);
+  letters.push(glyph);path.addPath(glyph);
+ }
+ ctx.lineJoin='round';
+ for(const glyph of letters)for(const [dx,dy,width,color] of [[3,7,18,ink],[0,0,19,paper],[0,0,5,ink]]){
+  ctx.save();ctx.translate(dx,dy);ctx.lineWidth=width;ctx.strokeStyle=color;ctx.stroke(glyph);if(color===ink){ctx.fillStyle=ink;ctx.fill(glyph);}ctx.restore();
+ }
+ // Solid black on the road, reversed ink for the high-contrast replay panels.
+
+ ctx.save();ctx.clip(path);
+ for(let i=0;i<460;i++){
+  const x=rand()*704,y=rand()*256;
+  wedge(x,y,4+rand()**5*82,-rand()*9,.4+rand()*1.5,paper);
+ }
+ ctx.restore();
+ const tex=new T.CanvasTexture(canvas);tex.flipY=false;return tex;
+}
 const SV_=HEAD+`in vec3 position;in vec2 uv;uniform vec2 scr;out vec2 vU;void main(){vU=uv;gl_Position=vec4(position.x/scr.x*2.-1.,1.-position.y/scr.y*2.,0.,1.);}`;
 export class Panels{
  constructor(v,M,tex){this.v=v;this.M=M;this.on=2;this.seq=[];this.fx=[];this.cool=0;this.heel=null;this.free=[0,1,2,3,4,5,6,7,8];this.k=0;this.line=0;this.t=0;this.side=-1;this.last='';this.q=[];this.n=0;this.room=[.02,.98];this.tk=1;this.top=0;
   const r=v.r;this.sfxT=tex.sfx;this.eyeT=tex.eyes;const mat=(fs,u)=>new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:HEAD+`in vec3 position;out vec2 vU;void main(){vU=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`,fragmentShader:fs,uniforms:u,transparent:true,depthTest:false,depthWrite:false});
   this.lm=mat(LINES,{k:{value:new T.Vector4()},asp:{value:2}});const g=M.q.geometry;this.lq=new T.Mesh(g,this.lm);this.lq.frustumCulled=false;this.ls=new T.Scene();this.ls.add(this.lq);
-  this.ss=new T.Scene();this.sq=[];for(let i=0;i<8;i++){const b=new T.BufferGeometry();b.setAttribute('position',new T.BufferAttribute(new Float32Array(12),3));b.setAttribute('uv',new T.BufferAttribute(new Float32Array(8),2));b.setIndex([0,1,2,0,2,3]);const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:SV_,fragmentShader:HEAD+`in vec2 vU;out vec4 o;uniform sampler2D t;uniform float a,impact;
+  this.inkWords={skid:brushWord(true),rush:brushWord(false)};
+  this.ss=new T.Scene();this.sq=[];for(let i=0;i<8;i++){const b=new T.BufferGeometry();b.setAttribute('position',new T.BufferAttribute(new Float32Array(12),3));b.setAttribute('uv',new T.BufferAttribute(new Float32Array(8),2));b.setIndex([0,1,2,0,2,3]);const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:SV_,fragmentShader:HEAD+`in vec2 vU;out vec4 o;uniform sampler2D t;uniform float a,impact;uniform vec2 sweep;
    void main(){
+    if(sweep.x!=0.){
+     float x=vU.x;
+     vec2 uv=vU;
+     uv.y+=.033*sin(15.*x-25.*sweep.y)*(1.-sweep.y);
+     vec4 ink=texture(t,uv);
+     float reveal=1.-smoothstep(sweep.y*6.,sweep.y*6.+.11,x);
+     float fade=smoothstep(0.,.045,min(min(x,1.-x),min(uv.y,1.-uv.y)));
+     if(sweep.x<0.)ink.rgb=1.-ink.rgb;
+     o=vec4(ink.rgb,ink.a*reveal*fade*a);return;
+    }
     vec4 c=texture(t,vU);
     if(impact!=0.){
      vec2 stepUV=vec2(sign(impact)*.003,.006);
-     float edge=texture(t,vU-stepUV).a;
-     float shadow=texture(t,vU-stepUV*2.).a;
+     // The drop shadow must never borrow ink from the neighbouring caption.
+     vec2 cell=fract(vU*vec2(4.,5.));
+     float margin=min(cell.y,impact>0.?cell.x:1.-cell.x);
+     float edge=texture(t,vU-stepUV).a*step(.032,margin);
+     float shadow=texture(t,vU-stepUV*2.).a*step(.063,margin);
      vec3 ink=mix(vec3(.025,.012,.04),vec3(1.,.09,.025),edge);
      c.rgb=mix(ink,c.rgb,c.a);
      c.a=max(c.a,max(edge,shadow));
     }
     o=vec4(c.rgb,c.a*a);
-   }`,uniforms:{t:{value:this.sfxT},impact:{value:0},a:{value:1},scr:{value:new T.Vector2(1,1)}},transparent:true,depthTest:false,depthWrite:false,side:T.DoubleSide});const q=new T.Mesh(b,m);q.frustumCulled=false;q.visible=false;q.renderOrder=i;this.ss.add(q);this.sq.push(q);}
+   }`,uniforms:{t:{value:this.sfxT},impact:{value:0},sweep:{value:new T.Vector2()},a:{value:1},scr:{value:new T.Vector2(1,1)}},transparent:true,depthTest:false,depthWrite:false,side:T.DoubleSide});const q=new T.Mesh(b,m);q.frustumCulled=false;q.visible=false;q.renderOrder=i;this.ss.add(q);this.sq.push(q);}
   this.pmat=mat(HEAD+`in vec2 vU;out vec4 o;uniform float a;void main(){float n=fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.9898,78.233)))*43758.5453);o=vec4(vec3(.965,.955,.93)-n*.02,a);}`,{a:{value:1}});this.pq=new T.Mesh(g,this.pmat);this.pq.frustumCulled=false;this.pps=new T.Scene();this.pps.add(this.pq);this.paper=0;this.pages=0;
   // copies a still (eyes) into a tile
   this.cp=mat(HEAD+`in vec2 vU;out vec4 o;uniform sampler2D t;uniform vec4 rc;void main(){o=vec4(texture(t,rc.xy+vec2(vU.x,1.-vU.y)*rc.zw).rgb,1.);}`,{t:{value:this.eyeT},rc:{value:new T.Vector4()}});this.cp.transparent=false;this.cq=new T.Mesh(g,this.cp);this.cq.frustumCulled=false;this.cs=new T.Scene();this.cs.add(this.cq);
@@ -64,7 +125,7 @@ export class Panels{
  warm(){const M=this.M,r=this.v.r;for(const k of['brake','slam']){const S=FT[k];Object.assign(M.D,S.D(.1,{a0:-1,a1:1,b0:0,b1:0}));M.shoot(S.set,S.c(0));M.tile(0);}this.cp.uniforms.rc.value.set(0,0,1,1/3);r.setRenderTarget(M.atlas);r.render(this.cs,M.qc);this.lm.uniforms.k.value.set(.5,0,.5,.5);r.setRenderTarget(null);r.render(this.ls,M.qc);M.draw([{tile:0,poly:[0,0,9,0,9,9,0,9]},{tile:0,poly:[0,0,9,0,9,9,0,9],dial:{rpm:3000,max:9000,red:1,tgt:5000},tail:[40,30]}],100,60);const q=this.sq[0];q.visible=true;r.setRenderTarget(null);r.render(this.ss,M.qc);q.visible=false;}
  /** leave no trace: panels gone, and the car gets its lever back */
  clear(){const H=this.heel;if(H&&H.c){H.c.wait=0;if(H.c.hs){if(H.c.hs.auto)H.c.hs=null;else H.c.hs.go=1;}}this.heel=null;this.pend=null;this.q=[];this.seq.length=0;this.fx.length=0;this.free=[0,1,2,3,4,5,6,7,8];this.line=0;this.busy=false;this.tk=1;this.top=0;this.cool=0;this.slideTime=0;this.preview=null;this.brakeCool=0;this.braking=false;this.sq_=0;this.bk=0;}
- word(k,x,y,s,rot=0,o={}){this.fx.push({c:W_[k],x,y,s,rot,impact:o.impact||0,travel:o.travel,t:-(o.delay||0),life:o.life||.62,keep:o.keep,f:o.f,at:o.at});}
+ word(k,x,y,s,rot=0,o={}){this.fx.push({c:W_[k],x,y,s,rot,impact:o.impact||0,travel:o.travel,film:o.film,t:-(o.delay||0),life:o.life||.62,keep:o.keep,f:o.f,at:o.at});}
  add(o){if(!this.free.length)return null;const p={t:-(o.delay||0),life:9,live:.16,seed:(this.k++*37)%101,tile:o.big?0:this.free.shift(),shot:0,flash:.7,...o};this.seq.push(p);return p;}
  drop(){for(const p of this.seq)if(!p.big)this.free.push(p.tile);this.seq.length=0;this.fx=this.fx.filter(q=>q.keep);this.top=this.left=0;}
  at(t,f){this.q.push([this.t+t,f]);this.q.sort((x,y)=>x[0]-y[0]);}
@@ -120,9 +181,9 @@ export class Panels{
   const key=slide?'squeal':'whoosh';
   const travel=slide?'skid':'rush';
   if(!film)this.fx=this.fx.filter(w=>!w.travel);
-  this.word(key,film?.68:.5+side*.274,film?.72:.39,
-   film?.32:Math.min(.205,.435/(this.asp||2.16)),side*(slide?-.26:.14),
-   {travel,impact:side,keep:!film,delay:film?(slide?.31:.72):.035,life:slide?(film?.93:.71):.45});
+  this.word(key,film?(slide?.60:.47):.5+side*.278,film?.765:.362,
+   film?.576:Math.min(.372,.81/(this.asp||2.16)),side*(slide?-.105:.055),
+   {film,travel,impact:side,keep:!film,delay:film?(slide?.31:.72):.035,life:slide?(film?.93:.71):.45});
   if(action==='pass'){
    this.word('pass',film?.68:.5+side*.277,film?.72:.38,film?.28:.171,-side*.19,
     {travel:'stamp',impact:side,keep:!film,delay:film?1.17:.485,life:film?.50:.34});
@@ -379,12 +440,15 @@ export class Panels{
    q.material.uniforms.impact.value=hit;
    const skid=f.travel==='skid',rush=f.travel==='rush',u=f.t/f.life;
    const shake=skid?Math.sin(f.t*93)*(1-u):0;
-   const stretch=rush?1+.28*Math.sin(Math.PI*u):1+.105*shake;
+   const brush=skid||rush;
+   q.material.uniforms.t.value=brush?this.inkWords[f.travel]:this.sfxT;
+   q.material.uniforms.sweep.value.set(brush?(f.film?-1:1):0,u);
+   const stretch=rush?1+.105*Math.sin(Math.PI*u):1+.08*shake;
    const k=hit?1+(f.travel?.32:.17)*decay+.15*wave:
     f.t<.08?1.75-.75*(f.t/.08):1+.02*Math.sin(f.t*70)*Math.exp(-f.t*5);
-   const S=f.s*w*k*(f.f?f.f():1)*stretch,Hh=S/stretch*.5*(hit?1+.24*wave:1);
+   const S=f.s*w*k*(f.f?f.f():1)*stretch,Hh=S/stretch*(brush?(f.film?.353:.284):.5)*(hit?1+.24*wave:1);
    const a=f.rot+.053*shake+(hit?hit*.14*wave:(f.t<.08?.12*(1-f.t/.08):0)),cs=Math.cos(a),sn=Math.sin(a);const A=q.geometry.attributes.position.array,V=q.geometry.attributes.uv.array;
-   const x=(f.x+hit*((f.travel?.014:.006)*wave+(rush?.122*eo(u)-.046:0)))*w,y=(f.y+.013*shake+(rush?.056*(u-.5):0)+Math.abs(hit)*.026*wave)*h;
-   [[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].forEach(([e,d],j)=>{const px=e*S,py=d*Hh;A[j*3]=x+px*cs-py*sn;A[j*3+1]=y+px*sn+py*cs;V[j*2]=((f.c%4)+(e+.5))/4;V[j*2+1]=(Math.floor(f.c/4)+(d+.5))/5;});q.geometry.attributes.position.needsUpdate=true;q.geometry.attributes.uv.needsUpdate=true;q.material.uniforms.scr.value.set(w,h);q.material.uniforms.a.value=f.t>f.life-.10?cl((f.life-f.t)/.10,0,1):1;}
+   const x=(f.x+hit*((f.travel?.014:.006)*wave+(rush?.082*eo(u)-.053:0)))*w,y=(f.y+.013*shake+(rush?.056*(u-.5):0)+Math.abs(hit)*.026*wave)*h;
+   [[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].forEach(([e,d],j)=>{const px=e*S,py=d*Hh;A[j*3]=x+px*cs-py*sn;A[j*3+1]=y+px*sn+py*cs;V[j*2]=brush?e+.5:((f.c%4)+(e+.5))/4;V[j*2+1]=brush?d+.5:(Math.floor(f.c/4)+(d+.5))/5;});q.geometry.attributes.position.needsUpdate=true;q.geometry.attributes.uv.needsUpdate=true;q.material.uniforms.scr.value.set(w,h);q.material.uniforms.a.value=f.t>f.life-.10?cl((f.life-f.t)/.10,0,1):1;}
   for(let j=i;j<8;j++)this.sq[j].visible=false;if(i){r.setRenderTarget(null);r.render(this.ss,M.qc);}}
 }

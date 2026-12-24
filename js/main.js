@@ -75,7 +75,7 @@ function act(a){const st=g.state;if(st==='intro'&&(a==='ok'||a==='pause')){ui.cb
 addEventListener('keydown',e=>{if(e.code==='Escape'&&paused){pause(false);}});
 // the phone can take the picture away (memory, another app): say so and start again on a tap
 $('#c').addEventListener('webglcontextlost',e=>{e.preventDefault();running=false;try{snd.pause(true);save();}catch(_){}ui.prog(1,'手機把畫面收走了，點一下重新開');ui.l.querySelector('.pc').textContent='';ui.l.classList.add('on');ui.l.onclick=()=>location.reload();});
-const T=id=>document.getElementById(id);inp.bindSteer(T('steer'),T('steer').querySelector('.knob'));inp.bindPedals(T('pbrk'),T('pthr'));inp.bindHold(T('hbr'),'hb');inp.bindTap(T('sup'),'up');inp.bindPress(T('sdn'),'heel1','heel0');inp.bindTap(T('bcam'),'cam');inp.bindTap(T('bpause'),'pause');
+const T=id=>document.getElementById(id);inp.bindSteer(T('steer'));inp.bindPedals(T('pbrk'),T('pthr'));inp.bindHold(T('hbr'),'hb');inp.bindTap(T('sup'),'up');inp.bindPress(T('sdn'),'heel1','heel0');inp.bindTap(T('bcam'),'cam');inp.bindTap(T('bpause'),'pause');
 const LN=['先別發動，老街的人還在睡','機油壓力正常，水溫還低','確認對向沒有來車','胎壓冷胎 1.9，剛好','落葉有點多，內側小心'];
 (async()=>{layout();try{let k=0;await g.load(p=>{ui.prog(p,LN[Math.min(4,(p*5.2)|0)]);});layout();await snd.load();song.load(S.opt.station).catch(()=>{});g.title();for(let i=0;i<2;i++)tick(.016);ui.show('title');ui.l.classList.remove('on');running=true;last=performance.now();requestAnimationFrame(frame);window.READY=1;}catch(e){console.error(e);ui.prog(0,'發不動：'+(e.message||e)+'。重新整理再試一次');}})();
 Object.assign(window,qs.has('dev')?{G:g,UI_:ui,SND:snd,SONG:song,INP:inp,TICK:tick,STOP:()=>{running=false;},S_:S,PAUSE:pause,BOX:box}:{});

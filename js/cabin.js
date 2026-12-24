@@ -121,22 +121,53 @@ void main(){float padLight=0.;vec3 p=position.xyz*sc,n=aN.xyz;if(mk>.5){p=mix(p,
 const FS=FCOM+`uniform samplerCube uEnv;uniform sampler2D uFace,uMir;uniform mat3 uInv;uniform vec3 uSunL,uB0,uB1,uT0,uT1,uRoad,uPaint;uniform vec4 uK;/* sun on road, sky open, lamp glow, brake glow */ uniform float uMip;uniform vec4 uTrk,uTrk2;uniform sampler2D uLMs,uLMa,uLM2;
 vec2 luv(vec3 g){float s=uTrk.w+g.x*uTrk2.x+g.z*uTrk2.y,d=uTrk2.z-g.x*uTrk2.y+g.z*uTrk2.x;float r=floor(s/512.);return vec2((s-r*512.)/512.,(r*113.+56.5+clamp(d,-13.8,13.8)*4.)/1024.);}
 in vec3 vN,vC,vP,vL;in vec2 vU;in float vAo;flat in float vG;flat in int vM;
-float box1(float x,float a,float b,float e){return smoothstep(a-e,a+e,x)*smoothstep(b+e,b-e,x);}
+float box1(float x,float a,float b,float e){return smoothstep(a-e,a+e,x)*(1.-smoothstep(b-e,b+e,x));}
 // where does the sun get in? follow the ray back through the windscreen, the side windows and out
 float gate(vec3 P){vec3 L=uSunL;float g=0.;{vec3 e1=uT0-uB0,e2=uB1-uB0;vec3 n=normalize(cross(e1,e2));float d=dot(L,n);if(abs(d)>.02){float t=dot(uB0-P,n)/d;if(t>.0){vec3 q=P+L*t;float v=(q.y-uB0.y)/(uB1.y-uB0.y);float x0=mix(uB0.x,uB1.x,v)+.03,x1=mix(uT0.x,uT1.x,v)-.03;g=max(g,box1(v,.05,.93,.012)*box1(q.x,x0,x1,.008));}}}
  for(int i=0;i<2;i++){float X=i==0?-.545:1.085;if(abs(L.x)>.02){float t=(X-P.x)/L.x;if(t>0.){vec3 q=P+L*t;float zf=mix(-.98,-.42,sat((q.y+.18)/.36));g=max(g,box1(q.y,-.150,.180,.008)*box1(q.z,zf+.05,.34,.012));}}}return g;}
 vec3 env(vec3 r,float l){vec3 c=textureLod(uEnv,r,l*uMip).rgb;float m=max(c.r,max(c.g,c.b));return c*(min(m,mix(8.,3.,uNight))/max(m,.001));}
 void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_FrontFacing)N=-N;vec3 a=vC;float g=vG,ao=vAo*vAo*.55+vAo*.45;vec3 em=vec3(0.),sp=vec3(.04);float ro=mix(.85,.12,g);float inside=1.;
- if(vM==0){float q=vns(vP.xz*420.+vP.y*380.)*.5+vns(vP.xy*230.)*.5;a*=.80+.40*q;ro+=.10*(q-.5);
-   // Twin stitched seams along the dashboard crown, in cabin metres.
-   float seam=abs(abs(vP.z+.73)-.004);
-   float w=max(.0006,fwidth(vP.z));
-   float thread=1.-smoothstep(.0005,.0012+w,seam);
-   float stitch=1.-smoothstep(.24,.48,abs(fract(vP.x*95.)-.5));
-   a=mix(a,vec3(.36,.042,.019),thread*stitch*sat(N.y)*step(-.30,vP.y)*sat(.003/w));}
- else if(vM==1){sp=a*1.16+.06;a*=.26;ro=clamp(ro,.2,.42);}
- else if(vM==2){float st=fract(vU.x);a*=.8+.4*vns(vU*vec2(9.,40.));float se=smoothstep(.030,.018,abs(vU.y-.40+.05*(st-.5)))*step(.30,st)*step(st,.70);a=mix(a,vec3(.62,.046,.014),se);}
- else if(vM==3){float q=vns(vP.xy*640.)*.5+vns(vP.zy*600.+vP.x*300.)*.5;a*=.55+.9*q;sp=vec3(.01);ro=.95;}
+ // Cabin-space pebbling stays attached to the dashboard. On the steering
+ // rim the grain follows the rotating mesh. Fade before the subpixel limit.
+ vec3 localN=uInv*N;
+ float footprint=max(length(dFdx(vL)),length(dFdy(vL)));
+ float detail=1.-smoothstep(.0018,.0055,footprint);
+ if(vM==0||vM==2){
+   bool leather=vM==2;
+   // Unroll the curved crown along its rise and run. Adding Y and Z
+   // instead would stretch the leather grain where the dash slopes down.
+   vec2 dash=vec2(vP.x+.36*vP.z,(vP.y-vP.z)*.78);
+   vec2 uv=leather?(vL.xy+vL.z*vec2(.57,.89))*288.:dash*254.;
+   vec2 grain=vec2(vns(uv),vns(uv+vec2(16.3,41.8)))-.5;
+   vec3 ripple=transpose(uInv)*vec3(grain.x,grain.y,grain.y-grain.x);
+   N=normalize(N+detail*(leather?.25:.145)*ripple);
+   a*=.92+detail*.38*grain.x;
+   ro=clamp(ro+detail*.18*grain.y,leather?.41:.52,leather?.61:.78);
+   if(leather){
+    float st=fract(vU.x);
+    float lane=abs(vU.y-.40+.05*(st-.5));
+    float thread=(1.-smoothstep(.016,.035,lane))*step(.27,st)*step(st,.73);
+    ao*=.65+.35*smoothstep(.01,.067,lane);
+    a=mix(a,vec3(.67,.055,.016),thread);
+   }else{
+    float seam=abs(abs(vP.z+.73)-.004);
+    float w=max(.0006,fwidth(vP.z));
+    float top=sat(localN.y)*step(-.30,vP.y)*sat(.003/w);
+    float thread=(1.-smoothstep(.0005,.0012+w,seam))*top;
+    float stitch=1.-smoothstep(.24,.48,abs(fract(vP.x*95.)-.5));
+    ao*=1.-.44*top*(1.-smoothstep(.001,.006,seam));
+    a=mix(a,vec3(.40,.061,.024),thread*stitch);
+   }
+ }
+ else if(vM==1){
+   float brush=vns(vL.xy*vec2(18.,284.)+vL.z*36.)-.5;
+   sp=(a*1.24+.067)*(1.+.32*brush*detail);
+   a*=.22;ro=clamp(ro+.11*brush*detail,.18,.39);
+ }
+ else if(vM==3){
+   float weave=sin((vL.x+vL.y)*1250.)*sin((vL.x-vL.y+vL.z)*1120.);
+   a*=.90+.18*detail*weave+.25*(vns(vL.zy*85.)-.5);sp=vec3(.014);ro=.91;
+ }
  else if(vM==5){float q=vns(vL.xy*900.)*.5+vns(vL.yz*860.)*.5;float wrist=smoothstep(.038,.100,vL.z);
    a=mix(vec3(.53,.224,.115),vec3(.39,.153,.078),wrist)*(.94+.12*q);
    sp=vec3(.025,.018,.014);ro=.67;}
@@ -158,6 +189,12 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
    float rim=pow(1.-sat(nv),2.);
    vec3 skyFill=vec3(.42,.59,.85)*mix(1.,.35,uNight);
    c+=skyFill*ao*(a*(.25+.45*sat(N.y)) + rim*(vM==1?.23:.043));
+   // Broad windscreen highlight, with the lower trim falling into shade.
+   vec3 reflected=uInv*Rr;
+   float window=1.-smoothstep(.02,.30,abs(reflected.y-.24));
+   float matte=vM==1?.136:(vM==2?.048:(vM==0?.026:.006));
+   c+=skyFill*window*matte*(.24+.76*rim)*ao;
+   c*=mix(.66,1.04,smoothstep(-.47,-.12,vP.y))*mix(.68,1.,ao);
    c+=a*vec3(.48,.12,.035)*uNight*ao*sat(-vP.z);
  }
  c+=em;if(inside<.5){c+=beams(vW,N,V,a,.5);c=fogC(c,vW);}oC=vec4(min(max(c,0.),vec3(40.)),-1./vZ);}`;

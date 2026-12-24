@@ -14,6 +14,8 @@ for(const t of ['pass','passed']){
  g.pl.t=.4
  panels.stepFilm(.016,g)
  assert.equal(panels.preview,e)
+ const rush=panels.fx.find(w=>w.travel==='rush')
+ assert(rush.film&&rush.s>.5&&rush.impact)
  assert.equal(panels.seq.find(p=>p.dual).on,Number(t==='passed'))
  panels.evFilm(e,g)
  assert.equal(panels.preview,null)
@@ -104,6 +106,9 @@ for(const aspect of [1.55,16/9,2.16,2.4])for(const room of [[.245,.742],[.245,.8
  Object.assign(g.src[0],{driftT:.4,beta:-.34})
  panels.step(.016,g)
  assert.equal(panels.fx[0].travel,'skid')
+ assert(!panels.fx[0].film)
+ assert(panels.fx[0].s>.32&&panels.fx[0].s<=.38)
+ assert(panels.fx[0].y<.45)
  assert.equal(panels.fx[0].impact,-1)
  panels.step(.016,g)
  assert.equal(panels.fx.length,1)

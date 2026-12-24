@@ -16,9 +16,16 @@ export class Input{
  pad(el,fn){// every control tracks its own finger
   const h=e=>{e.preventDefault();e.stopPropagation();};el.addEventListener('pointerdown',e=>{h(e);this.kind=e.pointerType==='mouse'?this.kind:'touch';try{el.setPointerCapture(e.pointerId);}catch(_){}el._id=e.pointerId;el._tp=e.pointerType==='touch';fn('down',this.pt(e),el);});el.addEventListener('pointermove',e=>{if(el._id===e.pointerId){h(e);fn('move',this.pt(e),el);}});const up=e=>{if(el._id===e.pointerId){h(e);el._id=null;fn('up',this.pt(e),el);}};this.pads=this.pads||[];const off=()=>{if(el._id!=null){el._id=null;fn('up',{x:0,y:0},el);}};off.el=el;this.pads.push(off);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);el.addEventListener('lostpointercapture',up);el.addEventListener('contextmenu',h);}
  box(el){const r=el.getBoundingClientRect();return this.o.rot?{x:r.top,y:innerWidth-r.right,w:r.height,h:r.width}:{x:r.left,y:r.top,w:r.width,h:r.height};}
- bindSteer(el,knob){const T=this.touch;let x0=0;this.pad(el,(t,p)=>{const R=this.steerR||52;
-  // two big arrows instead of a wheel
-  if(this.o.steer==='btn'){const b=this.box(el);T.on=false;T.st=0;T.dir=t==='up'?0:(p.x-b.x)<b.w*.5?-1:1;el.classList.toggle('l',T.dir<0);el.classList.toggle('r',T.dir>0);return;}T.dir=0;if(t==='down'){T.on=true;x0=p.x;const b=this.box(el);if(knob){knob.style.left=(p.x-b.x)+'px';knob.style.top=(p.y-b.y)+'px';knob.classList.add('on');}T.st=0;}else if(t==='move'){let d=p.x-x0;if(Math.abs(d)>R){x0=p.x-Math.sign(d)*R;d=Math.sign(d)*R;}T.st=d/R;}else{T.on=false;T.st=0;knob&&knob.classList.remove('on');}if(knob)knob.style.setProperty('--a',(T.st*68).toFixed(1)+'deg');});}
+ bindSteer(el){const T=this.touch;let x0=0;this.pad(el,(t,p)=>{const R=this.steerR||52;
+  // Arrow mode uses the two halves of the same touch area.
+  if(this.o.steer==='btn'){const b=this.box(el);T.on=false;T.st=0;T.dir=t==='up'?0:(p.x-b.x)<b.w*.5?-1:1;el.classList.toggle('l',T.dir<0);el.classList.toggle('r',T.dir>0);return;}T.dir=0;
+  if(t==='down'){T.on=true;x0=p.x;T.st=0;}
+  else if(t==='move'){
+   let d=p.x-x0;
+   if(Math.abs(d)>R){x0=p.x-Math.sign(d)*R;d=Math.sign(d)*R;}
+   T.st=d/R;
+  }else{T.on=false;T.st=0;}
+ });}
  /** one thumb works both pedals: whichever of the two lies under it is down, no need to lift. Touch it = floor it; only the expert's pedals
   *  have travel (upper half all the way, lower edge half). In the expert's car a roll toward the gas and back drops the gear, heel and toe */
  bindPedals(bEl,tEl){const T=this.touch,E={brk:bEl,thr:tEl};

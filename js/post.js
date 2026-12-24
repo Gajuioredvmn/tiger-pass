@@ -14,12 +14,29 @@ export class Post{
    vec3 agx(vec3 c){const mat3 A=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104);const mat3 B=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116);
     c=A*c;c=clamp(log2(max(c,1e-10)),-12.47393,4.026069);c=(c+12.47393)/16.5;vec3 x=c,x2=x*x,x4=x2*x2;c=15.5*x4*x2-40.14*x4*x+31.96*x4-6.868*x2*x+.4298*x2+.1191*x-.00232;return B*c;}
    vec3 S(vec2 u){vec3 c=min(max(texture(tS,u).rgb,0.),vec3(30.));return c/(1.+max(c.r,max(c.g,c.b))*.25);}
+   // Reciprocal depth is affine on a flat surface. Opposite samples
+   // cancel road pitch and leave creases, wheel wells and contact shadows.
+   float recess(vec2 u,vec2 offset,float z){
+    float nearA=abs(textureLod(tS,u+offset,0.).a)*z-1.;
+    float nearB=abs(textureLod(tS,u-offset,0.).a)*z-1.;
+    vec2 d=vec2(nearA,nearB);
+    vec2 range=1.-smoothstep(vec2(.075),vec2(.34),abs(d));
+    float bend=dot(clamp(d,vec2(-.12),vec2(.12)),range);
+    return smoothstep(.003,.055,bend)-.30*smoothstep(.01,.07,-bend);
+   }
+   float relief(vec2 u,float z){
+    vec2 r=px*clamp(.008/px.y,2.,9.);
+    float k=recess(u,vec2(r.x,0.),z)+recess(u,vec2(0.,r.y),z);
+    k+=recess(u,r*1.39,z)+recess(u,vec2(r.x,-r.y)*1.39,z);
+    return 1.-min(.44,k*.151)*(1.-smoothstep(24.,74.,z));
+   }
    void main(){vec2 u=vU;vec2 cc=(u-.5);float r2=dot(cc*vec2(asp,1.),cc*vec2(asp,1.));vec4 s0=texture(tS,u);float z=1./max(abs(s0.a),1.5e-4);float n=hs(gl_FragCoord.xy+tm*vec2(5.588,3.17));vec3 c;
     vec2 nd=u*2.-1.;vec4 a=iPV*vec4(nd,1.,1.);vec3 rd=a.xyz/a.w-cam;rd/=dot(rd,camF);vec3 wp=cam+rd*z;vec4 pp=pPV*vec4(wp,1.);vec2 v=(u-(pp.xy/pp.w*.5+.5))*mb;if(s0.a<0.)v*=0.;v+=cc*rad*r2*step(0.,s0.a);float vl=length(v*vec2(asp,1.));if(vl>.075)v*=.075/vl;
     float co=dof.x*clamp((z-dof.y)/max(z,.3),-1.,1.);if(s0.a<0.&&dof.w<.5)co*=.0+abs(co)/(abs(co)+.0001);float ab=abs(co);
     if(vl*float(textureSize(tS,0).x)>1.6||ab>.0012){c=S(u);float w=1.;for(int i=0;i<8;i++){float t=(float(i)+n)/8.-.5;vec2 o2=v*t;if(ab>.0012){float an=(float(i)+n)*2.39996;float rr=sqrt((float(i)+.5)/8.)*ab;o2+=vec2(cos(an)/asp,sin(an))*rr;}vec2 q=u+o2;vec4 k=texture(tS,q);float kz=1./max(abs(k.a),1.5e-4);float ok=(s0.a>=0.&&k.a<0.&&dof.x<=0.)?0.:1.;if(ab>.0012&&kz<z*.8&&dof.x*clamp((kz-dof.y)/max(kz,.3),-1.,1.)<.001)ok=.15;c+=S(q)*ok;w+=ok;}c/=w;}
     else{c=S(u);vec3 n4=(S(u+vec2(px.x,0.))+S(u-vec2(px.x,0.))+S(u+vec2(0.,px.y))+S(u-vec2(0.,px.y)))*.25;vec3 hi=c-n4;c=max(c+clamp(hi*shp,-.10,.10),0.);if(ca>0.){vec2 d=cc*r2*ca;c.r=S(u+d).r*.6+c.r*.4;c.b=S(u-d).b*.6+c.b*.4;}}
     c=c/max(1.-max(c.r,max(c.g,c.b))*.25,.02);
+    if(z<74.)c*=relief(u,z);
     c+=texture(tB,u).rgb*bl;
     if(sunS.z>0.){vec2 d=(sunS.xy-u);float vs=0.;vec2 q=u;for(int i=0;i<10;i++){q+=d/14.*(1.+n*.0)*(i==0?n:1.);vs+=step(abs(texture(tS,q).a),3.4e-4)*(1.-float(i)/12.);}float g=exp(-dot(d*vec2(asp,1.),d*vec2(asp,1.))*2.6);c+=sunC*vs*.1*g*sunS.z;}
     c*=expo;c*=1.-vig*smoothstep(.12,1.05,r2);c=max(c*tint+lift*.2,0.);

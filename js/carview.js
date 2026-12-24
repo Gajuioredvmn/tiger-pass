@@ -141,6 +141,18 @@ export function carMaterials(sh,tex){
    else if(m==41){a=vec3(.36,.012,.010);ro=.3;cc=.6;}
    if(m==4||m==5)discard;
    float inn=((m>=21&&m<=27)||(m>=29&&m<=33))?1.:0.;if(m==2||m==3||m==35){inn=max(inn,step(vO.x,uCab.x-.03)*step(uCab.w,vO.x)*step(abs(vO.z),.70)*step(vO.y,uCab.z-.02)*step(.15,vO.y));}if(!gl_FrontFacing&&(m==0||m==1||m==2)){a=vec3(.085,.086,.090)*(.75+.5*vns(vO.xy*260.+vO.z*90.));cc=0.;ro=.95;sp=vec3(.03);inn=1.;em=vec3(0.);}
+   // Occlusion under the sills, in tyre shoulders and inside the alloy barrels.
+   if(m==36||m==37){
+    float shoulder=smoothstep(.11,.78,abs(vON.y));
+    float grain=vns(vec2(vO.x+vO.z,vO.y)*139.)-.5;
+    a*=.91+.27*shoulder+.25*grain*(1.-smoothstep(2.,5.,vZ));
+    sp=vec3(.019,.021,.024);ro=.82-.16*shoulder;
+   }
+   if(m>=36&&m<=41){
+    ao*=.46+.54*smoothstep(.005,.24,vO.y);
+    ao*=1.-.36*smoothstep(.35,.61,vO.y);
+    if(m==38||m==39)ro=clamp(ro+.055*(vns(vO.xy*vec2(18.,140.))-.5),.12,.36);
+   }
    float ik=1.-.80*inn;
    vec4 rl=roadLight(vW);float sn=rl.x*(uSelf>.5?selfShadow(vW,N):1.);float sky=mix(.35,1.,rl.y);float nv=abs(dot(N,V))+.001;vec3 R=reflect(-V,N);
    vec3 c=a*shI(N)*mix(ao,ao*.55+.45,inn*step(-90.,uEye))*sky*(1.+inn*(step(-90.,uEye)*(1.35-1.25*uNight)-.30));vec3 L=uSunDir;float nl=dot(N,L);
@@ -153,7 +165,13 @@ export function carMaterials(sh,tex){
        float skyBand=smoothstep(-.16,.24,R.y);
        float streak=1.-smoothstep(.012,.105,abs(R.y-.115));
        coat+=vec3(.66,.81,1.)*(.72*skyBand+1.6*streak)*sky*mix(1.,.24,uNight);
-       c*=mix(.68,1.,smoothstep(.10,.70,vO.y));
+       float side=smoothstep(.35,.92,abs(vON.z));
+       float shoulder=smoothstep(.44,.89,vO.y);
+       float glint=pow(1.-abs(clamp(R.y-.29,-1.,1.)),14.);
+       coat+=vec3(.73,.84,1.)*glint*side*(.6+1.55*shoulder)*sky*mix(1.,.20,uNight);
+       c*=mix(.48,1.04,smoothstep(.08,.77,vO.y))*mix(.67,1.,ao);
+       c+=vec3(.045,.057,.076)*side*shoulder*sky*mix(1.,.16,uNight)*(.28+fr);
+
      }
      c=c*(1.-cc*(.05+.60*fr))+coat*cc*(.068+.88*fr)*so;
    }
@@ -170,6 +188,9 @@ export function carMaterials(sh,tex){
    if(vM==4){
      float horizon=1.-smoothstep(.0,.15,abs(R.y-.12));
      c+=vec3(.085,.15,.22)*(.25+horizon)*(.48+F)*(1.-.73*uNight);
+     float upper=smoothstep(.82,1.33,vO.y);
+     tint=mix(vec3(.003,.009,.014),vec3(.011,.030,.044),upper);
+     c+=vec3(.07,.11,.15)*upper*(.28+F)*rl.y*(1.-.85*uNight);
      if(vON.x<-.25&&vO.x<-.40){
        float wire=abs(fract(vO.y*22.)-.5);
        c+=vec3(.070,.041,.018)*(1.-smoothstep(.0,.045,wire))*(1.-smoothstep(5.,10.,vZ));
