@@ -32,9 +32,17 @@ gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,target)
 gl.enable(gl.RASTERIZER_DISCARD)
 let min=1,bad=0,total=0,thumbMin=1,worst,thumbBad=0,thumbTotal=0
 const ix=k.p.handL.geometry.index.array,local=new Float32Array(data.length),spread=attrs.aP3.array,sc=k.h.parts.hand.sc
-for(let i=0;i<180;i++){
+const tr={k:[],at:(_,s)=>s>=23?.03:0}
+let rested=false,caught=false,crossed=false
+for(let i=0;i<255;i++){
  const t=i/30
- k.pose({dt:1/30,a:-1,b:0,cruise:i>=120,steer:i>=120?0:3.75*Math.sin(5*t),reach:+(t>1.1&&t<1.3),car:{beta:i>=120?0:.32,spd:21},ax:0,ay:0})
+ if(i>=180){
+  const steer=i<212?0:i<232?2:-2
+  k.pose({dt:1/30,a:0,b:0,cruise:true,steer,reach:0,car:{tr,s:(i-180)*.7,beta:steer*.15,spd:21},ax:0,ay:0})
+  if(i<212&&k.lean===0) caught=true
+  if(k.phase===1)crossed=true
+ }else k.pose({dt:1/30,a:-1,b:0,cruise:i>=120,steer:i>=120?0:3.75*Math.sin(5*t),reach:+(t>1.1&&t<1.3),car:{beta:i>=120?0:.32,spd:21},ax:0,ay:0})
+ if(i===179)rested=k.lean===1
  for(let h of [k.p.handL,k.p.handR]){
   for(let [name,u] of Object.entries({...h.material.uniforms,modelMatrix:{value:h.matrix}})){
    let loc=gl.getUniformLocation(p,name)
@@ -70,7 +78,7 @@ for(let i=0;i<180;i++){
   }
  }
 }
-const report={thumbTotal,thumbMin,thumbBad,worst,min,total,bad,lean:k.lean,error:gl.getError()}
-if(!thumbTotal||thumbBad||bad||report.error||k.lean<.99)throw Error(JSON.stringify(report))
+const report={thumbTotal,thumbMin,thumbBad,worst,min,total,bad,rested,caught,crossed,phase:k.phase,error:gl.getError()}
+if(!thumbTotal||thumbBad||bad||report.error||!rested||!caught||!crossed||k.phase!==-2)throw Error(JSON.stringify(report))
 return report
 }

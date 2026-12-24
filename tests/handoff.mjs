@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {Cabin} from '../js/cabin.js'
+import {trackFromPack} from '../js/track.js'
 import {fetchBuf,parsePack} from '../js/pack.js'
 import {Vector3} from '../lib/three.module.min.js'
 
@@ -78,3 +79,36 @@ for(const input of [{steer:2},{reach:1},{car:{spd:18,brk:1}},{car:{spd:23,beta:-
  if(input.steer)assert.equal(cabin.phase,1)
 }
 console.log('Sleeve clearance and cruise handoffs passed')
+
+// Approach the first hairpin from the long straight at two speeds.
+// No brake or steering input until the hands have reached the wheel.
+const world=await readFile(new URL('../data/world.png',import.meta.url))
+const tr=trackFromPack(parsePack(await fetchBuf('data:image/png;base64,'+world.toString('base64'))))
+for(const fps of [30,60,120])for(const spd of [16,34]){
+ const cabin=new Cabin({},pack,{})
+ const car={tr,s:530,spd,beta:0}
+ const input={dt:1/fps,car,steer:0,ax:0,ay:0,a:0,b:0,reach:0,cruise:true}
+ let start,finish
+ while(car.s<650){
+  const previous=cabin.lean
+  cabin.pose(input)
+  if(previous===1&&cabin.lean<1)start=car.s
+  if(previous>0&&!cabin.lean)finish=car.s
+  assert.equal(cabin.phase,0)
+  car.s+=spd/fps
+ }
+ assert(Math.abs((650-start)/spd-1.1)<.18,'return should scale with speed')
+ assert((650-finish)/spd>.5,'both hands ready before entry')
+ for(const h of [cabin.p.handL,cabin.p.handR]){
+  const p=new Vector3().setFromMatrixPosition(h.matrix).applyMatrix4(cabin.U.rimInv.value)
+  assert(Math.hypot(Math.hypot(p.x,p.y)-pack.h.RR,p.z)<.0001)
+  assert.equal(h.material.uniforms.releaseGrip.value,0)
+ }
+ for(const direction of [1,-1]){
+  input.steer=1.65*direction
+  car.beta=.26*direction
+  for(let i=0;i<fps;i++)cabin.pose(input)
+  assert.equal(cabin.phase,direction)
+ }
+ console.log('Hairpin and countersteer passed', {fps,spd,start,finish})
+}

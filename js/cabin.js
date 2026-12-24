@@ -3,6 +3,18 @@
 import * as T from '../lib/three.module.min.js';
 import {VCOM,FCOM} from './glsl.js';import {PAINTS} from './cars.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};const R=Math.PI/180;
+// Look through the approach, including both halves of an S-bend.
+// At higher speeds even a broader turn will load the front tyres.
+function bendAhead(car){
+ const {tr,s,spd}=car;
+ if(!tr?.k||!Number.isFinite(s))return false;
+ const distance=cl(spd*1.1,10,55);
+ const limit=cl(4.5/(spd*spd),.006,.0135);
+ const steps=Math.ceil(distance/2);
+ for(let i=0;i<=steps;i++)
+  if(Math.abs(tr.at(tr.k,s+distance*i/steps))>=limit)return true;
+ return false;
+}
 // Translation from the authored hand pivot to the centre of the wheel grip.
 const GRIP_OFFSET=[-.019,0,.023];
 const VS=VCOM+`in vec4 position;in vec4 aN;in vec2 aU;in vec4 aC;uniform float sc,us,mk;uniform vec2 m2;
@@ -102,7 +114,7 @@ void main(){float padLight=0.;vec3 p=position.xyz*sc,n=aN.xyz;if(mk>.5){p=mix(p,
    float dist=length(d);
    if(dist<.0175){
      vec3 dir=dist<.0001?vec3(0.,0.,1.):d/dist;
-     c.xyz+=transpose(mat3(rimInv))*dir*(.0175-dist);
+     c.xyz+=transpose(mat3(rimInv))*(dir*.0175-d);
    }
  }
  vP=c.xyz;vL=p;vec3 nn=mat3(modelMatrix)*n;vN=mat3(uCab)*nn;vC=pow(aC.rgb,vec3(2.2));int q=int(aC.a*255.+.5);vG=float(q>>4)/15.;vM=q&15;vU=aU*us;vAo=mix(position.w/255.,.92,padLight);place((uCab*c).xyz);}`;
@@ -157,7 +169,7 @@ export class Cabin{
   this.p={};for(const k of['shell','face','pod','mir','dm','bonnet','wiper','wheel','horn','lever','charm'])this.p[k]=mk(k);this.p.handR=mk('hand');this.p.handL=mk('hand');this.p.slR=mk('sleeve');this.p.slL=mk('sleeve');
   this.rimWrist=H.wa.map((x,i)=>(x+GRIP_OFFSET[i])*1.095);
   this.shiftWrist=H.wb.map(x=>x*1.095);
-  this.restTime=0;this.lean=0;this.phase=0;this.target=0;this.pendingShift=false;this.travel=0;
+  this.restTime=0;this.lean=0;this.plannedReturn=false;this.catchTime=0;this.wrists=[null,null];this.phase=0;this.target=0;this.pendingShift=false;this.travel=0;
   this.WR=new T.Matrix4().makeRotationX(H.WT*R);this.pen={x:0,z:0,vx:0,vz:0};this.reach=0;this.st=0;this.la=0;this.lb=0;this.jolt=0;
   this.mcam=new T.PerspectiveCamera(17,4.4,.3,260);this.mcam.layers.set(3);}
  set(q,m){q.matrix.copy(m);q.matrixWorld.copy(m);}
@@ -174,8 +186,15 @@ export class Cabin{
   const easy=o.cruise && o.car?.spd>6 && Math.abs(o.steer)<.32 &&
    Math.abs(beta)<.065 && Math.abs(o.car.r||0)<.22 && (o.car.brk||0)<.08 &&
    !o.car.scr && !this.phase && this.reach<.01 && !this.pendingShift && shift<.01;
-  this.restTime=easy?this.restTime+dt:0;
-  this.lean=cl(this.lean+dt*(this.restTime>.85?1.8:-6.5),0,1);
+  if(easy&&bendAhead(o.car))this.plannedReturn=true;
+  const wasAway=this.lean>0;
+  this.restTime=easy&&!this.plannedReturn?this.restTime+dt:0;
+  // A predicted bend allows a longer reach. Sudden driver input takes
+  // priority. Finish the catch before either hand can leave again.
+  const rate=easy&&this.plannedReturn?2.4:6.5;
+  this.lean=cl(this.lean+dt*(this.restTime>.85?1.8:-rate),0,1);
+  this.catchTime=(wasAway&&!this.lean) ? .065:Math.max(0,this.catchTime-dt);
+  if(!this.lean)this.plannedReturn=false;
   const rest=sm(0,1,this.lean);
   p.handR.material.uniforms.relaxed.value=rest;
   const counter=beta*s>0?sm(.12,.36,Math.abs(beta)):0;
@@ -185,7 +204,7 @@ export class Cabin{
   const first=last>=1?1.02:1.30,second=last===2?2.06:2.36;
   if(shift>.6&&this.reach<.2)this.pendingShift=true;
   const shifting=shift>.02||this.pendingShift;
-  this.target=shifting||rest>0||this.reach>.03?0:forward*(demand>second?2:demand>first?1:0);
+  this.target=shifting||rest>0||this.catchTime>0||this.reach>.03?0:forward*(demand>second?2:demand>first?1:0);
   const reversing=this.phase*s<0;
   const speed=shifting||reversing?6.4:4.6+counter*1.2;
   const step=Math.min(.30,dt*speed);
@@ -197,7 +216,7 @@ export class Cabin{
   if(Math.abs(this.phase)<1e-6)this.phase=0;
   const stage=Math.abs(this.phase),dir=Math.sign(this.phase)||forward||1;
   // Never let the gear lever and the crossing hand take both grips away.
-  const reach=stage===0&&!rest?(this.pendingShift?1:shift):0;
+  const reach=stage===0&&!rest&&!this.catchTime?(this.pendingShift?1:shift):0;
   if(this.reach>.97)this.pendingShift=false;
   this.reach+=cl(reach-this.reach,-dt*5.5,dt*6.5);
   const rc=this.reach;
@@ -259,25 +278,37 @@ export class Cabin{
   // the forearm carries straight on from the hand; the wrist may only give a little (natural range, never a hinge)
   const arm=(q,m,wl,el,k)=>{const wr=new T.Vector3(...wl).applyMatrix4(m),e=m.elements,ax=new T.Vector3(e[4*k.i]*k.s,e[4*k.i+1]*k.s,e[4*k.i+2]*k.s).normalize();const d=new T.Vector3(...el).sub(wr);const L=cl(d.length(),.24,.36);d.normalize();const an=Math.acos(cl(d.dot(ax),-1,1)),mx=20*R;if(an>mx){d.lerp(ax,1-mx/an).normalize();let g=0;while(Math.acos(cl(d.dot(ax),-1,1))>mx+.01&&g++<8)d.lerp(ax,.15).normalize();}this.bend=Math.max(this.bend||0,Math.acos(cl(d.dot(ax),-1,1))/R);const up=new T.Vector3(0,1,0),x=up.clone().cross(d).normalize(),y=d.clone().cross(x);const M2=new T.Matrix4().makeBasis(x.multiplyScalar(.82),y.multiplyScalar(.82),d.multiplyScalar(L/.30));M2.setPosition(wr);this.set(q,M2);};
   // hand on the rim: free to turn about the rim itself, so it always faces its own elbow
-  const grip=(ang,el)=>{
+  const grip=(ang,el,side)=>{
    const f=rim(ang);
    const e=new T.Vector3(...el).applyMatrix4(f.clone().invert());
    // Account for the offset from the centre of the grip to the wrist.
    const e2=Math.hypot(e.x,e.z);
    const yaw=cl(Math.atan2(e.x,e.z)-Math.asin(cl(this.rimWrist[0]/e2,0,.95)),-1.35,1.15)+(ang.over?.16:-.16)*stack;
-   const pit=cl(-Math.atan2(e.y,e2),-.18,.18);
+   const pit=-.21*Math.tanh(Math.atan2(e.y,e2)/.21);
+   // Filter only the wrist angles in grip space. Keep the palm pivot
+   // fixed to the leather, and roll the knuckles out while airborne.
+   const slot=side>0?1:0;
+   const joint=this.wrists[slot]??={yaw,pit,load:0};
+   const load=side*Math.tanh(velocity/6);
+   joint.load=mix(joint.load,load,1-Math.exp(-15*dt));
+   const flex=ang.lift*(ang.over?1:-1);
+   const y=yaw+.06*joint.load+.12*flex;
+   const x=pit+.045*joint.load-.09*flex;
+   const follow=dt>0?1-Math.exp(-dt*(26+22*stack)):1;
+   joint.yaw=y+cl((joint.yaw-y)*(1-follow),-.115,.115);
+   joint.pit=x+cl((joint.pit-x)*(1-follow),-.075,.075);
    // hand axes in the rim frame: z = towards the forearm, y = thumb side along the rim
-   return f.multiply(new T.Matrix4().makeRotationY(yaw)).multiply(new T.Matrix4().makeRotationX(pit));};
+   return f.multiply(new T.Matrix4().makeRotationY(joint.yaw)).multiply(new T.Matrix4().makeRotationX(joint.pit));};
   // right hand: opens off the rim, crosses to the lever with open fingers, comes down on the knob from above and closes round it.
   // Once there it belongs to the lever and tilts with it.
-  {const V=(x,y,z)=>new T.Vector3(x,y,z);const r=grip(right,El.r);const lr=new T.Matrix4().extractRotation(lv);const kp=V(0,H.KH,0).applyMatrix4(lv);const k0=V(H.LP[0],H.LP[1]+H.KH,H.LP[2]);const ek=V(.270,-.330,.200);
+  {const V=(x,y,z)=>new T.Vector3(x,y,z);const r=grip(right,El.r,1);const lr=new T.Matrix4().extractRotation(lv);const kp=V(0,H.KH,0).applyMatrix4(lv);const k0=V(H.LP[0],H.LP[1]+H.KH,H.LP[2]);const ek=V(.270,-.330,.200);
    const dz=ek.clone().sub(k0).normalize();dz.y+=.06;dz.normalize();const uy=V(.06,1,0);uy.addScaledVector(dz,-uy.dot(dz)).normalize();const k=new T.Matrix4().makeBasis(uy,dz.clone().cross(uy),dz);k.premultiply(lr);k.setPosition(kp);
    const pr=V(),qr=new T.Quaternion(),ss=V(),pk=V(),qk=new T.Quaternion();r.decompose(pr,qr,ss);k.decompose(pk,qk,ss);const e_=r.elements,f_=k.elements;const X=(e,x,z)=>V(e[0]*x+e[8]*z,e[1]*x+e[9]*z,e[2]*x+e[10]*z);
    // way points: rim, clear of the rim, above the knob, knob
    const a1=pr.clone().add(X(e_,.085,.030)),a2=pk.clone().add(X(f_,.075,.030));const u=rc,w1=sm(0,.30,u),w2=sm(.22,.78,u),w3=sm(.72,1,u);const P=pr.clone().lerp(a1,w1);P.lerp(a2,w2);P.lerp(pk,w3);P.y+=.052*w1*(1-w3)+.030*Math.sin(Math.PI*w2)*(1-w3);
    qr.slerp(qk,sm(.15,.75,u));const m=new T.Matrix4().compose(P,qr,V(1,1,1));this.set(p.handR,m);const x2=sm(.25,.60,u),y2=sm(0,.22,u)*(1-sm(.84,1,u));p.handR.material.uniforms.m2.value.set(x2,y2);const wl=[0,1,2].map(i=>mix(mix(this.rimWrist[i],this.shiftWrist[i],x2),this.shiftWrist[i],y2));p.handR.material.uniforms.wrist.value.fromArray(wl);arm(p.slR,m,wl,[mix(El.r[0],ek.x,rc),mix(El.r[1],ek.y,rc)+.085*Math.sin(Math.PI*Math.pow(rc,.6)),mix(El.r[2],ek.z,rc)],{i:2,s:1});}
   {
-   const l=grip(left,El.l),u=p.handL.material.uniforms;
+   const l=grip(left,El.l,-1),u=p.handL.material.uniforms;
    if(rest>0){
     // Left palm beside the cheek, elbow on the driver's window sill.
     const palm=new T.Vector3(-.206,-.057,-.142);
@@ -285,9 +316,10 @@ export class Cabin{
     const z=sill.clone().sub(palm).normalize();
     const x=new T.Vector3(0,1,0).cross(z).normalize(),y=z.clone().cross(x);
     const rot=new T.Quaternion().setFromRotationMatrix(l);
-    rot.slerp(new T.Quaternion().setFromRotationMatrix(A.makeBasis(x,y,z)),rest);
+    rot.slerp(new T.Quaternion().setFromRotationMatrix(A.makeBasis(x,y,z)),sm(.06,.96,rest));
     const pos=new T.Vector3().setFromMatrixPosition(l).lerp(palm,rest);
-    pos.x-=.096*Math.sin(Math.PI*rest);
+    const arc=Math.sin(Math.PI*rest);
+    pos.x-=.096*arc;pos.y+=.032*arc;
     l.makeRotationFromQuaternion(rot).setPosition(pos);
     El.l=El.l.map((v,i)=>mix(v,sill.getComponent(i),rest));
     u.releaseGrip.value=sm(0,.24,rest);
