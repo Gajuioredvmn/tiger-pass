@@ -35,7 +35,7 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
  const VS=VCOM+`in vec4 position;in vec4 aN;in vec2 aS;out vec3 vN;out vec3 vSD;flat out int vM;
  void main(){vec3 w=(modelMatrix*vec4(position.xyz,1.)).xyz;float s0=modelMatrix[0][3];vN=aN.xyz;vM=int(aN.w*127.+.5);vSD=vec3(s0+aS.x*.004,aS.y*.004,position.w*.004);place(w);}`;
  const spans=(lm.bridges||[]).map(([a,b])=>`if(s>=${a}.&&s<${b}.)deck=s-${a}.;`).join('');
- const road=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:VS,fragmentShader:FCOM+SURF+roadWater+`uniform vec2 uWeather;uniform sampler2D uSg;in vec3 vN;in vec3 vSD;flat in int vM;
+ const road=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:VS,fragmentShader:FCOM+SURF+roadWater+`uniform vec2 uWeather;uniform vec4 uTracks[12];uniform sampler2D uSg;in vec3 vN;in vec3 vSD;flat in int vM;
  void main(){if(beyondRange(vW,uRange.z))discard;vec2 vL=lmUV(vSD.xy);float s=vSD.x,d=vSD.y,hw=vSD.z;vec2 p=vec2(d,s);vec4 fx=texture(uFx,vec2(s*uTk.z,.75));float ad=abs(d);
   vec2 dv=fwidth(p);float lay=step(hw+.16,ad);if(lay>.5)p=vW.xz;vec3 a=texture(uA,vec3(p.x/2.6,p.y/2.6,8.)).rgb;vec3 q=texture(uN,vec3(p/2.6,8.)).rgb;vec3 m=texture(uA,vec3(p/11.+.3,9.)).rgb;float mg=m.g*9.;
   float n1=vns(p*vec2(.6,.09)),n2=vns(p*vec2(3.,.8)+3.),n3=vns(p*vec2(9.,7.));
@@ -114,6 +114,20 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
   if(s>uTk.x&&s<uTk.y)slick=0.;
   if(slick>0.){
    pool=puddle(s,d,level);
+   if(vZ<68.){
+    float drained=0.;
+    for(int j=0;j<12;j++){
+     if(j==5||j==11)continue;
+     vec4 b=uTracks[j+1],a0=uTracks[j];
+     if(s<b.x||s>a0.x||b.z<0.||a0.w*b.w<.5)continue;
+     vec4 q=mix(b,a0,clamp((s-b.x)/max(.01,a0.x-b.x),0.,1.));
+     float strip=abs(abs(d-q.y)-.76);
+     drained=max(drained,(1.-smoothstep(.065,.19,strip))*(1.-smoothstep(.04,.56,uWeather.y-q.z)));
+    }
+    drained*=1.-smoothstep(40.,68.,vZ);
+    slick*=1.-.48*drained;
+    pool*=1.-.78*drained;
+   }
    vec2 rings=fract(p*2.)-.5;
    float phase=fract(uTime*1.8+h21(floor(p*2.)));
    float ripple=sin((length(rings)-phase*.42)*83.)*(1.-phase)*

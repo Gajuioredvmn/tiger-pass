@@ -29,6 +29,8 @@ export function makeSky(sh){
   float cloud=.62*vns(low)+.25*vns(low*3.)+.13*vns(low*8.);
   vec3 overcast=mix(vec3(.105,.134,.17),vec3(.36,.41,.45),cloud)*(1.-.91*uNight);
   c=mix(c,overcast,smoothstep(.18,.85,uRain));
+  float scud=vns(low*2.7+vec2(.025,.009)*uTime);
+  c=mix(c,overcast*.62,uRain*smoothstep(.34,.78,scud)*(1.-smoothstep(.04,.34,abs(d.y))));
  }
  // below the horizon the panorama blends into the haze colour
  float b=smoothstep(2.5,-1.5,d.y*57.3);if(uHaze>0.)b=max(b,smoothstep(uHaze,-.5,d.y*57.3)*1.05);vec3 fg=uFogA+uFogS*(pow(max(s,0.),5.)*.35+pow(max(s,0.),40.)*.8);c=mix(c,fg,b*.85+.0);

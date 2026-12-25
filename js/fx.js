@@ -105,14 +105,14 @@ export class FX{
  fire(x,y,z,dx,dy,dz,s){this.flame.put({aP:[x,y,z,s],aV:[dx,dy,dz,0],aT:[this.t,.07+.05*rnd(),0,rnd()]});}
  /** feed one car's state every frame. gy = road height under a wheel */
  car(i,c,cv,dt,o){const g=cv.geo,mw=cv.g.matrixWorld,v=this._v||(this._v=new T.Vector3());const cs=Math.cos(c.psi),sn=Math.sin(c.psi);
-  cv.water=0;cv.contact=0;
+  cv.water=0;cv.contact=0;cv.leftWater=cv.rightWater=0;
   const tunRange=c.tr?.kit?.tun,weather=this.sh.uWeather?.value;
   const wet=tunRange&&c.s>tunRange[0]&&c.s<tunRange[1]?0:
    weather?weather.x*waterLevel(c.s,weather.y):this.sh.uRain.value;
   const yaw=c.r||0;
   const force=-(c.ay||yaw*c.spd)*.32-(c.beta||0)*5;
   this.side[i]+=(Math.max(-6,Math.min(6,force))-this.side[i])*(1-Math.exp(-dt*6));
-  const side=this.side[i],rush=Math.min(1,Math.max(0,(c.spd-6)/25));
+  const side=this.side[i]+4.8*Math.sin(c.beta||0)*Math.min(1,c.spd/24),rush=Math.min(1,Math.max(0,(c.spd-6)/25));
   for(let k=0;k<4;k++){const w=c.w[k];const wx=k<2?g.ax:-g.ax,wz=(k&1?1:-1)*g.tr/2;const x=c.x+cs*wx-sn*wz,z=c.z+sn*wx+cs*wz,y=w.yr??c.y-.45;const id=i*4+k;const S=this.skid[id];
    // smoke
    const sl=w.skid||0;
@@ -124,8 +124,10 @@ export class FX{
    if(spray&&c.spd>6&&w.Fz>150){
     const load=Math.min(1,c.spd/36)*wet;
     // Replays and remote ghosts have no local contact history.
-    const along=w.s??c.s+wx,across=w.d??c.d+wz;
+    const along=w.s||c.s+wx,across=w.d??c.d+wz;
     const pool=w.pool??puddle(along,across,weather?waterLevel(along,weather.y):wet);
+    if(k%2)cv.rightWater=Math.max(cv.rightWater,pool);
+    else cv.leftWater=Math.max(cv.leftWater,pool);
     cv.water=Math.max(cv.water,pool);
     if(!o.seat&&rush>0){
      const rear=k>=2,sg=Math.sign(wz);
@@ -135,7 +137,7 @@ export class FX{
      this.sprayPhase[id]+=Math.min(.10,dt)*rate;
      while(this.sprayPhase[id]>=1){
       const age=--this.sprayPhase[id]/rate;
-      const fan=rnd(),lateral=.62*side+sg*(1.25+1.65*rush+pool*(2.+6.*fan)+rnd());
+      const fan=rnd(),lateral=.62*side+sg*(1.25+1.65*rush+pool*(2.+6.*fan)+Math.abs(side)*fan*.56+rnd());
       const speed=.24+.15*rnd();
       const rise=(rear?1.4:.74)*(.52+rnd()*.75)*rush+pool*(3.6-2.4*fan);
       const strength=(rear?.255:.119)*intensity*(1.+pool*.85);
@@ -335,7 +337,13 @@ export class RainDrops{
    this.pending--;
    const x=this.random()*512,y=this.random()*256;
    this.add(x,y,.55+this.random()*1.4);
-   if(this.random()<.38)this.add(x+2.7,y+1.2,.6);
+   if(this.random()<.10+.12*rain){
+    const n=3+Math.floor(wind);
+    for(let j=0;j<n;j++){
+     const a=this.random()*6.283,r=2+this.random()*6;
+     this.add(x+r*Math.cos(a),y+r*Math.sin(a),.32+.57*this.random());
+    }
+   }
   }
   head.fill(-1);h.fill(0);
   let count=0;
@@ -378,7 +386,7 @@ export class RainDrops{
    const slip=Math.min(1,Math.max(0,(p.m+wind-4)*.27));
    const response=1-Math.exp(-dt*9);
    p.vy+=((wind-1-.85*brake)*65*slip-p.vy)*response;
-   p.vx+=((Math.max(-1,Math.min(1,lateral))*29+(p.x-256)*.058*wind+6*Math.sin(p.y*.18))*slip-p.vx)*response;
+   p.vx+=((Math.max(-1,Math.min(1,lateral))*29+(p.x-256)*.087*wind+6*Math.sin(p.y*.18))*slip-p.vx)*response;
    p.x+=p.vx*dt;p.y+=p.vy*dt;
    const r=Math.sqrt(p.m),tail=p.vy*.075;
    const extent=r+Math.abs(tail);

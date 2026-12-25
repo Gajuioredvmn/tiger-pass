@@ -29,7 +29,7 @@ export class Race{
   // ---- player -----
   const Q=this.I;Q.st=I.st;Q.thr=I.thr;Q.brk=I.brk;Q.hb=I.hb;Q.hold=!racing;Q.launchHold=!racing;
   if(!racing){// hold the car, let the engine sing; a soft limiter for launch
-   Q.st=0;p.step(dt,Q);const e=r.sp.eng;const want=this.cnt>0?.62+.05*Math.sin(this.time*9):.12;if(this.net&&this.net.ghost.step(this.time,dt)){this.net.due(this.time);return this.flush();}this.gI=this.gI||{};Object.assign(this.gI,{st:0,thr:r.rpm<e.red*want?.55:0,brk:0,hb:0,hold:true,launchHold:true});r.step(dt,this.gI);if(!this.net)this.time+=dt;return this.flush();}
+   p.step(dt,Q);const e=r.sp.eng;const want=this.cnt>0?.62+.05*Math.sin(this.time*9):.12;if(this.net&&this.net.ghost.step(this.time,dt)){this.net.due(this.time);return this.flush();}this.gI=this.gI||{};Object.assign(this.gI,{st:0,thr:r.rpm<e.red*want?.55:0,brk:0,hb:0,hold:true,launchHold:true});r.step(dt,this.gI);if(!this.net)this.time+=dt;return this.flush();}
   this.time+=dt;const A=p.asst;
   if(A.brk>0&&this.phase==='race'){const v=p.spd,vs=this.t.at(this.vSafe,p.s+v*.32);const over=v-vs*1.02;if(over>0)Q.brk=Math.max(Q.brk,cl(over*.16*A.brk,0,.75));if(Q.brk>.1&&I.brk<.05)Q.thr=0;}
   if(this.time<1.6&&this.launchQ===2)Q.thr=Math.min(Q.thr,1);

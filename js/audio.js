@@ -51,7 +51,7 @@ export class Sound{
    // behind the car you hear the exhaust, ahead of it the intake
    const cs_=Math.cos(a.psi),sn=Math.sin(a.psi);const fr=cl(-(dx*cs_+dz*sn)/D*.5+.5,0,1);const mx=own?(inside?.72:hood?.62:.16):.05+.6*fr;let vol=own?(inside?.72:hood?.78:.92):cl(1.25/(1+D/6.5),0,.95);if(!own&&i===1&&view!=='cine')vol*=.92;if(o.near)vol=Math.max(vol,o.near[i]);const air=own||o.near&&o.near[i]?1:cl(1.05-D/170,.10,1);
    const w=a.w;const sf=Math.max(w[0].skid,w[1].skid),sr=Math.max(w[2].skid,w[3].skid);const onr=1-Math.max(w[0].sf.rough,w[2].sf.rough)*.85;let sv=0;for(let k=0;k<4;k++){const q=w[k];sv=Math.max(sv,Math.abs((q.om||0)*.3-(q.vl||0))*.5+Math.abs(Math.sin(a.beta||0))*a.spd);}
-   const lo=o.dead?0:cl((a.load??(a.thr*1.1))*1.05,0,1)*(a.shT>0?.25:1);P.push({rpm:a.rpm,lo,vol:vol*(o.mute?0:1),pan,mx,boost:a.boost||0,thr:a.thr,spd:a.spd,wr:(a.fwd||a.spd)/a.sp.Rw,skf:sf*onr,skr:sr*onr*(1+.6*Math.exp(-(a.kT??9)*6)),sv:Math.min(16,sv),dop,air,whine:(inside?1:.35)*(1+(a.sp.tune?.weight||0)*.6),hook:a.hook||0,road:Math.max(w[0].sf.rough,w[2].sf.rough),wind:inside?.50:1,pipe:a.sp.tune?.pipe||0});}
+   const lo=o.dead?0:cl((a.load??(a.thr*1.1))*1.05,0,1)*(a.shT>0?.25:1);P.push({rpm:a.rpm,lo,vol:vol*(o.mute?0:1),pan,mx,boost:a.boost||0,thr:a.thr,spd:a.spd,wr:(a.fwd||a.spd)/a.sp.Rw,skf:sf*onr,skr:sr*onr*(1+.6*Math.exp(-(a.kT??9)*6)),sv:Math.min(16,sv),dop,air,whine:(inside?1:.35)*(1+(a.sp.tune?.weight||0)*.6),hook:a.hook||0,road:Math.max(w[0].sf.rough,w[2].sf.rough),wind:(inside?.50:1)*(1+.32*cl((a.spd-22)/36,0,1)),pipe:a.sp.tune?.pipe||0});}
   this.n.port.postMessage({t:'p',c:P,by:o.by&&!o.mute?{n:o.by.n.map(v=>v*(inside?.55:1)),p:o.by.p}:null});
   const a=cs[0];const set=(p,v,k=.06)=>p.setTargetAtTime(v,now,k);set(this.f0.frequency,inside?3600:hood?9000:17000);set(this.f1.frequency,inside?2600:16000);set(this.f2.frequency,inside?2400:14000);
   const T=cam.p;const cs0=o.camS??a.s;const tk=o.tun,tin=tk?sm(tk[0]+2,tk[0]+26,cs0)*(1-sm(tk[1]-22,tk[1]+6,cs0)):0;const cut=o.cliff??.35;set(this.tun.gain,tin*(inside?.23:.36),tin>.5?.105:.24);set(this.val.gain,(1-tin)*(.10+.22*cut)*(inside?.25:1),.2);
@@ -62,10 +62,11 @@ export class Sound{
  // Short attacks in the glass recording, layered with a soft wash of spray.
  // Trigger once per physical burst, independent of the render frame rate.
  glassStrike(hit){
-  if(!hit||hit===this.lastHit||hit.age>.10)return;
+  const key=hit?.sheet?'lastSheet':'lastHit';
+  if(!hit||hit===this[key]||hit.age>.10)return;
   const c=this.ctx,now=c.currentTime,glass=this.rainMix[0].buf;
   if(!glass)return;
-  this.lastHit=hit;
+  this[key]=hit;
   const peaks=[.537,2.932,5.055,4.168,5.251,2.350,6.070];
   const i=this.hitIndex??0;
   this.hitIndex=(i+1)%peaks.length;
@@ -79,6 +80,10 @@ export class Sound{
    amp.gain.exponentialRampToValueAtTime(.0001,now+tail);
    src.start(now,offset);src.stop(now+tail);
   };
+  if(hit.sheet){
+   burst(this.rainMix[2].buf,.64,.74,3.1,.79);
+   burst(glass,2.91,.81,2.4,.48);
+  }
   burst(glass,peaks[i]-.016,1.08+.09*(i%4),1.35,.19);
   burst(this.rainMix[2].buf,.39+i*.56,.92+.26*hit.power,2.1,.36);
  }
@@ -102,6 +107,22 @@ export class Sound{
   const pool=car?.water||0;
   const rolling=pavement*Math.sqrt(speed)*(car?.contact??1);
   // A fast attack and slower release distinguish puddles from continuous hiss.
+  if(inside&&active&&game.splash?.hit)this.glassStrike(game.splash.hit);
+  if(rolling&&c.createStereoPanner&&this.rainMix[2].buf){
+   for(const side of [-1,1]){
+    const water=side<0?car.leftWater:car.rightWater;
+    const key=side<0?'leftSplash':'rightSplash';
+    if(!(water>.54)||now<(this[key]||0))continue;
+    this[key]=now+.36;
+    const src=c.createBufferSource(),pan=c.createStereoPanner();
+    const gain=this.G(0,pan);
+    pan.pan.value=side*.78;pan.connect(this.car);
+    src.buffer=this.rainMix[2].buf;src.playbackRate.value=.84+.47*speed;
+    src.connect(gain);gain.gain.linearRampToValueAtTime(rolling*water*1.95,now+.016);
+    gain.gain.exponentialRampToValueAtTime(.0001,now+.42);
+    src.start(now,.84+side*.35);src.stop(now+.43);
+   }
+  }
   const hit=rolling*pool;
   const decay=Math.exp(-Math.max(0,now-(this.sprayTime??now))/.13);
   this.splash=rolling?Math.max(hit,(this.splash||0)*decay):0;
@@ -117,6 +138,17 @@ export class Sound{
   const stroke=Math.floor(cycle*2);
   if(inside&&active&&this.lastStroke!=null&&stroke===this.lastStroke+1){
    const top=stroke%2;
+   if(wet<.24&&motor&&motor.w<.42){
+    const osc=c.createOscillator?.();
+    if(osc){
+     const g=this.G(.0001,this.car);osc.connect(g);
+     osc.frequency.setValueAtTime(top?540:395,now);
+     osc.frequency.exponentialRampToValueAtTime(242,now+.075);
+     g.gain.linearRampToValueAtTime(.021,now+.008);
+     g.gain.exponentialRampToValueAtTime(.0001,now+.084);
+     osc.start();osc.stop(now+.09);
+    }
+   }
    this.play('detent',{v:top?.29:.37,r:top?1.53:1.27,pan:top?-.21:.12,bus:this.car});
   }
   this.lastStroke=moving?stroke:null;
@@ -147,6 +179,7 @@ export class Sound{
    }
    if(sweep&&layer.src&&layer.cycle===Math.floor(cycle))return;
    if(!sweep&&layer.src){
+    if(i<2)layer.src.playbackRate.setTargetAtTime(.75+.48*wet,now,.22);
     if(i===2)layer.src.playbackRate.setTargetAtTime(.66+.61*speed+.34*this.splash,now,.055);
     return;
    }
@@ -154,6 +187,7 @@ export class Sound{
    const src=layer.src=c.createBufferSource();
    src.buffer=layer.buf;src.loop=!sweep;src.connect(layer.gain);
    layer.cycle=Math.floor(cycle);
+   if(i<2)src.playbackRate.value=.75+.48*wet;
    if(i===2)src.playbackRate.value=.66+.61*speed+.34*this.splash;
    if(sweep)src.playbackRate.value=layer.buf.duration*rate;
    src.start(now,sweep?(cycle-layer.cycle)*layer.buf.duration:0);

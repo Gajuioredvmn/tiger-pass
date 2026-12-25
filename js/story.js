@@ -26,7 +26,7 @@ export const HOW=[
  ['漫畫重播','跑完按<em>看漫畫重播</em>，降檔、甩尾、超車會變成整頁的漫畫分鏡，一格一格跟著音樂切。開車時只閃小格，不擋路；不想看可以在設定關掉。'],
 ];
 const T0='左側按住左右滑動轉向，右下是油門和煞車',K0='↑ 油門　↓ 煞車　← → 方向　空白鍵手煞';
-/** shown on the title, so that nobody has to guess which one is running */export const VER=60;
+/** shown on the title, so that nobody has to guess which one is running */export const VER=61;
 // when: seconds since the lamps, or 's' + metres down the road, so that the hint stands right before the bend it speaks of
 export const TIPS={
  easy:[[1.2,T0],['s330','前面左彎：點一下煞車，方向往左打，車尾就滑出去'],['s520','接著是髮夾彎！踩住煞車、方向往右打，橫著滑進去'],['s668','夠慢了就兩腳放開，車頭對到出口再踩油門'],['s828','S 彎：車還橫著，方向就打到另一邊，車尾會盪過去'],['s1180','轉速表外圈滿了變金色，出彎會多推你一把'],['s1420','右上角相機可以換成第一人稱']],

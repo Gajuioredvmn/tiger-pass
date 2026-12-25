@@ -1,4 +1,5 @@
 // Rival driver: follows a solved racing line with the same physics, pedals and gearbox the player has. Pure logic.
+import {shower,waterLevel,puddle} from './weather.js';
 import {wrap} from './sim.js';import {ARC} from './arc.js';
 const G=9.81,cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};
 export class Line{
@@ -67,7 +68,19 @@ export class Driver{
   this.sl=sl?1:0;if(sl&&v>7){const sg=sl[2],bt=-sg*(sl[3]>1/22?lv.ang:.26);this.slT+=dt;const early=c.s<sl[1]-14;if(early&&this.slT<.75&&Math.abs(c.beta)<.24&&v>9&&c.s>sl[0]-6){hb=1;st=sg*Math.max(.75,Math.abs(st));}else if(Math.abs(c.beta)>.10){const kb=early?1.5:.5;st=cl(st*.72+(c.beta-(early?bt:0))*kb*(early?1:.4)-cl((c.r-rd)*.10,-.2,.2),-1,1);}}
   if(c.asst.arc>0){const qv=Math.min(c.sp.aM*G/Math.max(v,3),Math.max(v,3)/ARC.rMin);st=cl((alat/vv)/qv,-1,1);hb=sl&&v>9&&this.slT<.14&&c.s>sl[0]-5?1:0;}this.hbF=hb;this.stF+=(st-this.stF)*Math.min(1,dt/.035);I.st=cl(this.stF,-1,1);
   // ---- speed -----
-  const V=this.vt(c.s+v*(.05+lv.react*.25),com);const Va=this.vt(c.s+v*(.26-.07*lv.id),com);let brk=0,thr=0;const dv=v-V;
+  // Read the line ahead, giving the brakes extra lead before a wet bend.
+  let early=0;
+  if(c.rainTime!=null&&v>12){
+   const s=c.s+v*.48,tun=t.kit?.tun;
+   if(!tun||s<tun[0]||s>tun[1]){
+    const d=L.at(L.d,s)+this.off,level=waterLevel(s,c.rainTime+.48);
+    const depth=Math.max(puddle(s,d-.76,level),puddle(s,d+.76,level));
+    early=.075*shower(s,c.rainTime)+.19*depth;
+   }
+  }
+  this.wetLead=(this.wetLead||0)+(early-(this.wetLead||0))*Math.min(1,dt*9);
+  const ahead=v*this.wetLead;
+  const V=Math.min(this.vt(c.s+v*(.05+lv.react*.25),com),this.vt(c.s+v*(.05+lv.react*.25)+ahead,com));const Va=this.vt(c.s+v*(.26-.07*lv.id)+ahead,com);let brk=0,thr=0;const dv=v-V;
   if(dv>.25){brk=cl(dv*.42+.12,0,1);if(brk<.16)brk=0;}else{const need=cl((Va-v)*.55+.55,0,1);thr=need;}
   // friction circle on throttle: ease in while the car is still loaded sideways
   const latU=c.asst.arc>0?0:Math.abs(c.ay)/(mu*G);const rs=Math.max(c.w[2].sl,c.w[3].sl);if(thr>0&&!this.sl){thr*=1-.75*sm(.80,1.02,latU);if(rs>1.15&&!(c.asst.arc>0))thr*=cl(1-(rs-1.15)*1.6,.25,1);}

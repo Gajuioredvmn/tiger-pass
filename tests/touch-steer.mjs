@@ -29,3 +29,18 @@ assert.equal(input.touch.dir,1)
 send('pointerup',300)
 assert.equal(input.touch.dir,0)
 console.log('Invisible steering area, pointer isolation, cancel and arrow mode OK')
+
+// A second finger landing in the same zone cannot steal the first pointer.
+for(const mode of ['slide','btn']){
+ input.o.steer=mode
+ send('pointerdown',120,7)
+ send('pointermove',60,7)
+ send('pointerdown',350,9)
+ send('pointerup',350,9)
+ const key=mode==='slide'?'st':'dir'
+ assert.equal(input.touch[key],-1)
+ send('pointermove',300,7)
+ assert.equal(input.touch[key],1)
+ send('pointerup',300,7)
+ assert.equal(input.touch[key],0)
+}

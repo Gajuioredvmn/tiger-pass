@@ -8,8 +8,8 @@ export class Post{
   this.down=Q(`uniform sampler2D t;uniform vec2 px;uniform float th;vec3 S(vec2 u){vec3 c=min(max(texture(t,u).rgb,0.),vec3(40.));return c;}void main(){vec3 a=S(vU+px*vec2(-1,-1)),b=S(vU+px*vec2(1,-1)),c=S(vU+px*vec2(-1,1)),d=S(vU+px*vec2(1,1)),e=S(vU);
    if(th>0.){vec4 w=1./(1.+vec4(max(a.r,max(a.g,a.b)),max(b.r,max(b.g,b.b)),max(c.r,max(c.g,c.b)),max(d.r,max(d.g,d.b))));vec3 s=(a*w.x+b*w.y+c*w.z+d*w.w)/dot(w,vec4(1.));float l=max(s.r,max(s.g,s.b));s*=smoothstep(th*.35,th*1.6,l);o=vec4(s,1.);}else o=vec4((a+b+c+d)*.2+e*.2,1.);}`,{t:{value:null},px:{value:new T.Vector2()},th:{value:0}});
   this.up=Q(`uniform sampler2D t,b;uniform vec2 px;uniform float k;void main(){vec3 s=texture(t,vU+px*vec2(-1,0)).rgb*2.+texture(t,vU+px*vec2(1,0)).rgb*2.+texture(t,vU+px*vec2(0,1)).rgb*2.+texture(t,vU+px*vec2(0,-1)).rgb*2.+texture(t,vU+px*vec2(-1,-1)).rgb+texture(t,vU+px*vec2(1,-1)).rgb+texture(t,vU+px*vec2(-1,1)).rgb+texture(t,vU+px*vec2(1,1)).rgb;o=vec4(texture(b,vU).rgb+s/12.*k,1.);}`,{t:{value:null},b:{value:null},px:{value:new T.Vector2()},k:{value:1}});
-  this.U={roadWet:{value:0},exposure:{value:0},sprayHit:{value:new T.Vector3()},runoffCars:{value:new T.Vector4()},sideFlow:{value:0},beadMap:{value:null},caps:{value:null},motor:{value:new T.Vector4()},waterMap:{value:null},lightning:{value:0},plume:{value:0},wiper:{value:new T.Vector3()},shell0:{value:new T.Matrix4()},shell1:{value:new T.Matrix4()},windowDrop:{value:0},runoff:{value:0},weather:{value:new T.Vector4()},cabInv:{value:new T.Matrix4()},inside:{value:0},printPass:{value:0},tN:{value:null},ttl:{value:new T.Vector4(0,0,0,0)},tS:{value:null},tB:{value:null},tP:{value:null},px:{value:new T.Vector2()},ink:{value:0},shp:{value:.66},expo:{value:1},bl:{value:.06},iPV:{value:new T.Matrix4()},pPV:{value:new T.Matrix4()},cam:{value:new T.Vector3()},camF:{value:new T.Vector3()},mb:{value:0},dof:{value:new T.Vector4(0,10,.0,0)},tm:{value:0},sat:{value:1},con:{value:1},lift:{value:new T.Vector3()},tint:{value:new T.Vector3(1,1,1)},vig:{value:.35},ca:{value:0},grain:{value:.03},fade:{value:1},lb:{value:0},asp:{value:1.8},zone:{value:0},sunS:{value:new T.Vector4()},sunC:{value:new T.Vector3()},pnl:{value:new T.Vector4(0,0,0,0)},pnlS:{value:0},flash:{value:0}};
-  this.fin=Q(`uniform sampler2D tS,tB,tP;uniform vec2 px;uniform float ink,shp,expo,bl,mb,tm,sat,con,vig,ca,grain,fade,lb,asp,zone,pnlS,flash;uniform mat4 iPV,pPV;uniform vec3 cam,camF,lift,tint,sunC;uniform mat4 cabInv,shell0,shell1;uniform vec4 motor;uniform sampler2D waterMap,caps,beadMap;uniform float sideFlow;uniform vec4 runoffCars;uniform float roadWet,exposure;uniform vec3 sprayHit;uniform float lightning;uniform vec3 wiper;uniform float plume,windowDrop;uniform float runoff,inside,printPass;uniform vec4 weather;uniform vec4 dof,sunS,pnl,ttl;uniform sampler2D tN;
+  this.U={surge:{value:new T.Vector3()},roadWet:{value:0},exposure:{value:0},sprayHit:{value:new T.Vector3()},runoffCars:{value:new T.Vector4()},sideFlow:{value:0},beadMap:{value:null},caps:{value:null},motor:{value:new T.Vector4()},waterMap:{value:null},lightning:{value:0},plume:{value:0},wiper:{value:new T.Vector3()},shell0:{value:new T.Matrix4()},shell1:{value:new T.Matrix4()},windowDrop:{value:0},runoff:{value:0},weather:{value:new T.Vector4()},cabInv:{value:new T.Matrix4()},inside:{value:0},printPass:{value:0},tN:{value:null},ttl:{value:new T.Vector4(0,0,0,0)},tS:{value:null},tB:{value:null},tP:{value:null},px:{value:new T.Vector2()},ink:{value:0},shp:{value:.66},expo:{value:1},bl:{value:.06},iPV:{value:new T.Matrix4()},pPV:{value:new T.Matrix4()},cam:{value:new T.Vector3()},camF:{value:new T.Vector3()},mb:{value:0},dof:{value:new T.Vector4(0,10,.0,0)},tm:{value:0},sat:{value:1},con:{value:1},lift:{value:new T.Vector3()},tint:{value:new T.Vector3(1,1,1)},vig:{value:.35},ca:{value:0},grain:{value:.03},fade:{value:1},lb:{value:0},asp:{value:1.8},zone:{value:0},sunS:{value:new T.Vector4()},sunC:{value:new T.Vector3()},pnl:{value:new T.Vector4(0,0,0,0)},pnlS:{value:0},flash:{value:0}};
+  this.fin=Q(`uniform sampler2D tS,tB,tP;uniform vec2 px;uniform float ink,shp,expo,bl,mb,tm,sat,con,vig,ca,grain,fade,lb,asp,zone,pnlS,flash;uniform mat4 iPV,pPV;uniform vec3 cam,camF,lift,tint,sunC;uniform mat4 cabInv,shell0,shell1;uniform vec4 motor;uniform sampler2D waterMap,caps,beadMap;uniform float sideFlow;uniform vec4 runoffCars;uniform float roadWet,exposure;uniform vec3 sprayHit,surge;uniform float lightning;uniform vec3 wiper;uniform float plume,windowDrop;uniform float runoff,inside,printPass;uniform vec4 weather;uniform vec4 dof,sunS,pnl,ttl;uniform sampler2D tN;
    float hs(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
    // Separate clocks per patch of glass. The birth time compared to the
    // last blade crossing prevents old beads fading back into a clean pane.
@@ -165,11 +165,23 @@ export class Post{
     float front=smoothstep(.15,.35,sinceBlade-.085*h+.027*bend.x);
     float wash=water.b*front*(1.-.44*smoothstep(.64,1.,h));
     float sheet=mix(.22,.77,periphery)*film*(.30+.60*smoothstep(-.67,.83,bend.x+bend.y)+.10*cap.b);
+    // A separate impact front expands from the struck tyre. Compare the
+    // blade crossing with local arrival, including a mid-sweep splash.
+    float age=surge.z;
+    float span=abs(uv.x-.27-.48*surge.x);
+    float arrival=.012+.185*h+.121*span+.026*bend.x+.018*bend.y;
+    float elapsed=age-arrival;
+    float flood=surge.y*smoothstep(0.,.046,elapsed)*(1.-smoothstep(.15,.69,elapsed))
+        *smoothstep(0.,.025,sinceBlade-elapsed)*(1.-smoothstep(.48,1.04,span));
+    wash=max(wash,flood);
+    float stream=sin(uv.x*172.+sin(h*19.+motor.z*6.)+sin(h*43.+weather.y*2.)*.51);
+    float run=smoothstep(.62,.99,stream)*periphery*water.r*(1.-smoothstep(.06,.22,min(h,.84-abs(uv.x-.27))));
+    sheet=max(sheet,run*.62);
     sheet=max(sheet,wash*(.87+.13*bend.y));
     // Thin rivulets join a continuous refractive film. Spread the light
     // across neighbouring pixels only on the uncleared part of the glass.
     if(sheet>.015){
-     vec2 lensUV=clamp(u+vec2(.012,.022)*bend*sheet,.001,.999);
+     vec2 lensUV=clamp(u+vec2(.012,.022)*bend*sheet*(1.+1.8*flood),.001,.999);
      vec2 dx=vec2(.006,.002)*sheet,dy=vec2(-.002,.011)*sheet;
      vec3 through=(texture(tS,lensUV).rgb+texture(tS,lensUV+dx).rgb+
        texture(tS,lensUV-dx).rgb+texture(tS,lensUV+dy).rgb+texture(tS,lensUV-dy).rgb)*.2;
@@ -200,6 +212,10 @@ export class Post{
      vec2 spec=slope-vec2(-.28,.45);
      float glint=exp(-24.*dot(spec,spec));
      vec3 lights=min(vec3(2.),texture(tB,u-delta).rgb);
+     if(weather.w>.2){
+      vec3 halo=texture(tB,u+delta*(1.34+.43*bend.x)).rgb;
+      lights+=min(vec3(1.4),halo)*weather.w*(.28+.56*lip);
+     }
      vec3 reflection=vec3(.82,.91,1.)*(sky*.73+glint*1.86)*(1.-weather.w*.39);
      c=mix(c,lens*(.86-.66*lip)+reflection+lights*(.22+.63*lip),cover);
     }
@@ -223,10 +239,24 @@ export class Post{
     // Limit specular flashes in linear HDR before the tone mapper.
     vec3 limit=road*.45+vec3(.105);
     // Hold the clean pass through the first part of the return stroke.
-    float refill=smoothstep(.09,.44,sinceBlade);
+    float refill=max(flood,smoothstep(.09,.44,sinceBlade));
+    if(phase>.5)c+=vec3(.054,.071,.084)*motor.w*smoothstep(.48,.98,stream)
+       *smoothstep(.015,.06,sinceBlade)*(1.-smoothstep(.06,.24,sinceBlade));
     // Fine arc scratches catch glare briefly even before full refill.
     vec3 streak=vec3(.042,.054,.065)+min(texture(tB,u).rgb,vec3(.6))*.17;
     vec3 glassDelta=(c-road)*refill+fling*.52+trace*streak;
+    if(flood>.01){
+     // Fine bubbles collect on the advancing rim. Behind it the thick
+     // water stretches into translucent fingers before falling away.
+     vec2 flow=vec2(uv.x-.27-surge.x*.48,uv.y+.18);
+     flow.x/=flow.y+.56;
+     vec3 foam=texture(caps,flow*vec2(1.7,.62)-vec2(0.,age*.91)).rgb;
+     float crest=1.-smoothstep(.025,.088,elapsed);
+     float ribs=smoothstep(.10,.92,sin(flow.x*49.+bend.y+.9*sin(uv.y*27.-age*13.)));
+     float froth=crest*(.19+.42*smoothstep(.02,.36,foam.b))+.13*ribs;
+     vec3 streakUV=texture(tS,clamp(u+.024*bend+vec2(.017*ribs,.045*foam.g),.001,.999)).rgb;
+     glassDelta=mix(glassDelta,streakUV*.51+vec3(.61,.74,.86)*(.17+froth)-road,flood*.81);
+    }
     vec3 focused=road+.39*min(glassDelta,limit);
     // Lift the normal centre attenuation only in a close tyre wake.
     vec3 result=mix(focused,road+.99*glassDelta,periphery);
@@ -311,13 +341,17 @@ export class Post{
       if(s0.a>0.&&rd.y<-.055&&z<58.){
        vec3 norm=surface/max(length(surface),.000001);
        float ground=smoothstep(.89,.99,abs(norm.y))*(1.-smoothstep(1.,3.,abs(wp.y-cam.y)));
-       vec2 tap=vec2(u.x+.007*(n-.5),u.y+min(.53,-rd.y*.78));
+       float ripple=sin(wp.x*32.+weather.y*8.)*sin(wp.z*48.-weather.y*6.)*weather.x;
+       vec2 tap=vec2(u.x+.007*(n-.5)+.004*ripple,u.y+min(.53,-rd.y*.78));
        vec3 light=texture(tS,tap).rgb;
        c+=min(vec3(1.45),max(light-.32,0.))*ground*.31*roadWet;
       }
       // Cool the sky and soften the far mountain behind a curtain of rain.
       float veil=weather.x*smoothstep(13.+inside*42.,104.+inside*80.,z);
       vec3 cloud=mix(vec3(.31,.36,.41),vec3(.037,.05,.078),weather.w);
+      float band=sin(wp.x*.031+weather.y*.31)+.56*sin(wp.z*.048-weather.y*.27);
+      float lowFog=weather.x*smoothstep(48.,145.,z)*(1.-smoothstep(13.,58.,abs(wp.y-cam.y-18.)));
+      c=mix(c,cloud,.36*lowFog*smoothstep(-.62,.94,band));
       c=mix(c,cloud,veil*(.55-.28*inside));
       vec2 rain=u*vec2(161.*asp,23.);
       rain.x+=rain.y*(.61-clamp(weather.z/39.,0.,1.)*(u.x-.5)*4.);
@@ -328,7 +362,7 @@ export class Post{
 
     }
     if(motor.w>0.&&inside>.5)c=pane(c,u,rd,z);
-    if(lightning>0.)c+=lightning*vec3(.24,.29,.36)*smoothstep(1.,35.,z);
+    if(lightning>0.)c+=lightning*vec3(.42,.52,.72)*smoothstep(1.,35.,z);
     if(weather.w>.5&&s0.a>0.&&z>3.&&z<48.){
       float dust=smoothstep(.978,1.,hs(floor(u*vec2(510.*asp,510.)+weather.y*vec2(11.,-16.))));
       c+=dust*min(c,vec3(.53))*.28;

@@ -1,4 +1,4 @@
-import {shower,waterLevel} from './weather.js';
+import {shower,waterLevel,Splash} from './weather.js';
 import {Windshield,tyreWake,tunnelCover} from './fx.js';
 // Game flow: title -> garage -> intro film -> battle -> finish -> result -> replay
 import {View,poseOf} from './view.js';import {Race,MODES,DT} from './race.js';import {Line,LEVELS} from './ai.js';import {Cams,Director,SHOTS,trackside,local,lerp3,FP,SEAT,EYE} from './cam.js';import {CARS,PAINTS,WHEELS,TUNE,TUNE_DEF,buildSpec,stats,AR} from './cars.js';import {Car,wrap} from './sim.js';import {Recorder,Player} from './replay.js';import {TRACKS} from './tracks.js';
@@ -157,6 +157,21 @@ export class Game{
   const cover=tunnelCover(tunnel,driver.s);
   const seconds=Math.max(0,clock);
   v.sh.uWeather.value.set(+!!wet,seconds);
+  // Two short histories in road coordinates follow curves and lane changes.
+  const tracks=v.sh.uTracks.value;
+  for(let i=0;i<2;i++){
+   const c=C[i],base=i*6,last=tracks[base+1];
+   if(!wet||!c||(!drive&&st!=='replay')||seconds<tracks[base].z||
+      Math.abs(tracks[base].x-c.s)>16||seconds-tracks[base].z>.32){
+    for(let j=0;j<6;j++)tracks[base+j].z=-10;
+   }
+   if(!wet||!c||(!drive&&st!=='replay'))continue;
+   if(seconds-last.z>.145){
+    for(let j=5;j>0;j--)tracks[base+j].copy(tracks[base+j-1]);
+   }
+   const contact=c.w.some(w=>w.Fz>150)&&c.spd>4&&v.cars[i]?.g.visible;
+   tracks[base].set(c.s-1.22,c.d-1.22*Math.sin(c.beta||0),seconds,contact?1:0);
+  }
   v.sh.uRain.value=wet*shower(driver.s,seconds);
   U.roadWet.value=wet?waterLevel(driver.s,seconds)*(1-cover):0;
   // Accumulate travel, not elapsed time times current speed. Braking late
@@ -178,6 +193,15 @@ export class Game{
    glass.beads.spray(0,0,0);glass.beads.drops.length=0;glass.beads.pixels.fill(0);glass.beads.map.needsUpdate=true;
    glass.load.fill(0);glass.age.fill(0);glass.wash.fill(0);glass.exposure=glass.rate=glass.cycle=glass.flow=0;
   }
+  const splash=this.splash??=new Splash();
+  splash.step(d,seconds,driver,lead,wet&&cover<.01&&rival?.g.visible&&(drive||st==='replay'),tunnel);
+  const flood=splash.hit;
+  U.surge.value.set(flood?.pan||0,flood?.power||0,flood?.age??2);
+  if(flood&&flood.age===0){
+   glass.dryTime=0;
+   glass.rate||=.74;
+   glass.load[255]=Math.max(glass.load[255],flood.power);
+  }
   const hit=glass.beads.hit;
   U.sprayHit.value.set(hit?.pan||0,hit?.power||0,hit?.age??1);
   U.exposure.value=glass.exposure;
@@ -187,8 +211,12 @@ export class Game{
   U.sideFlow.value=wet?U.sideFlow.value+d*cl(speed/36,0,1)*.22:0;
   U.motor.value.set(glass.cycle,glass.rate,glass.flow,wet?Math.min(1,glass.load[255]+rain):0);
   const strike=storm-12;
-  U.lightning.value=rain&&strike>=0?Math.exp(-strike*8)*(1-cover):0;
-  U.thunder=rain&&strike>=2.2&&strike<2.7?Math.floor((clock+3)/37):-1;
+  const stormId=Math.floor((seconds+3)/37);
+  if(!wet||this.flashId!==stormId||strike<0)this.flashId=null;
+  if(rain>.31&&strike>=0&&strike<.22)this.flashId=stormId;
+  const delay=1.35+1.62*(.5+.5*Math.sin(stormId*13+1));
+  U.lightning.value=this.flashId===stormId?(Math.exp(-strike*12)+(strike>.17?.55*Math.exp(-14*(strike-.17)):0))*(1-cover):0;
+  U.thunder=this.flashId===stormId&&strike>=delay&&strike<delay+.5?stormId:-1;
   U.printPass.value=cl((v.panels?.passInk||0)*3,0,1);
   P.lb+=(lb-P.lb)*Math.min(1,dt*7);if(cut&&lb&&P.lb<.01)P.lb=lb;U.lb.value=P.lb;U.dof.value.set(cam.dof[0],cam.dof[1],0,1);const spk=cl((a.spd-18)/32,0,1);const dr=drive?1:0;
   U.ink.value=st==='race'&&v.panels?.on>0?sm(0,.285,v.panels.burst||0):0;
