@@ -23,10 +23,11 @@ export const HOW=[
  ['失誤','擦護欄、追撞、打滑轉圈、手排換錯檔，<em>對手都會趁機拉開</em>。失誤越多，他跑得越遠，也不會等你。穩住開一段，他才會慢下來。'],
  ['視角','右上角相機切換：車後、遠一點、引擎蓋、<em>第一人稱</em>。坐在駕駛座時，手、儀表、後照鏡都是活的。'],
  ['輪胎','甩太久輪胎會過熱，抓地下降。半熱熔最黏也<em>最怕熱</em>，甩尾胎角度大但彎裡慢一點。'],
+ ['改車','按<em>車庫</em>把車開進虎口車業，點車上哪裡就改哪裡。吊牌上的數字都是裝上去之後量出來的，<em>每個零件都有代價</em>。想看改了多少，開上<em>馬力機</em>，踩住油門拉到斷油。'],
  ['漫畫重播','跑完按<em>看漫畫重播</em>，降檔、甩尾、超車會變成整頁的漫畫分鏡，一格一格跟著音樂切。開車時只閃小格，不擋路；不想看可以在設定關掉。'],
 ];
 const T0='左側按住左右滑動轉向，右下是油門和煞車',K0='↑ 油門　↓ 煞車　← → 方向　空白鍵手煞';
-/** shown on the title, so that nobody has to guess which one is running */export const VER=63;
+/** shown on the title, so that nobody has to guess which one is running */export const VER=64;
 // when: seconds since the lamps, or 's' + metres down the road, so that the hint stands right before the bend it speaks of
 export const TIPS={
  easy:[[1.2,T0],['s330','前面左彎：點一下煞車，方向往左打，車尾就滑出去'],['s520','接著是髮夾彎！踩住煞車、方向往右打，橫著滑進去'],['s668','夠慢了就兩腳放開，車頭對到出口再踩油門'],['s828','S 彎：車還橫著，方向就打到另一邊，車尾會盪過去'],['s1180','轉速表外圈滿了變金色，出彎會多推你一把'],['s1420','右上角相機可以換成第一人稱']],

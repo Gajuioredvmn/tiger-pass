@@ -112,7 +112,8 @@ export class Game{
   if(!e.w&&e.t==='gutin')this.cam.hit(.13);
   if(e.t==='wall'&&!e.w)this.cam.hit(cl(e.v*.13,.1,1));if(e.t==='wall'&&c){v.fx.sparks(e.x,c.y+.05,e.z,c.vx*.7,.8,c.vz*.7,Math.min(26,6+e.v*3|0),c.y-c.zcg);}
   if(e.t==='hit'){this.cam.hit(cl(e.v*.10,.1,.8));v.fx.sparks(e.x,this.src[0].y,e.z,this.src[0].vx*.8,.5,this.src[0].vz*.8,Math.min(16,4+e.v*2|0),this.src[0].y-this.src[0].zcg);}
-  const st8=e.t==='lift'&&c?.sp.tune?.pipe===2;/* a straight pipe burns off what is left when the foot comes off */if((e.t==='shift'&&(e.dir>0&&e.rpm>5200||e.dir<0&&c?.rpm>4700))||e.t==='bov'||st8){if(c&&(st8||e.dir<0||Math.random()<.75)){const cv=v.cars[e.w??0];if(cv&&cv.g.visible){const g=cv.geo.ex;const p=local(c,g[0],g[1],g[2]);for(let q=0;q<3;q++)v.fx.fire(p.x,p.y,p.z,-Math.cos(c.psi),.05,-Math.sin(c.psi),.30+.35*Math.random());this.popL=.09;}}}
+  // what burns behind the car: the works silencer hardly ever, the big can now and then, the straight pipe on every lift
+  {const pp=c?.sp?.tune?.pipe||0,up=e.t==='shift'&&e.dir>0&&e.rpm>5200,dn=e.t==='shift'&&e.dir<0&&c?.rpm>4700,lift=e.t==='lift'&&pp>0;if(c&&(up||dn||e.t==='bov'||lift)&&Math.random()<[.34,.70,1][pp]){const cv=v.cars[e.w??0];if(cv&&cv.g.visible){const g=cv.geo.ex,p=local(c,g[0]-.03,g[1],g[2]),cs=Math.cos(c.psi),sn=Math.sin(c.psi);for(let q=0;q<2+(pp>1?1:0);q++)v.fx.fire(p.x,p.y,p.z,-cs,.05,-sn,.26+.12*pp+.32*Math.random(),c.vx,c.vz);this.popL=.09;}}}
   if(e.t==='finish'){this.state==='race'&&(this.go('finish'),v.panels.finish(this));this.fT=0;this.fshot=this.finishShots();this.rec.end=this.rec.len+4;}
   v.panels&&v.panels.ev(e,this);this.emit('ev',e);}
  /** choosing a car, seen from its own seat: the hands are off the wheel and a finger turns the head; left alone, the eyes wander */
@@ -126,13 +127,12 @@ export class Game{
   // pose first: driving views read the body matrix
   const drive=st==='grid'||st==='race'||(st==='coast'&&0);if(drive&&(cam.mode==='hood'||cam.mode==='cockpit')&&v.cars[0])v.cars[0].pose(poses[0],0);
   // choosing a car: walk round it. A stroke of the finger turns, a new car swings in
-  const sc=st==='title'&&this.sel==='car',si=st==='title'&&this.sel==='in'&&!!v.cabin&&!!v.cars[0];if(sc||si||st==='garage')poses[1]={...poses[1],vis:false};
+  const sc=st==='title'&&this.sel==='car',si=st==='title'&&this.sel==='in'&&!!v.cabin&&!!v.cars[0];if(sc||si)poses[1]={...poses[1],vis:false};
   const tk=st==='title'&&this.t.kit&&this.t.kit.title;if(si){v.cars[0].pose(poses[0],0);cab=this.sit(a,v.cars[0],dt);eye=2;mb=0;}
   else if(sc){const k=tk,t=this.time*.22;this.spin=(this.spin||0)*(this.held?1:Math.exp(-2.6*dt));this.dolly=(this.dolly||0)*Math.exp(-3.6*dt);const az=(k?k.az-.06:a.psi+.60)+Math.sin(t)*.15+this.spin,R=6.5+this.dolly,y0=a.y-a.zcg,fx=.50;cam.p={x:a.x+Math.cos(az)*R,y:y0+1.02+Math.sin(t*1.3)*.09,z:a.z+Math.sin(az)*R};cam.q={x:a.x-Math.sin(az)*fx,y:y0+.90,z:a.z+Math.cos(az)*fx};cam.fov=36;cam.roll=0;cam.dof=[.0022,R];if(!k)cam.safe(cam.p,a.s,.4,.35);
    const N=v.post.U.ttl;if(N&&N.value.y>0){this.nameT=Math.min(1,(this.nameT||0)+dt*2.4);const e=1-Math.pow(1-this.nameT,3);N.value.x=R+.5;N.value.y=Math.max(.01,e);N.value.z=(1-e)*-.24;}}
   else if(tk){const t=this.time*.055,R=tk.R+Math.sin(t*2.1)*.5,az=tk.az+Math.sin(t)*tk.sw,m={x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2};cam.p={x:m.x+Math.cos(az)*R,y:m.y+tk.h+Math.sin(t*1.3)*.25,z:m.z+Math.sin(az)*R};cam.q={x:m.x-Math.sin(az)*tk.tx,y:m.y+tk.ay,z:m.z+Math.cos(az)*tk.tx};cam.fov=tk.fov;cam.roll=0;cam.dof=[.0003,R];}
   else if(st==='title'){const t=this.time*.055;const R=7.55+Math.sin(t*2.1)*.55;const m={x:(a.x+b.x)/2,y:a.y,z:(a.z+b.z)/2};const an=a.psi+.58+Math.sin(t)*.38;cam.p={x:m.x+Math.cos(an)*R,y:m.y+.55+Math.sin(t*1.3)*.35+.2,z:m.z+Math.sin(an)*R};cam.q={x:m.x+Math.cos(a.psi)*.2-Math.sin(an)*.95,y:m.y+.59,z:m.z+Math.sin(a.psi)*.2+Math.cos(an)*.95};cam.fov=36;cam.roll=0;cam.dof=[.001,R];cam.safe(cam.p,a.s,.4,.35);}
-  else if(st==='garage'){const G=this.gv||(this.gv={an:.75,h:.95,r:5.6,y:.55,f:36,off:0,tan:.75,th:.95,tr:5.6,ty:.55,toff:0});for(const k of['an','h','r','y','off'])G[k]+=(G['t'+k]-G[k])*Math.min(1,dt*4);if(!G.hold)G.tan+=dt*.06;const an=a.psi+G.an;const cx=Math.cos(an),sx=Math.sin(an);cam.p={x:a.x+cx*G.r,y:a.y-a.zcg+G.h,z:a.z+sx*G.r};const o=G.off;cam.q={x:a.x-sx*o,y:a.y-a.zcg+G.y,z:a.z+cx*o};cam.fov=36;cam.roll=0;cam.dof=[.003,G.r];}
   else if(st==='intro'){this.sT+=dt;let S=this.shots[this.si];if(!S||this.sT>S.t){this.si++;this.sT=0;cut=true;S=this.shots[this.si];if(!S){this.grid();return this.draw(dt);}S.on&&S.on();}cam.time+=dt;if(S.cab){v.cars[0].pose(poses[0],0);cab=S.cab(this.sT,dt,v.cars[0]);eye=2;mb=0;}else{cam.shot(S,this.sT,{a,b});eye=S.eye;mb=.2;}lb=.10;}
   else if(st==='finish'){const w=this.race.winner;focus=w;if(this.fT<2.6){cam.time+=d;cam.shot(this.fshot,this.fT,{a:C[w],b:C[1-w]});lb=.10;mb=.35;}else{if(!this.fc2){this.fc2=1;cut=true;}cam.time+=d;cam.shot({t:3,f:SHOTS.nose().f},this.fT-2.6,{a:C[w]});cam.safe(cam.p,C[w].s,.4,.25);lb=.10;}}
   else if(st==='coast'||st==='result'){this.fc2=0;const w=this.race.winner??0;focus=w;const c=C[w];const t=this.stT;cam.time+=d;const an=this.t.th_(c.s)+.60+.12*Math.sin(t*.28);const R=6.3;cam.p={x:c.x+Math.cos(an)*R,y:c.y+.82,z:c.z+Math.sin(an)*R};cam.q=local(c,0,.62,0);cam.fov=38;cam.roll=0;cam.dof=[.004,R];cam.safe(cam.p,c.s,.4,.35);
@@ -223,7 +223,7 @@ export class Game{
   U.ca.value=.0015+P.ca+dr*spk*.0012;P.flash*=Math.exp(-dt*9);U.flash.value=P.flash;U.zone.value=P.zone;P.fade=Math.min(1,P.fade+dt*1.8);U.fade.value=P.fade*(this.fadeK??1);
   // eyes adapt inside the tunnel
   const cs=this.t?cam.p:0;const tn=this.t&&this.t.kit&&this.t.kit.tun,tin=tn?sm(tn[0],tn[0]+14,driver.s)*(1-sm(tn[1]-10,tn[1]+2,driver.s)):0;this.ad=(this.ad||0)+((st==='race'||st==='replay'?tin:0)-(this.ad||0))*(1-Math.exp(-dt*(tin>this.ad?1.8:4.9)));U.expo.value=v.tl.expo*(1-.18*v.sh.uRain.value)*(1+this.ad*(v.todN==='day'?1.1:v.todN==='dusk'?.45:.0));v.sh.uEmis.value=Math.max(v.P.emis,this.ad*.95);
-  if(d>0&&st!=='garage'&&st!=='title')C.forEach((c,i)=>{if(v.cars[i]&&v.cars[i].g.visible)v.fx.car(i,c,v.cars[i],d,{seat:eye>0&&i===focus,trail:!wet&&v.sh.uNight.value>.2?(c.spd>9?sm(9,24,c.spd):0)*(v.todN==='night'?.75:.2)*(drive&&i===0?0:1):0});});
+  if(d>0&&st!=='title')C.forEach((c,i)=>{if(v.cars[i]&&v.cars[i].g.visible)v.fx.car(i,c,v.cars[i],d,{seat:eye>0&&i===focus,trail:!wet&&v.sh.uNight.value>.2?(c.spd>9?sm(9,24,c.spd):0)*(v.todN==='night'?.75:.2)*(drive&&i===0?0:1):0});});
   if(wet&&d>0)C.forEach((car,i)=>{
    const flow=U.runoffCars.value,j=2*i;
    const air=cl(car.spd/36,0,1);
@@ -235,5 +235,5 @@ export class Game{
   if(v.cabin&&(drive||st==='replay')&&!cab&&!(cam.mode==='cockpit'&&(drive||this.rin)))
    v.cabin.pose({...this.cabI(C[0],0),dt:d});
   if(v.cars[0])v.cars[0].u.uWindow.value=(drive||st==='replay')&&v.cabin?v.cabin.U.uWindow.value:0;
-  v.frame(poses,Math.max(d,1e-4),{hands:!si,cut,mb:this.o.mb===0?0:mb,focus,lod:st==='garage'||st==='title'?0:undefined,fullReflect:cut&&!this.o.fast,cabin:cab||cam.mode==='cockpit'&&(drive||(st==='replay'&&this.rin))?cab||this.cabI(C[st==='replay'?focus:0],st==='replay'?focus:0):null,game:st==='race'||st==='finish'||st==='coast'||st==='replay'||st==='intro'?this:null});}
+  v.frame(poses,Math.max(d,1e-4),{hands:!si,cut,mb:this.o.mb===0?0:mb,focus,lod:st==='title'?0:undefined,fullReflect:cut&&!this.o.fast,cabin:cab||cam.mode==='cockpit'&&(drive||(st==='replay'&&this.rin))?cab||this.cabI(C[st==='replay'?focus:0],st==='replay'?focus:0):null,game:st==='race'||st==='finish'||st==='coast'||st==='replay'||st==='intro'?this:null});}
 }

@@ -267,7 +267,7 @@ export function carMaterials(sh,tex){
        float streak=1.-smoothstep(.012,.105,abs(R.y-.115));
        // Preserve dark reflected trees against the sky, especially on pale paint.
        float openSky=smoothstep(.10,1.35,dot(coat,vec3(.21,.72,.07)));
-       coat+=vec3(.66,.81,1.)*(.43*skyBand+1.25*streak)*(.32+.68*openSky)*sky*mix(1.,.24,uNight);
+       float open=uOpt.w>1.5?.10:1.;/* a roof over the car: only what the room really shows */coat+=vec3(.66,.81,1.)*(.43*skyBand+1.25*streak)*(.32+.68*openSky)*sky*mix(1.,.24,uNight)*open;
        float side=smoothstep(.35,.92,abs(vON.z));
        float shoulder=smoothstep(.44,.89,vO.y);
        // Roll the fender highlight around the wheel opening in body space.
@@ -278,7 +278,7 @@ export function carMaterials(sh,tex){
        float cavity=kit?0.:flank*(1.-smoothstep(.025,.083,lip));
        c*=1.-.45*cavity;
        coat*=1.-.60*cavity;
-       coat+=vec3(.63,.76,1.)*crown*sky*(.35+1.25*sat(hub.y/uAxle.y))*(1.-.82*uNight);
+       coat+=vec3(.63,.76,1.)*crown*sky*(.35+1.25*sat(hub.y/uAxle.y))*(1.-.82*uNight)*open;
        // Sky-facing panels and downward returns receive different indirect light.
        float facing=smoothstep(-.46,.48,vON.y);
        c*=mix(.67,1.09,facing);
@@ -288,9 +288,9 @@ export function carMaterials(sh,tex){
        coat=mix(coat,min(coat,vec3(.45,.39,.34)),sill);
        fr*=1.-.72*sill;
        float glint=pow(1.-abs(clamp(R.y-.29,-1.,1.)),14.);
-       coat+=vec3(.73,.84,1.)*glint*side*(.6+1.55*shoulder)*sky*mix(1.,.20,uNight);
+       coat+=vec3(.73,.84,1.)*glint*side*(.6+1.55*shoulder)*sky*mix(1.,.20,uNight)*open;
        c*=mix(.38,1.08,smoothstep(.08,.77,vO.y))*mix(.49,1.,ao);
-       c+=vec3(.045,.057,.076)*side*shoulder*sky*mix(1.,.16,uNight)*(.28+fr);
+       c+=vec3(.045,.057,.076)*side*shoulder*sky*mix(1.,.16,uNight)*(.28+fr)*open;
 
      }
      c=c*(1.-cc*(.05+.60*fr))+coat*cc*(.105+.84*fr)*so*mix(.55,1.,sky);
