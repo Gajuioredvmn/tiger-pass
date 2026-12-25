@@ -147,7 +147,7 @@ export class Garage{
   v.look(p,q,V.f+(D?2.4*(D.thr||0)*sm(2500,D.sp.eng.red,D.rpm):0),0);{const m=v.cam.projectionMatrix.elements;m[9]-=V.up;m[8]+=V.left;v.cam.projectionMatrixInverse.copy(v.cam.projectionMatrix).invert();}
   const U=v.post.U,d=Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z);U.dof.value.set(.0026,d,0,1);U.lb.value=0;U.fade.value=1;U.flash.value=0;U.zone.value=0;U.ca.value=.0012;U.ink.value=0;U.printPass.value=0;v.fx.U.uSmokeK.value=.8;
   {const e=this.snap*this.snap;for(const n of['kit1','kit2','aero1','aero2','ex0','ex1','ex2']){const P=cv.parts[n];if(P)P.scale.set(1+e*.03,1+e*(n[0]==='a'?.10:.02),1+e*(n[0]==='k'?.13:.02));}}
-  S.step(dt,st);const pose=S.stand(c,st);v.room(pose,Math.max(dt,1e-4));this.wires(dt);}
+  if(cv.parts.driver)cv.parts.driver.visible=!!D;/* nobody sits in her while she is worked on */S.step(dt,st);const pose=S.stand(c,st);v.room(pose,Math.max(dt,1e-4));this.wires(dt);}
  /** white marker from the words to the car */
  wires(dt){const C=this.q('.ink'),x=this.ink,ui=this.ui,W=ui.W||844,Hh=ui.H||390,k=Math.min(2,devicePixelRatio||1),show=!this.cat&&!this.D;if(C.width!==Math.round(W*k)||C.height!==Math.round(Hh*k)){C.width=Math.round(W*k);C.height=Math.round(Hh*k);}else if(!show&&!this.wet)return;x.setTransform(k,0,0,k,0,0);x.clearRect(0,0,W,Hh);this.wet=show;if(!show)return;
   const cam=this.g.v.cam,cv=this.g.v.cars[0],G=cv.geo,L=CARS[this.id].L,u=ui.u||1,M=cam.projectionMatrix.elements,I=cam.matrixWorldInverse.elements;x.lineCap=x.lineJoin='round';
