@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>一山二虎　連線檢查</title>
 <style>body{margin:0;background:#14151a;color:#f5f0e3;font:16px/1.6 "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;padding:20px 22px 40px;max-width:44em}h1{font-size:1.35em;margin:0 0 .2em}p{margin:.2em 0 1em;opacity:.8}li{list-style:none;display:grid;grid-template-columns:1.6em 11em 1fr;gap:.5em;padding:.55em 0;border-bottom:1px solid #ffffff22}ul{padding:0;margin:0}b{color:#ffb63a}.ok b{color:#35d07f}.no b{color:#ff5a3a}a{color:#ffb63a}pre{font:12px/1.5 ui-monospace,monospace;white-space:pre-wrap;opacity:.8}small{opacity:.7;word-break:break-all}</style>
-<h1>連線檢查</h1><p>兩支手機各開一次這一頁，都打勾就能對戰。</p><ul id="l"></ul><p id="s"></p><details id="d"><summary>詳細紀錄</summary><pre id="g"></pre></details><p><a href="../">回遊戲</a></p>
+<h1>連線檢查</h1><p>兩支手機各開一次這一頁，看能不能對戰。</p><ul id="l"></ul><p id="s"></p><details id="d"><summary>詳細紀錄</summary><pre id="g"></pre></details><p><a href="../">回遊戲</a></p>
 <script type="module">
 const {Link,ICE,BOARDS}=await import('../js/net.js?'+Date.now());// always the newest
 const L=document.getElementById('l'),row=(n)=>{const e=document.createElement('li');e.innerHTML='<b>…</b><span></span><small></small>';e.children[1].textContent=n;L.append(e);return(ok,t)=>{e.className=ok?'ok':'no';e.children[0].textContent=ok?'✓':'✗';e.children[2].textContent=t;return ok;};};
@@ -9,9 +9,10 @@ const G=document.getElementById('g'),t00=performance.now(),say=(w,t)=>{G.textCon
 const pair=via=>new Promise(done=>{const t0=performance.now(),T=()=>((performance.now()-t0)/1000).toFixed(1);let a,b,n=0;const end=(ok,t)=>{if(n<0)return;n=-1;done([ok,t]);setTimeout(()=>{a.close();b&&b.close();},300);};
  say('—',via);a=new Link({host:true,ver:'check',via,tap:t=>say('開',t)},{step:t=>say('開',t),ready:c=>{if(b)return;b=new Link({host:false,code:c,ver:'check',via,tap:t=>say('進',t)},{step:t=>say('進',t),up:()=>b.say({k:'hello'}),down(){},msg(){},wave(){},fail:w=>end(false,w),ready(){}});},up(){},down(){},wave(){},fail:w=>end(false,w),msg:o=>end(o.k==='hello',`${T()} 秒接通，來回 ${Math.round(a.rtt*1000)} 毫秒`)});setTimeout(()=>end(false,'20 秒內沒接通：'+a.log.slice(-2).join('、')),20000);});
 const ice=(servers,kind)=>new Promise(done=>{const pc=new RTCPeerConnection({iceServers:servers,...(kind==='relay'?{iceTransportPolicy:'relay'}:{})});let ok='';pc.createDataChannel('x');pc.onicecandidate=e=>{if(e.candidate)say(kind,e.candidate.candidate.split(' ').slice(2,8).join(' '));if(e.candidate&&e.candidate.type===kind)ok=kind;if(ok||!e.candidate)end();};const end=()=>{if(!pc)return;pc.onicecandidate=null;pc.close();done(ok);};pc.onicecandidateerror=e=>say(kind,'錯 '+e.errorCode+' '+e.url);pc.createOffer().then(o=>pc.setLocalDescription(o));setTimeout(end,9000);});
-const r=['配對站','備用站','找得到對外位址','中繼站'].map(row),R=[];
+const r=['配對站','追蹤站','備用站','找得到對外位址','中繼站'].map(row),R=[];
 if(!window.RTCPeerConnection){r[0](false,'這個瀏覽器不能直接連線，換 Safari 或 Chrome');}
-else{let q=await pair('exchange');R.push(r[0](q[0],q[1]));q=await pair('board');R.push(r[1](q[0],q[1]));q=await ice(ICE.filter(s=>!s.username),'srflx');R.push(r[2](!!q,q?'不同網路的手機也能直接連':'只連得到同一個 Wi-Fi 裡的手機'));q=await ice(ICE.filter(s=>s.username),'relay');R.push(r[3](!!q,q?'直接連不到時可以繞路':'沒有中繼。兩邊都用行動網路時可能接不上'));
- document.getElementById('s').textContent=(R[0]||R[1])?(R[2]||R[3]?'可以對戰。':'同一個 Wi-Fi 可以對戰。'):'這個網路擋住了配對，換一個網路再試。';}
+else{let q;for(const[i,via]of[[0,'exchange'],[1,'tracker'],[2,'board']]){q=await pair(via);R.push(r[i](q[0],q[1]));}
+ q=await ice(ICE.filter(s=>!s.username),'srflx');R.push(r[3](!!q,q?'不同網路的手機也能直接連':'只連得到同一個 Wi-Fi 裡的手機'));q=await ice(ICE.filter(s=>s.username),'relay');R.push(r[4](!!q,q?'直接連不到時可以繞路':'沒有中繼。兩邊都用行動網路時可能接不上'));
+ document.getElementById('s').textContent=(R[0]||R[1]||R[2])?(R[3]||R[4]?'可以對戰。三個站只要有一個打勾就夠。':'同一個 Wi-Fi 可以對戰。'):'這個網路擋住了配對，換一個網路再試。';}
 document.title='檢查完了：'+R.map(v=>v?'✓':'✗').join('');
 </script></html>
