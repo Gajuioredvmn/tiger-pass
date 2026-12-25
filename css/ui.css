@@ -251,20 +251,20 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
 #sel .shelf button:active i{transform:scale(1.12)}
 #sel :is(.mode,.cams)::before{position:absolute;left:0;right:0;top:-1.45em;text-align:center;font:800 1.02em/1 Got,GB;color:#ffffffd0;text-shadow:0 .08em .35em #000,0 0 .5em #000}
 #sel .mode::before{content:"開法"}#sel .cams::before{content:"視角"}
-#sel .mode{position:absolute;right:calc(var(--sr) + 7em);top:9.1em;display:grid;gap:.4em}
-#sel .mode button{width:7.5em;height:4.8em;display:grid;justify-items:center;align-content:center;gap:.5em;background:#0d0e13b3;color:#ffffffc4}
+#sel .mode{position:absolute;right:calc(var(--sr) + 7em);top:8.3em;display:grid;gap:.35em}
+#sel .mode button{width:7.5em;height:4.5em;display:grid;justify-items:center;align-content:center;gap:.5em;background:#0d0e13b3;color:#ffffffc4}
 #sel .mode b{font:400 1.56em/1 Dela,GB}
 #sel .mode small{font:800 1em/1 Got,GB;white-space:nowrap}
 #sel .mode .on{background:#fffdf4;color:#14151a}
-#sel .peek{position:absolute;right:calc(var(--sr) + 7em);top:24.7em;width:7.5em;height:4.8em;display:grid;justify-items:center;align-content:center;gap:.1em;background:#ffd62e;color:#17181c}
+#sel .peek{position:absolute;right:calc(var(--sr) + 7em);top:22.85em;width:7.5em;height:4.5em;display:grid;justify-items:center;align-content:center;gap:.1em;background:#ffd62e;color:#17181c}
 #sel .peek svg{width:2.6em;height:2.6em;fill:none;stroke:currentColor;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
 #sel .peek span{font:400 1.28em/1 Dela,GB}
 #sel .look{display:none;position:absolute;left:calc(var(--sl) + 1.5em);right:calc(var(--sr) + 19.9em);bottom:calc(var(--sb) + 9.4em);text-align:center;font:800 1.25em/1 Got,GB;color:#ffffffe0;text-shadow:0 .08em .3em #000,0 0 .6em #000;pointer-events:none}
 #sel.in .look{display:block;animation:sel-look 4.5s forwards}@keyframes sel-look{0%,8%{opacity:0}18%,76%{opacity:1}to{opacity:0}}
 #sel.in :is(.cinfo,.mode,.cams){display:none}
 #sel.in .shade{background:linear-gradient(0deg,#07080ce0,#07080c70 16%,transparent 30%)}
-#sel .cams{position:absolute;right:calc(var(--sr) + 1.2em);top:9.1em;display:grid;gap:.4em}
-#sel .cams button{width:5.4em;height:4.8em;display:grid;justify-items:center;align-content:center;background:#0d0e13b3;color:#ffffffc4}
+#sel .cams{position:absolute;right:calc(var(--sr) + 1.2em);top:8.3em;display:grid;gap:.35em}
+#sel .cams button{width:5.4em;height:4.5em;display:grid;justify-items:center;align-content:center;background:#0d0e13b3;color:#ffffffc4}
 #sel .cams span{font:800 1em/1 Got,GB}
 #sel .cams .on{background:#fffdf4;color:#14151a}
 #sel .tune{position:absolute;right:calc(var(--sr) + 1.2em);top:calc(var(--st) + 1.2em);height:4.8em;padding:0 1.9em 0 1.7em;display:flex;align-items:center;gap:.5em;background:#0d0e13d9;font:400 1em/1 Dela,GB;clip-path:polygon(1.1em 0,100% 0,calc(100% - 1.1em) 100%,0 100%)}
