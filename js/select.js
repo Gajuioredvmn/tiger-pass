@@ -1,7 +1,7 @@
 // The three screens before a race work like a gearbox: 1 the road, 2 the car, 3 the rival, 4 go. R leads back to the title.
 import * as T from '../lib/three.module.min.js';
 import {TRACKS} from './tracks.js';import {MAPS} from './maps.js';import {CARS,TUNE_DEF,buildSpec,stats} from './cars.js';
-import {RIVALS,TODN,MODEN} from './story.js';import {fmt} from './ui.js';
+import {RIVALS,TODN,MODEN} from './story.js';import {fmt} from './ui.js';import {Radio,shut} from './radio.js';
 const H=s=>{const t=document.createElement('template');t.innerHTML=s.trim();return t.content.firstElementChild;};
 const cl=(v,a,b)=>v<a?a:v>b?b:v,py0=h=>h*.285;
 const PG=['road','car','rival'],LAB=['選路','選車','選對手','上路'];
@@ -83,10 +83,11 @@ export class Select{
    <section class="pg road"><canvas class="rib"></canvas><div class="slab"><div class="nm"><span></span><h2></h2></div><p class="tag"></p><div class="nums"></div><p class="best"></p></div><div class="hours" role="group" aria-label="時段"></div><div class="strip"></div></section>
    <section class="pg car"><div class="shade"></div><div class="cinfo"><b class="lat"></b><p class="cls"></p><div class="nums"></div><div class="bars"></div><p class="blurb"></p></div><button class="tune"><svg viewBox="0 0 40 40"><path d="M33 8a9 9 0 0 1-12 11L10 32a4 4 0 0 1-6-6l13-11A9 9 0 0 1 28 3l-5 6 2 6 6 1z"/></svg>改車</button><div class="cams" role="group" aria-label="視角"></div><div class="mode" role="group" aria-label="開法"></div><button class="peek"></button><p class="look">手指滑動，轉頭看</p><div class="shelf" role="group" aria-label="六台車"></div></section>
    <section class="pg rival"><div class="rays"></div><div class="strips"></div><aside><p class="q"></p><div class="lv"></div><p class="who"></p><div class="ty"></div></aside><div class="sum"></div></section>
-   <header><button class="bk" aria-label="返回"></button><div class="gate"></div><div class="st"><b>1</b><span>選路</span></div></header>
+   <header><button class="bk" aria-label="返回"></button><div class="gate"></div><div class="st"><b>1</b><span>選路</span></div></header><button class="chan"><i></i><span></span></button>
    <button class="go"><i></i><b>2</b><span>選車</span></button><div class="wipe"><i></i><i></i><i></i></div></div>`);
   root.append(e);ui.s.sel=e;const $=q=>e.querySelector(q);this.$=$;
   this.rb=new Ribbon($('.rib'));this.gate=new Gate($('.gate'),i=>this.shift(i));$('.bk').addEventListener('click',()=>this.shift(PG.indexOf(this.p)-1));$('.go').addEventListener('click',()=>this.shift(PG.indexOf(this.p)+1));
+  this.radio=new Radio($('.rival'),{call:(h,c)=>cb.call(h,c),hang:()=>cb.hang(),share:()=>cb.share(),duel:()=>g.duel||null},opt);this.pal=false;$('.chan').addEventListener('click',()=>this.shift(2));
   $('.peek').addEventListener('click',()=>this.peek(!this.ins));
   $('.tune').addEventListener('click',()=>{this.leave();this.cb.sfx('door');ui.from='duel';this.cb.garage();});
   // a sideways stroke: next road, or walk round the car
@@ -101,20 +102,30 @@ export class Select{
  hours(k=this.pick){return TRACKS[k].hours||['day','dusk','night'];}
  hour(h,k=this.pick){const t=TRACKS[k];return t.todn&&t.todn[h]||TODN[h];}
  // ---- coming and going ----
- open(p='road'){this.on=true;this.busy=0;this.pick=this.S.track;this.p=p;this.e.dataset.p=p;this.gate.at=PG.indexOf(p);this.gate.put(this.gate.P[this.gate.at]);this.ui.show('sel');this.fill();this.loop();}
+ open(p='road'){this.on=true;if(this.g.duel)this.pal=true;this.busy=0;this.pick=this.S.track;this.p=p;this.e.dataset.p=p;this.gate.at=PG.indexOf(p);this.gate.put(this.gate.P[this.gate.at]);this.ui.show('sel');this.fill();this.loop();}
  leave(){this.on=false;const g=this.g;g.sel=null;g.fadeK=1;const U=g.v.post.U;if(U.ttl)U.ttl.value.y=0;g.v.cars[1]&&(g.v.cars[1].g.visible=true);}
  /** gear 0..2 are the pages, 3 is the road, -1 or 4 (R) the way back */
- async shift(i){if(this.busy)return;const at=PG.indexOf(this.p);if(i===at)return;if(i<0||i===4){this.gate.to(4);this.o.gear(-1);this.busy=1;setTimeout(()=>{this.leave();this.cb.home();},210);return;}
+ async shift(i){if(this.busy)return;const at=PG.indexOf(this.p),D=this.g.duel;if(i===at)return;if(i<0||i===4){this.gate.to(4);this.o.gear(-1);this.busy=1;setTimeout(()=>{this.leave();this.cb.home();},210);return;}
+  if(i===3&&this.pal){if(at===2){this.set_();return;}i=2;}/* against a friend one says "ready" on the last page, and the race starts when both have */
+  if(i===0&&D&&!D.host){this.hint('路線由開頻道的人選');return;}
   this.busy=1;this.gate.to(i);this.o.gear(i>at?1:-1);
   if(at===0&&!await this.commit()){this.busy=0;this.gate.to(0);return;}
   if(i===3){this.wipe(1);setTimeout(()=>{this.leave();this.cb.start();},260);return;}
   this.wipe(i>at?1:-1);setTimeout(()=>{this.p=PG[i];this.e.dataset.p=this.p;this.fill();this.busy=0;},190);}
  /** the road is fetched when you leave the first page */
- async commit(){const S=this.S;if(TRACKS[this.pick].soon){this.nope();return false;}if(this.pick!==S.track){const ok=await this.cb.road(this.pick);if(!ok)return false;}else if(this.g.v.todN!==S.tod||!!this.g.race.o.rain!==!!S.rain)this.cb.change('tod');this.cb.save();return true;}
+ async commit(){const S=this.S;if(TRACKS[this.pick].soon){this.nope();return false;}if(this.pick!==S.track){const ok=await this.cb.road(this.pick);if(!ok)return false;}else if(this.g.v.todN!==S.tod||!!this.g.race.o.rain!==!!S.rain)this.cb.change('tod');this.cb.save();this.cb.laid&&this.cb.laid();return true;}
+ /** a word at the foot of the page */
+ hint(t){let e=this.hn;if(!e){e=this.hn=H('<p class="hint"></p>');this.e.append(e);}e.textContent=t;e.classList.remove('on');void e.offsetWidth;e.classList.add('on');this.o.play('thud',{v:.2,r:1.4});}
+ /** against a friend the last gear is: I am ready */
+ set_(){const D=this.g.duel;if(!D||!D.both){this.hint(shut()?'雙人對戰要用 GitHub 版':D?'等朋友進來再出發':'先開頻道，或輸入朋友的頻道');return;}this.o.play('detent',{v:.55});this.cb.yes(!D.me.ready);this.air();}
+ /** something changed on the line: redraw what shows it */
+ air(){const D=this.g.duel,c=this.$('.chan');c.classList.toggle('on',!!D&&this.p!=='rival');if(D){c.classList.toggle('live',D.both);c.querySelector('span').textContent='頻道 '+(D.code||'----');}
+  if(!this.on||this.p!=='rival')return;if(D&&!this.pal){this.setRival(3);return;}if(this.pal){this.radio.draw();this.goTxt();this.total();}}
+ goTxt(){const D=this.g.duel,e=this.e,go=this.$('.go');const r=!!(D&&D.both&&D.me.ready);this.$('.go span').textContent=!this.pal?'上路':r?'等朋友':'準備好了';e.classList.toggle('last',this.p==='rival');e.classList.toggle('idle',this.p==='rival'&&this.pal&&!(D&&D.both));e.classList.toggle('held',this.p==='rival'&&this.pal&&r);}
  nope(){const b=this.$('.strip .on');b&&(b.classList.remove('no'),void b.offsetWidth,b.classList.add('no'));this.o.play('thud',{v:.22,r:1.4});}
  wipe(d){const w=this.$('.wipe');w.classList.remove('r','l');void w.offsetWidth;w.classList.add(d>0?'r':'l');this.o.swish();}
- next(d,alt){const S=this.S,W=(a,v)=>a[(a.indexOf(v)+d+a.length)%a.length];if(this.p==='road'){if(alt)this.setHour(W(this.hours(),S.tod));else this.setRoad(W(Object.keys(TRACKS),this.pick));}else if(this.p==='car'){if(alt)this.setMode(W(['easy','normal','expert'],S.mode));else this.setCar(W(Object.keys(CARS),S.car),d);}else this.setRival((S.level+d+3)%3);}
- fill(){const i=PG.indexOf(this.p),e=this.e;this.$('.st b').textContent=i+1;this.$('.st span').textContent=LAB[i];this.$('.go b').textContent=i+2;this.$('.go span').textContent=LAB[i+1];e.classList.toggle('last',i===2);if(i)e.classList.remove('wip');this.ins=false;e.classList.remove('in');this.g.sel=this.p==='car'?'car':null;if(this.g.v.post.U.ttl&&this.p!=='car')this.g.v.post.U.ttl.value.y=0;this['f_'+this.p]();}
+ next(d,alt){const S=this.S,W=(a,v)=>a[(a.indexOf(v)+d+a.length)%a.length];if(this.p==='road'){if(alt)this.setHour(W(this.hours(),S.tod));else this.setRoad(W(Object.keys(TRACKS),this.pick));}else if(this.p==='car'){if(alt)this.setMode(W(['easy','normal','expert'],S.mode));else this.setCar(W(Object.keys(CARS),S.car),d);}else this.setRival(((this.pal?3:S.level)+d+4)%4);}
+ fill(){const i=PG.indexOf(this.p),e=this.e;this.$('.st b').textContent=i+1;this.$('.st span').textContent=LAB[i];this.$('.go b').textContent=i+2;this.$('.go span').textContent=LAB[i+1];e.classList.toggle('last',i===2);if(i)e.classList.remove('wip');this.ins=false;e.classList.remove('in');this.g.sel=this.p==='car'?'car':null;if(this.g.v.post.U.ttl&&this.p!=='car')this.g.v.post.U.ttl.value.y=0;if(i!==2&&this.g.duel&&this.g.duel.me.ready)this.cb.yes(false);this['f_'+this.p]();this.air();}
  loop(){if(this.lp)return;this.lp=1;let l=0,n=0;const f=t=>{if(!this.on){this.lp=0;return;}requestAnimationFrame(f);if(this.p!=='road'||document.hidden)return;if((n^=1)&&this.o.coarse)return;const dt=cl((t-l)/1000,0,.06);l=t;const c=this.$('.rib');const u=this.ui.u;this.rb.draw(dt,38*10*u,28*10*u,Math.min(2,devicePixelRatio||1));};requestAnimationFrame(f);}
  // ---- 1 the road ----
  f_road(){const S=this.S,s=this.$('.strip');s.innerHTML='';Object.keys(TRACKS).forEach(k=>{const t=TRACKS[k];const b=H(`<button data-k="${k}" class="${t.soon?'soon':''}" style="--ac:${t.ac}"><i style="background-image:url(data/sel/${k}_t.webp)"></i>${shield(t.sh)}<span>${t.n}</span>${t.soon?'<em>施工中</em>':''}</button>`);b.addEventListener('click',()=>this.setRoad(k));s.append(b);});this.bgk=null;this.setRoad(this.pick,1);}
@@ -165,8 +176,14 @@ export class Select{
   else for(let i=0;i<10;i++){y.save();y.translate(w*(.30+i*.072),h*.285+355);y.rotate(-.34);y.fillStyle='#0a1c5c';y.beginPath();y.ellipse(0,-161,20,180,0,0,6.3);y.fill();y.fillStyle='#fffdf4';y.beginPath();y.ellipse(0,-299,18,34,0,0,6.3);y.fill();y.restore();}
   x.setTransform(1,0,0,1,0,0);y.setTransform(1,0,0,1,0,0);x.drawImage(c2,0,0);this.nt.needsUpdate=true;U.tN.value=this.nt;U.ttl.value.set(6.1,1,0,0);g.nameT=quiet?.5:0;}
  // ---- 3 the rival ----
- f_rival(){const s=this.$('.strips');s.innerHTML='';RIVALS.forEach((r,i)=>{const b=H(`<button data-k="${i}"><i style="background-image:url(data/sel/rival${i}.webp)"></i><span>${r.n}</span><small>${CARS[r.car].name.split(' ')[0]}　${CARS[r.car].cls.split('・')[0]}</small></button>`);b.addEventListener('click',()=>this.setRival(i));s.append(b);});this.setRival(this.S.level,1);}
- setRival(i,first){const S=this.S,R=RIVALS[i];if(!first&&i===S.level)return;S.level=i;S.rival=R.car;if(!first){this.o.play('thud',{v:.24,r:1.2});this.o.swish();this.cb.save();}this.$('.strips').querySelectorAll('button').forEach((b,k)=>b.classList.toggle('on',k===i));
+ f_rival(){const s=this.$('.strips');s.innerHTML='';RIVALS.forEach((r,i)=>{const b=H(`<button data-k="${i}"><i style="background-image:url(data/sel/rival${i}.webp)"></i><span>${r.n}</span><small>${CARS[r.car].name.split(' ')[0]}　${CARS[r.car].cls.split('・')[0]}</small></button>`);b.addEventListener('click',()=>this.setRival(i));s.append(b);});
+  const f=H(`<button data-k="3"><i style="background-image:url(data/sel/rival3.webp)"></i><span>跟朋友</span><small>兩支手機　連線對戰</small></button>`);f.addEventListener('click',()=>this.setRival(3));s.append(f);this.setRival(this.pal?3:this.S.level,1);}
+ setRival(i,first){const S=this.S,was=this.pal,D=this.g.duel;
+  if(i!==3&&D){this.hint('先離開頻道，才能換對手');return;}
+  this.pal=i===3;this.e.classList.toggle('pal',this.pal);if(this.pal){if(!first&&!was){this.o.play('thud',{v:.24,r:1.2});this.o.swish();}this.$('.strips').querySelectorAll('button').forEach((b,k)=>b.classList.toggle('on',k===3));this.radio.draw();this.goTxt();this.total();return;}
+  const R=RIVALS[i];if(!first&&!was&&i===S.level)return;S.level=i;S.rival=R.car;if(!first){this.o.play('thud',{v:.24,r:1.2});this.o.swish();this.cb.save();}this.$('.strips').querySelectorAll('button').forEach((b,k)=>b.classList.toggle('on',k===i));
   const a=this.$('aside');a.classList.remove('in');void a.offsetWidth;a.classList.add('in');a.querySelector('.q').textContent=R.start;a.querySelector('.who').textContent=R.who;a.querySelector('.lv').innerHTML='<span>難纏</span>'+[0,1,2].map(k=>`<i class="${k<=i?'on':''}">${TYRE}</i>`).join('');a.querySelector('.ty').innerHTML='<span>你贏過他</span>'+tally(S.wins[i]);
+  this.goTxt();this.total();}
+ total(){const S=this.S;
   const t=TRACKS[S.track];this.$('.sum').innerHTML=`${shield(t.sh)}<div><b>${t.n}</b>${this.hour(S.tod,S.track)[0]}${S.rain?'雨天':''}・${CARS[S.car].name.split(' ')[0]}・${MODEN[S.mode][0]}</div>`;}
 }
