@@ -1,4 +1,4 @@
-import {loadGrips} from "./cabin.js";
+import {loadGrips,roadsideDriver} from "./cabin.js";
 import {actor,mood,RivalCut} from './rival-cut.js';
 import {shower,waterLevel,Splash,crosswind} from './weather.js';
 import {Windshield,tyreWake,tunnelCover} from './fx.js';
@@ -105,7 +105,7 @@ export class Game{
  cabI(c,i){
   const L=this.lev[i],who=i?actor(this):null;
   const state=who?mood(this):null;
-  const cruise=who?state.free&&(who.id==='tsubame'||who.id==='okami'):i===0&&!!c.cruise;
+  const cruise=who?!this.S?.rain&&state.free&&(who.id==='tsubame'||who.id==='okami'):i===0&&!!c.cruise;
   const time=this.state==='grid'?this.stT:this.state==='replay'?this.pl.t-this.rec.start+3.6:99;
   const habit=i?who?.id:c.sp?.id;
   const ready=time<3.45&&time>=0&&c.spd<1&&Math.abs(c.steerA)<.1&&!this.race.net;
@@ -172,9 +172,21 @@ export class Game{
   // Jaw motion is felt at the eyes, with the sound locked to each bite.
   const jawTime=st==='grid'?this.stT:st==='replay'?this.pl.t-this.rec.start+3.6:99;
   const habit=eye===2&&!this.race.net&&C[focus].sp.id;
+  const handsFree=habit&&C[focus].spd<1&&Math.abs(C[focus].steerA)<.1;
+  if(handsFree&&habit==='okami'&&jawTime<3.1){
+   // A short downward glance keeps the near hand and flame in view.
+   const glance=sm(.48,.95,jawTime)*(1-sm(2.48,2.97,jawTime));
+   cam.q.y-=3.20*glance;
+  }
   if(habit==='okami'&&jawTime>=1.21&&jawTime<1.5&&this.previousJaw<1.21)
    this.emit('ev',{t:'lighter',w:focus});
   this.previousJaw=jawTime;
+  if(handsFree&&habit==='rusa'&&jawTime<.88){
+   const glance=sm(0,.23,jawTime)*(1-sm(.49,.88,jawTime));
+   const right=v.cars[focus].body.matrixWorld.elements;
+   cam.q.x+=right[8]*5.7*glance;cam.q.z+=right[10]*5.7*glance;
+   cam.q.y-=8.6*glance;
+  }
   if(habit==='rusa'&&jawTime>1.63&&jawTime<4.2){
    const bite=(jawTime-1.63)/.44,cycle=Math.floor(bite);
    const pulse=Math.sin((bite-cycle)*Math.PI)**4;
@@ -280,6 +292,12 @@ export class Game{
   if(v.cabin&&(drive||st==='replay')&&!cab&&!(cam.mode==='cockpit'&&(drive||this.rin)))
    v.cabin.pose({...this.cabI(C[0],0),dt:d});
   if(v.cars[0])v.cars[0].u.uWindow.value=(drive||st==='replay')&&v.cabin?v.cabin.U.uWindow.value:0;
+  for(let i=0;i<2;i++){
+   if(v.cars[i]?.id!=='okami')continue;
+   const cruising=i?C[1]&&mood(this).free:C[0].cruise;
+   roadsideDriver(v,i,C[i],(!!eye&&focus===i)||(hideDrv&&i===0),drive||st==='replay',
+     !this.S.rain&&!this.race.net&&cruising,clock,d,this.lev[i]?.h||0);
+  }
   this.rivalCut?.frame(this);
   v.frame(poses,Math.max(d,1e-4),{hands:!si,cut,mb:this.o.mb===0?0:mb,focus,lod:st==='title'?0:undefined,fullReflect:cut&&!this.o.fast,cabin:cab||cam.mode==='cockpit'&&(drive||(st==='replay'&&this.rin))?cab||this.cabI(C[st==='replay'?focus:0],st==='replay'?focus:0):null,game:st==='race'||st==='finish'||st==='coast'||st==='replay'||st==='intro'?this:null});}
 }
