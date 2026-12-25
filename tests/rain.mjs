@@ -29,3 +29,21 @@ weather.x=0
 sound.rainSound(game,true)
 assert.ok(sound.rainMix.every(l=>!l.src))
 assert.deepEqual(levels,[0,0,0,0])
+
+// The mechanical assembly and the wet-glass pass use the same sweep clock.
+import {makeWipers,wiperMotion} from '../js/fx.js'
+import * as T from '../lib/three.module.min.js'
+for(const [phase,angle] of [[0,.055],[.25,1.005],[.5,1.955],[.75,1.005],[1,.055]]){
+ const [a,lip,jitter]=wiperMotion(phase/.79)
+ assert.ok(Math.abs(a-angle)<1e-6)
+ assert.ok(Math.abs(jitter)<.005)
+ if(phase===.25||phase===.75)assert.equal(Math.sign(lip),phase===.25?1:-1)
+}
+const motion=new T.Vector3(...wiperMotion(.31))
+makeWipers()({render(mesh){
+ assert.equal(mesh.count,2)
+ assert.ok(mesh.material.uniforms.motion.value.equals(motion))
+ mesh.geometry.computeBoundingBox()
+ assert.ok(mesh.geometry.boundingBox.max.z>.05)
+ assert.ok(mesh.geometry.boundingBox.max.x<.68)
+}},null,new T.Matrix4(),motion,1)

@@ -134,14 +134,24 @@ export class Game{
   v.look(cam.p,cam.q,cam.fov,cam.roll);{const film=(st==='replay'&&!this.rin)||st==='finish'||st==='coast'||st==='result';const c=C[focus]||a;v.veg.sight(film?cam.p:null,film?{x:c.x,y:c.y+.25,z:c.z}:null);}v.fx.U.uSmokeK.value=drive?.42:1;// while driving, his smoke must not hide the road
   const U=v.post.U;
   const clock=st==='replay'?this.pl.t:this.race.time;
-  const wet=this.S.rain ? .77+.15*Math.sin(clock*.205)+.08*Math.sin(clock*.49) : 0;
+  const wet=this.S.rain ? .88+.08*Math.sin(clock*.205)+.04*Math.sin(clock*.49) : 0;
   const tunnel=this.t.kit?.tun;
-  const cover=tunnel?sm(tunnel[0],tunnel[0]+7,a.s)*(1-sm(tunnel[1]-7,tunnel[1],a.s)):0;
+  const lead=C[1-focus],driver=C[focus]||a;
+  const cover=tunnel?sm(tunnel[0],tunnel[0]+7,driver.s)*(1-sm(tunnel[1]-7,tunnel[1],driver.s)):0;
   v.sh.uRain.value=wet;
   // Accumulate travel, not elapsed time times current speed. Braking late
   // in a race must not teleport the beads up the windshield.
   const speed=C[focus]?.spd||0;
   U.runoff.value=wet?U.runoff.value+d*(.28-1.25*cl(speed/36,0,1)):0;
+  // Mist hits the windshield only when following in the other car's wake.
+  let plume=0;
+  if(wet&&lead&&v.cars[1-focus]?.g.visible){
+   const gap=lead.s-driver.s;
+   const spread=1.55+.075*gap;
+   if(gap>0&&gap<37)plume=sm(4,25,lead.spd)*(1-sm(6,37,gap))*
+    (1-sm(.3,spread,Math.abs(driver.d-lead.d)));
+  }
+  U.plume.value+=(plume-U.plume.value)*(cut?1:1-Math.exp(-d*(plume>U.plume.value?12:4)));
   U.weather.value.set(wet*(1-cover),v.time,speed,v.sh.uNight.value);
   U.printPass.value=cl((v.panels?.passInk||0)*3,0,1);
   P.lb+=(lb-P.lb)*Math.min(1,dt*7);if(cut&&lb&&P.lb<.01)P.lb=lb;U.lb.value=P.lb;U.dof.value.set(cam.dof[0],cam.dof[1],0,1);const spk=cl((a.spd-18)/32,0,1);const dr=drive?1:0;
@@ -149,7 +159,7 @@ export class Game{
   U.ca.value=.0015+P.ca+dr*spk*.0012;P.flash*=Math.exp(-dt*9);U.flash.value=P.flash;U.zone.value=P.zone;P.fade=Math.min(1,P.fade+dt*1.8);U.fade.value=P.fade*(this.fadeK??1);
   // eyes adapt inside the tunnel
   const cs=this.t?cam.p:0;const tn=this.t&&this.t.kit&&this.t.kit.tun,tin=tn?sm(tn[0]+22,tn[0]+45,a.s)*(1-sm(tn[1]-34,tn[1]-12,a.s)):0;this.ad=(this.ad||0)+((st==='race'||st==='replay'?tin:0)-(this.ad||0))*Math.min(1,dt*(tin>this.ad?1.55:3.65));U.expo.value=v.tl.expo*(1-.19*wet)*(1+this.ad*(v.todN==='day'?1.1:v.todN==='dusk'?.45:.0));v.sh.uEmis.value=Math.max(v.P.emis,this.ad*.95);
-  if(d>0&&st!=='garage'&&st!=='title')C.forEach((c,i)=>{if(v.cars[i]&&v.cars[i].g.visible)v.fx.car(i,c,v.cars[i],d,{trail:v.sh.uNight.value>.2?(c.spd>9?sm(9,24,c.spd):0)*(v.todN==='night'?.75:.2)*(drive&&i===0?0:1):0});});
+  if(d>0&&st!=='garage'&&st!=='title')C.forEach((c,i)=>{if(v.cars[i]&&v.cars[i].g.visible)v.fx.car(i,c,v.cars[i],d,{trail:!wet&&v.sh.uNight.value>.2?(c.spd>9?sm(9,24,c.spd):0)*(v.todN==='night'?.75:.2)*(drive&&i===0?0:1):0});});
   if(v.gauge&&(cam.mode==='cockpit'||eye))v.gauge.draw(a.rpm,a.spd*3.6*AR.show,a.sp.eng.red,cab&&!this.ng?0:a.gear,a.boost||0,drive?a.lamp:0,(a.lampT||0)/.95);
   // Keep the player's arm and window in phase through a change of camera.
   if(v.cabin&&(drive||st==='replay')&&!cab&&!(cam.mode==='cockpit'&&(drive||this.rin)))

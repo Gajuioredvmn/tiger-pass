@@ -102,3 +102,80 @@ export class FX{
   const K=o.trail||0;for(let s=0;s<2;s++){const tr=this.trail[i*2+s];v.set(g.tail[0]-.02,g.tail[1],(s?1:-1)*g.tail[2]).applyMatrix4(cv.body.matrixWorld);tr.h.unshift([v.x,v.y,v.z,this.t]);const keep=.10+.16*Math.min(1,c.spd/30);while(tr.h.length>this.TN||(tr.h.length>2&&this.t-tr.h[tr.h.length-1][3]>keep))tr.h.pop();const n=tr.h.length,P=tr.p.array,D=tr.d.array,Q=tr.k.array;for(let j=0;j<this.TN;j++){const a=tr.h[Math.min(j,n-1)],b=tr.h[Math.min(j+1,n-1)],f=tr.h[Math.max(0,Math.min(j-1,n-1))];const kk=j<n&&K>0?Math.max(0,1-(this.t-a[3])/keep):0;for(let u=0;u<2;u++){const q=(j*2+u);P[q*3]=a[0];P[q*3+1]=a[1];P[q*3+2]=a[2];D[q*3]=f[0]-b[0];D[q*3+1]=f[1]-b[1];D[q*3+2]=f[2]-b[2];Q[q*2]=kk;Q[q*2+1]=u?1:-1;}}tr.p.needsUpdate=tr.d.needsUpdate=tr.k.needsUpdate=true;tr.m.visible=K>0&&n>2;}this.trU.uTK.value=K;}
  update(dt){this.t+=dt;this.U.uT.value=this.t;this.trU.uT.value=this.t;this.smoke.flush();this.spark.flush();this.leaf.flush();this.flame.flush();}
 }
+
+// Both arms share one mesh. Local x runs along the blade, z is height
+// above the glass. The lip flexes independently of the metal bridge.
+export function wiperMotion(t){
+ const phase=t*.79%1,theta=phase*Math.PI*2;
+ const turn=phase%.5,velocity=Math.sin(theta);
+ const chatter=.004*Math.sin(turn*108)*Math.exp(-turn*29);
+ return [.055+.95*(1-Math.cos(theta)),Math.tanh(velocity*8),chatter];
+}
+export function makeWipers(){
+ const points=[],normals=[],parts=[];
+ function part(geo,x,y,z,shade,kind=0,tilt=0){
+  geo.rotateY(tilt).translate(x,y,z);
+  const {position,normal}=geo.attributes;
+  for(let j=0;j<geo.index.count;j++){
+   const k=geo.index.getX(j);
+   points.push(position.getX(k),position.getY(k),position.getZ(k));
+   normals.push(normal.getX(k),normal.getY(k),normal.getZ(k));
+   parts.push(shade,kind);
+  }
+  geo.dispose();
+ }
+ const bar=(x,y,z,l,w,h,s,k,r)=>part(new T.BoxGeometry(l,w,h),x,y,z,s,k,r);
+ const hub=(x,z,r,h,s,k)=>part(new T.CylinderGeometry(r,r,h,12).rotateX(Math.PI/2),x,0,z,s,k);
+ hub(0,.019,.031,.035,.22);
+ hub(0,.04,.015,.009,.74);
+ bar(.067,0,.031,.115,.036,.025,.23);
+ bar(.247,0,.041,.287,.019,.014,.39,0,-.065);
+ bar(.389,0,.045,.064,.036,.032,.24,1);
+ for(const side of [-1,1]){
+  bar(.389,side*.018,.043,.043,.004,.017,.86,1);
+  bar(.245,side*.009,.044,.272,.003,.004,.93,0,-.065);
+ }
+ hub(.389,.064,.009,.006,.93,1);
+ for(const side of [-1,1]){
+  bar(.389+side*.097,0,.032,.205,.018,.011,.48,1,side*.115);
+  bar(.389+side*.19,0,.02,.028,.026,.019,.27,1);
+ }
+ bar(.389,0,.014,.57,.023,.013,.19,1);
+ bar(.389,0,.021,.558,.006,.002,.64,1);
+ bar(.389,0,.005,.575,.009,.01,.055,2);
+ const geo=new T.BufferGeometry();
+ for(const [key,arr,n] of [['position',points,3],['normal',normals,3],['part',parts,2]])
+  geo.setAttribute(key,new T.Float32BufferAttribute(arr,n));
+ const uniforms={cab:{value:new T.Matrix4()},motion:{value:new T.Vector3()},night:{value:0}};
+ const mat=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms,side:T.DoubleSide,
+  vertexShader:`precision highp float;
+   uniform mat4 projectionMatrix,viewMatrix,cab;
+   uniform vec3 motion;
+   in vec3 position,normal;in vec2 part;out vec3 N;out float metal,depth;
+   void main(){
+    float a=motion.x+step(.5,part.y)*motion.z;
+    mat2 spin=mat2(cos(a),sin(a),-sin(a),cos(a));
+    vec3 p=position;
+    if(part.y>1.5)p.y-=motion.y*(.01-p.z)*.56;
+    vec2 glass=spin*p.xy+vec2(-.264+.644*float(gl_InstanceID),-.022);
+    mat3 slope=mat3(1.,0.,0.,0.,.5855,.8107,0.,.8107,-.5855);
+    vec3 q=vec3(0.,-.185,-1.04)+slope*vec3(glass,p.z);
+    vec4 v=viewMatrix*cab*vec4(q,1.);
+    N=slope*vec3(spin*normal.xy,normal.z);metal=part.x;depth=-v.z;
+    gl_Position=projectionMatrix*v;
+   }`,
+  fragmentShader:`precision highp float;
+   uniform float night;in vec3 N;in float metal,depth;out vec4 color;
+   void main(){
+    float lit=.027+.16*max(N.y,0.)+.083*abs(N.x)+.19*smoothstep(.57,.9,metal);
+    float rim=pow(max(0.,dot(N,normalize(vec3(.29,.77,.57)))),14.);
+    vec3 c=vec3(.004,.005,.006)+vec3(.76,.87,1.)*metal*(lit+.37*rim)*(1.-.39*night);
+    color=vec4(c,-1./depth);
+   }`});
+ const mesh=new T.InstancedMesh(geo,mat,2);
+ mesh.frustumCulled=false;
+ return (renderer,cam,cab,motion,night)=>{
+  uniforms.cab.value.copy(cab);uniforms.motion.value.copy(motion);uniforms.night.value=night;
+  renderer.render(mesh,cam);
+ };
+}
