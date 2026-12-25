@@ -8,8 +8,8 @@ export class Post{
   this.down=Q(`uniform sampler2D t;uniform vec2 px;uniform float th;vec3 S(vec2 u){vec3 c=min(max(texture(t,u).rgb,0.),vec3(40.));return c;}void main(){vec3 a=S(vU+px*vec2(-1,-1)),b=S(vU+px*vec2(1,-1)),c=S(vU+px*vec2(-1,1)),d=S(vU+px*vec2(1,1)),e=S(vU);
    if(th>0.){vec4 w=1./(1.+vec4(max(a.r,max(a.g,a.b)),max(b.r,max(b.g,b.b)),max(c.r,max(c.g,c.b)),max(d.r,max(d.g,d.b))));vec3 s=(a*w.x+b*w.y+c*w.z+d*w.w)/dot(w,vec4(1.));float l=max(s.r,max(s.g,s.b));s*=smoothstep(th*.35,th*1.6,l);o=vec4(s,1.);}else o=vec4((a+b+c+d)*.2+e*.2,1.);}`,{t:{value:null},px:{value:new T.Vector2()},th:{value:0}});
   this.up=Q(`uniform sampler2D t,b;uniform vec2 px;uniform float k;void main(){vec3 s=texture(t,vU+px*vec2(-1,0)).rgb*2.+texture(t,vU+px*vec2(1,0)).rgb*2.+texture(t,vU+px*vec2(0,1)).rgb*2.+texture(t,vU+px*vec2(0,-1)).rgb*2.+texture(t,vU+px*vec2(-1,-1)).rgb+texture(t,vU+px*vec2(1,-1)).rgb+texture(t,vU+px*vec2(-1,1)).rgb+texture(t,vU+px*vec2(1,1)).rgb;o=vec4(texture(b,vU).rgb+s/12.*k,1.);}`,{t:{value:null},b:{value:null},px:{value:new T.Vector2()},k:{value:1}});
-  this.U={sprayHit:{value:new T.Vector3()},runoffCars:{value:new T.Vector4()},sideFlow:{value:0},beadMap:{value:null},caps:{value:null},motor:{value:new T.Vector4()},waterMap:{value:null},lightning:{value:0},plume:{value:0},wiper:{value:new T.Vector3()},shell0:{value:new T.Matrix4()},shell1:{value:new T.Matrix4()},windowDrop:{value:0},runoff:{value:0},weather:{value:new T.Vector4()},cabInv:{value:new T.Matrix4()},inside:{value:0},printPass:{value:0},tN:{value:null},ttl:{value:new T.Vector4(0,0,0,0)},tS:{value:null},tB:{value:null},tP:{value:null},px:{value:new T.Vector2()},ink:{value:0},shp:{value:.66},expo:{value:1},bl:{value:.06},iPV:{value:new T.Matrix4()},pPV:{value:new T.Matrix4()},cam:{value:new T.Vector3()},camF:{value:new T.Vector3()},mb:{value:0},dof:{value:new T.Vector4(0,10,.0,0)},tm:{value:0},sat:{value:1},con:{value:1},lift:{value:new T.Vector3()},tint:{value:new T.Vector3(1,1,1)},vig:{value:.35},ca:{value:0},grain:{value:.03},fade:{value:1},lb:{value:0},asp:{value:1.8},zone:{value:0},sunS:{value:new T.Vector4()},sunC:{value:new T.Vector3()},pnl:{value:new T.Vector4(0,0,0,0)},pnlS:{value:0},flash:{value:0}};
-  this.fin=Q(`uniform sampler2D tS,tB,tP;uniform vec2 px;uniform float ink,shp,expo,bl,mb,tm,sat,con,vig,ca,grain,fade,lb,asp,zone,pnlS,flash;uniform mat4 iPV,pPV;uniform vec3 cam,camF,lift,tint,sunC;uniform mat4 cabInv,shell0,shell1;uniform vec4 motor;uniform sampler2D waterMap,caps,beadMap;uniform float sideFlow;uniform vec4 runoffCars;uniform vec3 sprayHit;uniform float lightning;uniform vec3 wiper;uniform float plume,windowDrop;uniform float runoff,inside,printPass;uniform vec4 weather;uniform vec4 dof,sunS,pnl,ttl;uniform sampler2D tN;
+  this.U={exposure:{value:0},sprayHit:{value:new T.Vector3()},runoffCars:{value:new T.Vector4()},sideFlow:{value:0},beadMap:{value:null},caps:{value:null},motor:{value:new T.Vector4()},waterMap:{value:null},lightning:{value:0},plume:{value:0},wiper:{value:new T.Vector3()},shell0:{value:new T.Matrix4()},shell1:{value:new T.Matrix4()},windowDrop:{value:0},runoff:{value:0},weather:{value:new T.Vector4()},cabInv:{value:new T.Matrix4()},inside:{value:0},printPass:{value:0},tN:{value:null},ttl:{value:new T.Vector4(0,0,0,0)},tS:{value:null},tB:{value:null},tP:{value:null},px:{value:new T.Vector2()},ink:{value:0},shp:{value:.66},expo:{value:1},bl:{value:.06},iPV:{value:new T.Matrix4()},pPV:{value:new T.Matrix4()},cam:{value:new T.Vector3()},camF:{value:new T.Vector3()},mb:{value:0},dof:{value:new T.Vector4(0,10,.0,0)},tm:{value:0},sat:{value:1},con:{value:1},lift:{value:new T.Vector3()},tint:{value:new T.Vector3(1,1,1)},vig:{value:.35},ca:{value:0},grain:{value:.03},fade:{value:1},lb:{value:0},asp:{value:1.8},zone:{value:0},sunS:{value:new T.Vector4()},sunC:{value:new T.Vector3()},pnl:{value:new T.Vector4(0,0,0,0)},pnlS:{value:0},flash:{value:0}};
+  this.fin=Q(`uniform sampler2D tS,tB,tP;uniform vec2 px;uniform float ink,shp,expo,bl,mb,tm,sat,con,vig,ca,grain,fade,lb,asp,zone,pnlS,flash;uniform mat4 iPV,pPV;uniform vec3 cam,camF,lift,tint,sunC;uniform mat4 cabInv,shell0,shell1;uniform vec4 motor;uniform sampler2D waterMap,caps,beadMap;uniform float sideFlow;uniform vec4 runoffCars;uniform float exposure;uniform vec3 sprayHit;uniform float lightning;uniform vec3 wiper;uniform float plume,windowDrop;uniform float runoff,inside,printPass;uniform vec4 weather;uniform vec4 dof,sunS,pnl,ttl;uniform sampler2D tN;
    float hs(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
    // Separate clocks per patch of glass. The birth time compared to the
    // last blade crossing prevents old beads fading back into a clean pane.
@@ -21,7 +21,9 @@ export class Post{
     float cycle=mix(.39,1.06,rnd.y);
     float clock=weather.y/cycle+rnd.x;
     float age=fract(clock)*cycle;
-    if(age>sinceBlade)return c;
+    // The repeating noise clock also runs under cover. Reject any
+    // drop whose birth preceded the exit, including on side glass.
+    if(age>min(sinceBlade,exposure))return c;
     vec3 seed=fract(rnd*vec3(47.1,19.4,71.3)+floor(clock)*vec3(.618,.414,.754));
     vec2 p=fract(grid)-.5+(seed.xy-.5)*.48;
     float size=mix(.085,.204,seed.z*seed.z);
@@ -148,7 +150,10 @@ export class Post{
      slope*=inversesqrt(.18+dot(slope,slope));
     }
     float beadWet=motor.w*smoothstep(.10,.55,sinceBlade)*smoothstep(.03,.64,water.r);
-    float cover=max(smoothstep(.02,.36,height),smoothstep(.02,.18,cap.b))*beadWet;
+    // Show actual impacts first. Let the larger caps fill in from
+    // their centres at different times, instead of revealing a full map.
+    float threshold=.02+.90*(1.-smoothstep(.18,1.26,exposure));
+    float cover=max(smoothstep(.02,.36,height),smoothstep(threshold,threshold+.16,cap.b))*beadWet;
     vec2 waves=drift*vec2(66.,30.);
     vec2 bend=sin(waves+1.9*sin(waves.yx*.72)+sin(waves*2.73));
     float film=smoothstep(.17,.90,water.r)*smoothstep(.28,.69,sinceBlade);

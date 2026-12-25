@@ -1,4 +1,4 @@
-import {Windshield,tyreWake} from './fx.js';
+import {Windshield,tyreWake,tunnelCover} from './fx.js';
 // Game flow: title -> garage -> intro film -> battle -> finish -> result -> replay
 import {View,poseOf} from './view.js';import {Race,MODES,DT} from './race.js';import {Line,LEVELS} from './ai.js';import {Cams,Director,SHOTS,trackside,local,lerp3,FP,SEAT,EYE} from './cam.js';import {CARS,PAINTS,WHEELS,TUNE,TUNE_DEF,buildSpec,stats,AR} from './cars.js';import {Car,wrap} from './sim.js';import {Recorder,Player} from './replay.js';import {TRACKS} from './tracks.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};const ease=t=>t*t*(3-2*t);
@@ -151,7 +151,7 @@ export class Game{
     +.20*sm(6,10,storm)*(1-sm(16,21,storm))+.62*sm(30,32,storm)*(1-sm(33,37,storm)) : 0;
   const tunnel=this.t.kit?.tun;
   const lead=C[1-focus],driver=C[focus]||a;
-  const cover=tunnel?sm(tunnel[0],tunnel[0]+7,driver.s)*(1-sm(tunnel[1]-7,tunnel[1],driver.s)):0;
+  const cover=tunnelCover(tunnel,driver.s);
   v.sh.uRain.value=wet;
   // Accumulate travel, not elapsed time times current speed. Braking late
   // in a race must not teleport the beads up the windshield.
@@ -170,10 +170,11 @@ export class Game{
    glass.update(d,rain,speed,U.plume.value,-((driver.ay||yaw*speed)/11+(driver.beta||0)*1.3),braking,eye===2,lead?cl((lead.d-driver.d)*.66,-1,1):0);
   }else if(glass.rate||glass.load[255]){
    glass.beads.spray(0,0,0);glass.beads.drops.length=0;glass.beads.pixels.fill(0);glass.beads.map.needsUpdate=true;
-   glass.load.fill(0);glass.age.fill(0);glass.wash.fill(0);glass.rate=glass.cycle=glass.flow=0;
+   glass.load.fill(0);glass.age.fill(0);glass.wash.fill(0);glass.exposure=glass.rate=glass.cycle=glass.flow=0;
   }
   const hit=glass.beads.hit;
   U.sprayHit.value.set(hit?.pan||0,hit?.power||0,hit?.age??1);
+  U.exposure.value=glass.exposure;
   U.waterMap.value=glass.map;
   U.beadMap.value=glass.beads.map;
   // Positive local Z is toward the rear of the car.

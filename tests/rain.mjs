@@ -234,3 +234,30 @@ for(const hz of [15,30,60,120]){
  for(let j=0;j<hz;j++)glass.update(1/hz,1,34,0,0,0,false)
  assert.ok(glass.wash.every(v=>v===0))
 }
+
+// A long dry drive must not give procedural drops a head start at the exit.
+import {tunnelCover} from '../js/fx.js'
+assert.equal(tunnelCover(null,100),0)
+for(const hz of [15,30,60,120]){
+ const pane=new Windshield(),tunnel=[1690,1996]
+ const dt=1/hz
+ for(let i=0;i<2*hz;i++)pane.update(dt,1,25,0,0)
+ assert.ok(pane.load[255]>0)
+ pane.update(dt,0,25,0,0)
+ assert.ok(pane.load[255]>0) // existing water drains instead of blinking off
+ for(let i=0;i<5*hz;i++)pane.update(dt,0,25,0,0)
+ for(const s of [1989,1993,1995.99,1996]){
+  const rain=1-tunnelCover(tunnel,s)
+  assert.equal(rain,0)
+  pane.update(dt,rain,25,0,0)
+  assert.equal(pane.exposure,0)
+  assert.equal(pane.beads.drops.length,0)
+ }
+ assert.equal(tunnelCover(tunnel,1997.5),.5)
+ assert.equal(tunnelCover(tunnel,1999),0)
+ pane.update(dt,1,25,0,0)
+ assert.equal(pane.exposure,dt)
+ assert.ok(pane.load[255]<.13)
+ for(let i=1;i<2*hz;i++)pane.update(dt,1,25,0,0)
+ assert.ok(pane.exposure>1.9 && pane.beads.drops.length>0)
+}

@@ -384,6 +384,14 @@ export class RainDrops{
  }
 }
 
+// Travel under the roof cannot count as rain exposure. Start at the
+// portal, with a short spatial ramp for the nose-to-glass distance.
+export function tunnelCover(tunnel,s){
+ if(!tunnel||s<=tunnel[0]||s>=tunnel[1]+3)return 0;
+ const t=Math.min(1,(s-tunnel[0])/7,(tunnel[1]+3-s)/3);
+ return t*t*(3-2*t);
+}
+
 export class Windshield{
  constructor(){
   this.beads=new RainDrops();this.elapsed=0;
@@ -396,10 +404,12 @@ export class Windshield{
   // Blue stores tyre spray independently of the ordinary rain channel,
   // which is often saturated at both short and long following distances.
   this.wash=new Float32Array(256);
-  this.cycle=0;this.rate=0;this.dryTime=0;this.flow=0;
+  this.cycle=0;this.rate=0;this.dryTime=0;this.flow=0;this.exposure=0;
  }
  update(dt,rain,speed,plume,lateral,brake=0,inside=true,bias=0){
   const target=.39+.55*rain+.11*plume;
+  // Only new impacts use this clock. Existing films drain normally.
+  this.exposure=rain>0?Math.min(2,this.exposure+dt):0;
   this.dryTime=rain>0?0:this.dryTime+dt;
   const park=this.dryTime>.68;
   if(!this.rate&&!park)this.rate=target;
