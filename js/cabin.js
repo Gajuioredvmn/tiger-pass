@@ -73,6 +73,11 @@ void main(){float padLight=0.;vec3 p=position.xyz*sc,n=aN.xyz;if(mk>.5){p=mix(p,
   p=wrist+delta;
  }
  vec4 c=modelMatrix*vec4(p,1.);
+ if(mk<0.){
+   vec3 fixedPoint=modelMatrix[3].xyz+p;
+   c.xyz=mix(c.xyz,fixedPoint,-aN.w);
+   n=mix(n,transpose(mat3(modelMatrix))*n,-aN.w);
+ }
  if(mk>.5){
    // Nearest point on the tilted rim centreline. Keep the skin outside
    // the 14–16 mm leather cross section, including during the handoff.
@@ -124,7 +129,7 @@ in vec3 vN,vC,vP,vL;in vec2 vU;in float vAo;flat in float vG;flat in int vM;
 float box1(float x,float a,float b,float e){return smoothstep(a-e,a+e,x)*(1.-smoothstep(b-e,b+e,x));}
 // where does the sun get in? follow the ray back through the windscreen, the side windows and out
 float gate(vec3 P){vec3 L=uSunL;float g=0.;{vec3 e1=uT0-uB0,e2=uB1-uB0;vec3 n=normalize(cross(e1,e2));float d=dot(L,n);if(abs(d)>.02){float t=dot(uB0-P,n)/d;if(t>.0){vec3 q=P+L*t;float v=(q.y-uB0.y)/(uB1.y-uB0.y);float x0=mix(uB0.x,uB1.x,v)+.03,x1=mix(uT0.x,uT1.x,v)-.03;g=max(g,box1(v,.05,.93,.012)*box1(q.x,x0,x1,.008));}}}
- for(int i=0;i<2;i++){float X=i==0?-.545:1.085;if(abs(L.x)>.02){float t=(X-P.x)/L.x;if(t>0.){vec3 q=P+L*t;float zf=mix(-.98,-.42,sat((q.y+.18)/.36));g=max(g,box1(q.y,-.150,.180,.008)*box1(q.z,zf+.05,.34,.012));}}}return g;}
+ for(int i=0;i<2;i++){float X=i==0?-.545:1.085;if(abs(L.x)>.02){float t=(X-P.x)/L.x;if(t>0.){vec3 q=P+L*t;float zf=mix(-1.045,-.63,sat((q.y+.18)/.41));g=max(g,box1(q.y,-.150,.180,.008)*box1(q.z,zf+.05,.34,.012));}}}return g;}
 vec3 env(vec3 r,float l){vec3 c=textureLod(uEnv,r,l*uMip).rgb;float m=max(c.r,max(c.g,c.b));return c*(min(m,mix(8.,3.,uNight))/max(m,.001));}
 void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_FrontFacing)N=-N;vec3 a=vC;float g=vG,ao=vAo*vAo*.55+vAo*.45;vec3 em=vec3(0.),sp=vec3(.04);float ro=mix(.85,.12,g);float inside=1.;
  // Cabin-space pebbling stays attached to the dashboard. On the steering
@@ -186,9 +191,29 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
  }
  else if(vM==11){
    vec4 mark=texture(uFace,vU);
-   a=mix(a,mark.rgb,mark.a);
-   ro=.19;sp=vec3(.062);
-   em+=mark.rgb*mark.a*mix(.34,.08,uNight);
+   float cut=mark.a;
+   float brushed=.94+.12*vns(vU*vec2(9.,190.));
+   a=mix(a*brushed,vec3(.007),cut);
+   ro=mix(.31,.64,cut);sp=mix(vec3(.34),vec3(.015),cut);
+   em+=vec3(.46,.44,.41)*brushed*(1.-cut)*mix(1.,.15,uNight);
+ }
+ else if(vM==12||vM==13){
+   bool grip=vM==13;
+   vec2 grainUV=(vL.xy+vL.z*vec2(.4,.74))*850.;
+   vec2 grain=vec2(vns(grainUV),vns(grainUV+23.))-.5;
+   N=normalize(N+transpose(uInv)*vec3(grain,grain.x-grain.y)*.19*detail);
+   float pitch=fract(vU.x);
+   float seam=abs(vU.y)-(grip?15.:4.);
+   float stitch=abs(seam+(grip?2.8:.34)*(pitch-.5));
+   float thread=(1.-smoothstep(.32,.79,stitch))*smoothstep(.04,.21,pitch)*(1.-smoothstep(.81,.96,pitch));
+   float trench=1.-smoothstep(.38,1.65,abs(seam));
+   a*=1.+.4*grain.x*detail-.58*trench;
+   a=mix(a,vec3(.66,.61,.53),thread*detail);
+   ro=.48+.13*grain.y*detail;
+   sp=vec3(.048);
+   float sheen=pow(sat(dot(N,transpose(uInv)*normalize(vec3(-.6,.8,.22)))),5.);
+   em+=vec3(.095,.092,.097)*sheen*ao*(1.-.8*uNight);
+
  }
  else if(vM==3){
    float weave=sin((vL.x+vL.y)*1250.)*sin((vL.x-vL.y+vL.z)*1120.);
@@ -241,40 +266,68 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
    c+=a*vec3(.48,.12,.035)*uNight*ao*sat(-vP.z);
  }
  c+=em;if(inside<.5){c+=beams(vW,N,V,a,.5);c=fogC(c,vW);}oC=vec4(min(max(c,0.),vec3(40.)),-1./vZ);}`;
-// One draw for the bent steel stem, lock rings, stitched grip and enamel cap.
+// One draw for the gaiter, lock rings, stitched grip and silver cap.
 // Profiles are (radius, height) in mm. The crown stays centred in the palm.
 function makeShifter(mesh,knob){
  const pos=[],norm=[],col=[],uv=[],idx=[];
- function turn(profile,mat,rgb,gloss,stem=false){
+ function turn(profile,mat,rgb,gloss){
   const base=pos.length/4;
   const section=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),48);
   const {position:p,normal:n}=section.attributes;
   for(let i=0;i<p.count;i++){
    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
-   const lift=stem?y*.001:knob.y+y*.001;
-   const t=stem?Math.max(0,Math.min(1,(lift-.13)/.21)):1;
-   const slope=t>0&&t<1?(knob.z*n.getZ(i)+knob.x*n.getX(i))/.21:0;
-   const N=new T.Vector3(n.getX(i),n.getY(i)-slope,n.getZ(i)).normalize();
-   pos.push(x*.001+t*knob.x,lift,z*.001+t*knob.z,stem?211:249);
-   norm.push(N.x,N.y,N.z,0);col.push(...rgb,gloss*16+mat);
+   pos.push(x*.001+knob.x,knob.y+y*.001,z*.001+knob.z,249);
+   norm.push(n.getX(i),n.getY(i),n.getZ(i),0);col.push(...rgb,gloss*16+mat);
    if(mat===11)uv.push(.5+x/33,.5-z/33);
-   else uv.push(y/4,.4+(Math.abs(x)-12)/23);
+   else uv.push(y/4,x);
   }
   for(const i of section.index.array)idx.push(base+i);
   section.dispose();
  }
- turn([[7,48],[7,129],[7,131],[7,339],[7,341],[7,372]],1,[177,187,195],13,true);
- turn([[7,-43],[11,-42],[12,-41],[12,-39],[10,-38],[10,-37],[12,-36],[12,-31],[14,-29],[14,-25]],1,[196,200,207],13);
- turn([[12,-29],[15,-28],[16,-24],[19,-20],[23,-15],[26,-8],[27,-2],[27,4],[26,10],[24,15],[21,19],[18,21],[16,21]],2,[52,47,46],8);
+ turn([[12,-55],[16,-54],[17,-52],[17,-50],[16,-49],[15,-48],[15,-47],[14,-46],[13,-31],[14,-29],[14,-25]],1,[185,187,194],13);
+ turn([[12,-29],[15,-28],[16,-24],[19,-20],[23,-15],[26,-8],[27,-2],[27,4],[26,10],[24,15],[21,19],[18,21],[16,21]],13,[43,41,43],8);
  turn([[18,20],[18.5,21],[18,22],[17,22.5],[16,22],[16,21]],1,[211,211,208],14);
- turn([[16.5,21],[16.5,22],[14,22.6],[9,23.1],[0,23.4]],11,[24,23,24],12);
+ turn([[16.5,21],[16.5,22],[14,22.6],[9,23.1],[0,23.4]],11,[214,211,202],12);
+ // Sew the gaiter to a rounded rectangular bezel. Each row carries its
+ // attachment weight in aN.w (-1 fixed to the console, 0 on the collar).
+ function ring(rows,metal){
+  const base=pos.length/4,steps=80;
+  const point=(i,j)=>{
+   const [r,h,t]=rows[j],a=i*2*Math.PI/steps;
+   const x=Math.sin(a),z=Math.cos(a),sq=Math.pow(x**4+z**4,-.19);
+   const wave=Math.sin(5*a+4*t)+.48*Math.sin(8*a-5*t)+.23*Math.cos(13*a+6*t);
+   const fold=metal?0:Math.sin(Math.PI*t)*wave;
+   const w=(r+10*fold)*(sq+(1-sq)*t);
+   return new T.Vector3(knob.x+x*w*.001,knob.y+(h+6*fold)*.001,knob.z+z*w*(1.16-.16*t)*.001);
+  };
+  for(let j=0;j<rows.length;j++)for(let i=0;i<steps;i++){
+   const [,h,t]=rows[j],p=point(i,j);
+   const tangent=point(i+1,j).sub(point(i-1,j));
+   const up=point(i,Math.min(j+1,rows.length-1)).sub(point(i,Math.max(0,j-1)));
+   const N=tangent.cross(up).normalize();
+   pos.push(p.x,p.y,p.z,metal?226:180+62*t);
+   norm.push(N.x,N.y,N.z,t-1);
+   if(metal)col.push(186,188,194,193);
+   else col.push(49,48,52,124);
+   uv.push(h/4,(p.x-knob.x)*1000);
+   if(j){
+    const a=base+j*steps+i,b=base+j*steps+(i+1)%steps;
+    idx.push(a-steps,b-steps,a,a,b-steps,b);
+   }
+  }
+ }
+ ring([[106,-190,0],[106,-148,0],[104,-144,0],[99,-142,0],[89,-142,0],[87,-144,0],[86,-153,0]],true);
+ ring([[87,-152,0],[85,-144,.025],[81,-139,.055],[75,-140,.10],[70,-147,.15],
+       [65,-146,.2],[60,-136,.26],[54,-124,.34],[48,-117,.42],[43,-113,.5],
+       [38,-102,.6],[32,-91,.69],[26,-78,.8],[20,-66,.91],[16,-56,1],[12,-51,1]],false);
+
  const g=mesh.geometry;
  for(const [name,data,size] of [['position',pos,4],['aN',norm,4],['aU',uv,2]])
   g.setAttribute(name,new T.Float32BufferAttribute(data,size));
  g.setAttribute('aC',new T.Uint8BufferAttribute(col,4,true));
  g.setIndex(idx);
  const U=mesh.material.uniforms;
- U.sc.value=U.us.value=1;
+ U.sc.value=U.us.value=1;U.mk.value=-1;
  if(typeof document==='undefined')return;
  const c=document.createElement('canvas');c.width=c.height=256;
  const ctx=c.getContext('2d');
@@ -283,7 +336,7 @@ function makeShifter(mesh,knob){
  for(const x of [62,128,194]){ctx.moveTo(x,95);ctx.lineTo(x,161)}
  ctx.stroke();ctx.font='bold 44px sans-serif';ctx.textAlign='center';
  for(const [i,digit] of [...'13524R'].entries()){
-  ctx.fillStyle=digit==='R'?'#ff3010':'white';
+  ctx.fillStyle='white';
   ctx.fillText(digit,62+i%3*66,i<3?81:207);
  }
  // Reuse the dial sampler slot on this mesh only.
@@ -303,7 +356,9 @@ function cabinGlass(W,uniforms){
   indices.push(i,i+1,i+2,i,i+2,i+3);
  }
  pane(W.B0,W.T0,W.T1,W.B1);
- for(const x of [-.545,1.085])pane([x,-.16,-.98],[x,-.16,.36],[x,.19,.36],[x,.19,-.42]);
+ // Carry each leading edge under the A-pillar, including the upper
+ // corner seen obliquely when the driver leans toward the window.
+ for(const x of [-.545,1.085])pane([x,-.18,-1.045],[x,-.18,.36],[x,.23,.36],[x,.23,-.63]);
  const geo=new T.BufferGeometry();
  for(const [key,data,size] of [['position',points,3],['normal',normals,3],['uv',uv,2]])
   geo.setAttribute(key,new T.Float32BufferAttribute(data,size));
@@ -369,7 +424,7 @@ function cabinGlass(W,uniforms){
     ink+=min(uSunCol,vec3(3.))*day*(.11*flare+.14*scratch*light*shoulder);
     // Ceramic frit fades from a solid gasket to dots along the perimeter.
     vec2 dots=fract(point.xy*vec2(129.,149.)+point.z*vec2(133.,0.))-.5;
-    float frit=(1.-smoothstep(.014,.047,d))*(1.-smoothstep(.18,.40,length(dots)));
+    float frit=(1.-side)*(1.-smoothstep(.014,.047,d))*(1.-smoothstep(.18,.40,length(dots)));
     ink*=1.-.70*frit;
     float opacity=.071+.14*grazing+.31*band+.40*seal+.035*shoulder+front*vent*.09;
     oC=vec4(ink,mix(min(.96,opacity+.085*bevel+.024*side),.94,.76*frit));
