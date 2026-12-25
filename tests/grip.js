@@ -35,9 +35,13 @@ const ix=k.p.handL.geometry.index.array,local=new Float32Array(data.length),spre
 const tr={k:[],at:(_,s)=>s>=23?.03:0}
 let rested=false,caught=false,crossed=false
 let tapped=0,peak=0,seat=Infinity
-for(let i=-60;i<255;i++){
+let contacts=0,filterClearance=1
+for(let i=-240;i<255;i++){
  const t=i/30
- if(i<0){
+ if(i < -60){
+  const road=Math.max(0,(i+215)*1.45/60)
+  k.pose({dt:1/60,driveTime:14,habit:'okami',steer:.46*Math.sin(3*t),road,gesture:road||null,car:{spd:22,beta:0},ax:0,ay:0,a:0,b:0})
+ }else if(i<0){
   k.pose({dt:1/60,driveTime:4.9+i/60,steer:0,car:{spd:22,beta:0},ax:0,ay:0,a:0,b:0})
  }else if(i>=180){
   const steer=i<212?0:i<232?2:-2
@@ -60,7 +64,7 @@ for(let i=-60;i<255;i++){
   gl.endTransformFeedback()
   gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER,0,data)
   const m=k.U.rimInv.value.elements
-  const tapping=i<0&&h===k.p.handR
+  const tapping=i>=-60&&i<0&&h===k.p.handR
   let tip=Infinity
   for(let j=0;j<data.length;j+=3){
    let q=n=>m[n]*data[j]+m[n+4]*data[j+1]+m[n+8]*data[j+2]+m[n+12]
@@ -69,6 +73,29 @@ for(let i=-60;i<255;i++){
    if(tapping&&spread[4*v+1]*sc>.015&&spread[4*v+2]*sc<-.076)tip=Math.min(tip,d)
    if(!(d>.01749))bad++
    min=Math.min(min,d);total++
+  }
+  if(i < -60&&h===k.p.handL){
+   const stick=k.props.stick.matrix.elements
+   const gap=[1,1]
+   for(let j=0;j<data.length;j+=3){
+    const x=data[j]-stick[12],y=data[j+1]-stick[13],z=data[j+2]-stick[14]
+    const d=x*stick[0]+y*stick[1]+z*stick[2]
+    if(d<-.024||d>.068)continue
+    const finger=+(spread[j/3*4+1]*sc>.012)
+    gap[finger]=Math.min(gap[finger],Math.sqrt(x*x+y*y+z*z-d*d))
+   }
+   const axis=k.U.rimInv.value.clone().multiply(k.props.stick.matrix).elements
+   let clearance=1
+   for(let d=-.024;d<=.068;d+=.001){
+    const q=n=>axis[n+12]+d*axis[n]
+    clearance=Math.min(clearance,Math.hypot(Math.hypot(q(0),q(1))-k.h.RR,q(2)))
+   }
+   // Radius of the paper is 4.0–4.3 mm. Check both pads after the
+   // shader's rim correction, including while moving to the mouth.
+   if(!k.props.stick.visible||gap.some(d=>!(d>.0038&&d<.0048)))throw Error('lost pinch '+i+' '+gap)
+   if(!(clearance>.021))throw Error('filter in rim '+i)
+   filterClearance=Math.min(filterClearance,clearance)
+   contacts++
   }
   if(tapping){
    if(h.material.uniforms.uFlex.value.z>.65)peak=Math.max(peak,tip)
@@ -93,7 +120,7 @@ for(let i=-60;i<255;i++){
   }
  }
 }
-const report={tapped,peak,seat,thumbTotal,thumbMin,thumbBad,worst,min,total,bad,rested,caught,crossed,phase:k.phase,error:gl.getError()}
-if(tapped!==2||!(peak>seat+.008&&peak<.085)||!thumbTotal||thumbBad||bad||report.error||!rested||!caught||!crossed||k.phase!==-2)throw Error(JSON.stringify(report))
+const report={contacts,filterClearance,tapped,peak,seat,thumbTotal,thumbMin,thumbBad,worst,min,total,bad,rested,caught,crossed,phase:k.phase,error:gl.getError()}
+if(contacts!==180||tapped!==2||!(peak>seat+.008&&peak<.085)||!thumbTotal||thumbBad||bad||report.error||!rested||!caught||!crossed||k.phase!==-2)throw Error(JSON.stringify(report))
 return report
 }

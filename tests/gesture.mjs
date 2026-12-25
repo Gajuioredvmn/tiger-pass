@@ -135,7 +135,7 @@ for(const id of ['okami','rusa'])for(const fps of [30,60,120]){
    assert.ok(gap>-.85&&gap<.6,'finger or palm contact '+g.stT+' '+gap+' mm')
    pinched++
   }
-  if(props.stick.visible){
+  if(props.stick.visible&&g.stT<3.01){
    const filter=new Vector3(-.024,0,0).applyMatrix4(props.stick.matrix)
    const distance=pos(props.stick).distanceTo(pos(props.smoker))
    assert.ok(props.smoker.matrix.elements[10]>.56)
@@ -179,7 +179,8 @@ for(const id of ['okami','rusa'])for(const fps of [30,60,120]){
    burning++
   }
   if(g.stT>3.3){
-   assert.ok(!Object.values(props).some(m=>m.visible))
+   assert.equal(props.stick.visible,id==="okami")
+   assert.ok(!Object.values(props).some(m=>m.visible&&m!==props.stick&&m!==props.trail))
    for(const h of [cabin.p.handL,cabin.p.handR]){
     const v=pos(h).applyMatrix4(cabin.U.rimInv.value)
     assert.ok(Math.abs(Math.hypot(v.x,v.y)-pk.h.RR)<.0001)
@@ -271,7 +272,8 @@ for(const fps of [30,60,120]){
     assert.ok(!props.lighter?.visible&&!props.flame.visible&&!hidden('R'))
     if(props.stick.visible){
      assert.ok(props.stick.material.transparent&&props.moving.value===1)
-     assert.equal(props.smoker.material.uniforms.handTone,cabin.p.handL.material.uniforms.handTone)
+     assert.ok(!props.smoker?.visible&&!hidden('L')&&cabin.p.handL.material.uniforms.pinch.value===1)
+     assert.deepEqual(cabin.p.handR.material.uniforms.handTone.value,cabin.p.handL.material.uniforms.handTone.value)
     }
     if(props.breath.visible)at('exhale')
    }else if(phase<0){
