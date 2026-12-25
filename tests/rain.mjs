@@ -91,3 +91,16 @@ assert.deepEqual(wetSound.rainMix.map(l=>!!l.src),[false,false,false,true,false,
 U.motor.value.y=0
 wetSound.rainSound(game,true)
 assert.ok(wetSound.rainMix.every(l=>!l.src))
+
+// A loaded motor and a moving rubber lip have opposite gain envelopes.
+const mix=[]
+wetSound.rainMix.forEach((layer,i)=>{
+ layer.gain.gain.setTargetAtTime=v=>{mix[i]=v}
+})
+weather.x=1
+U.motor.value={x:2,y:.94}
+wetSound.rainSound(game,true)
+const reversal=mix.slice()
+U.motor.value.x=2.25
+wetSound.rainSound(game,true)
+assert.ok(mix[3]>reversal[3] && mix[5]<reversal[5])

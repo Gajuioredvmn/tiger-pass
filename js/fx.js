@@ -142,8 +142,17 @@ export function makeWipers(){
   bar(.389+side*.097,0,.032,.205,.018,.011,.48,1,side*.115);
   bar(.389+side*.19,0,.02,.028,.026,.019,.27,1);
  }
- bar(.389,0,.014,.57,.023,.013,.19,1);
- bar(.389,0,.021,.558,.006,.002,.64,1);
+ // Four pressure points, split steel retainers and a tapered rubber lip.
+ for(const side of [-1,1]){
+  for(const end of [-1,1]){
+   const x=.389+side*.19+end*.042;
+   bar(x,0,.019,.086,.012,.006,.5,1,end*.085);
+   bar(x+end*.04,0,.014,.013,.021,.011,.36,1);
+  }
+  bar(.389,side*.008,.011,.571,.003,.004,.71,1);
+ }
+ bar(.389,0,.013,.57,.016,.009,.16,1);
+ bar(.389,0,.018,.558,.006,.002,.64,1);
  bar(.389,0,.005,.575,.009,.01,.055,2);
  const geo=new T.BufferGeometry();
  for(const [key,arr,n] of [['position',points,3],['normal',normals,3],['part',parts,2]])
@@ -158,8 +167,13 @@ export function makeWipers(){
     float a=motion.x+step(.5,part.y)*motion.z;
     mat2 spin=mat2(cos(a),sin(a),-sin(a),cos(a));
     vec3 p=position;
-    if(part.y>1.5)p.y-=motion.y*(.01-p.z)*.56;
+    if(part.y>1.5){
+     p.y*=.32+66.*p.z;
+     p.y-=motion.y*(.01-p.z)*.56;
+    }
     vec2 glass=spin*p.xy+vec2(${WIPE.x}+${WIPE.gap}*float(gl_InstanceID),${WIPE.y});
+    float crown=.004+.006*max(0.,1.-pow(abs(glass.x-.27)/.84,2.));
+    p.z+=crown;
     mat3 slope=mat3(1.,0.,0.,0.,.5855,.8107,0.,.8107,-.5855);
     vec3 q=vec3(0.,-.225,-1.0954)+slope*vec3(glass,p.z);
     vec4 v=viewMatrix*cab*vec4(q,1.);

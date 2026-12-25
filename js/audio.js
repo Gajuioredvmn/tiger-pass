@@ -75,9 +75,11 @@ export class Sound{
   const cycle=motor?.x??weather.y*.79,rate=motor?.y??.79;
   const moving=inside&&active&&rate>0&&(wet||motor);
   const wall=U.plume?.value||0;
-  const levels=[wet*(inside?1.12+.33*wall:.16),wet*(inside?.56:.24),
-    wet*speed*(inside?.50:.92)*(1+pool),moving?.76:0,
-    wet*(inside?.85:.08),moving?.32:0];
+  // Rubber rush follows travel speed. Motor load peaks at reversal.
+  const travel=Math.abs(Math.sin(cycle*Math.PI*2));
+  const levels=[wet*(inside?1.04+.33*wall+.19*speed:.16),wet*(inside?.56:.24),
+    wet*speed*(inside?.50:.92)*(1+pool),moving?.32+.62*travel:0,
+    wet*(inside?.85:.08),moving?.29+.21*(1-travel):0];
   this.rainMix.forEach((layer,i)=>{
    const sweep=i===3||i===5;
    if(i===6){
@@ -95,7 +97,7 @@ export class Sound{
    const level=levels[i];
    if(!layer.buf)return;
    if(!level&&!layer.src)return;
-   layer.gain.gain.setTargetAtTime(level,now,i===2?.043:.09);
+   layer.gain.gain.setTargetAtTime(level,now,sweep?.025:i===2?.043:.09);
    if(!level){
     if(layer.src){layer.src.stop(now+.32);layer.src=null;}
     return;
