@@ -24,7 +24,7 @@ class Air{constructor(o,rnd){this.o=o;this.rnd=rnd;this.t=0;this.q=[];this.k=0}
  cut(){this.dead=true;this.q.length=0;this.e0.on.down();this.e1.on.down()}}
 const look={paint:0,livery:0,wheel:0,rim:0}
 function battle(o={}){const rnd=rng(o.seed||7),air=new Air({delay:.045,jitter:.02,loss:.02,skew:.004,...o.air},rnd),L=air.ends(),cars=o.cars||['tsubame','kitsune']
- const ph=[0,1].map(i=>{const P={i,acc:0,next:i*.004};P.d=new Duel({host:!i,Link:L[i],me:{car:cars[i],look,tune:{},mode:'normal',road:'tiger'},room:{road:'tiger',tod:'day',rain:false}},{change:k=>{if(k!=='start')return;P.R=new Race(track,line,{car:cars[i],rival:P.d.him.car,rtune:P.d.him.tune,level:1,mode:'normal',rubber:0,seed:5,net:P.d,side:i?-1:1});P.bot=new Driver(P.R.p,line,{...LEVELS[o.lv?.[i]??2],drift:.5},(o.seed||7)*13+i*77);P.film=air.t+1+i*.7}});return P})
+ const ph=[0,1].map(i=>{const P={i,acc:0,next:i*.004};P.d=new Duel({host:!i,Link:L[i],me:{car:cars[i],look,tune:{},mode:'normal',road:'tiger'},room:{road:'tiger',tod:'day',rain:false}},{change:k=>{if(k!=='start')return;P.R=new Race(track,line,{car:cars[i],rival:P.d.him.car,rtune:P.d.him.tune,level:2,mode:'normal',rubber:0,seed:5,net:P.d,side:i?-1:1});P.bot=new Driver(P.R.p,line,{...LEVELS[o.lv?.[i]??5],drift:.5},(o.seed||7)*13+i*77);P.film=air.t+1+i*.7}});return P})
  air.e0.on.ready('1234');air.e0.on.up();air.e1.on.up();air.run(.6);ph[0].d.ready();ph[1].d.ready()
  const S={side:[],along:[],jump:0,over:0,n:0,air,ph};let t=.6
  while(t<(o.max||240)){t+=DT;air.run(t)
@@ -43,10 +43,10 @@ function battle(o={}){const rnd=rng(o.seed||7),air=new Air({delay:.045,jitter:.0
   if(ph.every(P=>P.win&&(P.R.gapWin||P.R.fin[0]&&P.R.fin[1]))){S.end=(S.end||0)+DT;if(S.end>1)break}}
  S.t=t;return S}
 /** both phones must tell the same story */
-function agree(S,n){const[a,b]=S.ph;assert(a.win&&b.win,n+': somebody has no result');assert.equal(a.win.w,1-b.win.w,n+': two winners');if(!a.R.gapWin){const w=a.win.w?1:0,W=S.ph[w];assert(Math.abs(a.R.fin[w]-b.R.fin[1-w])<1e-4,n+': winning times differ');const own=S.ph[1-w].R.fin[0],told=W.d.late;assert(Math.abs(own-told)<1e-4,n+': second times differ')}}
+function agree(S,n){const[a,b]=S.ph;assert(a.win&&b.win,n+': somebody has no result');assert.equal(a.win.w,1-b.win.w,n+': two winners');if(!a.R.gapWin){const w=a.win.w?1:0,W=S.ph[w];assert(Math.abs(a.R.fin[w]-b.R.fin[1-w])<1e-4,n+': winning times differ');const own=S.ph[1-w].R.fin[0],told=W.d.late||W.d.his;/* he may have crossed the line before he could know that he was second */assert(Math.abs(own-told)<1e-4,n+': second times differ')}}
 
 // 1. a report survives the trip, and rubbish does not get in
-{const R=new Race(track,line,{car:'rusa',rival:'shihu',level:1,seed:3});R.go();const I={st:.2,thr:1,brk:0,hb:0};for(let i=0;i<1500;i++)R.step(DT,I);const c=R.p,b=pack(c,R.time,1.5,{race:3,seq:9,score:84.5});assert.equal(b.byteLength,SIZE);const v=unpack(new DataView(b));assert(Math.abs(v.x-c.x)<.001&&Math.abs(v.z-c.z)<.001&&Math.abs(wrap(v.psi-c.psi))<2e-4&&Math.abs(v.rpm-c.rpm)<1&&v.gear===c.gear&&v.score===84.5&&Math.abs(v.vx-c.vx)<.01)
+{const R=new Race(track,line,{car:'rusa',rival:'shihu',level:2,seed:3});R.go();const I={st:.2,thr:1,brk:0,hb:0};for(let i=0;i<1500;i++)R.step(DT,I);const c=R.p,b=pack(c,R.time,1.5,{race:3,seq:9,score:84.5});assert.equal(b.byteLength,SIZE);const v=unpack(new DataView(b));assert(Math.abs(v.x-c.x)<.001&&Math.abs(v.z-c.z)<.001&&Math.abs(wrap(v.psi-c.psi))<2e-4&&Math.abs(v.rpm-c.rpm)<1&&v.gear===c.gear&&v.score===84.5&&Math.abs(v.vx-c.vx)<.01)
  assert.equal(unpack(new DataView(new ArrayBuffer(12))),null);const bad=new DataView(b);bad.setFloat32(8,NaN,true);assert.equal(unpack(bad),null)
  const D=new Duel({host:false,code:'1111',Link:class{constructor(o,on){this.on=on}now(){return 0}say(){}wave(){}close(){}},me:{car:'rusa',look,tune:{},mode:'normal',road:'tiger'}});for(const m of[{k:'me'},{k:'me',car:'__proto__'},{k:'me',car:'rusa',look:{paint:'x',wheel:1e9},tune:{engine:-4}},{k:'room',road:'nowhere'},{k:'go',n:'1'},{k:'e',e:{t:'finish'},T:1},{k:'bump',d:[1,2]},{k:'fin',t:-1},{k:'count',at:1e9},{k:'zzz'}])D.msg(m);assert.equal(D.him.look.wheel,4);assert.equal(D.him.look.paint,0);assert.equal(D.him.tune.engine,0);assert.equal(D.room,null);assert.equal(D.goAt,0)}
 

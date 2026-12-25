@@ -111,6 +111,9 @@ export function fitReplayWord(x,y,width,height,cs,sn,w,h){
  return [cl(x,.02*w+rx*scale,.98*w-rx*scale),
   cl(y,.02*h+ry*scale,.90*h-ry*scale),width*scale,height*scale];
 }
+/* how each pair of eyes was drawn: centre from the top, width, how far open (calm, rattled), tone of the skin on the lids. The first three rows are you and the two moods of somebody nobody has drawn */
+const EYES={tsubame:[258,262,.98,1.16,.05],shihu:[268,270,.92,1.20,.03],kitsune:[270,268,.50,1.04,0],mikado:[264,250,.40,1.02,0],rusa:[280,250,.58,1.06,.30],okami:[276,256,.34,.86,.20]},ANY=[[.74,214,250],[.52,220,250],[1.12,218,262]];
+export function lidsOf(row,id){const e=row&&EYES[id];return e?[e[1+row],.31,e[0]/436,e[1]/1200,e[4]]:[ANY[row][0],.3011,ANY[row][1]/384,ANY[row][2]/1056,0];}
 export class Panels{
  constructor(v,M,tex){this.v=v;this.M=M;this.on=2;this.seq=[];this.fx=[];this.cool=0;this.heel=null;this.free=[0,1,2,3,4,5,6,7,8];this.k=0;this.burst=0;this.t=0;this.side=-1;this.last='';this.q=[];this.n=0;this.room=[.02,.98];this.tk=1;this.top=0;
   const r=v.r;this.sfxT=tex.sfx;this.eyeT=tex.eyes;const mat=(fs,u)=>new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:HEAD+`in vec3 position;out vec2 vU;void main(){vU=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`,fragmentShader:fs,uniforms:u,transparent:true,depthTest:false,depthWrite:false});
@@ -164,7 +167,7 @@ export class Panels{
  car(c,x,y,z){return this.proj(local(c,x,y,z));}
  cx(p){return[(p[0]+p[2]+p[4]+p[6])/4,(p[1]+p[3]+p[5]+p[7])/4];}
  /** the four corners of the mirror glass on screen: the rival's eyes look out of it */
- glass(){const m=this._gm||(this._gm=[[-.110,.0245],[.110,.0245],[.110,-.0245],[-.110,-.0245]].map(([x,y])=>new T.Vector3(x,y,.002).applyEuler(new T.Euler(7*Math.PI/180,-19*Math.PI/180,0,'YXZ')).add(new T.Vector3(.300,.128,-.560))));const P=m.map(q=>this.cab([q.x,q.y,q.z]));return P.every(q=>q&&q[0]>-.05&&q[0]<1.05)?P.flat():null;}
+ glass(){const w=this.v.cabin&&this.v.cabin.pane;if(w){const P=w.map(q=>this.cab(q));return P.every(q=>q&&q[0]>-.05&&q[0]<1.05)?P.flat():null;}const m=this._gm||(this._gm=[[-.110,.0245],[.110,.0245],[.110,-.0245],[-.110,-.0245]].map(([x,y])=>new T.Vector3(x,y,.002).applyEuler(new T.Euler(7*Math.PI/180,-19*Math.PI/180,0,'YXZ')).add(new T.Vector3(.300,.128,-.560))));const P=m.map(q=>this.cab([q.x,q.y,q.z]));return P.every(q=>q&&q[0]>-.05&&q[0]<1.05)?P.flat():null;}
  // Reserve the centre for the real gauges, and the bottom for speed and pedals.
  // The short inward edges keep the panel clear of the wheel even on entry.
  nook(g,part){
@@ -254,6 +257,8 @@ export class Panels{
  /** a short caption low in the picture: under the car, or on the dash */
  shout(k,s,o={}){const fp=this.g.cam.mode==='cockpit';this.word(k,o.x??(fp||this.room[1]>.9?.5:.425),o.y??(fp?.90:.905),s*(2.164/(this.asp||2.164)),-.03,{life:.95,delay:.04,keep:1,...o});}
  quit(){const H=this.heel;if(H&&H.auto&&!H.neu)this.cool=.6;if(H&&H.c){const c=H.c;c.wait=0;if(c.hs){if(c.hs.auto){c.hs.go=1;c.heel&&c.heel(false);}else c.hs.go=1;}}this.heel=null;this.pend=null;this.q.length=0;this.drop();this.busy=false;}
+ /** the present rival's own eyes: calm above, rattled below (view.js, faceOf) */
+ face(t,id){if(this.eyeR&&this.eyeR!==t)this.eyeR.dispose();this.eyeR=t;this.eyeId=id;}
  /** eyes: a narrow strip where the gap reading is, or, once he is behind you, in your mirror */
  eyes(g,row,sec,mirror){if(this.busy)return;this.drop();const G=mirror&&g.cam.mode==='cockpit'?this.glass():null;const p=this.add({kind:'eyes',row,poly:G||[.372,.016,.632,.010,.628,.128,.376,.134]});if(!p)return;p.thin=1;this.top=G?0:1;const[t]=this.beat(sec);this.at(t,()=>this.drop());}
  // Each cut keeps the preceding tile as a held drawing. New panels
@@ -546,13 +551,13 @@ export class Panels{
    const S=this.sv||(this.sv={d:new T.Vector3(),c:new T.Vector3(),h:Array.from({length:9},()=>new T.Vector3())});S.d.copy(sh.uSunDir.value);S.c.copy(sh.uSunCol.value);S.n=sh.uNight.value;sh.uSH.value.forEach((q,i)=>S.h[i].copy(q));const e=k.matrixWorld.elements,sd=C.lx||.55;sh.uSunDir.value.set(e[0]*sd+e[8]*.45,.95,e[2]*sd+e[10]*.45).normalize();sh.uSunCol.value.set(3.4,3.4,3.4);sh.uNight.value=0;sh.uSH.value.forEach((q,i)=>q.setScalar(i===0?1.5:i===1?.55:0));const w=v.cars.map(q=>{const o=q.u.uOpt.value.w;q.u.uOpt.value.w=1;return o;});
    r.setRenderTarget(rt);r.setClearColor(0,1/9000);r.clear(true,true,false);r.render(v.scene,k);
    sh.uSunDir.value.copy(S.d);sh.uSunCol.value.copy(S.c);sh.uNight.value=S.n;sh.uSH.value.forEach((q,i)=>q.copy(S.h[i]));v.cars.forEach((q,i)=>q.u.uOpt.value.w=w[i]);if(p.big)M.page({exp:.62,line:1.2,dot:6});else M.tile(p.tile,{scene:!!p.tyre,exp:p.tyre?1.96:g.state==='race'?1.15:.62,line:1.1,dot:5});p.bg=p.bg||[2,.5,.5,.08];}
-  else if(p.kind==='eyes'){const r=this.v.r;this.cp.uniforms.rc.value.set(0,p.row/3,1,1/3);M.atlas.viewport.set((p.tile%3)*704,Math.floor(p.tile/3)*512,704,512);M.atlas.scissor.copy(M.atlas.viewport);M.atlas.scissorTest=true;r.setRenderTarget(M.atlas);r.render(this.cs,M.qc);p.wide=1;p.lt=99;p.shot=1;}}
+  else if(p.kind==='eyes'){const r=this.v.r,U=this.cp.uniforms,F=p.row?this.eyeR:null;U.t.value=F||this.eyeT;U.rc.value.set(0,F?(p.row-1)/2:p.row/3,1,F?.5:1/3);M.atlas.viewport.set((p.tile%3)*704,Math.floor(p.tile/3)*512,704,512);M.atlas.scissor.copy(M.atlas.viewport);M.atlas.scissorTest=true;r.setRenderTarget(M.atlas);r.render(this.cs,M.qc);p.wide=1;p.lt=99;p.shot=1;}}
  draw(g,w,h){const r=this.v.r,M=this.M;this.asp=w/h;
   const L=[];const c=g.src[g.state==='replay'?g.rf||0:0];const u=h/390;for(const p of this.seq){if(p.hidden||p.t<0||(!p.shot&&p.kind!=='dial'))continue;if(p.stick)p.poly=p.stick();const q=eo(p.t/.09);const P=p.poly,[cx,cy]=this.cx(P);const ox=0,oy=0;const gr=p.grow,z=(gr?.45+.55*back(p.t/.13):1+.16*(1-q))+.018*Math.min(1,p.t/.5);const e1=gr?1-q:0,mx=cx+(gr?(gr[0]-cx)*e1:0),my=cy+(gr?(gr[1]-cy)*e1:0);const poly=P.map((v,i)=>i&1?((v-cy)*z+my)*h:((v-cx)*z+mx)*w);
    const it={tile:p.tile,big:p.big,round:p.round,poly,bg:p.bg,seed:p.seed+Math.floor(this.t*12)%3*(p.lt<p.live?1:0),flash:cl(p.flash*.9,0,1),zoom:p.wide?1:1+.05*cl(p.t,0,1),wide:p.wide};if(p.wide){
      const start=p.duel?(p.row===1?.72:.41):p.entry?.255:.31;
      const age=p.t-start;
-     it.row=p.row;
+     it.row=p.row;it.lids=lidsOf(p.row,this.eyeR&&this.eyeId);
      it.blink=p.end<start+.29?0:sm(0,.064,age)*(1-sm(.10,.205,age));
      const punch=1-Math.exp(-p.t*12);
      const dir=p.duel||(p.row===1?-1:1);

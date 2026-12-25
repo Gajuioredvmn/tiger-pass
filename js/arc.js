@@ -56,11 +56,11 @@ export function arc(C,dt,I,u,v,spd,gx,gz,rough){
  const same=as>.14&&ss===C.ks,flip=as>.34&&ss!==C.ks&&C.kd>.30&&bend>.4;if(flip&&C.bT*ss>=0){C.ks=ss;C.kd=Math.max(C.kd,.92);C.kT=0;C.ev.push({t:'kick',hb:0,sw:1});}
  C.kd=cl(C.kd+dt*(on&&same?7.5:same?((C.thr>.3?[-.17,-.12,-.07][df]:[-.95,-.62,-.36][df])-1.1*(1-bend)):flip?-.45:-1.55),0,1);if(V<6)C.kd=Math.max(0,C.kd-dt*3);
  if(C.ks!==C.k1){C.k1=C.ks;if(C.kd>.3)C.fT=0;}
- const lean=ARC.lean*sm(.36,1,load)*sm(11,22,V),slide=C.kd*(I.hb>.3?.10:0)*sm(.05,.36,load)+C.kd*[.88,1,1.12][tn.brake??1]*(.52*sm(.05,.36,load)*sm(6,11,V));let tg=(sg*lean+sg*slide)*(awd?.90:1)*(p.tune&&p.tune.tire===2?1.12:1);
+ const lean=ARC.lean*sm(.36,1,load)*sm(11,22,V),slide=C.kd*(I.hb>.3?.10:0)*sm(.05,.36,load)+C.kd*[.88,1,1.12][tn.brake??1]*(.52*sm(.05,.36,load)*sm(6,11,V));let tg=(sg*lean*(A.sl<1?.5+.5*A.sl:1)+sg*slide*(A.sl||1))*(awd?.90:1)*(p.tune&&p.tune.tire===2?1.12:1);
  // the angle closes before the tail or the nose reaches a barrier: whatever room there is on both sides sets how far round the car may lie
  let bl=-1.2,bh=1.2;if(V>6){const h=p.L*.47,d=C.loc.d,k=t.at(t.k,S),cu=.5*k*h*h,he=wrap(hv-t.th_(S)),vl=V*Math.sin(he)*.17,a=S+V*.22,n=S+h,z=Math.max(0,S-h),w=p.W*.5+.12,
    // room left for the nose and for the tail, right and left; in a bend the road curls round the nose and away from the tail
-   Rn=Math.min(t.lim(S,true),t.lim(n,true),t.lim(a,true)+.25)-d-Math.max(0,vl)-w+cu,Rt=Math.min(t.lim(S,true),t.lim(z,true))-d-Math.max(0,vl)-w+cu,Ln=Math.min(t.lim(S,false),t.lim(n,false),t.lim(a,false)+.25)+d+Math.min(0,vl)-w-cu,Lt=Math.min(t.lim(S,false),t.lim(z,false))+d+Math.min(0,vl)-w-cu;
+   Rn=Math.min(t.edge(S,true),t.edge(n,true),t.edge(a,true)+.25)-d-Math.max(0,vl)-w+cu,Rt=Math.min(t.edge(S,true),t.edge(z,true))-d-Math.max(0,vl)-w+cu,Ln=Math.min(t.edge(S,false),t.edge(n,false),t.edge(a,false)+.25)+d+Math.min(0,vl)-w-cu,Lt=Math.min(t.edge(S,false),t.edge(z,false))+d+Math.min(0,vl)-w-cu;
   const mR=Math.asin(cl(Math.min(Rn,Lt)/h,.03,.98)),mL=Math.asin(cl(Math.min(Ln,Rt)/h,.03,.98));bl=Math.min(-mL-he,-.03);bh=Math.max(mR-he,.03);
   // a car lying across the road needs the room: heading for the inside barrier with its nose it drifts out a little rather than folding up
   const g=sg>0?tg-bh:bl-tg,ins=sg>0?Rn<Lt:Ln<Rt;C.wd=C.wd||0;C.wd+=((g>.02&&ins?Math.min(1,g*2.4)*C.kd*sm(ARC.w0,ARC.w0+.07,he*sg):0)-C.wd)*Math.min(1,dt*6);C.rw-=sg*C.wd*cap*.55*dt*ARC.path;tg=cl(tg,bl,bh);}

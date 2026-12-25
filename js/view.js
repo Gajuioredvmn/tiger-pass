@@ -53,6 +53,8 @@ export class View{
  /** the body of a car, fetched when it is first wanted; the others come in quietly behind the title */
  body(id){if(this.cpk.has(id))return null;let p=this.due.get(id);if(!p){p=fetchBuf(carFile(id)).then(b=>{this.cpk.set(id,parsePack(b));}).finally(()=>this.due.delete(id));this.due.set(id,p);}return p;}
  async rest(ids){for(const id of ids)try{await this.body(id);}catch(e){return;}}
+ /** the eyes that look at you in the cuts are those of the one you race. null: a friend, whom nobody has drawn */
+ async faceOf(id){const P=this.panels;if(!P||this.eyed===id)return;this.eyed=id;P.face(null);if(!id)return;const u=`tex/eyes_${id}.webp`;try{await this.fetchAll([u]);const t=await this.io().tx(u,0,1);if(this.eyed!==id){t.dispose();return;}this.r.initTexture(t);P.face(t,id);}catch(e){if(this.eyed===id)this.eyed=undefined;console.warn('eyes',id,e);}}
  setCar(i,id,cfg){let c=this.cars[i];(this.wish||(this.wish=[]))[i]=id;
   if(!this.cpk.has(id)){const p=this.body(id);p.then(()=>{if(this.wish[i]!==id||this.cars[i]?.id===id)return;const v=this.cars[i]?.g.visible;const n=this.setCar(i,id,cfg);if(v===false)n.g.visible=false;this.cut=true;}).catch(e=>console.warn('car',id,e));if(c)return c;}
   if(!c||c.id!==id){if(c){this.scene.remove(c.g);}c=this.cars[i]=new CarView(id,this.cpk.get(id),this.cm,i);this.scene.add(c.g);}c.config(cfg||{});c.g.traverse(m=>{m.layers.enable(2);m.layers.enable(3);});c.cfg=cfg||{};if(i===0)this.wear(0);c.u.uEnv.value=this.rig.cube.texture;c.u.uMip.value=this.rig.mips;return c;}

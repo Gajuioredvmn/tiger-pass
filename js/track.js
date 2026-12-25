@@ -26,6 +26,8 @@ export class Track{
   o.y=y;return o;}
  // lateral position of the solid barrier face
  lim(s,right){const a=right?this.lr:this.ll,h=right?this.hr:this.hl;return this.at(h,s)+this.at(a,s);}
+ // where a tyre really has to stop: an earth bank already begins at its toe, before the drawn face
+ edge(s,right){const l=this.lim(s,right);return this.typeAt(s,right)==='bank'?Math.min(l,this.at(right?this.hr:this.hl,s)+.55):l;}
  typeAt(s,right){const i=Math.max(0,Math.min(this.n-1,s|0));return this.types[right?this.tr[i]:this.tl[i]];}
 }
 export function trackFromPack(p){const a={};for(const k in p.h.track.a)a[k]=p.get(p.h.track.a[k]);return new Track(p.h.track,a);}

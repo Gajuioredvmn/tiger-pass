@@ -72,14 +72,16 @@ const EYE={cockpit:'<path d="M8 32c0-9 5-14 12-14s12 5 12 14"/><circle cx="20" c
 const SEAT_='<path d="M13 5h8l3 17h-9zM15 22l-3 7h18v-5l-6-2M16 29v5M27 29v5M9 34h22"/>';
 const TYRE='<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="15" fill="none" stroke="currentColor" stroke-width="8"/><circle cx="20" cy="20" r="5.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2.4"><path d="M20 9v22M9 20h22M12.2 12.2l15.6 15.6M27.8 12.2L12.2 27.8"/></g></svg>';
 /** a win is counted the way every shopkeeper here counts: 正 */
-const tally=n=>{if(!n)return'<em>還沒贏過他</em>';let s='';const L=['M6 6H34','M20 6V34','M20 19H33','M10 18V34','M3 34H37'];for(let g=0;g<Math.min(4,Math.ceil(n/5));g++)s+=`<svg viewBox="0 0 40 40">${L.slice(0,Math.min(5,n-g*5)).map((d,i)=>`<path d="${d}" style="--i:${g*5+i}"/>`).join('')}</svg>`;return s+(n>20?`<b>${n}</b>`:'');};
+const tally=(n,ta)=>{if(!n)return`<em>還沒贏過${ta}</em>`;let s='';const L=['M6 6H34','M20 6V34','M20 19H33','M10 18V34','M3 34H37'];for(let g=0;g<Math.min(4,Math.ceil(n/5));g++)s+=`<svg viewBox="0 0 40 40">${L.slice(0,Math.min(5,n-g*5)).map((d,i)=>`<path d="${d}" style="--i:${g*5+i}"/>`).join('')}</svg>`;return s+(n>20?`<b>${n}</b>`:'');};
+
+const PAL=RIVALS.length;// the last panel is not a rival but a friend
 
 export class Select{
  constructor(root,g,ui,cb,opt){this.g=g;this.ui=ui;this.cb=cb;this.o=opt;this.p='road';this.on=false;
   const e=this.e=H(`<div class="scr" id="sel" data-p="road"><div class="bg"><i></i><i></i></div>
    <section class="pg road"><canvas class="rib"></canvas><div class="slab"><div class="nm"><span></span><h2></h2></div><p class="tag"></p><div class="nums"></div><p class="best"></p></div><div class="hours" role="group" aria-label="時段"></div><div class="strip"></div></section>
    <section class="pg car"><div class="shade"></div><div class="cinfo"><b class="lat"></b><p class="cls"></p><div class="nums"></div><div class="bars"></div><p class="blurb"></p></div><button class="tune"><svg viewBox="0 0 40 40"><path d="M33 8a9 9 0 0 1-12 11L10 32a4 4 0 0 1-6-6l13-11A9 9 0 0 1 28 3l-5 6 2 6 6 1z"/></svg>改車</button><div class="cams" role="group" aria-label="視角"></div><div class="mode" role="group" aria-label="開法"></div><button class="peek"></button><p class="look">手指滑動，轉頭看</p><div class="shelf" role="group" aria-label="六台車"></div></section>
-   <section class="pg rival"><div class="rays"></div><div class="strips"></div><aside><p class="q"></p><div class="lv"></div><p class="who"></p><div class="ty"></div></aside><div class="sum"></div></section>
+   <section class="pg rival"><div class="rays"></div><div class="face"><div class="p"><i></i><i></i></div><div class="nm"><b></b><small></small></div><u></u></div><div class="strips" role="group" aria-label="七位對手"></div><aside><p class="q"></p><div class="lv"></div><p class="who"></p><p class="how"></p><div class="ty"></div></aside><div class="sum"></div></section>
    <header><button class="bk" aria-label="返回"></button><div class="gate"></div><div class="st"><b>1</b><span>選路</span></div></header><button class="chan"><i></i><span></span></button>
    <button class="go"><i></i><b>2</b><span>選車</span></button><div class="wipe"><i></i><i></i><i></i></div></div>`);
   root.append(e);ui.s.sel=e;const $=q=>e.querySelector(q);this.$=$;
@@ -117,11 +119,11 @@ export class Select{
  set_(){const D=this.g.duel;if(!D||!D.both){this.hint(shut()?'雙人對戰要用 GitHub 版':D?'等朋友進來再出發':'先開頻道，或輸入朋友的頻道');return;}this.o.play('detent',{v:.55});this.cb.yes(!D.me.ready);this.air();}
  /** something changed on the line: redraw what shows it */
  air(){const D=this.g.duel,c=this.$('.chan');c.classList.toggle('on',!!D&&this.p!=='rival');if(D){c.classList.toggle('live',D.both);c.querySelector('span').textContent='頻道 '+(D.code||'----');}
-  if(!this.on||this.p!=='rival')return;if(D&&!this.pal){this.setRival(3);return;}if(this.pal){this.radio.draw();this.goTxt();this.total();}}
+  if(!this.on||this.p!=='rival')return;if(D&&!this.pal){this.setRival(PAL);return;}if(this.pal){this.radio.draw();this.goTxt();this.total();}}
  goTxt(){const D=this.g.duel,e=this.e,go=this.$('.go');const r=!!(D&&D.both&&D.me.ready);this.$('.go span').textContent=!this.pal?'上路':r?'等朋友':'準備好了';e.classList.toggle('last',this.p==='rival');e.classList.toggle('idle',this.p==='rival'&&this.pal&&!(D&&D.both));e.classList.toggle('held',this.p==='rival'&&this.pal&&r);}
  nope(){const b=this.$('.strip .on');b&&(b.classList.remove('no'),void b.offsetWidth,b.classList.add('no'));this.o.play('thud',{v:.22,r:1.4});}
  wipe(d){const w=this.$('.wipe');w.classList.remove('r','l');void w.offsetWidth;w.classList.add(d>0?'r':'l');this.o.swish();}
- next(d,alt){const S=this.S,W=(a,v)=>a[(a.indexOf(v)+d+a.length)%a.length];if(this.p==='road'){if(alt)this.setHour(W(this.hours(),S.tod));else this.setRoad(W(Object.keys(TRACKS),this.pick));}else if(this.p==='car'){if(alt)this.setMode(W(['easy','normal','expert'],S.mode));else this.setCar(W(Object.keys(CARS),S.car),d);}else this.setRival(((this.pal?3:S.level)+d+4)%4);}
+ next(d,alt){const S=this.S,W=(a,v)=>a[(a.indexOf(v)+d+a.length)%a.length];if(this.p==='road'){if(alt)this.setHour(W(this.hours(),S.tod));else this.setRoad(W(Object.keys(TRACKS),this.pick));}else if(this.p==='car'){if(alt)this.setMode(W(['easy','normal','expert'],S.mode));else this.setCar(W(Object.keys(CARS),S.car),d);}else this.setRival(((this.pal?PAL:S.level)+d+PAL+1)%(PAL+1));}
  fill(){const i=PG.indexOf(this.p),e=this.e;this.$('.st b').textContent=i+1;this.$('.st span').textContent=LAB[i];this.$('.go b').textContent=i+2;this.$('.go span').textContent=LAB[i+1];e.classList.toggle('last',i===2);if(i)e.classList.remove('wip');this.ins=false;e.classList.remove('in');this.g.sel=this.p==='car'?'car':null;if(this.g.v.post.U.ttl&&this.p!=='car')this.g.v.post.U.ttl.value.y=0;if(i!==2&&this.g.duel&&this.g.duel.me.ready)this.cb.yes(false);this['f_'+this.p]();this.air();}
  loop(){if(this.lp)return;this.lp=1;let l=0,n=0;const f=t=>{if(!this.on){this.lp=0;return;}requestAnimationFrame(f);if(this.p!=='road'||document.hidden)return;if((n^=1)&&this.o.coarse)return;const dt=cl((t-l)/1000,0,.06);l=t;const c=this.$('.rib');const u=this.ui.u;this.rb.draw(dt,38*10*u,28*10*u,Math.min(2,devicePixelRatio||1));};requestAnimationFrame(f);}
  // ---- 1 the road ----
@@ -173,13 +175,20 @@ export class Select{
   else for(let i=0;i<10;i++){y.save();y.translate(w*(.30+i*.072),h*.285+355);y.rotate(-.34);y.fillStyle='#0a1c5c';y.beginPath();y.ellipse(0,-161,20,180,0,0,6.3);y.fill();y.fillStyle='#fffdf4';y.beginPath();y.ellipse(0,-299,18,34,0,0,6.3);y.fill();y.restore();}
   x.setTransform(1,0,0,1,0,0);y.setTransform(1,0,0,1,0,0);x.drawImage(c2,0,0);this.nt.needsUpdate=true;U.tN.value=this.nt;U.ttl.value.set(6.1,1,0,0);g.nameT=quiet?.5:0;}
  // ---- 3 the rival ----
- f_rival(){const s=this.$('.strips');s.innerHTML='';RIVALS.forEach((r,i)=>{const b=H(`<button data-k="${i}"><i style="background-image:url(data/sel/rival${i}.webp)"></i><span>${r.n}</span><small>${CARS[r.car].name.split(' ')[0]}　${CARS[r.car].cls.split('・')[0]}</small></button>`);b.addEventListener('click',()=>this.setRival(i));s.append(b);});
-  const f=H(`<button data-k="3"><i style="background-image:url(data/sel/rival3.webp)"></i><span>跟朋友</span><small>兩支手機　連線對戰</small></button>`);f.addEventListener('click',()=>this.setRival(3));s.append(f);this.setRival(this.pal?3:this.S.level,1);}
- setRival(i,first){const S=this.S,was=this.pal,D=this.g.duel;
-  if(i!==3&&D){this.hint('先離開頻道，才能換對手');return;}
-  this.pal=i===3;this.e.classList.toggle('pal',this.pal);if(this.pal){if(!first&&!was){this.o.play('thud',{v:.24,r:1.2});this.o.swish();}this.$('.strips').querySelectorAll('button').forEach((b,k)=>b.classList.toggle('on',k===3));this.radio.draw();this.goTxt();this.total();return;}
-  const R=RIVALS[i];if(!first&&!was&&i===S.level)return;S.level=i;S.rival=R.car;if(!first){this.o.play('thud',{v:.24,r:1.2});this.o.swish();this.cb.save();}this.$('.strips').querySelectorAll('button').forEach((b,k)=>b.classList.toggle('on',k===i));
-  const a=this.$('aside');a.classList.remove('in');void a.offsetWidth;a.classList.add('in');a.querySelector('.q').textContent=R.start;a.querySelector('.who').textContent=R.who;a.querySelector('.lv').innerHTML='<span>難纏</span>'+[0,1,2].map(k=>`<i class="${k<=i?'on':''}">${TYRE}</i>`).join('');a.querySelector('.ty').innerHTML='<span>你贏過他</span>'+tally(S.wins[i]);
+ f_rival(){const s=this.$('.strips'),S=this.S,F=[...RIVALS.map(r=>r.car),'friend'];s.innerHTML='';
+  F.forEach((c,i)=>{const r=RIVALS[i],b=H(`<button data-k="${i}"${r?'':' class="fr"'}><i style="background-position:${i/(F.length-1)*100}% 0"></i>${r?`<b>${i+1}</b>`:''}<span>${r?r.n.slice(-2):'朋友'}</span>${r&&S.wins[i]?'<em>勝</em>':''}</button>`);b.addEventListener('click',()=>this.setRival(i));s.append(b);});
+  /* the other faces come in while you read the first one */setTimeout(()=>F.forEach(c=>{new Image().src=`data/sel/face_${c}.webp`;if(c!=='friend')new Image().src=`data/sel/ink_${c}.webp`;}),350);
+  this.setRival(this.pal?PAL:S.level,1);}
+ /** the big panel: a new face is torn across the old one, and the car rolls into the picture */
+ face(i,first){const F=this.$('.face'),R=RIVALS[i],c=R?R.car:'friend',[a,b]=F.querySelectorAll('.p i'),u=F.querySelector('u'),url=`url(data/sel/face_${c}.webp)`;F.classList.toggle('rev',this.fi!=null&&i<this.fi);if(!first&&this.fi!==i)a.style.backgroundImage=b.style.backgroundImage;this.fi=i;b.style.backgroundImage=url;if(first)a.style.backgroundImage=url;
+  F.querySelector('.nm b').textContent=R?R.n:'跟朋友';F.querySelector('.nm small').textContent=R?CARS[c].name.split(' ')[0]+'　'+CARS[c].cls.split('・')[0]:'兩支手機　連線對戰';u.style.backgroundImage=R?`url(data/sel/ink_${c}.webp)`:'none';F.classList.remove('in');void F.offsetWidth;F.classList.add('in');}
+ setRival(i,first){const S=this.S,was=this.pal,D=this.g.duel,A=this.$('.strips').children;
+  if(i!==PAL&&D){this.hint('先離開頻道，才能換對手');return;}
+  this.pal=i===PAL;this.e.classList.toggle('pal',this.pal);const go=!first&&(this.pal?!was:was||i!==S.level);if(!first&&!go&&!this.pal)return;
+  if(go){this.o.play('thud',{v:.24,r:1.2});this.o.swish();}for(let k=0;k<A.length;k++)A[k].classList.toggle('on',k===i);if(first||go)this.face(i,first);
+  if(this.pal){this.radio.draw();this.goTxt();this.total();return;}
+  const R=RIVALS[i],ta=R.ta||'他',a=this.$('aside'),q=k=>a.querySelector(k);S.level=i;S.rival=R.car;if(go)this.cb.save();
+  a.classList.remove('in');void a.offsetWidth;a.classList.add('in');q('.q').textContent=R.start;q('.who').textContent=R.who;q('.how').textContent=R.how;q('.lv').innerHTML='<span>難纏</span>'+RIVALS.map((_,k)=>`<i class="${k<=i?'on':''}" style="--n:${k}">${TYRE}</i>`).join('');q('.ty').innerHTML=`<span>你贏過${ta}</span>`+tally(S.wins[i],ta);
   this.goTxt();this.total();}
  total(){const S=this.S;
   const t=TRACKS[S.track];this.$('.sum').innerHTML=`${shield(t.sh)}<div><b>${t.n}</b>${this.hour(S.tod,S.track)[0]}${S.rain?'雨天':''}・${CARS[S.car].name.split(' ')[0]}・${MODEN[S.mode][0]}</div>`;}

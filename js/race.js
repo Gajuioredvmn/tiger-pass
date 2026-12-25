@@ -7,14 +7,14 @@ export const MODES={ // nobody drives for you: these only keep the tyres and the
  expert:{n:'高手',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:0,arc:1,mag:0,lim:.5,nm:.30,gx:1.06,/* nobody holds your hand, and the car gives everything it has */wl:1.3,fl:.48,bt:3.2,bh:.62},auto:false,autoThr:false,cue:0},
 };
 // Wet friction is applied to fresh specs before computing the AI speed profile.
-function raceSpec(id,tune,rain){
+function raceSpec(id,tune,rain,keep=1){
  const sp=buildSpec(id,tune);
- if(rain)for(const key of ['mu','muF','muR','aM'])if(Number.isFinite(sp[key]))sp[key]*=.86;
+ if(rain)for(const key of ['mu','muF','muR','aM'])if(Number.isFinite(sp[key]))sp[key]*=Math.min(1,.86*keep);
  return sp;
 }
 export class Race{
  constructor(track,line,o){this.t=track;this.line=line;this.o=o;const sp=raceSpec(o.car,o.tune,o.rain);sp.brkA=.50;/* a thumb's brake is gentler than the rival's foot: the braking marks lie further out */this.p=new Car(sp,track);Object.assign(this.p.asst,o.asst||MODES[o.mode||'normal'].asst);this.auto=new Auto(.14);this.autoGear=o.auto??MODES[o.mode||'normal'].auto;
-  const LV=LEVELS[o.level??1];this.r=new Car(raceSpec(o.rival,o.rtune||LV.tune,o.rain),track);this.ai=new Driver(this.r,line,LEVELS[o.level??1],o.seed??11);this.cars=[this.p,this.r];this.vSafe=line.profile(sp,.96);
+  const LV=LEVELS[o.level??1];this.r=new Car(raceSpec(o.rival,o.rtune||LV.tune,o.rain,o.rtune?1:LV.wet),track);this.ai=new Driver(this.r,line,LEVELS[o.level??1],o.seed??11);this.cars=[this.p,this.r];this.vSafe=line.profile(sp,.96);
   this.time=0;this.phase='grid';this.cnt=0;this.ev=[];this.grid(o.side??1);this.lead=0;this.leadT=0;this.gap=0;this.gapT=0;this.fin=[0,0];this.over=false;this.stat={drift:0,driftBest:0,driftNow:0,perfect:0,shifts:0,walls:0,hook:0,pass:0,passed:0,top:0,near:0,clean:0,hits:0,maxG:0,over:0};this.sec=[];this.heat=0;this.stuck=0;this.away=0;this.lastPass=-9;
   /* the hidden ledger: what either driver has done wrong. Never shown; it only makes the other car run better (penalty.js) */this.pen=[new Penalty(),new Penalty()];this.pen[0].hand=!this.autoGear;this.aM=this.r.sp.aM;
   /* against a friend: his car comes over the line (duel.js, ghost.js), no computer drives it */this.net=o.net||null;if(this.net)this.net.bind(this);}
@@ -92,16 +92,17 @@ this.hT=(this.hT||0)-dt;if(h&&h.v>.30&&(this.hT<=0||h.v>1.5+(this.hV||0))){this.
   // The strongest driver stays on pace even with a clear lead.
   const f=this.o.rubber??1;
   const chase=f*cl((this.gapT-.4)/2.6,0,1);
-  const owed=this.pull||0,lead=f*cl((-this.gapT-[.30,.45,.65][lv.id])/[1.3,1.9,2.6][lv.id],0,1)*(1-cl(owed*2.2,0,1));/* he does not wait for one who keeps hitting things */
-  const gain=1+[.08,.045,.01][lv.id]*chase-[.13,.06,0][lv.id]*lead;
-  const ease=[.12,.05,0][lv.id]*lead;
+  const owed=this.pull||0,lead=f*cl((-this.gapT-lv.wait)/lv.span,0,1)*(1-cl(owed*2.2,0,1));/* he does not wait for one who keeps hitting things */
+  const gain=1+lv.dig*chase-lv.slow*lead;
+  const ease=lv.rest*lead;
   D.gain+=(gain*(1+PULL.grip*owed)-D.gain)*Math.min(1,dt*.8);
   D.ease=(D.ease||0)+(ease-(D.ease||0))*Math.min(1,dt*.8);
   // pressure
-  const close=ds<0&&g<11;if(close&&r.spd>10)D.press=Math.min(1.4,D.press+dt*(.115+.10*(1-g/11))*(1.35-lv.nerve)*(p.head?1:1));else D.press=Math.max(0,D.press-dt*.05);
-  D.cool-=dt;if(D.cool<=0&&!D.mist&&r.spd>14&&D.press>.62+.3*lv.nerve){const k=D.rnd();D.mist=k<.45?'late':k<.8?'wide':'wobble';D.mistT=1.6+D.rnd()*.8;D.press*=.35;this.emit('crack',{kind:D.mist});}
+  const close=ds<0&&g<11;if(close&&r.spd>10&&lv.nerve<1)D.press=Math.min(1.4,D.press+dt*(.115+.10*(1-g/11))*(1.35-lv.nerve)*(p.head?1:1));else D.press=Math.max(0,D.press-dt*.05);
+  D.cool-=dt;const own=lv.slip&&ds<3&&g<45&&D.rnd()<lv.slip*dt/60;/* one who overdoes it needs nobody on his tail to get it wrong */
+  if(D.cool<=0&&!D.mist&&r.spd>14&&(own||D.press>.62+.3*lv.nerve)){const k=own?.2:D.rnd();D.mist=k<.45?'late':k<.8?'wide':'wobble';D.mistT=1.6+D.rnd()*.8;D.press*=.35;this.emit('crack',{kind:D.mist});}
   // lateral plan
-  let off=0;const s=r.s;const hw=(d,q)=>d<0?t.at(t.hl,q):t.at(t.hr,q);const wd=c=>Math.abs(Math.sin(c.beta))*c.sp.L*.42;/* a car lying across the road takes more of it: he leaves room for that */const W=(r.sp.W+p.sp.W)/2+wd(p)+wd(r)*.6;let tight=0;
+  let off=0,shut=false;const s=r.s;const hw=(d,q)=>d<0?t.at(t.hl,q):t.at(t.hr,q);const wd=c=>Math.abs(Math.sin(c.beta))*c.sp.L*.42;/* a car lying across the road takes more of it: he leaves room for that */const W=(r.sp.W+p.sp.W)/2+wd(p)+wd(r)*.6;let tight=0;
   // next significant bend
   let kc=0,dist=999;for(let q=4;q<150;q+=4){const k=t.at(t.k,s+q);if(Math.abs(k)>.009){kc=k;dist=q;break;}}
   const inner=Math.sign(kc);
@@ -112,7 +113,7 @@ this.hT=(this.hT||0)-dt;if(h&&h.v>.30&&(this.hT<=0||h.v>1.5+(this.hV||0))){this.
   D.brakeRisk=close&&g>4.8&&dist>12&&dist<62&&r.spd>13?
    cl((D.press-.16)*1.5,0,1)*(1-.56*lv.nerve)*(this.o.rain?.48:1):0;
   if(ds<-2&&ds>-26&&p.spd>r.spd-1.5&&this.phase==='race'){// defending: cover the inside before the braking point, but keep a sane line in the bend itself
-    if(dist>18&&dist<110&&lv.nerve>.6){const ld=L.at(L.d,s+12);const tgt=inner*(hw(inner,s+12)-r.sp.W/2-1.15);off=cl((tgt-ld)*.55,-2.2,2.2);}
+    shut=true;
     // never swerve into a car that is already alongside
     if(ds>-5.2&&Math.sign(p.d-r.d)===Math.sign(off)&&Math.abs(p.d-r.d)<W+.9)off=0;D.state='defend';}
   else if(ds>=-2&&ds<30&&this.phase==='race'){D.state='attack';// chasing: sit in the tow, then pull to the free side
@@ -120,7 +121,7 @@ this.hT=(this.hT||0)-dt;if(h&&h.v>.30&&(this.hT<=0||h.v>1.5+(this.hV||0))){this.
      // Check both lanes through the catch point. Prefer the inside only
      // when the entire car will fit, and commit instead of zigzagging.
      const next=s+cl(ds+r.spd*.48,9,48),need=W+.40+(this.o.rain?.18:0);
-     const ld=L.at(L.d,s+6);
+     const ld=D.lat(s+6);
      let best=-Infinity,side=0;
      for(const dir of [-1,1]){
       const lane=p.d+dir*need;
@@ -142,8 +143,9 @@ this.hT=(this.hT||0)-dt;if(h&&h.v>.30&&(this.hT<=0||h.v>1.5+(this.hV||0))){this.
      }else off=cl((p.d-ld)*.35,-1,1);
     }}
   else D.state='line';
+  D.door(shut,dist,dt);
   // side by side: keep a car's width
-  if(g<5.0&&this.phase==='race'){const sg=Math.sign(r.d-p.d)||D.passSide||1;const need=W+.32+(this.o.rain?.13:0)+cl(Math.abs(kc)*5,0,.20);const want=p.d+sg*need;const ld=L.at(L.d,s+5);const lim=Math.min(hw(sg,s+4),hw(sg,s+cl(r.spd*.43,5,16)))-r.sp.W/2-.22;const tgt=cl(want,-lim,lim);tight=Math.max(0,Math.abs(want)-lim);const cur=ld+D.off;if((sg>0&&cur<tgt)||(sg<0&&cur>tgt))off=cl(tgt-ld,-5,5);D.side=sg;}else D.side=0;
+  if(g<5.0&&this.phase==='race'){const sg=Math.sign(r.d-p.d)||D.passSide||1;const need=W+.32+(this.o.rain?.13:0)+cl(Math.abs(kc)*5,0,.20);const want=p.d+sg*need;const ld=D.lat(s+5);const lim=Math.min(hw(sg,s+4),hw(sg,s+cl(r.spd*.43,5,16)))-r.sp.W/2-.22;const tgt=cl(want,-lim,lim);tight=Math.max(0,Math.abs(want)-lim);const cur=ld+D.off;if((sg>0&&cur<tgt)||(sg<0&&cur>tgt))off=cl(tgt-ld,-5,5);D.side=sg;}else D.side=0;
   D.offT=off;
   // lift slightly instead of ramming the car ahead
   D.block=0;if(ds>0&&closing>0&&Math.abs(p.d-r.d)<W+.1){

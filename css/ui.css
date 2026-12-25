@@ -315,25 +315,40 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
 #sel .rays{background:repeating-conic-gradient(from 0deg at 34% 60%,#14151a 0 .42deg,transparent .42deg 2.9deg,#14151a 2.9deg 3.05deg,transparent 3.05deg 4.6deg);-webkit-mask:radial-gradient(circle at 34% 60%,transparent 34%,#000 78%);mask:radial-gradient(circle at 34% 60%,transparent 34%,#000 78%);opacity:.8}
 #sel[data-p=rival] .st span{color:#14151a}
 #sel[data-p=rival] .bk{color:#14151a}
-#sel .strips{position:absolute;left:0;width:57%;top:8.7em;bottom:calc(var(--sb) + 1.2em);display:flex;flex-direction:column;gap:.62em}
-#sel .strips button{position:relative;flex:1 1 0;min-height:0;overflow:hidden;background:#14151a;clip-path:polygon(0 0,100% .5em,96.5% 100%,0 calc(100% - .4em));transition:flex-grow .28s cubic-bezier(.2,1.1,.3,1)}
-#sel .strips i{position:absolute;inset:.42em .9em .5em 0;background:center 58%/cover;filter:brightness(.72) contrast(.8);clip-path:polygon(0 0,100% .5em,96.8% 100%,0 calc(100% - .4em));transition:filter .2s}
-#sel .strips span{position:absolute;left:0;bottom:.35em;padding:.24em .7em .3em calc(var(--sl)/1.9 + .9em);background:#14151a;color:#fff;font:400 1.9em/1 Dela,GB;clip-path:polygon(0 0,calc(100% - .5em) 0,100% 100%,0 100%)}
-#sel .strips small{position:absolute;right:3.4em;bottom:.7em;font:800 1.15em/1 Got,GB;color:#fff;background:#14151a;padding:.3em .6em;opacity:0}
-#sel .strips .on{flex-grow:2.15}
+/* the one you look at: a torn-off strip with the eyes, his car rolling out of the frame */
+#sel .face{position:absolute;left:0;width:57%;top:8.5em;bottom:calc(var(--sb) + 13.6em)}
+#sel .face .p{position:absolute;inset:0;background:#14151a;clip-path:polygon(0 0,100% .55em,96.5% 100%,0 calc(100% - .5em))}
+#sel .face .p i{position:absolute;inset:.42em .55em .5em 0;background:#14151a center 56%/cover;clip-path:polygon(0 0,100% .55em,96.8% 100%,0 calc(100% - .5em))}
+#sel .face.in .p i+i{animation:sel-tear .26s cubic-bezier(.3,.9,.3,1) both}@keyframes sel-tear{from{clip-path:polygon(100% 0,100% .55em,96.8% 100%,88% 100%);transform:translateX(3%)}to{clip-path:polygon(0 0,100% .55em,96.8% 100%,-12% 100%);transform:none}}
+#sel .face.rev.in .p i+i{animation-name:sel-tear2}@keyframes sel-tear2{from{clip-path:polygon(0 0,12% .1em,0 100%,0 calc(100% - .5em));transform:translateX(-3%)}to{clip-path:polygon(0 0,112% .55em,96.8% 100%,0 calc(100% - .5em));transform:none}}
+#sel .face .nm{position:absolute;left:0;bottom:-.35em;display:flex;align-items:flex-end}
+#sel .face .nm b{font:400 2.7em/1 Dela,GB;padding:.26em .75em .32em calc(var(--sl)/1.9 + .75em);background:#ee3d17;color:#fff;clip-path:polygon(0 0,calc(100% - .5em) 0,100% 100%,0 100%);white-space:nowrap}
+#sel .face .nm small{font:800 1.25em/1 Got,GB;color:#fff;background:#14151a;padding:.42em .9em .46em 1.1em;margin-left:-.5em;clip-path:polygon(0 0,calc(100% - .4em) 0,100% 100%,.5em 100%);white-space:nowrap}
+#sel .face.in .nm{animation:sel-slam .24s cubic-bezier(.2,1.3,.4,1) both}@keyframes sel-slam{from{transform:translateX(-60%)}}
+#sel .face u{position:absolute;right:-1.5em;bottom:-2.3em;width:19.5em;height:9.6em;background:center bottom/contain no-repeat;pointer-events:none}
+#sel .face.in u{animation:sel-roll .42s cubic-bezier(.16,1.1,.3,1) both}@keyframes sel-roll{from{transform:translateX(70%) rotate(2deg);opacity:0}30%{opacity:1}}
+/* the rest of the page: seven small panels, one eye each */
+#sel .strips{position:absolute;left:calc(var(--sl)/1.9 + 1.1em);right:43.4%;height:10em;bottom:calc(var(--sb) + 1.1em);display:flex;gap:.14em}
+#sel .strips button{position:relative;flex:1 1 0;min-width:0;background:#14151a;clip-path:polygon(.95em 0,100% 0,calc(100% - .95em) 100%,0 100%);transition:transform .2s cubic-bezier(.2,1.5,.4,1);color:#fff}
+#sel .strips i{position:absolute;inset:.3em .34em .3em .3em;overflow:hidden;clip-path:polygon(.9em 0,100% 0,calc(100% - .9em) 100%,0 100%);background:url(../data/sel/faces.webp) 0 0/700% auto;filter:brightness(.74) contrast(.82);transition:filter .2s}
+#sel .strips b{position:absolute;left:.72em;top:.22em;font:1.7em/1 Num;color:#fff;-webkit-text-stroke:.22em #14151a;paint-order:stroke fill}
+#sel .strips span{position:absolute;left:0;right:0;bottom:0;padding:.32em .9em .36em 0;text-align:center;font:400 1.5em/1 Dela,GB;background:#14151a;white-space:nowrap}
+#sel .strips em{position:absolute;right:.1em;top:.3em;width:1.62em;height:1.62em;display:grid;place-items:center;border-radius:50%;background:#fffdf4;box-shadow:inset 0 0 0 .14em #cf2318;font:400 1.06em/1 Dela,GB;color:#cf2318;transform:rotate(-14deg)}
+#sel .strips .on{background:#ee3d17;transform:translateY(-.55em)}
 #sel .strips .on i{filter:none}
-#sel .strips .on span{background:#ee3d17;font-size:2.7em}
-#sel .strips .on small{opacity:1}
+#sel .strips .on span{background:#ee3d17}
 #sel aside{position:absolute;left:60.5%;right:calc(var(--sr) + 1.8em);top:2em}
+#sel aside::before{content:"";position:absolute;inset:6em -2em -.8em -1.6em;background:#f5f0e3;filter:blur(1.1em);opacity:.93}#sel aside>*{position:relative}
 #sel aside .q{position:relative;background:#fff;border:.13em solid #14151a;border-radius:1.5em;font:800 2.05em/1.32 Got,GB;padding:.62em .9em .7em;box-shadow:.22em .26em 0 #14151a}
 #sel aside .q::before{content:"";position:absolute;left:-.86em;top:55%;border:.5em solid transparent;border-right:.95em solid #14151a;border-left:0}
 #sel aside .q::after{content:"";position:absolute;left:-.56em;top:calc(55% + .12em);border:.38em solid transparent;border-right:.74em solid #fff;border-left:0}
-#sel aside .who{font:1.72em/1.4 Kai;margin:.55em 0 .7em}
-#sel aside .lv,#sel aside .ty{display:flex;align-items:center;gap:.45em;min-height:4em}
+#sel aside .who{font:1.62em/1.35 Kai;margin:.15em 0 .3em}
+#sel aside .how{position:relative;font:800 1.32em/1.45 Got,GB;padding-left:.8em;border-left:.3em solid #ee3d17;white-space:pre-line}
+#sel aside .lv,#sel aside .ty{display:flex;align-items:center;gap:.3em;min-height:3.3em}
 #sel aside :is(.lv,.ty) span{font:800 1.35em/1 Got,GB;width:5.4em}
-#sel aside .lv{margin-top:1.5em}
-#sel aside .lv i{width:3.4em;height:3.4em;color:#14151a26}#sel aside .lv .on{color:#14151a}
-#sel aside .ty svg{width:3.6em;height:3.6em;overflow:visible}#sel aside .ty path{fill:none;stroke:#cf2318;stroke-width:4.6;stroke-linecap:round;stroke-dasharray:36;stroke-dashoffset:36;animation:sel-w .16s calc(.2s + var(--i)*.09s) ease-out forwards}@keyframes sel-w{to{stroke-dashoffset:0}}
+#sel aside .lv{margin-top:.75em}#sel aside .ty{margin-top:.25em}
+#sel aside .lv i{width:2.75em;height:2.75em;color:#14151a26}#sel aside .lv .on{color:#14151a}
+#sel aside .ty svg{width:3em;height:3em;overflow:visible}#sel aside .ty path{fill:none;stroke:#cf2318;stroke-width:4.6;stroke-linecap:round;stroke-dasharray:36;stroke-dashoffset:36;animation:sel-w .16s calc(.2s + var(--i)*.09s) ease-out forwards}@keyframes sel-w{to{stroke-dashoffset:0}}
 #sel aside .ty em{font:1.45em/1 Kai;color:#14151a99}#sel aside .ty b{font:3em/1 Num;color:#cf2318}
 #sel aside.in .q{animation:sel-pop .3s cubic-bezier(.2,1.5,.4,1) both}@keyframes sel-pop{from{transform:scale(.7) rotate(-3deg);opacity:0}}
 #sel aside.in .lv .on{animation:sel-pop .24s calc(.1s + var(--n,0)*.08s) both}
@@ -364,7 +379,6 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
 #sel .him.ok span{align-self:flex-start;color:#ff5a3a;border:.14em solid;border-radius:.2em;padding:.22em .4em;transform:rotate(-5deg);animation:sel-pop .26s cubic-bezier(.2,1.6,.4,1) both}
 #sel .him em{position:absolute;left:.2em;top:-.5em;font:800 1.15em/1 Got,GB;color:#fff;background:#14151a;padding:.2em .4em;border:.1em solid #ffffff50;border-radius:.2em}#sel .him .x{margin-left:auto;align-self:flex-end;padding-bottom:.2em}
 #sel .log{flex:1.3;list-style:none;font:500 1.15em/1.5 Got,GB;color:#ffffffa8;align-self:center;white-space:nowrap;overflow:hidden}
-#sel.pal .strips .on small{opacity:1}
 /* the channel is open while you look at other pages */
 #sel .chan{display:none;position:absolute;z-index:4;left:calc(var(--sl) + 28.4em);top:calc(var(--st) + 3.1em);white-space:nowrap;align-items:center;gap:.6em;padding:.62em 1em;background:#14151a;color:#fff;border-radius:.3em;box-shadow:inset 0 0 0 .12em #ffffff40}#sel .chan.on{display:flex}#sel[data-p=car] .chan{left:auto;top:auto;right:calc(var(--sr) + 1.3em);bottom:calc(var(--sb) + 8.55em)}#sel .chan span{font:800 1.25em/1 Got,GB;white-space:nowrap}#sel .chan i{width:.9em;height:.9em;border-radius:50%;background:#ffb63a;animation:sel-bl 1s steps(2) infinite}#sel .chan.live i{background:#35d07f;animation:none}
 #sel .hint{position:absolute;z-index:6;left:50%;top:calc(var(--st) + 1.6em);transform:translate(-50%,-6em);background:#14151a;color:#fff;font:800 1.45em/1 Got,GB;padding:.8em 1.2em;border-left:.4em solid #ee3d17;white-space:nowrap;pointer-events:none;visibility:hidden}#sel .hint.on{animation:sel-hint 2.9s both}@keyframes sel-hint{0%{transform:translate(-50%,-6em);visibility:visible}8%,86%{transform:translate(-50%,0);visibility:visible}100%{transform:translate(-50%,-6em);visibility:hidden}}
