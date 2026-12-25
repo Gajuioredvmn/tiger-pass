@@ -1,3 +1,4 @@
+import {driverSample} from './foley.js';
 // Sound direction: loads the engine bank, drives the synth, places both cars around the camera, tunnel and valley acoustics, music
 import {fetchBuf,parsePack} from './pack.js';import {CARS} from './cars.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};
@@ -271,6 +272,16 @@ export class Sound{
   s.rad=rad;
  }
  event(e,cs,cam,view){if(!this.ok||e.mute)return;const i=e.w||0;const own=i===0&&view!=='cine';const a=cs[i];let k=1,pan=0;const pp=a&&a.sp&&a.sp.tune?a.sp.tune.pipe||0:0;/* the straight pipe spits on every lift */if(a&&!own){const D=Math.hypot(a.x-cam.p.x,a.z-cam.p.z);k=cl(1.2/(1+D/6),0,1);}
+  if(e.t==='driver'){
+   const key='driver-'+e.sound;
+   this.buf[key]??=driverSample(this.ctx,e.sound);
+   const volume={set:.35,lift:.28,ash:.32,leather:.24,cloth:.18,drop:.27,inhale:.16,exhale:.21};
+   const air=e.sound==='inhale'||e.sound==='exhale';
+   if(air)this.breathSource?.stop();
+   const source=this.play(key,{v:e.gain*volume[e.sound],pan:e.pan,r:air?1:.96+.08*Math.random()});
+   if(air)this.breathSource=source;
+   return;
+  }
   if(e.t==='lighter'){
    this.play('tok',{v:.23,r:2.06,pan:.12});
    this.play('clink',{v:.095,r:2.2,d:.032,pan:.12});

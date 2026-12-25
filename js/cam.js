@@ -53,7 +53,12 @@ export class Cams{
    h.focus+=(threat-h.focus)*(1-Math.exp(-dt*(threat>h.focus?12:4)));
    const rough=Math.max(...c.w.map(w=>w.sf.rough));
    const buzz=sm(4,24,sp)*Math.min(1,rough)*.0035*Math.sin(this.time*86);
-   const bob=(hood?0:buzz)+nz(this.time*.8,9)*(.0016+.0026*roadBuzz)*Math.min(1,sp/25)+this.shake*.012*nz(this.time,4);const p=w(hood?cv.geo.cab[0]+.16:E[0]+FP.x+h.x-cl(this.gx*.0048,-.056,.034)-this.kick*.012,(hood?cv.geo.cab[1]+.235:E[1]+FP.y)+bob-.010*lean-.012*sm(3,11,-this.gx),hood?0:SEAT+FP.z+h.y-.045*lean-cl(this.gy*.0012,-.018,.018),1);
+   // Share the load response with the shoulders. Keep the passing-car
+   // disturbance separate so it never doubles the lateral acceleration.
+   const torso=c.posture;
+   const forward=torso?torso.eyeForward:h.x-cl(this.gx*.0048,-.056,.034);
+   const lateral=torso?torso.eyeRight-side*.004*buffeting:h.y-cl(this.gy*.0012,-.018,.018);
+   const bob=(hood?0:buzz)+nz(this.time*.8,9)*(.0016+.0026*roadBuzz)*Math.min(1,sp/25)+this.shake*.012*nz(this.time,4);const p=w(hood?cv.geo.cab[0]+.16:E[0]+FP.x+forward-this.kick*.012,(hood?cv.geo.cab[1]+.235:E[1]+FP.y)+bob-.010*lean-.012*sm(3,11,-this.gx),hood?0:SEAT+FP.z+lateral-.045*lean,1);
    // the eyes. They hold still in the world while the nose swings under them, and look between the way the car goes and the way it points: into the bend.
    // As long as the tail is out they only ever move on round the bend, never back to the outside of it
    this.dk*=Math.exp(-dt*3.4);this.kdS+=((c.kd||0)-this.kdS)*Math.min(1,dt*6);const nose=-c.beta*vk,ss=nose>.09?1:nose<-.09?-1:0;const lim=hood?.42:.50;

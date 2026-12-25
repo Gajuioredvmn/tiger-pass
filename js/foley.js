@@ -1,0 +1,88 @@
+// First-person sounds are keyed off contact in the rendered pose. Don't
+// replay all the crossed markers after a seek or a change of driver.
+export function driverCues(prev,cab,car,clock,gesture,emit){
+ const t=gesture||0,f=car.flick||0;
+ const phase=cab.phase,reach=cab.reach,rest=cab.lean;
+ const current={car,reset:car.resetId,clock,t,f,phase,reach,rest,
+  wheel:cab.st,adjust:cab.gripAdjust||0,exit:car.roadExit||0,slide:0};
+ if(!prev||prev.car!==car||prev.reset!==car.resetId||clock<=prev.clock||
+    clock-prev.clock>.15)return current;
+ const id=car.sp.id,road=car.roadGesture||0;
+ const cue=(sound,pan=0,gain=1)=>emit({t:'driver',sound,pan,gain});
+ const cross=at=>prev.t<at&&t>=at&&t-prev.t<.4;
+ if(id==='okami'){
+  if(road>0){
+   if(cross(1.12))cue('inhale',-.09);
+   if(cross(4.02))cue('exhale',-.13);
+  }else if(!f){
+   if(cross(1.52))cue('inhale',-.09,.75);
+   if(cross(2.01))cue('exhale',-.13,.72);
+  }
+  if(prev.f<1.88&&f>=1.88&&f-prev.f<.16&&rest>.75)cue('ash',-.72);
+ }
+ if(id==='rusa'&&prev.t<=0&&t<=0){
+  if(prev.t>-.41&&t<=-.41)cue('lift',.45);
+  if(prev.t> -1.235&&t<=-1.235)cue('drop',.12);
+  if(prev.t> -1.78&&t<=-1.78)cue('set',.45);
+  if(prev.exit<.56&&car.roadExit>=.56&&t<-.42&&t> -1.77)cue('set',.45,.78);
+ }
+ const crossed=Math.floor(Math.abs(prev.phase)+.5)!==Math.floor(Math.abs(phase)+.5);
+ const shifting=prev.reach<.16&&reach>=.16;
+ const moving=shifting||prev.rest<.1&&rest>=.1||prev.rest>.85&&rest<=.85||
+  cross(.27)||prev.t>-.08&&t<=-.08||id==='okami'&&(cross(1.28)||cross(3.08)||cross(3.81));
+ current.rustle=prev.rustle??-1;
+ if((moving||crossed)&&clock-current.rustle>.21){
+  cue('cloth',shifting||t<0?.36:-.29,crossed?.74:1);
+  current.rustle=clock;
+ }
+ const turn=Math.abs(cab.st-prev.wheel);
+ current.slide=turn>.004?prev.slide+turn:0;
+ current.rub=prev.rub??-1;
+ const seat=prev.adjust>.22&&current.adjust<=.22||prev.reach>.05&&reach<=.05||
+   prev.rest>.05&&rest<=.05;
+ if((seat||crossed||current.slide>.78)&&clock-current.rub>.19){
+  cue('leather',cab.st<prev.wheel?-.22:.22,seat?.74:1);
+  current.rub=clock;
+  current.slide=0;
+ }
+ return current;
+}
+
+// Short filtered noise bursts and damped plastic resonances. Cached
+// mono buffers use the same SFX bus and pan law as the steering clicks.
+export function driverSample(ctx,kind){
+ const seconds={leather:.19,cloth:.31,ash:.087,lift:.155,set:.22,drop:.16,inhale:1.37,exhale:2.32}[kind];
+ const rate=24000,b=ctx.createBuffer(1,Math.ceil(rate*seconds),rate);
+ const data=b.getChannelData(0);
+ let seed=37141,high=0,low=0,air=0;
+ for(let j=0;j<data.length;j++){
+  seed=(Math.imul(1664525,seed)+1013904223)>>>0;
+  const noise=seed/2147483648-1,t=j/rate,u=t/seconds;
+  high+=.67*(noise-high);low+=.18*(noise-low);air+=.04*(noise-air);
+  const rasp=high-low,soft=low-air;
+  const env=Math.sin(Math.PI*u);
+  let sample;
+  if(kind==='leather'){
+   const grain=.61+.23*Math.sin(142*t+520*t*t)+.13*Math.sin(t*471);
+   sample=env*grain*(soft*1.37+.19*rasp)+.26*air*env;
+  }else if(kind==='cloth'){
+   sample=(soft+.38*rasp)*env*(.53+.27*Math.cos(t*42)+.08*Math.sin(t*179));
+  }else if(kind==='inhale'||kind==='exhale'){
+   const breathingIn=kind==='inhale';
+   const shape=breathingIn?env*(.42+.76*u):Math.min(1,t*6)*Math.exp(-t*1.35)*(1-u*u);
+   sample=(soft*1.12+air*.68+rasp*(breathingIn?.44:.13))*shape*(.87+.11*Math.sin(17*t));
+  }else if(kind==='ash'){
+   sample=(.9*rasp+.43*Math.sin(9300*t))*Math.exp(-t*123)+
+    .4*soft*Math.exp(-Math.abs(t-.027)*176);
+  }else if(kind==='drop'){
+   sample=(.7*soft+.47*Math.sin(t*(2980+12500*t)))*Math.exp(-t*35);
+  }else{
+   const down=kind==='set',q=down?1:1.25;
+   const r=t-.054;
+   sample=(.48*rasp+.53*Math.sin(q*4345*t)+.3*Math.sin(q*7380*t))*Math.exp(-t*44)
+    +soft*env*.44+(down&&r>0?.54*Math.sin(1270*r)*Math.exp(-r*33):0);
+  }
+  data[j]=Math.max(-1,Math.min(1,sample))*Math.min(1,j/12,(data.length-1-j)/80);
+ }
+ return b;
+}

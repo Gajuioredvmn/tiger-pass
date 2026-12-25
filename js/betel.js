@@ -42,9 +42,9 @@ export const nutPaint=`
  oC=vec4(c*light+vec3(.12*pow(max(n.y,0.),16.)),-1./vZ);`;
 
 // Fibres follow the long axis of an irregular wad. Merge them into one draw.
-function pulp(){
+function pulp(count=1){
  const xyz=[],colors=[],idx=[];
- for(let i=0;i<72;i++){
+ for(let m=0;m<count;m++)for(let i=0;i<72;i++){
   const a=i*2.4,r=Math.sqrt(i/72),y=Math.sin(a)*r,z=Math.cos(a)*r;
   const h=.013-.005*r+.002*Math.sin(i*81);
   const c=new T.Color([0x873513,0xb85726,0x6a270d,0xd47936][i%4]);
@@ -53,7 +53,14 @@ function pulp(){
    const f=.008*Math.sqrt(1-.88*x*x);
    const w=(1.25-.78*r)*.001;
    for(const s of [-1,1]){
-    xyz.push(x*h,f*y+.0016*Math.sin(i+4*x)+s*w,f*z+.0013*Math.sin(a-4*x)+s*w*Math.cos(a));
+    let u=x*h,v=f*y+.0016*Math.sin(i+4*x)+s*w,b=f*z+.0013*Math.sin(a-4*x)+s*w*Math.cos(a);
+    if(count>1){
+     const a=2.39996*m,c=Math.cos(a),sin=Math.sin(a);
+     const r=.018+.72*b;
+     v=v*.84+.055-.002+.0013*(m%3);
+     b=sin*r-c*u*.78;u=c*r+sin*u*.78;
+    }
+    xyz.push(u,v,b);
     colors.push(c.r,c.g,c.b);
    }
    if(j)idx.push(k-2,k-1,k,k,k-1,k+1);
@@ -100,20 +107,32 @@ export function packet(cab){
  box(.069,.04,0,.003,.037,.129,0x1d6945);
  box(.044,.04,.064,.048,.026,.001,0x276a43);
  box(.044,.048,.065,.029,.003,.001,paper);
+ const inventory=[index.length];
  for(let i=0;i<6;i++){
   const a=i*2.4,x=.044+.005*Math.sin(a),z=-.049+(i<4?i:7-i)*.032,y=i<4?.029:.056;
   part(betelNut(12).rotateY(Math.PI/2),[x,y,z],row=>row<2?0x304521:row<10?0x90ae69:row<12?0x7b3822:row<15?0xb2c541:0xeeddaa,a*.04);
+  inventory.push(index.length);
  }
- const make=(geo,frag,glass=false)=>{
-  const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:{uCab:cab.U.uCab,uNight:cab.U.uNight||{value:0},hit:{value:-1}},
+ // Local free surface y = level + slope dot xz. Only the liquid and
+ // floating pulp receive this deformation, never the cup or fingers.
+ const surface={value:new T.Vector3()};
+ const make=(geo,frag,glass=false,fluid=false)=>{
+  const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:{uCab:cab.U.uCab,uNight:cab.U.uNight||{value:0},hit:{value:-1},surface},
    side:T.DoubleSide,transparent:glass,depthWrite:!glass,
    ...(glass?{blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,
     blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor}:{}),
    vertexShader:VCOM+`
-    uniform mat4 uCab;in vec3 position,normal${glass?'':',color'};out vec3 N,paint,p;
+    uniform mat4 uCab;uniform vec3 surface;in vec3 position,normal${glass?'':',color'};out vec3 N,paint,p;
     void main(){
      p=position;N=mat3(uCab*modelMatrix)*normal;paint=${glass?'vec3(1.)':'color'};
-     place((uCab*modelMatrix*vec4(position,1.)).xyz);
+     ${fluid?`
+     float top=smoothstep(.01,.046,p.y);
+     float dy=dot(surface.xy,p.xz)+surface.z;
+     p.y+=top*dy;
+     p.xz*=1.+2.55*top*dy;
+     if(normal.y>.85)N=mat3(uCab*modelMatrix)*normalize(vec3(-surface.x,1.,-surface.y));
+     `:''}
+     place((uCab*modelMatrix*vec4(p,1.)).xyz);
     }`,
    fragmentShader:FCOM+`
     uniform float hit;in vec3 N,paint,p;
@@ -130,8 +149,8 @@ export function packet(cab){
   g.setAttribute(key,new T.Float32BufferAttribute(a,3));
  g.setIndex(index);
  const group=new T.Group();
- function add(g,frag,glass=false){
-  const mesh=make(g,frag,glass);
+ function add(g,frag,glass=false,fluid=false){
+  const mesh=make(g,frag,glass,fluid);
   mesh.matrixAutoUpdate=mesh.matrixWorldAutoUpdate=false;
   group.add(mesh);return mesh;
  }
@@ -153,7 +172,7 @@ export function packet(cab){
   float ring=length(p.xz);
   float ripple=sin(ring*590.-hit*58.)*exp(-abs(ring-.085*hit)*185.)*step(0.,hit);
   float glint=pow(max(0.,dot(n,normalize(vec3(.1,1.,.12)))),32.);
-  oC=vec4(paint*light*(.85+.25*vns(p.xz*210.))+glint*(.03+.09*ripple),-1./vZ);`);
+  oC=vec4(paint*light*(.85+.25*vns(p.xz*210.))+glint*(.03+.09*ripple),-1./vZ);`,false,true);
  const wad=add(pulp(),lit);
  // Short bursts of juice and loose fibres travel from below the eye to
  // the liquid surface, clearing the near wall before they fall.
@@ -177,6 +196,19 @@ export function packet(cab){
  const jet=add(solid(drops,0x993a19),`
   float highlight=pow(abs(dot(n,normalize(vec3(.2,.9,.4)))),12.);
   oC=vec4(paint*light+vec3(.19,.11,.05)*highlight,-1./vZ);`);
+ const settled=add(pulp(6),lit,false,true);
+ group.contents=(car,posture,t)=>{
+  const rolls=6-Math.min(6,(car?.bites||0)+(t>0&&t<1.62?1:0));
+  g.setDrawRange(0,inventory[Math.max(0,rolls)]);
+  const total=Math.min(6,car?.spits||0);
+  const visible=Math.max(0,total-(t<=-1.29?1:0));
+  settled.visible=visible>0;
+  settled.geometry.setDrawRange(0,visible*settled.geometry.index.count/6);
+  const held=Math.min(1,Math.max(0,(-t-.41)/.53),Math.max(0,(1.78+t)/.42));
+  surface.value.set((posture?.sloshX||0)-.094*held,
+    (posture?.sloshZ||0)+.31*held,total*.0026);
+  if(settled.visible)cab.set(settled,lip.matrix);
+ };
  function flow(t){
   for(let i=0;i<starts.length;i++){
    const f=(t-starts[i])/.18;
@@ -194,11 +226,15 @@ export function packet(cab){
  // The liquid, rim and grip all use the same local cup frame.
  group.moveCup=(pose,t,exit)=>{
   const fall=Math.min(1,Math.max(0,(t-1.025)/.21));
-  for(const m of [lip,wall,juice])cab.set(m,pose);
+  for(const m of [lip,wall,juice,settled])cab.set(m,pose);
   juice.material.uniforms.hit.value=t-1.235;
   wad.visible=fall>0&&(!exit||fall===1);
-  if(wad.visible)cab.set(wad,pose.clone().multiply(new T.Matrix4().setPosition(path(fall)))
-   .multiply(new T.Matrix4().makeRotationZ(-.4+fall*3.7)));
+  if(wad.visible){
+   const pos=path(fall),s=surface.value;
+   pos.y+=fall*fall*(s.z+s.x*pos.x+s.y*pos.z);
+   cab.set(wad,pose.clone().multiply(new T.Matrix4().setPosition(pos))
+    .multiply(new T.Matrix4().makeRotationZ(-.4+fall*3.7)));
+  }
   jet.visible=t>.94&&t<1.29&&!exit;
   if(jet.visible){
    flow(t);
@@ -206,6 +242,7 @@ export function packet(cab){
   }
  };
  group.moveCup(new T.Matrix4().setPosition(cupSeat),0,0);
+ group.contents(null,null,0);
  cab.g.add(group);
  return group;
 }

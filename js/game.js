@@ -1,3 +1,5 @@
+import {driverCues} from './foley.js';
+import {seatMotion} from './posture.js';
 import {loadGrips,roadsideDriver,DRAW,pickupLean} from "./cabin.js";
 import {actor,mood,RivalCut} from './rival-cut.js';
 import {shower,waterLevel,Splash,crosswind} from './weather.js';
@@ -9,17 +11,28 @@ export const DEF={car:'tsubame',rival:'kitsune',level:0,mode:'normal',rain:false
 const RLOOK={tsubame:{paint:3,livery:3,wheel:1,rim:1},kitsune:{paint:5,livery:0,wheel:0,rim:2},okami:{paint:1,livery:2,wheel:2,rim:2},shihu:{paint:2,livery:3,wheel:0,rim:3},mikado:{paint:7,livery:2,wheel:1,rim:0},rusa:{paint:6,livery:3,wheel:3,rim:2}};
 // Road gestures run on the simulation clock, even with the chase camera.
 // A negative time is the cup pass. Only a completed pass unlocks a bite.
-export function roadHands(c,now,dt){
+export function roadHands(c,now,dt,dry=true){
  const id=c.sp.id;
  if(id!=='okami'&&id!=='rusa')return;
  if(!c.handRoutine||now<c.handRoutine.last||c.handRoutine.reset!==c.resetId){
+  if(!c.handRoutine||now<c.handRoutine.last)c.bites=c.spits=c.burn=c.ashLength=0;
+  c.flick=0;
   c.handRoutine={last:now,reset:c.resetId,due:now+8,check:0,quiet:0,ready:false};
   c.roadGesture=c.roadExit=0;
  }
  const h=c.handRoutine;
  h.last=now;
- if(now<h.due)return;
  const active=!!c.roadGesture,smoke=id==='okami';
+ if(smoke){
+  // The filter never moves in the pinch. Paper is consumed faster on
+  // an inhale. A portion of the burned length stays attached as ash.
+  const rate=.000115+.00185*sm(1.09,1.72,c.roadGesture)*(1-sm(2.4,DRAW.wait,c.roadGesture));
+  const spent=Math.min(.047-c.burn,rate*dt);
+  c.burn+=spent;
+  c.ashLength=Math.min(.011,c.ashLength+spent*.81);
+ }
+ if(now<h.due&&!(smoke&&h.ashDue&&now>=h.ashDue))return;
+ if(!smoke&&c.bites>=6&&!active)return;
  const calm=c.spd>8&&!c.scr&&!c.shT&&!c.hs&&c.brk<.14&&Math.abs(c.beta)<.085&&
   Math.abs(c.r||0)<.32&&Math.abs(c.steerA)<.09;
  if(calm&&now>=h.check){
@@ -31,6 +44,22 @@ export function roadHands(c,now,dt){
     h.bend=true;break;
    }
   }
+ }
+ // Lower the window and rest the forearm before tapping off ash.
+ // A shift or a bend always takes precedence, including on the return.
+ if(smoke&&h.ashDue&&now>=h.ashDue){
+  const clear=dry&&calm&&!h.bend&&Math.abs(c.steerA)<.058&&Math.abs(c.beta)<.055&&
+    Math.abs(c.r||0)<.20&&c.brk<.075;
+  if(clear&&now<h.due-3){
+   const prev=c.flick;
+   c.flick+=dt;
+   if(prev<1.88&&c.flick>=1.88)c.ashLength=0;
+   if(c.flick>=2.55){c.flick=0;h.ashDue=0;}
+  }else{
+   if(c.flick>=1.88||now>=h.due-3)h.ashDue=0;
+   c.flick=0;
+  }
+  if(now<h.due)return;
  }
  // Once delivered, the cigarette stays at the lips through a bend.
  // Finish releasing it, then wait for a clear stretch to take it back.
@@ -67,8 +96,15 @@ export function roadHands(c,now,dt){
  const cup=!smoke&&!h.ready;
  // Give the cross-console reach the same duration as at the grid.
  c.roadGesture+=dt*(cup?-1.27:smoke||t<1.17?1:1.45);
+ // Commit only at contact. Aborted reaches are retried without
+ // consuming a second roll or adding another wad to the cup.
+ if(!smoke){
+  if(t> -1.29&&c.roadGesture<=-1.29)c.spits++;
+  if(t<1.62&&c.roadGesture>=1.62)c.bites++;
+ }
  if(Math.abs(c.roadGesture)<(cup?2.24:smoke?DRAW.end:3.32))return;
  c.roadGesture=0;
+ if(smoke&&dry)h.ashDue=now+3;
  h.ready=cup;
  h.quiet=0;
  h.due=now+(cup?.1:smoke?21:28);
@@ -180,7 +216,7 @@ export class Game{
   const resetHands=time<3.45&&(!this.lastHands||this.lastHands.c!==c||time<this.lastHands.time);
   this.lastHands={c,time};
   const driveTime=this.state==='race'?this.race.time:this.state==='replay'?this.pl.t-this.rec.start:0;
-  return{car:c,actor:who,habit,gesture,road,exit:c.roadExit||0,resetHands,driveTime,...state,clock:this.pl?.t||0,cruise:!road&&cruise,steer:c.steerA*5.2,a:L.a,b:L.b,reach:L.h,ax:c.ax,ay:c.ay};}
+  return{car:c,rain:!!this.S?.rain,posture:c.posture,actor:who,habit,gesture,road,exit:c.roadExit||0,resetHands,driveTime,...state,clock:this.pl?.t||0,cruise:!road&&(cruise||!!c.flick),steer:c.steerA*5.2,a:L.a,b:L.b,reach:L.h,ax:c.ax,ay:c.ay};}
  lamps(i,c,on){const n=this.v.sh.uNight.value;const tn=this.t.kit&&this.t.kit.tun,tun=tn&&c.s>tn[0]+10&&c.s<tn[1]-9;const h=on??(n>.2||tun||this.S.rain||this.v.belt.murk>.3);const it=this.state==='intro'&&this.ig;const fl=i===1&&it?this.fl:0;if(it&&it.k[i]<it.ca[i]){/* key not turned yet, or the starter drags the lamps down */const q=h?(it.k[i]<0?.8:.45):0;const L=this.lev[i];return{headOn:false,head:0,pos:q,tail:q*.6,brake:0,turnL:0,turnR:0,rev:0,fog:0,glow:0,shiftA:L.a,shiftB:L.b,hand:L.h};}const L=this.lev[i];const hz=c.hz?((this.time*1.45)%1<.52?1:0):0;return{headOn:h||fl||(it&&i===1&&this.si===1),head:Math.max(h?(it?.35+.65*sm(0,.30,it.k[i]-it.ca[i]):this.state==='title'&&this.t.kit&&this.t.kit.title?.34:1):0,fl*1.6),pos:h||fl?1:0,tail:h?1:0,brake:c.brk>.05||this.state==='grid'||this.state==='title'&&0?1:0,turnL:hz,turnR:hz,rev:0,fog:h?1:0,glow:sm(330,760,c.brkT?c.brkT[0]:0),shiftA:L.a,shiftB:L.b,hand:L.h};}
  /** seconds since the start, negative before it: the forest train keeps to this clock */
  sinceGo(){const st=this.state,R=this.race;if(st==='intro'&&this.shots){let r=this.sT;for(let i=this.si;i<this.shots.length;i++)r-=this.shots[i].t;return r-3.6;}if(st==='grid')return(R.net?R.net.count():this.stT-.6)-3;return st==='replay'?this.pl.t-(this.rec.start||0):R.time;}
@@ -188,8 +224,11 @@ export class Game{
  step(dt,I){const st=this.state,R=this.race;this.stT+=dt;if(st==='intro'&&this.ig)this.ignition(dt);const N=R.net,live=N&&(st==='grid'||st==='race');/* two phones, one clock: nothing here may stretch time */const pn=this.v.panels,tk=pn&&!live?pn.time(this):1;this.bt=this.bt===undefined?1:this.bt+(tk-this.bt)*Math.min(1,dt*(tk<this.bt?26:8));if(pn&&(st==='race'||st==='finish'||st==='replay'||st==='intro'))pn.step(dt,this);if(live){this.ts=this.bt=1;if(N.watch())this.alone();}const d=live&&R.net&&st==='race'?N.pace(dt,R.time,this.acc):dt*this.ts*this.bt;this.time+=d;
   if(st==='grid'||st==='race'||st==='finish'||st==='coast'){if(live&&R.net&&st==='grid')R.time=N.T();this.acc=Math.min(this.acc+d,live?.2:.10);while(this.acc>=DT){this.acc-=DT;R.step(DT,I);
    if(!N)for(const car of R.cars){
-    if(st==='race')roadHands(car,R.time,DT);
-    else car.roadGesture=car.roadExit=0;
+    if(st==='race')roadHands(car,R.time,DT,!this.S.rain);
+    else {
+     car.roadGesture=car.roadExit=car.flick=0;
+     if(st==='grid'){car.handRoutine=null;car.bites=car.spits=car.burn=car.ashLength=0;}
+    }
    }
    this.rec.step(DT,R.cars);if(R.ev.length){for(const e of R.ev){this.rec.event(e);this.pev.push(e);if(R.net)N.event(e,R.time);else if(e.t==='second'&&!e.w&&this.pal)this.pal.second(e.time);}R.ev.length=0;}}if(live&&R.net)N.send(dt,R);this.src=R.cars;this.ex=this.acc;
    for(const c of R.cars)c.vh=c.spd>1?Math.atan2(c.vz,c.vx):c.psi;}
@@ -223,6 +262,10 @@ export class Game{
  /** choose the camera and draw */
  draw(dt){if(this.state==='title')this.stage();const v=this.v,st=this.state,C=this.src,a=C[0],b=C[1];const cam=this.cam;let mb=.34,cut=v.cut,eye=0,dof=null,focus=0,hideDrv=false,lb=0,cab=null;const P=this.post;const d=dt*this.ts;
   const poses=C.map((c,i)=>{const L=this.shiftLever(i,c,d);return poseOf(c,this.ex||0,this.lamps(i,c));});
+  if(st==='race'||st==='grid'||st==='replay'){
+   const clock=st==='replay'?this.pl.t:st==='grid'?this.stT-3.6:this.race.time;
+   C.forEach((c,i)=>seatMotion(c,clock,d,this.lev[i].h||0));
+  }
   // pose first: driving views read the body matrix
   const drive=st==='grid'||st==='race'||(st==='coast'&&0);if(drive&&(cam.mode==='hood'||cam.mode==='cockpit')&&v.cars[0])v.cars[0].pose(poses[0],0);
   // choosing a car: walk round it. A stroke of the finger turns, a new car swings in
@@ -264,15 +307,25 @@ export class Game{
    const glance=lean*(moving>0?(st==='replay'?.94:.18):1);
    const body=v.cars[focus].body.matrixWorld.elements;
    for(const [i,key] of ['x','y','z'].entries()){
-    const offset=(body[i]*.038-body[i+4]*.041+body[i+8]*.085)*lean;
+    const offset=(body[i]*.051-body[i+4]*.044+body[i+8]*.102)*lean;
     cam.p[key]+=offset;
     cam.q[key]+=offset+(body[i+8]*4.75-body[i+4]*8.6)*glance;
    }
   }
+  if(habit==='okami'&&C[focus].flick){
+   const f=C[focus].flick;
+   // Follow the reach briefly. Once the hand is below the sill,
+   // return to the road instead of holding on an empty window.
+   const look=sm(.68,1.14,f)*(1-sm(1.20,1.95,f))*(st==='replay'?3.6:.45);
+   const e=v.cars[focus].body.matrixWorld.elements;
+   cam.q.x-=e[8]*look;cam.q.z-=e[10]*look;cam.q.y-=look*.49;
+  }
   if(habit==='rusa'&&jawTime>1.63&&jawTime<4.2){
    const bite=(jawTime-1.63)/.44,cycle=Math.floor(bite);
    const pulse=Math.sin((bite-cycle)*Math.PI)**4;
-   cam.p.y+=.0017*pulse;cam.q.y+=.012*pulse;
+   const amount=pulse*(moving?.70:1)*(1-(C[focus].roadExit||0));
+   cam.p.y+=.00165*amount;cam.q.y+=.010*amount;
+   cam.roll+=.0009*amount*(cycle%2?1:-1);
    if(this.bite!==cycle){this.emit('ev',{t:'chew',w:focus,cycle});this.bite=cycle;}
   }else this.bite=-1;
   v.look(cam.p,cam.q,cam.fov,cam.roll);{const film=(st==='replay'&&!this.rin)||st==='finish'||st==='coast'||st==='result';const c=C[focus]||a;v.veg.sight(film?cam.p:null,film?{x:c.x,y:c.y+.25,z:c.z}:null);}v.fx.U.uSmokeK.value=drive?.42:1;// while driving, his smoke must not hide the road
@@ -379,9 +432,16 @@ export class Game{
    if(v.cars[i]?.id!=='okami')continue;
    const cruising=i?C[1]&&mood(this).free:C[0].cruise;
    roadsideDriver(v,i,C[i],(!!eye&&focus===i)||(hideDrv&&i===0),drive||st==='replay',
-     !this.S.rain&&!this.race.net&&!C[i]?.roadGesture&&cruising,clock,d,this.lev[i]?.h||0);
+     !this.S.rain&&!this.race.net&&!C[i]?.roadGesture&&(cruising||!!C[i]?.flick),clock,d,this.lev[i]?.h||0,!!this.S.rain);
   }
   this.rivalCut?.frame(this);
   if(v.train){const c=C[focus]||a;v.train.step(d,{st,t:this.sinceGo(),s:c.s,v:c.spd||0});}
-  v.frame(poses,Math.max(d,1e-4),{hands:!si,cut,mb:this.o.mb===0?0:mb,focus,lod:st==='title'?0:undefined,fullReflect:cut&&!this.o.fast,cabin:cab||cam.mode==='cockpit'&&(drive||(st==='replay'&&this.rin))?cab||this.cabI(C[st==='replay'?focus:0],st==='replay'?focus:0):null,game:st==='race'||st==='finish'||st==='coast'||st==='replay'||st==='intro'?this:null});}
+  v.frame(poses,Math.max(d,1e-4),{hands:!si,cut,mb:this.o.mb===0?0:mb,focus,lod:st==='title'?0:undefined,fullReflect:cut&&!this.o.fast,cabin:cab||cam.mode==='cockpit'&&(drive||(st==='replay'&&this.rin))?cab||this.cabI(C[st==='replay'?focus:0],st==='replay'?focus:0):null,game:st==='race'||st==='finish'||st==='coast'||st==='replay'||st==='intro'?this:null});
+  if(eye===2&&(drive||st==='replay')&&v.cabin){
+   const time=st==='grid'?this.stT-3.6:st==='replay'?this.pl.t-this.rec.start:this.race.time;
+   const gesture=moving||((handsFree&&jawTime<3.45)?jawTime:0);
+   this.lastCue=driverCues(this.lastCue,v.cabin,C[focus],time,gesture,e=>this.emit('ev',{...e,w:focus}));
+  }else this.lastCue=null;
+ }
+
 }

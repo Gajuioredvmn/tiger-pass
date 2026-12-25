@@ -1,11 +1,13 @@
 import {separateCars} from './sim.js';
 // Records both cars at 60 Hz and plays them back as sim-shaped objects, so cameras, effects and sound work unchanged
-const F=61,HZ=60;const wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a;};
+const F=66,HZ=60;const wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a;};
 export class Recorder{
  constructor(max=330){this.cap=max*HZ;this.a=[new Float32Array(this.cap*F),new Float32Array(this.cap*F)];this.n=0;this.acc=0;this.ev=[];this.on=false;}
  clear(){this.n=0;this.acc=0;this.ev.length=0;this.on=true;}
  step(dt,cars){if(!this.on)return;this.acc+=dt;while(this.acc>=1/HZ&&this.n<this.cap){this.acc-=1/HZ;for(let i=0;i<2;i++)this.write(this.a[i],this.n*F,cars[i]);this.n++;}}
  write(A,o,c){
+  A[o+61]=c.bites||0;A[o+62]=c.spits||0;
+  A[o+63]=c.burn||0;A[o+64]=c.ashLength||0;A[o+65]=c.flick||0;
   A[o+59]=c.roadGesture||0;A[o+60]=c.roadExit||0;
   A[o+50]=c.damage?.x||0;A[o+51]=c.damage?.z||0;A[o+52]=c.damage?.k||0;
   A[o+53]=c.brkT[0];A[o+54]=c.brkT[1];
@@ -26,6 +28,9 @@ export class Player{
  const L=j=>A[o+j]+(A[p+j]-A[o+j])*u;c.damage=A[o+52]?{x:A[o+50],z:A[o+51],k:A[o+52]}:null;
  // Never interpolate a cancellation back through pickup and delivery.
  const cut=Math.abs(A[o+59]-A[p+59])>.1||A[o+60]>A[p+60];
+ c.resetId=A[o+44];c.bites=A[o+61];c.spits=A[o+62];
+ c.burn=L(63);c.ashLength=A[o+64];
+ c.flick=A[o+65]>A[p+65]?A[o+65]:L(65);
  c.roadGesture=cut?A[o+59]:L(59);c.roadExit=cut?A[o+60]:L(60);
  c.brkT[0]=L(53);c.brkT[1]=L(54);
  for(let i=0;i<4;i++)c.w[i].Fz=L(55+i);

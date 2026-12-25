@@ -1,3 +1,4 @@
+import {solveArm} from './posture.js';
 // Exterior driver, in car coordinates (+X forward, +Y up, -Z driver's left).
 // The fitting rig's seated shoulder, elbow and wrist are the joint pivots.
 // Each moving group batches all of its details into a single draw.
@@ -142,14 +143,13 @@ function fist(oval,rod){
  oval([.023,.053,-.033],[.016,.034,.014],skin);
 }
 function cigarette(oval,rod){
- rod([-.024,0,0],[.068,0,0],.004,.004,0xf0e8d9);
- rod([-.024,0,0],[0,0,0],.00425,.00425,0xc77d41);
+ rod([0,0,0],[.068,0,0],.004,.004,0xf0e8d9);
  rod([.064,0,0],[.069,0,0],.0042,.0042,0xff470a);
 }
-function connect(mesh,a,b,length){
+function connect(mesh,a,b){
  const dir=b.clone().sub(a);
  mesh.position.copy(a);
- mesh.scale.y=dir.length()/length;
+
  mesh.quaternion.setFromUnitVectors(Y,dir.normalize());
 }
 function arm(parent,material){
@@ -159,7 +159,7 @@ function arm(parent,material){
 function create(cv,sh,grip){
  const group=new T.Group();cv.body.add(group);
  const wind={value:0},clock={value:0},material=mat(sh,wind,clock);
- batch(group,material,bust);
+ const torso=batch(group,material,bust);
  const head=batch(group,material,face);
  const left=arm(group,material),right=arm(group,material);
  // Crop the close-up mesh at the wrist. Both cameras share the grip.
@@ -177,47 +177,75 @@ function create(cv,sh,grip){
  hand.setIndex(triangles);hand.computeVertexNormals();
  const fingers=new T.Mesh(hand,material);group.add(fingers);
  const stick=batch(group,material,cigarette);
- return {group,wind,clock,head,left,right,fingers,stick};
+ const filter=batch(group,material,(_,rod)=>rod([-.024,0,0],[0,0,0],.00425,.00425,0xc77d41));
+ const ash=batch(group,material,(_,rod)=>rod([0,0,0],[.01,0,0],.004,.0037,0x948e88));
+ return {group,wind,clock,torso,head,left,right,fingers,stick,filter,ash};
 }
 const wheel=V(.155,.877,-.36),axis=V(.9272,-.3746,0).normalize();
 const palmToWrist=V(-.133,-.040,.014);
 function pose(rig,car,rest,clock,air,dt,shift){
  rig.clock.value=clock;
  rig.wind.value+=(air-rig.wind.value)*(1-Math.exp(-dt*6));
- rig.head.position.set(-.452+.034*rest,1.135,-.36-.036*rest);
+ const p=car.posture,dx=p?.forward||0,dz=p?.right||0;
+ rig.torso.position.set(dx*.81,0,dz*.82);
+ rig.head.position.set(-.452+.034*rest+(p?.eyeForward||0),1.135,-.36-.036*rest+(p?.eyeRight||0));
  rig.head.rotation.set(.088*rest,-.53*car.steerA,.018*Math.sin(clock*2.7));
  const extend=smoothstep(rest,.22,.66),lower=smoothstep(rest,.63,1);
- const wave=Math.sin(clock*3.24)*.006*lower;
+ const f=car.flick||0;
+ const flick=(smoothstep(f,1.59,1.79)-1.65*smoothstep(f,1.79,1.88)+.65*smoothstep(f,1.88,2.09))*lower;
+ const wave=Math.sin(clock*3.24)*.006*lower+.021*flick;
  for(const s of [-1,1]){
   const arm=s<0?rig.left:rig.right;
-  const shoulder=V(-.454,.989,-.36+s*.195);
-  const elbow=V(-.191,.831,-.36+s*.277);
+  const shoulder=V(-.454+dx+.054*(s>0?shift:0),.989,-.36+s*.195+dz);
   const palm=V(0,.046,s*.174).applyAxisAngle(axis,clamp(car.steerA*5.2,-1.55,1.55)).add(wheel);
   if(s>0)palm.lerp(V(.023,.617,-.02),shift);
   const wrist=palm.clone().add(V(-.087,-.04,.011*s));
   if(s<0){
-   elbow.lerp(V(-.278,1.016,-.882),extend);
    shoulder.z-=extend*.038;
    wrist.lerp(V(-.088,1.099,-.579),smoothstep(rest,0,.28))
         .lerp(V(-.046,1.106,-.963),extend)
         .lerp(V(-.064,.865+wave,-.972),lower);
    const show=rest>.19;
-   rig.stick.visible=rig.fingers.visible=show;
+   rig.filter.visible=rig.stick.visible=rig.fingers.visible=show;
+   rig.ash.visible=false;
    arm.fist.visible=!show;
    if(show){
-    const d=V(.93-.52*lower,-.12-.79*lower,.06).normalize();
+    const d=V(.93-.52*lower+.16*flick,-.12-.79*lower,.06).normalize();
     const z=V(-.83,-.36,-.16);
     const y=z.clone().cross(d).normalize();
     z.crossVectors(d,y);
     rig.fingers.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(d,y,z));
     rig.fingers.position.copy(wrist).sub(palmToWrist.clone().applyQuaternion(rig.fingers.quaternion));
     rig.stick.position.copy(rig.fingers.position);
+    const remaining=.068-(car.burn||0);
+    rig.stick.scale.x=remaining/.068;
     rig.stick.quaternion.copy(rig.fingers.quaternion).multiply(new T.Quaternion().setFromAxisAngle(Y,1.09));
+    // Keep the filter pinned between the fingers while the paper burns.
+    rig.filter.position.copy(rig.stick.position);
+    rig.filter.quaternion.copy(rig.stick.quaternion);
+    const fall=f-1.88,dropped=fall>=0&&fall<.29;
+    const ash=rig.ash;
+    ash.visible=dropped||car.ashLength>.0005;
+    if(ash.visible){
+     ash.position.set(remaining,0,0).applyQuaternion(rig.stick.quaternion).add(rig.stick.position);
+     ash.quaternion.copy(rig.stick.quaternion);
+     ash.scale.x=dropped?.42:car.ashLength/.01;
+     if(dropped){
+      ash.position.add(V(-(.22+air)*fall,-.28*fall-4.9*fall*fall,-.21*fall));
+      ash.rotateZ(-fall*16);
+     }
+    }
    }
   }
-  connect(arm.upper,shoulder,elbow,.29);
-  connect(arm.fore,elbow,wrist,.26);
-  connect(arm.fist,wrist,palm.add(V(.026,0,0)),.107);
+  const pole=V(-.32,-1,s*.79);
+  if(s<0)pole.lerp(V(-.74,.61,-.82),extend);
+  const elbow=solveArm(wrist,shoulder,pole,.26,.29);
+  connect(arm.upper,shoulder,elbow);
+  connect(arm.fore,elbow,wrist);
+  if(arm.fist.visible){
+   const end=palm.add(V(.026,0,0)).sub(wrist).setLength(.107).add(wrist);
+   connect(arm.fist,wrist,end);
+  }
  }
 }
 export function exterior(cv,sh,grip,car,seen,rest,clock,dt,shift){
