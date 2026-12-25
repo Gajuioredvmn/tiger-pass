@@ -146,3 +146,28 @@ assert.equal(levels[2],0)
 cars[1].contact=1;weather.z=0
 sound.rainSound(game,true)
 assert.equal(levels[2],0)
+
+// The player and rival must both leave a wake at the tyre contact patches.
+// Exercise the real emitter without requiring a WebGL context.
+import {FX} from '../js/fx.js'
+function wake({slot=0,rain=1,speed=34,seat=false,load=2500,tun=null}={}){
+ const sheets=[]
+ const fx={sh:{uRain:{value:rain}},t:1,side:[0,0],sprayPhase:new Float32Array(8),
+  skid:Array.from({length:8},()=>({on:false})),mist:{put:p=>sheets.push(p)},
+  trail:Array.from({length:4},()=>({h:[],p:{},d:{},k:{},m:{}})),TN:0,trU:{uTK:{}}}
+ const cv={geo:{ax:1.2,tr:1.5,tail:[-2,.7,.5]},g:{},body:{matrixWorld:new T.Matrix4()}}
+ const car={x:0,y:.45,z:0,s:10,d:0,psi:0,vx:speed,vz:0,spd:speed,tr:{kit:{tun}},
+  w:Array.from({length:4},()=>({yr:0,Fz:load,sf:{rough:0}}))}
+ FX.prototype.car.call(fx,slot,car,cv,.08,{seat,leaves:0})
+ return sheets
+}
+for(const slot of [0,1]){
+ const mist=wake({slot})
+ assert.ok(mist.length>wake({slot,speed:12}).length)
+ assert.equal(new Set(mist.map(p=>p.aP[2])).size,2)
+ assert.ok(mist.every(p=>p.aP[1]===.10&&p.aV[0]<34&&p.aV[1]>0))
+ assert.ok(new Set(mist.map(p=>p.aT[0])).size>1)
+}
+for(const opts of [{seat:true},{rain:0},{load:0},{speed:0},{tun:[0,15]}]){
+ assert.equal(wake(opts).length,0)
+}

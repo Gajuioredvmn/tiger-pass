@@ -96,7 +96,7 @@ export class Post{
     // entire pane is saturated by spray just before a sweep.
     vec3 road=c;
     vec2 field=(u-vec2(.5,.555))/vec2(.46,.39);
-    float periphery=smoothstep(.50,1.05,length(field));
+    float periphery=smoothstep(.29,.87,length(field));
     vec2 uv=vec2(q.x,h*.786);
     float phase=fract(motor.x);
     float angle=wiper.x+wiper.z;
@@ -136,6 +136,8 @@ export class Post{
     vec2 drift=uv-vec2(motor.z* .68,-runoff*.048);
     // Blender microstructure beneath the mobile, coalescing caps.
     vec3 cap=texture(caps,uv*1.23).rgb;
+    vec3 mobile=texture(caps,drift*vec2(1.66,1.39)+.37).rgb;
+    if(mobile.b>cap.b)cap=mobile;
     vec2 coord=(uv+vec2(.53,0.))/vec2(1.6,.8);
     float height=texture(beadMap,coord).r;
     vec2 slope=cap.rg*2.-1.;
@@ -146,7 +148,7 @@ export class Post{
      slope*=inversesqrt(.18+dot(slope,slope));
     }
     float beadWet=motor.w*smoothstep(.10,.55,sinceBlade)*smoothstep(.03,.64,water.r);
-    float cover=max(smoothstep(.02,.36,height),.46*smoothstep(.12,.54,cap.b))*beadWet;
+    float cover=max(smoothstep(.02,.36,height),smoothstep(.02,.18,cap.b))*beadWet;
     vec2 waves=drift*vec2(66.,30.);
     vec2 bend=sin(waves+1.9*sin(waves.yx*.72)+sin(waves*2.73));
     float film=smoothstep(.17,.90,water.r)*smoothstep(.28,.69,sinceBlade);
@@ -176,23 +178,24 @@ export class Post{
      vec2 spec=slope-vec2(-.28,.45);
      float glint=exp(-24.*dot(spec,spec));
      vec3 lights=min(vec3(2.),texture(tB,u-delta).rgb);
-     vec3 reflection=vec3(.82,.91,1.)*(sky*.73+glint*1.86)*(1.-weather.w*.65);
+     vec3 reflection=vec3(.82,.91,1.)*(sky*.73+glint*1.86)*(1.-weather.w*.39);
      c=mix(c,lens*(.86-.66*lip)+reflection+lights*(.22+.63*lip),cover);
     }
     c+=trace*vec3(.047,.058,.069);
     vec3 dry=c;
     c=impact(c,u,uv*83.+7.9,sinceBlade,1.);
+    c=impact(c,u,uv*31.+3.6,sinceBlade,0.);
     if(plume>.05)c=mix(c,impact(c,u,uv*111.+17.,sinceBlade,1.),plume);
     c=mix(dry,c,smoothstep(.04,.23,sinceBlade)*(1.-height));
     c+=vec3(.006,.008,.01)*weather.x*(1.-wiped);
     c=mix(c,texture(tS,u+vec2(.003,.006)).rgb*.69+vec3(.16,.21,.24),bank*weather.x*.78);
     // Limit specular flashes in linear HDR before the tone mapper.
-    vec3 limit=road*.38+vec3(.064);
+    vec3 limit=road*.45+vec3(.105);
     // Hold the clean pass through the first part of the return stroke.
     float refill=smoothstep(.09,.44,sinceBlade);
     vec3 glassDelta=(c-road)*refill+fling*.52;
-    vec3 focused=road+.29*min(glassDelta,limit);
-    return mix(focused,road+.81*glassDelta,periphery)*(1.-.37*shadow);
+    vec3 focused=road+.39*min(glassDelta,limit);
+    return mix(focused,road+.99*glassDelta,periphery)*(1.-.37*shadow);
    }
    vec3 agx(vec3 c){const mat3 A=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104);const mat3 B=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116);
     c=A*c;c=clamp(log2(max(c,1e-10)),-12.47393,4.026069);c=(c+12.47393)/16.5;vec3 x=c,x2=x*x,x4=x2*x2;c=15.5*x4*x2-40.14*x4*x+31.96*x4-6.868*x2*x+.4298*x2+.1191*x-.00232;return B*c;}
