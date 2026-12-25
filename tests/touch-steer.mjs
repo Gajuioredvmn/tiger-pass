@@ -44,3 +44,18 @@ for(const mode of ['slide','btn']){
  send('pointerup',300,7)
  assert.equal(input.touch[key],0)
 }
+
+// Full thumb travel and full tilt must work even on low sensitivity.
+Object.assign(input,{k:{},ks:0,bs:0,noPad:true,kind:'touch',tilt:{on:true,z:0}})
+Object.assign(input.touch,{thr:0,brk:0,hb:0})
+for(const sens of [.75,1,1.3])for(const sign of [-1,1]){
+ input.o.sens=sens
+ input.o.steer='slide'
+ send('pointerdown',160)
+ send('pointermove',160+60*sign)
+ assert.equal(input.poll(1/60,30).st,sign)
+ send('pointerup',160+60*sign)
+ input.o.steer='tilt'
+ input.tilt.raw=24*sign
+ assert.equal(input.poll(1/60,30).st,sign)
+}

@@ -49,8 +49,12 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  const inB=sm(.003,.010,kb);if(C.bs!==ss){C.bs=ss;C.bm=0;}C.bm=as>.04||fresh?Math.max(inB,C.bm-dt*1.2):Math.max(0,C.bm-dt*1.2);const vb=C.vb=kb>.002?Math.sqrt(aS*.96/kb):99;
  const cap=Math.min(aG/Math.max(V,3),V/DR.rMin),kN=V*t.at(t.k,S+V*.20)*ss;// what the tyres can turn; what the road turns, that way
  let w=as*cap*(1+DR.sx*(1-(A.mag||0))*C.kd)*H.turn;
+ // Fade out only the part of bend assistance that suppresses a deliberate
+ // full turn. Keep the extra yaw it provides in tight hairpins.
+ const lock=sm(.62,1,as);
  // in a bend the wheel is scaled to the bend: half over is about right for any of them, further over turns in hard
- if(A.mag>0&&V>6&&kN>0){const g=(A.ga||DR.ga)*(1-Math.pow(1-as,DR.gp));w=mix(w,g*kN*H.turn,A.mag*sm(.06,.22,kN/cap));}
+ if(A.mag>0&&V>6&&kN>0){const g=(A.ga||DR.ga)*(1-Math.pow(1-as,DR.gp));const guided=g*kN*H.turn;
+  w=mix(w,guided,A.mag*sm(.06,.22,kN/cap)*(guided<w?1-lock:1));}
  w*=1+DR.sy*C.kd;
  if(sl*ss<0)w*=1+(H.swing-1)*.35*sm(0,1,C.kd);// across to the other side
  // bringing the nose back to the road takes hold harder than turning it away, and softly as it comes straight
@@ -63,7 +67,10 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  const K=sm(0,1,C.kd);
  if(A.lim>0&&as>.04&&V>3){const r=Math.max(0,kN);if(w>r){const a=S+V*.45+2,lo=.32*(1-sm(4,13,V)),ka=Math.max(0,(t.at(t.k,a)+t.at(t.k,a+V*.25))*.5*ss),al=Math.min(DR.n0,Math.max(0,ra)/Math.max(V,6)/DR.nT+.03)+lo+DR.n1*sm(0,.055,ka)+(1-A.lim)*.25;
   const ke=Math.max(0,t.at(t.k,S+V*.35)*ss,t.at(t.k,S+V*.6)*ss*.95),n=Math.min(1,V*V*ke/aS),a2=DR.b1*n*(.69+.31*n*n)+(A.nm||.2)+DR.n2*(1-inB)+lo+H.wide*.8;
-  w=mix(w,r,A.lim*mix(sm(al-.13,al+.01,wrap(C.psi-t.th_(a))*ss),sm(a2-.18,a2+.02,wrap(C.psi-t.th_(S+V*.1))*ss),ss===C.ks||inB>.4?K:0));}}
+  // At high input give the driver room to change lanes. Restore the
+  // full heading guard smoothly as the inside barrier approaches.
+  const relief=lock*(A.mag||0)*sm(.5,2.6,ra)*(1-K);
+  w=mix(w,r,A.lim*(1-relief)*mix(sm(al-.13,al+.01,wrap(C.psi-t.th_(a))*ss),sm(a2-.18,a2+.02,wrap(C.psi-t.th_(S+V*.1))*ss),ss===C.ks||inB>.4?K:0));}}
  // an open throttle works on a car that slides: driven rear wheels push the tail further round, driven front wheels pull the car straight
  if(H.power&&K>.2&&V>6&&C.thr>.3)w+=H.power*K*sm(.3,.8,C.thr)*sm(.10,.30,b)*(sl*ss>0?1:0);if(w<0)w=0;
  // nobody spins: near the end of the slide's reach the nose turns only as fast as the car comes round
