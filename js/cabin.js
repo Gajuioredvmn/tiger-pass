@@ -129,7 +129,7 @@ void main(){float padLight=0.;vK=mk==0.?int(aN.w*127.+.5):0;vec3 p=position.xyz*
      c.xyz+=transpose(mat3(rimInv))*(dir*.0175-d);
    }
  }
- vP=c.xyz;vL=p;vec3 nn=mat3(modelMatrix)*n;vN=mat3(uCab)*nn;vC=pow(aC.rgb,vec3(2.2));int q=int(aC.a*255.+.5);vG=mk>.5?max(0.,aN3.x):float(q>>4)/15.;vM=q&15;vU=mk>.5?aP3.yz*sc:aU*us;vAo=mix(position.w/255.,.92,padLight);place((uCab*c).xyz);}`;
+ vP=c.xyz;vL=p;vec3 nn=mat3(modelMatrix)*n;vN=mat3(uCab)*nn;vC=pow(aC.rgb,vec3(2.2));int q=int(aC.a*255.+.5);vG=mk>.5?max(0.,aN3.x):float(q>>4)/15.;vM=q&15;if(vM==15){vM=1;vK=1;}vU=mk>.5?aP3.yz*sc:aU*us;vAo=mix(position.w/255.,.92,padLight);place((uCab*c).xyz);}`;
 const FS=FCOM+`uniform vec3 uFlex;uniform mat4 modelMatrix;uniform samplerCube uEnv;uniform sampler2D uFace,uMir;uniform mat3 uInv;uniform vec3 uSunL,uB0,uB1,uT0,uT1,uRoad,uPaint;uniform vec4 uK;/* sun on road, sky open, lamp glow, brake glow */ uniform float uMip;uniform vec4 uTrk,uTrk2;uniform sampler2D uLMs,uLMa,uLM2;
 vec2 luv(vec3 g){float s=uTrk.w+g.x*uTrk2.x+g.z*uTrk2.y,d=uTrk2.z-g.x*uTrk2.y+g.z*uTrk2.x;float r=floor(s/512.);return vec2((s-r*512.)/512.,(r*113.+56.5+clamp(d,-13.8,13.8)*4.)*uTk.w);}
 uniform highp sampler2DArray uTrim;uniform vec3 uPat[2],uStitch,uGlow;uniform float uHoodC;
@@ -189,17 +189,17 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
    vec2 uv=vec2(dot(vL,along),dot(vL,groove));
    float pitch=footprint*320.;
    float fine=1.-smoothstep(.35,1.1,pitch);
-   float brush=(vns(uv*vec2(11.,305.))-.5)*(1.-smoothstep(.7,1.65,pitch));
+   float brush=(vns(uv*vec2(7.,420.))-.5)*(1.-smoothstep(.6,1.3,pitch*1.38));
    brush+=(vns(uv*vec2(32.,815.))-.5)*fine;
    if(vK>0)brush=0.;// polished, or satin
    mat3 basis=transpose(uInv)*mat3(modelMatrix);
-   N=normalize(N+.17*brush*(basis*groove));
+   N=normalize(N+.10*brush*(basis*groove));
    vec3 T=normalize(basis*along);
    float sheen=dot(reflect(-V,N),T);
    float ribbon=exp(-13.*sheen*sheen);
-   sp=(a*1.35+.085)*(1.+.78*brush);
+   sp=(a*1.35+.085)*(1.+.42*brush);
    a*=vK==2?.55:.19;ro=clamp(ro+.21*brush,.16,vK==2?.50:.36);if(vK==2)sp*=.42;
-   em+=vec3(.76,.88,1.)*ao*(.10+.90*ribbon)*(.19+.31*brush)
+   em+=vec3(.76,.88,1.)*ao*(.10+.90*ribbon)*(.19+.15*brush)
        *mix(1.,.23,uNight)*(.32+min(sp.r,1.))*(vK==2?.35:1.);
  }
  else if(vM==11){
@@ -209,6 +209,18 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
    a=mix(a*brushed,vec3(.007),cut);
    ro=mix(.31,.64,cut);sp=mix(vec3(.34),vec3(.015),cut);
    em+=vec3(.46,.44,.41)*brushed*(1.-cut)*mix(1.,.15,uNight);
+ }
+ else if(vM==8){
+   // Figured walnut under clear lacquer. vU runs along the grain, 5 cm to the unit; the gear knob brings no map of its own.
+   vec2 q=vK==1?vU*.05:vec2(vL.y,atan(vL.z,vL.x)*.021);
+   float wander=vns(q*vec2(6.,24.))*.0130+vns(q*vec2(19.,70.))*.0036;
+   float y=q.y+wander,far=1.-smoothstep(.0012,.0040,footprint);
+   float rings=.5+.5*sin(y*610.+4.*vns(q*vec2(3.,31.)));
+   float streak=vns(vec2(q.x*13.,y*720.)),pore=smoothstep(.70,.97,vns(vec2(q.x*90.,y*1900.)))*far;
+   a*=.42+.62*mix(.5,rings,.35+.65*far)*(.7+.6*vns(q*vec2(9.,52.)))+.44*mix(.5,streak,far);
+   a.gb*=1.-.16*rings;a*=1.-.42*pore;
+   float edge=pow(1.-sat(abs(dot(V,N))),4.);
+   em+=env(reflect(-V,N),.22)*(.020+.26*edge)*(.35+.65*ao);ro=.15;sp=vec3(.05);trimK=.075;
  }
  else if(vM==12||vM==13){
    bool grip=vM==13;
@@ -456,7 +468,8 @@ function cabinGlass(W,uniforms){
    out vec3 n,point;out vec2 st;
    void main(){n=mat3(uCab)*normal;point=position;st=uv;place((uCab*vec4(position,1.)).xyz);}`,
   fragmentShader:FCOM+`
-   in vec3 n,point;in vec2 st;uniform float uWindow;uniform mat3 uInv;uniform samplerCube uEnv;uniform float uMip;
+   in vec3 n,point;in vec2 st;uniform float uWindow;uniform mat3 uInv;uniform samplerCube uEnv;uniform float uMip;uniform sampler2D uLMs;uniform vec4 uTrk,uTrk2,uK;
+   vec2 luv(vec3 g){float s=uTrk.w+g.x*uTrk2.x+g.z*uTrk2.y,d=uTrk2.z-g.x*uTrk2.y+g.z*uTrk2.x;float r=floor(s/512.);return vec2((s-r*512.)/512.,(r*113.+56.5+clamp(d,-13.8,13.8)*4.)*uTk.w);}
    void main(){
     // The sloping front corner travels with the pane under the A pillar.
     float drop=point.x<-.54&&abs((uInv*n).x)>.8?uWindow:0.;
@@ -494,10 +507,12 @@ function cabinGlass(W,uniforms){
     float light=pow(sat(dot(-V,uSunDir)),6.);
     vec3 bent=refract(-V,N*sign(dot(V,N)),.667);
     float flare=pow(sat(dot(bent,uSunDir)),16.);
-    ink+=min(uSunCol,vec3(3.))*day*(.11*flare+.14*scratch*light*shoulder);
+    // only where the sun really reaches the car: under the trees and behind the mountain the pane stays clear
+    vec3 g0=vW-uTrk.xyz;float lit=uK.x*texture(uLMs,luv(g0-uSunDir*(max(g0.y,0.)/max(uSunDir.y,.12)))).r;lit=.04+.96*lit*lit;
+    ink+=min(uSunCol,vec3(3.))*day*lit*(.055*flare+.12*scratch*light*shoulder);
     vec2 film=vec2(point.x+side*point.z,point.y+.415*drop);
     float speck=smoothstep(.83,.98,vns(film*245.));
-    ink+=min(uSunCol,vec3(2.))*speck*light*.17*day;
+    ink+=min(uSunCol,vec3(2.))*speck*light*.09*day*lit;
     // a green shade across the head of the screen, then the black enamel edge that breaks up into dots
     float shade=(1.-side)*smoothstep(.150,.030,top_);
     ink+=vec3(.010,.034,.036)*shade*day;

@@ -2,12 +2,14 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {fetchBuf,parsePack} from '../js/pack.js'
-import {buildSpec} from '../js/cars.js'
+import {buildSpec,CARS} from '../js/cars.js'
 import {collide,separateCars} from '../js/sim.js'
 
-const bytes=await readFile(new URL('../data/cars.png',import.meta.url))
-const pack=parsePack(await fetchBuf('data:image/png;base64,'+bytes.toString('base64')))
-const ids=Object.keys(pack.h.cars)
+const ids=Object.keys(CARS),packs={}
+for(const id of ids){
+ const bytes=await readFile(new URL(`../data/cars/${id}.png`,import.meta.url))
+ packs[id]=parsePack(await fetchBuf('data:image/png;base64,'+bytes.toString('base64')))
+}
 function car(id,psi){
  const sp=buildSpec(id)
  return {x:0,y:0,z:0,psi,sp,Iz:sp.m*2,r:0,vx:0,vz:0}
@@ -18,8 +20,8 @@ for(const id of ids){
  const hit=collide(a,b)
  assert(hit.v>0&&b.vz>a.vz)
  const hull=separateCars(car(id,0),car(id,0)).a.points
- for(const mesh of pack.h.cars[id].body){
-  const data=pack.get(mesh.p)
+ for(const mesh of packs[id].h.cars[id].body){
+  const data=packs[id].get(mesh.p)
   for(let j=0;j<data.length;j+=4){
    const x=data[j]*mesh.sc,z=data[j+2]*mesh.sc
    for(let i=0;i<hull.length;i++){

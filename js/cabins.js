@@ -27,6 +27,8 @@ const V={
  b1:(c,S)=>full(Math.max(0,S.kg),1),b01:(c,S)=>full(Math.max(0,S.kg)*10,1),b001:(c,S)=>full(Math.max(0,S.kg)*100,1),
  o1000:(c,S)=>full(S.odo,1000),o100:(c,S)=>full(S.odo,100),o10:(c,S)=>full(S.odo,10),o1:(c,S)=>full(S.odo,1),
  red:(c,S)=>c.rpm>S.red*.95?(S.time*12%1<.5?1:.12):0,left:(c,S)=>S.haz,right:(c,S)=>S.haz,beam:(c,S)=>S.night,ill:(c,S)=>S.night,brk:c=>c.brk>.05?1:0,rec:(c,S)=>S.time*.6%1<.55?1:0,on:()=>1,off:()=>0,colon:(c,S)=>S.time%1<.5?1:.15,armed:(c,S)=>.35+.65*(S.time*1.1%1<.5),
+ cam:c=>c.rpm>5900&&(c.thr||0)>.25?1:.0,hh:(c,S)=>((S.clk[0]*10+S.clk[1])%12+(S.clk[2]*10+S.clk[3])/60)/12,mm:(c,S)=>(S.clk[2]*10+S.clk[3]+(S.t%60)/60)/60,
+ q10:c=>dig((c.s||0)/1e3,10),q1:c=>full((c.s||0)/1e3,1),q01:c=>full((c.s||0)/1e2,1),q001:c=>full((c.s||0)/10,1),thr:c=>c.thr||0,bar:c=>cl((c.rpm-1000)/((c.sp.eng.lim||8000)-1000),0,1),
  launch:(c,S)=>c.hs&&c.hs.tg?c.hs.tg/S.mx:-1,
 };
 for(let i=0;i<10;i++)V['sh'+i]=(c,S)=>c.rpm/S.red>.70+.030*i?1:0;// shift lamps

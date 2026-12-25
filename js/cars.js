@@ -13,6 +13,18 @@ export const CARS={
   L:4.600,W:1.795,H:1.345,wb:2.615,tf:1.500,tr:1.505,m:1540,front:.570,hcg:.485,Rw:.320,tw:.245,cda:.68,cl:.12,drive:'AWD',split:.32,lock:36,
   eng:{type:'t6',idle:900,red:7800,lim:8100,inertia:.175,rpm:P(800,2000,3000,4000,4600,5400,6200,6800,7600,8100),nm:P(135,180,205,222,228,228,222,212,190,165),fric:P(24,.0044),turbo:.74,spool:3300,lag:.50},
   gears:[3.214,1.925,1.302,1.000,.752],fd:4.111,ps:345,nm:396,mu:1.20,brk:1.02,kf:50000,kr:42000,arbf:23000,arbr:16500,bias:.675,lsd:.50,sound:'t6'},
+ shihu:{id:'shihu',name:'石虎 SHIHU 16R',cls:'FF・自然進氣 1.6 高轉',blurb:'前輪驅動的掀背。過了六千轉聲音整個變掉，一路拉到九千；車小、入彎最靈。',
+  L:4.060,W:1.690,H:1.345,wb:2.570,tf:1.475,tr:1.468,m:1100,front:.610,hcg:.455,Rw:.300,tw:.205,cda:.58,cl:.05,drive:'FWD',lock:38,
+  eng:{type:'vt4',idle:950,red:8800,lim:9200,inertia:.098,rpm:P(800,2000,3000,4000,5000,5700,6200,7000,7800,8500,9100),nm:P(90,120,133,141,148,151,170,176,172,163,142),fric:P(14,.0031),turbo:0},
+  gears:[3.230,2.105,1.458,1.107,.848],fd:4.785,ps:200,nm:176,mu:1.222,brk:1.0,kf:35000,kr:30500,arbf:13500,arbr:13500,bias:.665,lsd:.42,sound:'vt4'},
+ mikado:{id:'mikado',name:'帝雉 MIKADO RE13',cls:'FR・轉子雙渦輪 1.3',blurb:'轉子引擎藏在前軸後面，前後五五分、重心全車最低。轉速升得飛快，連續彎最拿手。',
+  L:4.285,W:1.760,H:1.230,wb:2.425,tf:1.470,tr:1.492,m:1325,front:.505,hcg:.435,Rw:.312,tw:.235,cda:.58,cl:.09,drive:'RWD',lock:41,
+  eng:{type:'re2',idle:850,red:8000,lim:8400,inertia:.100,rpm:P(800,2000,3000,4000,4800,5600,6500,7200,8000,8500),nm:P(104,148,174,184,185,187,187,179,160,136),fric:P(13,.0031),turbo:.70,spool:2900,lag:.34},
+  gears:[3.483,2.015,1.391,1.000,.762],fd:4.100,ps:295,nm:318,mu:1.212,brk:1.03,kf:43000,kr:37500,arbf:19500,arbr:13500,bias:.650,lsd:.52,sound:'re2'},
+ rusa:{id:'rusa',name:'水鹿 RUSA 20R',cls:'四驅・水平對臥渦輪 2.0',blurb:'拉力賽車的底子，四輪一起推，出彎最敢踩油門。引擎橫躺、聲音隆隆響；車頭重，入彎要早。',
+  L:4.380,W:1.745,H:1.410,wb:2.525,tf:1.480,tr:1.486,m:1355,front:.585,hcg:.475,Rw:.318,tw:.225,cda:.68,cl:.13,drive:'AWD',split:.40,lock:37,
+  eng:{type:'b4t',idle:850,red:7700,lim:8000,inertia:.150,rpm:P(800,2000,3000,3600,4200,5000,5800,6500,7200,7800),nm:P(115,158,186,200,204,200,190,178,160,138),fric:P(19,.0039),turbo:.78,spool:3100,lag:.46},
+  gears:[3.166,1.882,1.296,.972,.738],fd:4.444,ps:293,nm:363,mu:1.205,brk:1.02,kf:46500,kr:40000,arbf:20000,arbr:15500,bias:.668,lsd:.52,sound:'b4t'},
 };
 // ---- mountain-road tuning: every part is a trade-off, not a straight upgrade -----------------------------------------
 export const TUNE={
@@ -26,8 +38,8 @@ export const TUNE={
  aero:{n:'空力',o:[['無','尾速最好'],['山路小尾翼','高速彎穩一點'],['GT 大尾翼','高速彎很穩，直線變慢']]},
 };
 export const TUNE_DEF={engine:0,final:0,susp:1,brake:1,tire:0,diff:1,weight:0,aero:0};
-export const PAINTS=[['珍珠白','#eef0ee',.28,.0],['消光槍灰','#4c5157',.55,.25],['朱紅','#b3170f',.24,.0],['山吹黃','#e39a0c',.26,.0],['夜藍','#10275e',.22,.35],['墨黑','#0b0c0e',.18,.1],['抹茶','#5b7a3a',.30,.05],['紫電','#4a1f6e',.22,.4]];
-export const WHEELS=['八爪','網狀','五幅深唇'];
+export const PAINTS=[['珍珠白','#eef0ee',.28,.0],['消光槍灰','#4c5157',.55,.25],['朱紅','#b3170f',.24,.0],['山吹黃','#e39a0c',.26,.0],['夜藍','#10275e',.22,.35],['墨黑','#0b0c0e',.18,.1],['抹茶','#5b7a3a',.30,.05],['紫電','#4a1f6e',.22,.4],['帝雉藍','#0e1046',.17,.55],['拉力藍','#0e45bd',.22,.25]];
+export const WHEELS=['八爪','網狀','五幅深唇','六幅','條碼盤'];
 export const AR={mu:1.32,turn:1.16,push:1.42,brake:1.34,stiff:1.45,show:1.2};// show = what the speedometer adds, as arcade cabinets do
 export function buildSpec(id,tune={}){const b=CARS[id],t={...TUNE_DEF,...tune};const c=JSON.parse(JSON.stringify(b));c.tune=t;const e=c.eng;
  if(t.engine===1){e.nm=e.nm.map((v,i)=>{const r=e.rpm[i]/e.red;return v*(r<.45?.93:r<.7?1.0:1.09);});e.red+=300;e.lim+=300;e.rpm=e.rpm.map((r,i)=>i>=e.rpm.length-2?r+300:r);if(e.turbo)e.lag*=1.18;}

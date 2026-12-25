@@ -156,7 +156,10 @@ export const wrap=a=>{while(a>PI)a-=2*PI;while(a<-PI)a+=2*PI;return a;};
 const bounds={
  tsubame:[2.11,2.27,.845,.968],
  kitsune:[2.28,2.35,.886,.999],
- okami:[2.30,2.43,.908,1.018]
+ okami:[2.30,2.43,.908,1.018],
+ shihu:[2.15,2.06,.866,.997],
+ mikado:[2.24,2.25,.893,.989],
+ rusa:[2.20,2.28,.893,1.015]
 };
 function footprint(car){
  const {L,W,id}=car.sp;

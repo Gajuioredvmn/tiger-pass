@@ -2,7 +2,7 @@
 import {wrap} from './sim.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};
 const nz=(t,s)=>Math.sin(t*12.9+s*3.1)*.5+Math.sin(t*23.7+s*7.7)*.3+Math.sin(t*41.3+s*1.7)*.2;
-export const EYE={tsubame:[-.40,1.088],kitsune:[-.38,1.062],okami:[-.38,1.138]};
+export const EYE={tsubame:[-.40,1.088],kitsune:[-.38,1.062],okami:[-.38,1.138],shihu:[-.36,1.130],mikado:[-.36,1.030],rusa:[-.36,1.160]};
 /* y: how far the view leans to the nose; w, ff: how fast it comes round; x, lw: how far the car moves across the picture; r: tilt; */export const SW={y:.32,w:5.2,ff:.50,x:.50,lw:3.4,r:.0024};
 /* the driver's eyes. go: how far they turn from the nose to the way the car really moves; w: how quickly they come round; ff: how soon they turn along with a steady bend; st: how much of the dive they take out */
 /* x, y, z: where the lens sits against the eyes (a little behind and above them, as in a photograph taken over the wheel); lp, yw: how far it looks down and towards the middle of the car; f0, f1: field of view standing, and what speed adds */

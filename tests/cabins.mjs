@@ -33,7 +33,7 @@ for(const id in CARS){
   assert.equal(ball,0,`${id} ${n}: no room for the hand on the lever`)
  }
  const faces=h.live.map(q=>q.v+JSON.stringify(q.c||''))
- assert(h.live.some(q=>q.v==='rpm')&&h.live.some(q=>q.v==='kmh'||q.v==='k1')&&h.live.some(q=>q.v==='gear'),id+' lacks a dial')
+ assert(h.live.some(q=>q.v==='rpm'||q.v==='bar')&&h.live.some(q=>q.v==='kmh'||q.v==='k1')&&h.live.some(q=>q.v==='gear'),id+' lacks a dial')
  looks.add(faces.join())
  // the pack fits the cabin: put on, tuned, posed
  const cab=new Cabin({uTime:{value:0}},base,{})
@@ -43,8 +43,8 @@ for(const id in CARS){
  cab.pose({dt:1/60,steer:.4,car:{beta:0},reach:0,a:0,b:0,ax:2,ay:-3})
 }
 // Through the windscreen the driver sees his own car: part of the body's mesh, closed off below by the panel at the foot of the glass
-const bodies=parsePack(await fetchBuf('data/cars.png'))
 for(const id in CARS){
+ const bodies=parsePack(await fetchBuf(`data/cars/${id}.png`))
  const c=bodies.h.cars[id],l=c.body[0],n=bodies.get(c.nose),v=bodies.get(l.p);let ahead=0,top=-9
  assert(n.length%3===0&&n.length>900&&n.length<l.t*3/4,id+': bonnet from the seat')
  for(const i of n){assert(i<v.length/4);ahead=Math.max(ahead,v[i*4]*l.sc);top=Math.max(top,v[i*4+1]*l.sc)}
