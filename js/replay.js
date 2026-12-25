@@ -1,11 +1,11 @@
 import {separateCars} from './sim.js';
 // Records both cars at 60 Hz and plays them back as sim-shaped objects, so cameras, effects and sound work unchanged
-const F=46,HZ=60;const wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a;};
+const F=50,HZ=60;const wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a;};
 export class Recorder{
  constructor(max=330){this.cap=max*HZ;this.a=[new Float32Array(this.cap*F),new Float32Array(this.cap*F)];this.n=0;this.acc=0;this.ev=[];this.on=false;}
  clear(){this.n=0;this.acc=0;this.ev.length=0;this.on=true;}
  step(dt,cars){if(!this.on)return;this.acc+=dt;while(this.acc>=1/HZ&&this.n<this.cap){this.acc-=1/HZ;for(let i=0;i<2;i++)this.write(this.a[i],this.n*F,cars[i]);this.n++;}}
- write(A,o,c){A[o+45]=c.cruise?1:0;A[o+44]=c.resetId||0;A[o]=c.x;A[o+1]=c.y;A[o+2]=c.z;A[o+3]=c.psi;A[o+4]=c.pit;A[o+5]=c.rol;A[o+6]=c.steerA;A[o+7]=c.s;A[o+8]=c.d;A[o+9]=c.spd;A[o+10]=c.beta;A[o+11]=c.rpm;A[o+12]=c.gear;A[o+13]=c.thr;A[o+14]=c.brk;A[o+15]=c.boost;A[o+16]=c.scr;A[o+17]=c.hook*(c.hookSide||1);A[o+18]=c.ax;A[o+19]=c.ay;A[o+20]=c.shT>0?1:0;A[o+21]=c.load||0;A[o+22]=c.scrP?c.scrP.x:0;A[o+23]=c.scrP?c.scrP.z:0;for(let k=0;k<4;k++){const w=c.w[k];A[o+24+k]=w.yr??(c.y-c.zcg);A[o+28+k]=w.spin;A[o+32+k]=w.skid;A[o+36+k]=w.om;A[o+40+k]=w.sf.rough+(w.sf.gut?10:0);}}
+ write(A,o,c){A[o+45]=c.cruise?1:0;A[o+44]=c.resetId||0;A[o]=c.x;A[o+1]=c.y;A[o+2]=c.z;A[o+3]=c.psi;A[o+4]=c.pit;A[o+5]=c.rol;A[o+6]=c.steerA;A[o+7]=c.s;A[o+8]=c.d;A[o+9]=c.spd;A[o+10]=c.beta;A[o+11]=c.rpm;A[o+12]=c.gear;A[o+13]=c.thr;A[o+14]=c.brk;A[o+15]=c.boost;A[o+16]=c.scr;A[o+17]=c.hook*(c.hookSide||1);A[o+18]=c.ax;A[o+19]=c.ay;A[o+20]=c.shT>0?1:0;A[o+21]=c.load||0;A[o+22]=c.scrP?c.scrP.x:0;A[o+23]=c.scrP?c.scrP.z:0;for(let k=0;k<4;k++){const w=c.w[k];A[o+46+k]=w.T??65;A[o+24+k]=w.yr??(c.y-c.zcg);A[o+28+k]=w.spin;A[o+32+k]=w.skid;A[o+36+k]=w.om;A[o+40+k]=w.sf.rough+(w.sf.gut?10:0);}}
  event(e){if(this.on&&this.n<this.cap)this.ev.push({...e,f:this.n});}
  get len(){return this.n/HZ;}
 }
@@ -18,7 +18,7 @@ export class Player{
  // complete sample until the first post-reset frame (including velocities).
  const p=i+1<n&&A[o+44]===A[o+F+44]?o+F:o;
  c.cruise=!!A[o+45];
- const L=j=>A[o+j]+(A[p+j]-A[o+j])*u;const nm=['x','y','z',0,'pit','rol','steerA','s','d','spd','beta','rpm'];for(let j=0;j<12;j++)if(nm[j])c[nm[j]]=L(j);c.psi=A[o+3]+wrap(A[p+3]-A[o+3])*u;c.r=wrap(A[p+3]-A[o+3])*HZ;c.gear=A[o+12];c.thr=L(13);c.brk=L(14);c.boost=L(15);c.scr=A[o+16];c.hook=Math.abs(A[o+17]);c.hookSide=Math.sign(A[o+17])||1;c.ax=L(18);c.ay=L(19);c.shT=A[o+20];c.load=L(21);c.scrP=c.scr>0?{x:A[o+22],z:A[o+23]}:null;c.vx=(A[p]-A[o])*HZ;c.vz=(A[p+2]-A[o+2])*HZ;c.vh=Math.atan2(c.vz,c.vx);if(c.spd<1)c.vh=c.psi;c.fwd=c.spd;for(let q=0;q<4;q++){const w=c.w[q];w.yr=L(24+q);w.spin=L(28+q);w.skid=L(32+q);w.sl=w.skid>0?1.1+w.skid*2:.3;w.om=A[o+36+q];w.vl=c.spd;const r=A[o+40+q];w.sf.gut=r>=10?1:0;w.sf.rough=r>=10?r-10:r;w.s=0;}}
+ const L=j=>A[o+j]+(A[p+j]-A[o+j])*u;const nm=['x','y','z',0,'pit','rol','steerA','s','d','spd','beta','rpm'];for(let j=0;j<12;j++)if(nm[j])c[nm[j]]=L(j);c.psi=A[o+3]+wrap(A[p+3]-A[o+3])*u;c.r=wrap(A[p+3]-A[o+3])*HZ;c.gear=A[o+12];c.thr=L(13);c.brk=L(14);c.boost=L(15);c.scr=A[o+16];c.hook=Math.abs(A[o+17]);c.hookSide=Math.sign(A[o+17])||1;c.ax=L(18);c.ay=L(19);c.shT=A[o+20];c.load=L(21);c.scrP=c.scr>0?{x:A[o+22],z:A[o+23]}:null;c.vx=(A[p]-A[o])*HZ;c.vz=(A[p+2]-A[o+2])*HZ;c.vh=Math.atan2(c.vz,c.vx);if(c.spd<1)c.vh=c.psi;c.fwd=c.spd;for(let q=0;q<4;q++){const w=c.w[q];w.T=L(46+q);w.yr=L(24+q);w.spin=L(28+q);w.skid=L(32+q);w.sl=w.skid>0?1.1+w.skid*2:.3;w.om=A[o+36+q];w.vl=c.spd;const r=A[o+40+q];w.sf.gut=r>=10?1:0;w.sf.rough=r>=10?r-10:r;w.s=0;}}
  separateCars(this.c[0],this.c[1]);
  }
 }

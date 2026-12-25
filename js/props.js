@@ -110,7 +110,23 @@ export function finishStreet(track,sh,shops,group){
   const ink='#242531',color=colors[id],width=Math.min(w-.4,4.8);
   box(0,.17,7.52,w,.05,4.9,'#847565');
   box(0,1.85,9.43,w,3.4,.08,'#40352a');
+  // Depth behind the storefront: staggered displays, stock and ceiling lights.
+  const bay=Math.min(1.2,w*.25);
+  for(const sign of [-1,1]){
+   const x=sign*bay;
+   box(x,2.76,7.3,1.15,.06,.24,'#ffe4b5',1.35);
+   box(x,1.23,8.61,1.32,2.04,.15,'#433832');
+   for(let level=0;level<3;level++){
+    const y=.54+level*.54;
+    box(x,y,8.32,1.34,.046,.5,'#93725a');
+    for(let j=0;j<4;j++){
+     const h=.16+.054*((j+level+id)%4);
+     box(x-.46+.3*j,y+.025+h/2,8.21,.23,h,.19,[color,'#c7b891','#82754b','#ded4bd'][(j+id+level)%4]);
+    }
+   }
+  }
   box(0,3.66,5.65,width,.99,.19,ink);
+  box(0,4.19,5.38,width*.86,.045,.085,'#fff0cd',1.2);
   const base=positions.length/3;
   for(const [u,v] of [[0,0],[1,0],[1,1],[0,1]]){
    positions.push(...world((.5-u)*side*(width-.09),4.11-v*.9,5.54));

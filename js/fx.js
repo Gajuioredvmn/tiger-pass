@@ -52,7 +52,11 @@ export class FX{
  car(i,c,cv,dt,o){const g=cv.geo,mw=cv.g.matrixWorld,v=this._v||(this._v=new T.Vector3());const cs=Math.cos(c.psi),sn=Math.sin(c.psi);
   for(let k=0;k<4;k++){const w=c.w[k];const wx=k<2?g.ax:-g.ax,wz=(k&1?1:-1)*g.tr/2;const x=c.x+cs*wx-sn*wz,z=c.z+sn*wx+cs*wz,y=w.yr??c.y-.45;const id=i*4+k;const S=this.skid[id];
    // smoke
-   const sl=w.skid||0;if(sl>.06&&w.Fz>150){const off=w.sf.rough>.4||w.sf.mu<.8;this.acc[id]+=dt*(14+44*sl)*(o.smoke??1);while(this.acc[id]>1){this.acc[id]-=1;const ang=(w.om*c.sp.Rw-(w.vl||0));const bx=-cs*Math.min(5,Math.max(-1,ang*.25)),bz=-sn*Math.min(5,Math.max(-1,ang*.25));const col=off?[.42,.33,.23]:[.80,.80,.82];this.puff(x+(rnd()-.5)*.2,y+.10,z+(rnd()-.5)*.2,c.vx*.34+bx+(rnd()-.5)*.9,.35+rnd()*.5,c.vz*.34+bz+(rnd()-.5)*.9,.24+.16*rnd(),3.2+3.6*sl+rnd()*1.6,1.0+1.7*sl+rnd()*.7,y,col,Math.min(.36,.05+.34*sl)*(k<2?.6:1)*(o.smokeA??1));}}
+   const sl=w.skid||0;
+   // Shared mountain breeze in world axes; hot rubber hangs longer than dust.
+   const heat=Math.max(0,Math.min(1,((w.T??65)-42)/68));
+   const wind=.8+.47*Math.sin(this.t*.54+z*.014);
+   if(sl>.06&&w.Fz>150){const off=w.sf.rough>.4||w.sf.mu<.8;this.acc[id]+=dt*(14+44*sl)*(off?1:.76+.46*heat)*(o.smoke??1);while(this.acc[id]>1){this.acc[id]-=1;const ang=(w.om*c.sp.Rw-(w.vl||0));const bx=-cs*Math.min(5,Math.max(-1,ang*.25)),bz=-sn*Math.min(5,Math.max(-1,ang*.25));const col=off?[.42,.33,.23]:[.80,.80,.82];this.puff(x+(rnd()-.5)*.2,y+.10,z+(rnd()-.5)*.2,c.vx*.34+bx+wind+(rnd()-.5)*.9,.35+rnd()*.5,c.vz*.34+bz-.65*wind+(rnd()-.5)*.9,.24+.16*rnd(),3.2+3.6*sl+rnd()*1.6,(.83+1.7*sl+rnd()*.7)*(off?1:.92+.24*heat),y,col,Math.min(.36,.05+.34*sl)*(off?1:.74+.43*heat)*(k<2?.6:1)*(o.smokeA??1));}}
    // his own rear tyres in a slide: low, short-lived smoke that is dragged along, so the slide can be seen without hiding the road
    if(i===0&&k>1&&c.kd>.2&&c.spd>7&&Math.abs(c.beta)>.12&&w.sf.rough<.4&&w.Fz>150){
     const lateral=c.spd*Math.sin(c.beta)+c.r*wx;
@@ -63,8 +67,8 @@ export class FX{
     // existing particle budget. Tyre load controls opacity.
     const wake=rnd()<.34;
     this.puff(x-cs*.15-c.vx*age,y+.13,z-sn*.15-c.vz*age,
-      c.vx*f-sn*spread,(wake?.57:.19)+rnd()*.34,c.vz*f+cs*spread,
-      wake?.39:.22+.09*rnd(),wake?6.+4*q:3.8+3*q,(wake?.88:.47)+.25*rnd(),y,
+      c.vx*f-sn*spread+wind,(wake?.57:.19)+rnd()*.34+.14*heat,c.vz*f+cs*spread-.65*wind,
+      wake?.39:.22+.09*rnd(),wake?6.+4*q:3.8+3*q,(wake?.88:.47)+.25*rnd()+.13*heat,y,
       wake?[.73,.78,.84]:[.87,.86,.84],1+(wake?.17+.14*q:.36+.38*q));}}
    // getting going again after a real crash: the spinning tyres smoke, so everybody sees why the car is slow to pick up
    if(i===0&&k>1&&c.brn>0&&c.thr>.3&&w.sf.rough<.4){const q=Math.min(1,c.brn/1.3);this.own=(this.own||[0,0]);this.own[k-2]+=dt*46*q;while(this.own[k-2]>1){this.own[k-2]-=1;const b=1.6+1.6*rnd();this.puff(x-cs*.25+(rnd()-.5)*.14,y+.14,z-sn*.25+(rnd()-.5)*.14,c.vx*.45-cs*b+(rnd()-.5)*1.1,.35+rnd()*.6,c.vz*.45-sn*b+(rnd()-.5)*1.1,.26+.18*rnd(),4.2,.75+.4*rnd(),y,[.84,.84,.86],1+.46*q);}}

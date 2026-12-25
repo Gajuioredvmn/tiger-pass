@@ -52,6 +52,7 @@ for(const id of Object.keys(GEO)){
   })
   rec.step(DT,cars)
  }
+ const temperatures=cars[0].w.map(w=>w.T)
  const last=cars[0].x,cut=rec.n
  cars[0].reset(2770,0,7)
  rec.step(1/60,cars)
@@ -65,6 +66,7 @@ for(const id of Object.keys(GEO)){
   assert.equal(separateCars(...player.c),null,'overlap during slow replay')
  }
  player.seek((cut-.5)/60)
+ player.c[0].w.forEach((w,i)=>assert(Math.abs(w.T-temperatures[i])<.001))
  assert(Math.abs(player.c[0].x-last)<.001)
  player.seek(cut/60)
  assert(Math.abs(player.c[0].x-cars[0].x)<.001)
@@ -133,3 +135,23 @@ for(const side of [-1,1])for(const slip of [0,.44]){
  assert(hit)
 }
 console.log('Bank impacts and slides passed on both sides')
+
+// The roadside lens must not snap when the second car enters its framing range.
+const {SHOTS,trackside}=await import('../js/cam.js')
+const subject={x:0,z:0,y:.5,zcg:.5,psi:0,s:100,spd:28}
+const pan=trackside({pos:()=>({x:79,y:1,z:5})},179,5,1)
+let prev
+for(let i=0;i<=100;i++){
+ const x=20-i*.18
+ const frame=pan.f(.5,1,{a:subject,b:{...subject,x,s:100+x}})
+ if(prev){
+  assert(Math.abs(frame.fov-prev.fov)<.2)
+  assert(Math.abs(frame.q.x-prev.q.x)<.35)
+ }
+ prev=frame
+}
+for(const side of [-1,1])for(const u of [0,.5,1]){
+ const {p,q}=SHOTS.skim(side).f(u,u*3,{a:subject})
+ assert(p.y>.25&&p.y<.55&&p.x<q.x&&Math.sign(p.z)===side)
+}
+console.log('Replay ground camera and telephoto framing passed')

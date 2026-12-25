@@ -139,5 +139,9 @@ export class Game{
   const cs=this.t?cam.p:0;const tn=this.t&&this.t.kit&&this.t.kit.tun,tin=tn?sm(tn[0]+22,tn[0]+45,a.s)*(1-sm(tn[1]-34,tn[1]-12,a.s)):0;this.ad=(this.ad||0)+((st==='race'||st==='replay'?tin:0)-(this.ad||0))*Math.min(1,dt*1.8);U.expo.value=v.tl.expo*(1+this.ad*(v.todN==='day'?1.1:v.todN==='dusk'?.45:.0));v.sh.uEmis.value=Math.max(v.P.emis,this.ad*.95);
   if(d>0&&st!=='garage'&&st!=='title')C.forEach((c,i)=>{if(v.cars[i]&&v.cars[i].g.visible)v.fx.car(i,c,v.cars[i],d,{trail:v.sh.uNight.value>.2?(c.spd>9?sm(9,24,c.spd):0)*(v.todN==='night'?.75:.2)*(drive&&i===0?0:1):0});});
   if(v.gauge&&(cam.mode==='cockpit'||eye))v.gauge.draw(a.rpm,a.spd*3.6*AR.show,a.sp.eng.red,cab&&!this.ng?0:a.gear,a.boost||0,drive?a.lamp:0,(a.lampT||0)/.95);
+  // Keep the player's arm and window in phase through a change of camera.
+  if(v.cabin&&(drive||st==='replay')&&!cab&&!(cam.mode==='cockpit'&&(drive||this.rin)))
+   v.cabin.pose({...this.cabI(C[0],0),dt:d});
+  if(v.cars[0])v.cars[0].u.uWindow.value=(drive||st==='replay')&&v.cabin?v.cabin.U.uWindow.value:0;
   v.frame(poses,Math.max(d,1e-4),{cut,mb:this.o.mb===0?0:mb,focus,lod:st==='garage'||st==='title'?0:undefined,fullReflect:cut&&!this.o.fast,cabin:cab||cam.mode==='cockpit'&&(drive||(st==='replay'&&this.rin))?cab||this.cabI(C[st==='replay'?focus:0],st==='replay'?focus:0):null,game:st==='race'||st==='finish'||st==='coast'||st==='replay'||st==='intro'?this:null});}
 }

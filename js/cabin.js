@@ -122,7 +122,7 @@ void main(){float padLight=0.;vec3 p=position.xyz*sc,n=aN.xyz;if(mk>.5){p=mix(p,
      c.xyz+=transpose(mat3(rimInv))*(dir*.0175-d);
    }
  }
- vP=c.xyz;vL=p;vec3 nn=mat3(modelMatrix)*n;vN=mat3(uCab)*nn;vC=pow(aC.rgb,vec3(2.2));int q=int(aC.a*255.+.5);vG=float(q>>4)/15.;vM=q&15;vU=aU*us;vAo=mix(position.w/255.,.92,padLight);place((uCab*c).xyz);}`;
+ vP=c.xyz;vL=p;vec3 nn=mat3(modelMatrix)*n;vN=mat3(uCab)*nn;vC=pow(aC.rgb,vec3(2.2));int q=int(aC.a*255.+.5);vG=mk>.5?max(0.,aN3.x):float(q>>4)/15.;vM=q&15;vU=mk>.5?aP3.yz*sc:aU*us;vAo=mix(position.w/255.,.92,padLight);place((uCab*c).xyz);}`;
 const FS=FCOM+`uniform mat4 modelMatrix;uniform samplerCube uEnv;uniform sampler2D uFace,uMir;uniform mat3 uInv;uniform vec3 uSunL,uB0,uB1,uT0,uT1,uRoad,uPaint;uniform vec4 uK;/* sun on road, sky open, lamp glow, brake glow */ uniform float uMip;uniform vec4 uTrk,uTrk2;uniform sampler2D uLMs,uLMa,uLM2;
 vec2 luv(vec3 g){float s=uTrk.w+g.x*uTrk2.x+g.z*uTrk2.y,d=uTrk2.z-g.x*uTrk2.y+g.z*uTrk2.x;float r=floor(s/512.);return vec2((s-r*512.)/512.,(r*113.+56.5+clamp(d,-13.8,13.8)*4.)*uTk.w);}
 in vec3 vN,vC,vP,vL;in vec2 vU;in float vAo;flat in float vG;flat in int vM;
@@ -149,6 +149,9 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
    a*=.92+detail*.38*grain.x;
    ro=clamp(ro+detail*.18*grain.y,leather?.41:.52,leather?.61:.78);
    if(leather){
+    float polished=smoothstep(.06,.16,abs(vL.x))*(.7+.3*grain.x);
+    ro-=.12*polished;
+    a*=1.+.19*polished;
     float st=fract(vU.x);
     float lane=abs(vU.y-.40+.05*(st-.5));
     float thread=(1.-smoothstep(.016,.035,lane))*step(.27,st)*step(st,.73);
@@ -221,14 +224,25 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
  }
  else if(vM==5){float q=vns(vL.xy*900.)*.5+vns(vL.yz*860.)*.5;float wrist=smoothstep(.038,.100,vL.z);
    a=mix(vec3(.53,.224,.115),vec3(.39,.153,.078),wrist)*(.94+.12*q);
-   sp=vec3(.025,.018,.014);ro=.67;}
- else if(vM==6){vec2 u=vec2(vU.x,vU.y*.5);vec3 f=texture(uFace,u).rgb;a=f*.10;em=f*mix(.62,1.05,uNight);ro=.35;sp=vec3(.02);}
+   // Spread-pose coordinates keep the nail beds and folds on flexing fingers.
+   vec2 mm=vU*1000.;
+   vec2 tip=mm.yx-(mm.x>44.?vec2(-21.,58.):mm.x>10.?vec2(-79.,28.):mm.x> -17.?vec2(-86.,-2.):vec2(-67.,-36.));
+   float nail=(1.-smoothstep(.78,1.1,length(tip/vec2(6.,4.8))))*smoothstep(.0,.52,vG);
+   float crease=exp(-abs(tip.x-15.+.042*tip.y*tip.y)*.91)+.64*exp(-abs(tip.x-33.)*.85);
+   a=mix(a*(1.-.26*crease*detail),vec3(.61,.335,.239),nail);
+   sp=mix(vec3(.025,.018,.014),vec3(.057),nail);ro=.67-.34*nail;}
+ else if(vM==6){vec2 u=vec2(vU.x,vU.y*.5);vec3 f=texture(uFace,u).rgb;a=f*.10;em=f*mix(.64,1.12,uNight);
+   vec2 dial=fract(vU*vec2(3.,1.))-.5;
+   vec3 lensN=normalize(N+transpose(uInv)*vec3(dial*.16,0.));
+   em+=env(reflect(-V,lensN),.16)*(.026+.032*dot(dial,dial))*(1.-.84*uNight);
+   ro=.22;sp=vec3(.03);}
  else if(vM==9){em=a*mix(.9,.55,uNight);a*=.1;}
  else if(vM==10){a*=1.;}
  if(vM==4){a=uPaint*.7;inside=0.;}if(vM==7){vec2 u=vU;float dm=0.;if(u.x>1.5){u.x-=2.;dm=1.;}u.x=1.-u.x;vec3 c=texture(uMir,vec2(u.x,1.-u.y)).rgb;c=min(c,vec3(30.));oC=vec4(c*.92,-1./vZ);return;}
  vec3 g0=vW-uTrk.xyz;vec4 K=uK;K.x*=texture(uLMs,luv(g0-uSunDir*(max(g0.y,0.)/max(uSunDir.y,.12)))).r;K.y*=mix(.35,1.,texture(uLMa,luv(g0)).r);vec3 ll=texture(uLM2,luv(g0)).rgb;ll=ll*ll*lampK(uTrk.w+g0.x*uTrk2.x+g0.z*uTrk2.y);
  vec3 L=uSunDir;float sun=inside>.5?gate(vP):1.;
  // Project a soft canopy pattern through the windshield only in partial shade.
+ K.x=mix(K.x,dap(K.x,vW,vZ),.68);
  float canopy=4.*sat(K.x)*(1.-sat(K.x));
  K.x*=1.+canopy*(vns((vW.xz-uSunDir.xz*g0.y)*3.2)-.5)*.83;
  float nl=dot(N,L);float open=inside>.5?mix(.16,.62,sat(vP.z*-1.1-.25))*mix(1.,.5,sat(N.y*-1.)):1.;
@@ -237,6 +251,11 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
  // a little light always comes back off the road and the opposite trim
  c+=a*uSunCol*K.x*.020*ao*(inside>.5?1.:0.)*(1.+.5*N.y);
  vec3 er=env(Rr,ro);c+=er*(sp+(max(vec3(1.-ro),sp)-sp)*fr)*(inside>.5?.20*ao*(vM==1?2.4:1.):1.);if(vM==4)c+=env(Rr,0.)*(.05+.92*fr);
+ if(inside>.5){
+   float glint=pow(sat(dot(Rr,normalize(vec3(.15,.96,.25)))),9.);
+   c+=ll*(.045+.24*glint)*sp*ao;
+   c+=a*ll*.3*sat(localN.y+.35);
+ }
  c+=a*(uRoad+ll*1.6)*(.35+.65*sat(N.y*.7+.3))*(inside>.5?.55:1.6)*ao;
  // instrument light at night
  if(inside>.5){vec3 d=vec3(0.,-.20,-.60)-vP;float q=1./(1.+dot(d,d)*26.);c+=a*vec3(1.,.55,.22)*uK.z*q*.55*ao;c+=a*vec3(1.,.05,.03)*uK.w*.02;}
@@ -371,8 +390,13 @@ function cabinGlass(W,uniforms){
    out vec3 n,point;out vec2 st;
    void main(){n=mat3(uCab)*normal;point=position;st=uv;place((uCab*vec4(position,1.)).xyz);}`,
   fragmentShader:FCOM+`
-   in vec3 n,point;in vec2 st;uniform mat3 uInv;uniform samplerCube uEnv;uniform float uMip;
+   in vec3 n,point;in vec2 st;uniform float uWindow;uniform mat3 uInv;uniform samplerCube uEnv;uniform float uMip;
    void main(){
+    // The sloping front corner travels with the pane under the A pillar.
+    float drop=point.x<-.54&&abs((uInv*n).x)>.8?uWindow:0.;
+    float top=min(.23,(point.z+1.045)*.988-.18)-.415*drop;
+    float lipY=top-point.y;
+    if(drop>0.&&lipY<0.)discard;
     vec3 V=normalize(cameraPosition-vW);
     float side=step(.8,abs((uInv*n).x));
     vec2 bow=(st-.5)*vec2(.18,.064);
@@ -427,14 +451,21 @@ function cabinGlass(W,uniforms){
     float frit=(1.-side)*(1.-smoothstep(.014,.047,d))*(1.-smoothstep(.18,.40,length(dots)));
     ink*=1.-.70*frit;
     float opacity=.071+.14*grazing+.31*band+.40*seal+.035*shoulder+front*vent*.09;
-    oC=vec4(ink,mix(min(.96,opacity+.085*bevel+.024*side),.94,.76*frit));
+    // Dust is only conspicuous in backlight. The pattern follows the glass.
+    vec2 film=vec2(point.x+side*point.z,point.y+.415*drop);
+    float speck=smoothstep(.83,.98,vns(film*245.));
+    ink+=min(uSunCol,vec3(2.))*speck*light*.17*day;
+    float edgeWidth=max(.0006,fwidth(lipY));
+    float cut=smoothstep(.005,.03,drop)*(1.-smoothstep(.003,.003+edgeWidth,lipY));
+    ink=mix(ink,vec3(.06,.24,.21)+sky*.26+day*.38*exp(-lipY*850.),cut);
+    oC=vec4(ink,mix(mix(min(.96,opacity+.085*bevel+.024*side),.94,.76*frit),.76,cut));
    }`});
  const mesh=new T.Mesh(geo,mat);mesh.frustumCulled=false;mesh.renderOrder=20;
  return mesh;
 }
 export class Cabin{
  constructor(sh,pk,tex){this.h=pk.h;this.g=new T.Group();this.g.matrixAutoUpdate=false;this.g.matrixWorldAutoUpdate=false;this.g.visible=false;const H=pk.h;const v=x=>({value:x});const V3=a=>new T.Vector3(...a);
-  this.U={...sh,rimInv:v(new T.Matrix4()),radius:v(H.RR),uCab:v(new T.Matrix4()),uInv:v(new T.Matrix3()),uEnv:v(null),uMip:v(1),uFace:v(tex.face),uMir:v(tex.mirror),uSunL:v(new T.Vector3()),uB0:v(V3(H.W.B0)),uB1:v(V3(H.W.B1)),uT0:v(V3(H.W.T0)),uT1:v(V3(H.W.T1)),uRoad:v(new T.Vector3()),uPaint:v(new T.Vector3(.8,.8,.8)),uK:v(new T.Vector4(1,1,0,0)),uTrk:v(new T.Vector4()),uTrk2:v(new T.Vector4(1,0,0,0))};
+  this.U={...sh,rimInv:v(new T.Matrix4()),radius:v(H.RR),uWindow:v(0),uCab:v(new T.Matrix4()),uInv:v(new T.Matrix3()),uEnv:v(null),uMip:v(1),uFace:v(tex.face),uMir:v(tex.mirror),uSunL:v(new T.Vector3()),uB0:v(V3(H.W.B0)),uB1:v(V3(H.W.B1)),uT0:v(V3(H.W.T0)),uT1:v(V3(H.W.T1)),uRoad:v(new T.Vector3()),uPaint:v(new T.Vector3(.8,.8,.8)),uK:v(new T.Vector4(1,1,0,0)),uTrk:v(new T.Vector4()),uTrk2:v(new T.Vector4(1,0,0,0))};
   this.g.add(cabinGlass(H.W,this.U));
   const geo={};const mk=(k)=>{const p=H.parts[k];let g=geo[k];if(!g){g=geo[k]=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pk.get(p.p),4));g.setAttribute('aN',new T.BufferAttribute(pk.get(p.n),4,true));g.setAttribute('aU',new T.BufferAttribute(pk.get(p.u),2));g.setAttribute('aC',new T.BufferAttribute(pk.get(p.c),4,true));if(p.p2){g.setAttribute('aP2',new T.BufferAttribute(pk.get(p.p2),4));g.setAttribute('aN2',new T.BufferAttribute(pk.get(p.n2),4,true));}if(p.p3){g.setAttribute('aP3',new T.BufferAttribute(pk.get(p.p3),4));g.setAttribute('aN3',new T.BufferAttribute(pk.get(p.n3),4,true));}g.setIndex(new T.BufferAttribute(pk.get(p.i),1));}
    const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,uniforms:{...this.U,sc:v(p.sc),us:v(p.us),mk:v(p.p2?1:0),m2:v(new T.Vector2()),fingers:v(new T.Vector4(0,0,0,0)),thumb:v(0),releaseGrip:v(0),relaxed:v(0),wrist:v(new T.Vector3())}});const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;q.renderOrder=-5;this.g.add(q);return q;};
@@ -444,7 +475,7 @@ export class Cabin{
   makeShifter(this.p.lever,this.knob);
   this.rimWrist=H.wa.map((x,i)=>(x+GRIP_OFFSET[i])*1.095);
   this.shiftWrist=H.wb.map(x=>x*1.095);
-  this.restTime=0;this.lean=0;this.plannedReturn=false;this.catchTime=0;this.wrists=[null,null];this.phase=0;this.target=0;this.pendingShift=false;this.travel=0;
+  this.windowTravel=0;this.windowHold=0;this.restTime=0;this.lean=0;this.plannedReturn=false;this.catchTime=0;this.wrists=[null,null];this.phase=0;this.target=0;this.pendingShift=false;this.travel=0;
   this.WR=new T.Matrix4().makeRotationX(H.WT*R);this.pen={x:0,z:0,vx:0,vz:0};this.reach=0;this.st=0;this.la=0;this.lb=0;this.jolt=0;
   this.mcam=new T.PerspectiveCamera(17,4.4,.3,260);this.mcam.layers.set(3);}
  set(q,m){q.matrix.copy(m);q.matrixWorld.copy(m);}
@@ -471,6 +502,14 @@ export class Cabin{
   this.catchTime=(wasAway&&!this.lean) ? .065:Math.max(0,this.catchTime-dt);
   if(!this.lean)this.plannedReturn=false;
   const rest=sm(0,1,this.lean);
+  // Start the motor before the elbow moves. Never close on a returning arm.
+  if(this.windowCar!==o.car||this.windowReset!==o.car?.resetId){
+   this.windowCar=o.car;this.windowReset=o.car?.resetId;this.windowTravel=this.windowHold=0;
+  }
+  const lower=this.restTime>.38||this.lean>.45;
+  this.windowHold=lower||this.lean>0?.32:Math.max(0,this.windowHold-dt);
+  this.windowTravel=cl(this.windowTravel+dt*(lower?1.05:this.windowHold?0:-.81),0,1);
+  this.U.uWindow.value=sm(0,1,this.windowTravel);
   p.handR.material.uniforms.relaxed.value=rest;
   const counter=beta*s>0?sm(.12,.36,Math.abs(beta)):0;
   const demand=Math.abs(s)+counter*.50;
@@ -617,7 +656,7 @@ export class Dials{constructor(){const c=this.c=document.createElement('canvas')
    x.strokeStyle='#64dfed';x.lineWidth=2;x.beginPath();x.arc(0,0,r*.73,A(0),A(red));x.stroke();
    if(red<1){x.strokeStyle='#e0301c';x.lineWidth=r*.075;x.beginPath();x.arc(0,0,r*.90,A(red),A(1));x.stroke();}for(let i=0;i<=maj*min;i++){const M=i%min===0;x.save();x.rotate(A(i/(maj*min)));x.fillStyle=M?'#fff3df':'#b9ad98';x.fillRect(r*(M?.76:.86),-r*(M?.013:.006),r*(M?.19:.09),r*(M?.026:.012));x.restore();}x.fillStyle='#fff3df';x.textAlign='center';x.textBaseline='middle';x.font=`700 ${r*(a>9?.17:.20)}px Num,sans-serif`;for(let i=0;i<=maj;i++){const q=A(i/maj);x.fillText(f(i),Math.cos(q)*r*.60,Math.sin(q)*r*.60+2);}x.font=`600 ${r*.10}px Num,sans-serif`;x.fillStyle='#c9bfa9';x.fillText(un,0,r*.44);x.restore();};
   D(384,128,122,1,this.mx/1000,5,i=>i,e.red/this.mx,'','x1000 r/min');D(128,128,122,12,7,4,i=>i*40,1,'','km/h');D(640,128,122,1,4,2,i=>['E','','1/2','','F'][i],1,'','FUEL');for(const[i,u,F]of[[0,'BOOST',i=>['-1','0','1','2'][i]],[1,'OIL \u00b0C',i=>50+i*33|0],[2,'OIL P',i=>i*3]])D(128+i*256,384,122,1,3,4,F,i===1?.86:1,'',u);}
- draw(c,time){if(this.n++%2&&!c.hs)return;this.back(c.sp);const x=this.x;x.drawImage(this.b,0,0);const N=(cx,cy,r,v,w=.05)=>{const q=(222-264*cl(v,0,1.03))*-R;x.save();x.translate(cx,cy);x.rotate(q);x.fillStyle='#ff4319';x.shadowColor='#ff390d';x.shadowBlur=6;x.beginPath();x.moveTo(r*.92,0);x.lineTo(-r*.16,-r*w);x.lineTo(-r*.16,r*w);x.fill();x.restore();x.fillStyle='#18181b';x.beginPath();x.arc(cx,cy,r*.13,0,7);x.fill();};
+ draw(c,time){if(this.n++%2&&!c.hs)return;this.back(c.sp);const x=this.x;x.drawImage(this.b,0,0);const N=(cx,cy,r,v,w=.05)=>{const q=(222-264*cl(v,0,1.03))*-R;x.save();x.translate(cx,cy);x.rotate(q);x.fillStyle='#ff4319';x.shadowColor='#030407';x.shadowOffsetX=3;x.shadowOffsetY=5;x.shadowBlur=4;x.beginPath();x.moveTo(r*.92,0);x.lineTo(-r*.16,-r*w);x.lineTo(-r*.16,r*w);x.fill();x.shadowOffsetX=x.shadowOffsetY=0;x.shadowColor='#ff390d';x.shadowBlur=6;x.fill();x.restore();x.fillStyle='#18181b';x.beginPath();x.arc(cx,cy,r*.13,0,7);x.fill();};
   const e=c.sp.eng;if(c.hs&&c.hs.tg){const A=v=>(222-264*v)*-R;const t=c.hs.tg/this.mx;x.strokeStyle='#ffffff';x.lineWidth=20;x.beginPath();x.arc(384,128,104,A(t*.952),A(t*1.048));x.stroke();}
   if(c.rpm>e.red*.95){x.fillStyle=(time*12%1<.5)?'#ff2a14':'#5a0d06';x.beginPath();x.arc(384,62,9,0,7);x.fill();}
   N(384,128,122,c.rpm/this.mx);N(128,128,122,c.spd*3.6*1.2/280);N(640,128,122,.62-.00004*c.s);N(128,384,122,(1+(c.boost||0)*1.1)/3);N(384,384,122,.40+.05*Math.min(1,c.time/160));N(640,384,122,.25+.5*c.rpm/this.mx);

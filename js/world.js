@@ -56,6 +56,11 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
   // tar seams & cracks
   float cj=smoothstep(.022,.008,abs(d+.07+.05*(vns(vec2(s*.35,2.))-.5)));a=mix(a,vec3(.018),cj*.5*step(.4,n1));
   float tr=abs(vns(vec2(s*.23,9.))*6.-3.-d);float cr=smoothstep(.03,.01,tr)*step(.62,vns(vec2(s*.03,4.)));a=mix(a,vec3(.017,.017,.018),cr*.85);ro=mix(ro,.5,cr*.6);
+  // Crumbled edges along old repairs, and paired grooves in laid rubber.
+  float chip=smoothstep(.53,.85,vns(p*17.))*closeUp;
+  float score=.5+.5*cos(138.*d+.7*n2);
+  a*=1.-.34*tar*chip-.19*sk*score*closeUp-.23*cr*chip;
+  ro=clamp(ro+.12*tar*chip-.08*sk*closeUp,.30,.98);
   // paint
   float pn=.55*n2+.45*n3;float wear=smoothstep(.16,.34,pn+.12);float aa=max(dv.x,.004);
   float ed=smoothstep(aa,-aa,abs(ad-(hw-.27))-.075);

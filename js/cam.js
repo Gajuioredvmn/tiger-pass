@@ -63,8 +63,16 @@ export const local=(c,x,y,z)=>{const a=Math.cos(c.psi),s=Math.sin(c.psi);return{
 export const lerp3=(a,b,t)=>({x:mix(a.x,b.x,t),y:mix(a.y,b.y,t),z:mix(a.z,b.z,t)});
 const ease=t=>t*t*(3-2*t);
 /** fixed lens beside the road, panning and zooming with the car */
-export function trackside(track,s,d,h){const p=track.pos(s,d,h,{});return{f:(u,t,C)=>{const c=C.a;const o=C.b;const tgt=local(c,0,.55,0);if(o&&Math.hypot(o.x-c.x,o.z-c.z)<16){const m=local(o,0,.55,0);tgt.x=mix(tgt.x,m.x,.4);tgt.y=mix(tgt.y,m.y,.4);tgt.z=mix(tgt.z,m.z,.4);}const dd=Math.hypot(tgt.x-p.x,tgt.z-p.z);const q=hand(tgt,t*6,.02+dd*.0009);return{p:{...p},q,fov:cl(2*Math.atan(3.9/Math.max(dd,2.6))*57.3,7,64),roll:nz(t*.3,4)*.012,dof:[.010*cl(dd/12,.4,1.2),dd]};}};}
+export function trackside(track,s,d,h){const p=track.pos(s,d,h,{});return{f:(u,t,C)=>{const c=C.a;const o=C.b;const tgt=local(c,0,.55,0);const pair=o?ease(cl((16-Math.hypot(o.x-c.x,o.z-c.z))/9,0,1)):0;
+ if(pair){const m=local(o,0,.55,0);tgt.x=mix(tgt.x,m.x,.4*pair);tgt.y=mix(tgt.y,m.y,.4*pair);tgt.z=mix(tgt.z,m.z,.4*pair);}const dd=Math.hypot(tgt.x-p.x,tgt.z-p.z);// Focus ahead of the nose on approach and pan with the pass.
+ const lead=cl(dd/36,0,1)*Math.min(1.55,c.spd*.043);
+ tgt.x+=Math.cos(c.vh??c.psi)*lead;tgt.z+=Math.sin(c.vh??c.psi)*lead;
+ const q=hand(tgt,t*6,.012+dd*.00052);return{p:{...p},q,fov:cl(2*Math.atan((3.9-1.05*(1-pair)*cl((dd-18)/42,0,1))/Math.max(dd,2.6))*57.3,4.8,64),roll:nz(t*.3,4)*.012,dof:[.010*cl(dd/12,.4,1.2),dd]};}};}
 export const SHOTS={
+ skim:(side=1)=>({f:(u,t,C)=>{
+   const c=C.a,p=local(c,-5.6+u*1.4,.32+.17*u,side*(1.1+u*.55));
+   return {p,q:local(c,.65,.61,0),fov:44+5*u,roll:side*.019,dof:[.006,5.4-u]};
+ }}),
  wheel:(side=1)=>({f:(u,t,C)=>{const c=C.a;const p=local(c,-.35,.42,side*(1.55+.1*Math.sin(t)));const q=local(c,2.2,.40,side*.35);return{p:hand(p,t*5,.006+c.spd*.0002),q,fov:52,roll:side*.05,dof:[.006,2]};}}),
  nose:(b=0)=>({f:(u,t,C)=>{const c=C.a;const p=local(c,4.6-u*.6,.52,-1.15+u*.5);const q=local(c,0,.62,0);return{p:hand(p,t*5,.008),q,fov:40,roll:-.03,dof:[.006,4.4]};}}),
  tail:()=>({f:(u,t,C)=>{const c=C.a;const p=local(c,-5.2,.62,1.3-u*2.2);const q=local(c,1,.62,0);return{p:hand(p,t*5,.008),q,fov:44,dof:[.004,5]};}}),
@@ -85,7 +93,7 @@ export class Director{
     for(const up of ty==='tunnel'?[0]:[0,1.1,2.4]){const p=T.pos(s2,d,h+up,{});const v2=this.clear(p,a.s+3,end)-(q>>1)*.03-up*.02;if(v2>bv){bv=v2;set=[s2,d,h+up];}if(v2>.9)break;}}}
   if(set){const ahead=set[0];S=trackside(T,set[0],set[1],set[2]);S.until=c=>c.s>ahead+v*.55+5;S.max=6.5;}
   else if(near&&k<.78){S=SHOTS.pair(this.rnd()<.5?1:-1);S.max=3.4;}
-  else{const L=[SHOTS.wheel(1),SHOTS.wheel(-1),SHOTS.nose(),SHOTS.heli(this.rnd()<.5?1:-1),SHOTS.tail(),SHOTS.roof()];S=L[(this.rnd()*L.length)|0];S.max=2.6+this.rnd()*1.6;}
+  else{const L=[SHOTS.skim(a.d>0?-1:1),SHOTS.wheel(1),SHOTS.wheel(-1),SHOTS.nose(),SHOTS.heli(this.rnd()<.5?1:-1),SHOTS.tail(),SHOTS.roof()];S=L[(this.rnd()*L.length)|0];S.max=2.6+this.rnd()*1.6;}
   S.t=S.max;this.sh=S;this.time=0;this.n++;return S;}
  step(C,dt,cam){let cut=false;if(!this.sh||this.time>this.sh.max||(this.sh.until&&this.sh.until(C.a))){this.next(C);cut=true;}this.time+=dt;cam.time+=dt;cam.shot(this.sh,this.time,C);if(!this.sh.until)cam.safe(cam.p,C.a.s,.35,.25);return cut;}
 }

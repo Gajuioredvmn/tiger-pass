@@ -112,3 +112,30 @@ for(const fps of [30,60,120])for(const spd of [16,34]){
  }
  console.log('Hairpin and countersteer passed', {fps,spd,start,finish})
 }
+
+// The left pane starts before the arm, stays clear through a countersteer,
+// and only closes once the elbow is back inside. Check motor speed at each FPS.
+for(const fps of [30,60,120]){
+ const cabin=new Cabin({},pack,{})
+ const input={dt:1/fps,car:{spd:24},steer:0,ax:0,ay:0,a:0,b:0,reach:0,cruise:true}
+ const pane=cabin.U.uWindow
+ let early=false
+ for(let frame=0;frame<fps*2;frame++){
+  const prev=pane.value
+  cabin.pose(input)
+  assert(pane.value>=prev&&pane.value-prev<1.7/fps)
+  if(pane.value>.2&&!cabin.lean)early=true
+  if(cabin.lean>.95)assert(pane.value>.94)
+ }
+ assert(early)
+ assert.equal(pane.value,1)
+ input.steer=-1.28
+ for(let frame=0;frame<fps*2;frame++){
+  const prev=pane.value
+  cabin.pose(input)
+  assert(pane.value<=prev&&prev-pane.value<1.4/fps)
+  if(cabin.lean||frame<.3*fps)assert.equal(pane.value,1)
+ }
+ assert.equal(pane.value,0)
+}
+console.log('Driver window timing passed')
