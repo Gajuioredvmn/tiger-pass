@@ -10,7 +10,8 @@ export function buildProps(pk,sh,tex){
   float retro(vec3 P,vec3 V){float s=0.;if(uNight<.01)return s;for(int i=0;i<2;i++){if(uHC[i].w<=0.)continue;vec4 q=uHM[i]*vec4(P,1.);if(q.w<.25)continue;vec2 u=q.xy/q.w;if(abs(u.x)>1.||abs(u.y)>1.)continue;vec3 L=uHP[i].xyz-P;float d2=dot(L,L);s+=uHC[i].w*(texture(uCookie,u*.5+.5).r+.02)/(d2+30.)*smoothstep(.90,.992,dot(L*inversesqrt(d2),V));}return s;}
   void main(){if(beyondRange(vW,uRange.x))discard;vec3 n=normalize(vN.xyz);vec3 V=normalize(cameraPosition-vW);if(!gl_FrontFacing&&vM!=2&&vM!=8)n=-n;if(dot(n,V)<0.&&(vM==1||vM==0||vM==5||vM==6))n=-n;vec3 N=n;float ro=vN.w;vec3 a=pow(vC,vec3(2.2));float f0=.04;vec3 em=vec3(0.);float sn=dot(vL,uLmSel),ao=mix(.10,1.,vL.b);
    float n1=vns(vW.xz*1.7+vW.y*2.1),n2=vns(vW.xz*6.+vW.y*9.);
-   if(vM==1){a*=.80+.28*n1;float ru=smoothstep(.66,.88,n1*.6+n2*.5);a=mix(a,vec3(.13,.05,.022),ru*.65);ro=mix(ro,.9,ru);f0=.09;}
+   if(vM==1){a*=.80+.28*n1;float ru=smoothstep(.66,.88,n1*.6+n2*.5);a=mix(a,vec3(.13,.05,.022),ru*.65);ro=mix(ro,.9,ru);f0=.09;
+    if(uNight>.01)em+=a*min(.65,retro(vW,V)*2.6)*(1.-ru);}
    else if(vM==0){a*=.84+.24*n1;if(ro>.93){/* painted plaster: rain has run down it for thirty years */float st=vns(vec2((vW.x+vW.z)*1.7,vW.y*.20+2.)),s2=vns(vec2((vW.x-vW.z)*5.1,vW.y*.55));a*=1.-.30*smoothstep(.46,.88,st*.72+s2*.28);a=mix(a,a*vec3(.66,.70,.58),smoothstep(.62,.9,n1*.6+st*.45)*.7);}ro+=.1*n2-.05;}
    else if(vM==5){vec2 u=vU/2.2;vec3 t=texture(uA,vec3(u,0.)).rgb;a*=t*3.3;vec3 q=texture(uN,vec3(u,0.)).rgb;ro=.9;a=mix(a,vec3(.035,.045,.018),smoothstep(.55,.85,n1*.7+n2*.4)*.55*step(.2,n.y+.6));}
    else if(vM==6){a*=.55+.7*vns(vec2(vW.y*14.,(vW.x+vW.z)*1.3));ro=.85;}
@@ -23,7 +24,7 @@ export function buildProps(pk,sh,tex){
      float w=fw.x/.25,k=1.-sat(w*1.7-.4),q=fract(vU.x/.25)*2.-1.,b=abs(q);float up=step(b,.58),c=up>.5?q/.58:(q-sign(q))/.42;N=normalize(N+tu*c*(up>.5?.95:-.7)*k);a*=mix(1.,up>.5?1.16:.58,k)*(.85+.25*n2);float jt=smoothstep(.5-.05-fw.y/.3,.5,abs(fract(vU.y/.3)-.5));a*=1.-.35*jt*(1.-sat(fw.y*4.));ro=.24;f0=.05;}
     else{// tea: tight clipped leaves, dark skirts, fresh yellow-green tops
      vec2 q=vW.xz*8.+vW.yy*3.;float l1=vns(q),l2=vns(q*2.7+3.),l3=vns(vW.xz*.9);float top=sat(n.y*1.15);a*=mix(vec3(.016,.040,.010),mix(vec3(.040,.092,.018),vec3(.095,.155,.030),l3*.5+l1*.5),top*top)*(.45+.55*l2+.45*l1)*1.35;vec3 e=vec3(l1-.5,0.,l2-.5);N=normalize(N+e*.9);ro=.72;f0=.03;ao*=.55+.45*top;}}
-   else if(vM==2||vM==8){if(vU.x>0.){vec4 t=texture(uSg,vU);if(t.a<.5)discard;a*=t.rgb;}a*=.9;ro=.5;if(vM==2){float rk=retro(vW,V)*11.;em+=a*rk/(1.+rk*.85);}}
+   else if(vM==2||vM==8){if(vU.x>0.){vec4 t=texture(uSg,vU);if(t.a<.5)discard;a*=t.rgb;}a*=.9;ro=.5;if(vM==2){float rk=retro(vW,V)*14.;em+=a*rk/(1.+rk*.85);}}
    else if(vM==3){vec3 t=vU.x>0.?texture(uSg,vU).rgb:vec3(1.);bool at=vU.x>0.;em+=a*t*(at?mix(.9,2.2,uEmis):mix(.35,16.,uEmis*uEmis));a*=t*.6;}
    else if(vM==7){vec3 t=texture(uSg,vU).rgb;float on=step(.5,vC.r);a=vec3(1.);em+=t*on*vec3(1.,.76,.48)*uEmis*uEmis*1.05;a*=t*.35;ro=.25;}
    if(vM==4){vec3 R=reflect(-V,N);vec3 c=skyR(R)*vec3(.82,.88,.92)*mix(.35,1.,ao);em+=beams(vW,N,V,vec3(.02),.2);oC=vec4(min(fogC(c+em,vW),vec3(60.)),1./vZ);return;}

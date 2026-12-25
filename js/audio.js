@@ -15,6 +15,14 @@ export class Sound{
   this.car=G(this.vol.car,this.master);this.sfx=G(this.vol.sfx,this.master);this.mf=c.createBiquadFilter();this.mf.type='lowpass';this.mf.frequency.value=20000;this.mf.Q.value=.8;this.mf.connect(this.master);this.mus=G(this.vol.music,this.mf);this.amb=G(.0,this.master);
   const lp=(f,d)=>{const b=c.createBiquadFilter();b.type='lowpass';b.frequency.value=f;b.Q.value=.6;b.connect(d);return b;};this.f0=lp(18000,this.car);this.f1=lp(18000,this.car);this.f2=lp(18000,this.car);
   const cv=c.createConvolver();cv.normalize=false;cv.buffer=this.ir(1.5,.62,1);this.tun=G(0,cv);cv.connect(this.car);const cv2=c.createConvolver();cv2.normalize=false;cv2.buffer=this.ir(1.5,.33,0);this.val=G(0,cv2);cv2.connect(this.car);for(const f of[this.f0,this.f1,this.f2]){f.connect(this.tun);f.connect(this.val);}this.sfx.connect(this.tun);
+  // Independent early reflections, before the long valley reverb.
+  this.echo=[-1,1].map(side=>{
+   const pan=c.createStereoPanner();pan.pan.value=side*.74;pan.connect(this.car);
+   const gain=G(0,pan),filter=lp(2500,gain),delay=c.createDelay(.4);
+   delay.delayTime.value=.075;delay.connect(filter);
+   this.f0.connect(delay);this.f1.connect(delay);
+   return {side,gain,filter,delay};
+  });
   for(const name of ['press','lift','gate','detent','charm']){
    fetch('data/'+name+'.wav').then(r=>r.arrayBuffer()).then(b=>c.decodeAudioData(b))
     .then(b=>this.buf[name]=b).catch(()=>console.warn('Missing foley',name));
@@ -53,7 +61,10 @@ export class Sound{
  async bed(k){if(!this.am||!this.aL||!this.aL[k]||this.am[k]!==undefined)return;this.am[k]=null;const c=this.ctx;try{const raw=await fetchBuf(`data/amb_${k}.mp3`);const b=await new Promise((r,j)=>{const p=c.decodeAudioData(raw,r,j);p&&p.then&&p.then(r,j);});const s=c.createBufferSource();s.buffer=b;s.loop=true;s.loopStart=.3;s.loopEnd=.3+this.aL[k];const g=this.G(0,this.master);s.connect(g);s.start(0,.3);this.am[k]=g;}catch(e){console.warn('air',e);}}
  /** every frame: cs = car-like states, cam = {p,q}, view = chase|hood|cockpit|cine */
  frame(cs,cam,view,dt,o={}){if(!this.ok)return;const c=this.ctx,now=c.currentTime;const fx=cam.q.x-cam.p.x,fz=cam.q.z-cam.p.z,fl=Math.hypot(fx,fz)||1;const rx=-fz/fl,rz=fx/fl;const cvx=o.cvx||0,cvz=o.cvz||0;const inside=view==='cockpit',hood=view==='hood';const P=[];
-  for(let i=0;i<2;i++){const a=cs[i];if(!a||!this.on[i]){P.push({vol:0});continue;}const dx=a.x-cam.p.x,dy=a.y-cam.p.y,dz=a.z-cam.p.z;const D=Math.max(.8,Math.hypot(dx,dy,dz));const own=i===0&&(inside||hood||view==='chase'||view==='far');const pan=own?0:cl((dx*rx+dz*rz)/D*Math.min(1,D/3),-.85,.85);const vr=((a.vx-cvx)*dx+(a.vz-cvz)*dz)/D;const dop=own?1:cl(343/(343+vr),.72,1.45);
+  for(let i=0;i<2;i++){const a=cs[i];if(!a||!this.on[i]){P.push({vol:0});continue;}const dx=a.x-cam.p.x,dy=a.y-cam.p.y,dz=a.z-cam.p.z;const D=Math.max(.8,Math.hypot(dx,dy,dz));const own=i===0&&(inside||hood||view==='chase'||view==='far');const pan=own?0:cl((dx*rx+dz*rz)/D*Math.min(1,D/3),-.85,.85);const vr=((a.vx-cvx)*dx+(a.vz-cvz)*dz)/D;// Cap camera-cut spikes and smooth the pitch through a close pass.
+   const pitch=own?1:343/(343+cl(vr,-102,120));
+   this.dopplers??=[1,1];
+   const dop=this.dopplers[i]=own?1:this.dopplers[i]+(pitch-this.dopplers[i])*.54;
    // behind the car you hear the exhaust, ahead of it the intake
    const cs_=Math.cos(a.psi),sn=Math.sin(a.psi);const fr=cl(-(dx*cs_+dz*sn)/D*.5+.5,0,1);const mx=own?(inside?.72:hood?.62:.16):.05+.6*fr;let vol=own?(inside?.72:hood?.78:.92):cl(1.25/(1+D/6.5),0,.95);if(!own&&i===1&&view!=='cine')vol*=.92;if(o.near)vol=Math.max(vol,o.near[i]);const air=own||o.near&&o.near[i]?1:cl(1.05-D/170,.10,1);
    const w=a.w;const sf=Math.max(w[0].skid,w[1].skid),sr=Math.max(w[2].skid,w[3].skid);const onr=1-Math.max(w[0].sf.rough,w[2].sf.rough)*.85;let sv=0;for(let k=0;k<4;k++){const q=w[k];sv=Math.max(sv,Math.abs((q.om||0)*.3-(q.vl||0))*.5+Math.abs(Math.sin(a.beta||0))*a.spd);}
@@ -67,6 +78,16 @@ export class Sound{
   this.n.port.postMessage({t:'p',c:P,by:o.by&&!o.mute?{n:o.by.n.map(v=>v*(inside?.55:1)),p:o.by.p}:null});
   const a=cs[0];const set=(p,v,k=.06)=>p.setTargetAtTime(v,now,k);set(this.f0.frequency,inside?3600:hood?9000:17000);set(this.f1.frequency,inside?2600:16000);set(this.f2.frequency,inside?2400:14000);
   const T=cam.p;const cs0=o.camS??a.s;const tk=o.tun,tin=o.hall!=null?o.hall:tk?sm(tk[0]+2,tk[0]+26,cs0)*(1-sm(tk[1]-22,tk[1]+6,cs0)):0;const cut=o.cliff??.35;set(this.tun.gain,tin*(inside?.23:.36),tin>.5?.105:.24);set(this.val.gain,(1-tin)*(.10+.22*cut)*(inside?.25:1),.2);
+  if(this.echo&&a.tr?.typeAt)for(const e of this.echo){
+   const right=e.side>0,type=a.tr.typeAt(cs0,right);
+   const building=type==='house'||type==='plaza',rock=type==='bank';
+   const rail=type==='rail'||type==='pipe'||type==='bridge';
+   const range=cl(a.tr.lim(cs0,right)-e.side*a.d,1,18);
+   const setback=building?5:rock?10:rail?28:17;
+   set(e.delay.delayTime,2*(range+setback)/343,.24);
+   set(e.filter.frequency,building?5400:rock?3600:rail?2850:1300,.12);
+   set(e.gain.gain,(1-tin)*(inside?.46:1)*(building?.145:rock?.12:rail?.062:.038)/(1+.066*range),.095);
+  }
   if(this.am){const l=(o.air||0)*(inside?.4:1),q=o.tod;if(this.am.day)set(this.am.day.gain,l*(q==='day'?1:q==='dusk'?.4:0),.5);if(this.am.night)set(this.am.night.gain,l*(q==='night'?1:q==='dusk'?.55:0)*(o.place==='wind'?.25:1),.5);if(o.place)this.bed(o.place);for(const k of['sea','wind']){const g=this.am[k];if(g)set(g.gain,o.place!==k?0:k==='sea'?(l*1.15+(o.mute?0:.045)*(inside?.35:1))*cl(1.28-cam.p.y/185,.42,1.2)*(1-.75*tin):l*1.25+(o.mute?0:.018)*(inside?.3:1),.5);}}
   // barrier grinding
   const s=a.scr||0;this.scr-=dt;if(s>.15&&this.scr<=0){this.scr=.12+Math.random()*.1;this.play(['scrape1','scrape3','scrape6'][(Math.random()*3)|0],{v:.35*s,r:.8+.5*Math.random()+a.spd*.006});}}
@@ -235,6 +256,11 @@ export class Sound{
   s.rad=rad;
  }
  event(e,cs,cam,view){if(!this.ok||e.mute)return;const i=e.w||0;const own=i===0&&view!=='cine';const a=cs[i];let k=1,pan=0;const pp=a&&a.sp&&a.sp.tune?a.sp.tune.pipe||0:0;/* the straight pipe spits on every lift */if(a&&!own){const D=Math.hypot(a.x-cam.p.x,a.z-cam.p.z);k=cl(1.2/(1+D/6),0,1);}
+  if(e.t==='gravel'){
+   const level=k*cl(e.k,0,1)*sm(6,26,e.v);
+   for(let j=0;j<3;j++)this.play(j?'clink':'stone',{v:level*(j?.066:.15),r:1.28+Math.random()*.84,pan:e.pan,d:j*.029+Math.random()*.012});
+   return;
+  }
   if(e.t==='grip'){
    this.play('thud',{r:.73,v:k*e.force*.51,pan:own?-.25*e.side:pan,bus:this.car});
    return;
@@ -253,7 +279,10 @@ export class Sound{
   else if(e.t==='engage')this.send({t:'clack',i,a:.5*k,k:.7});
   else if(e.t==='bov')this.send({t:'bov',i,a:.75*k*cl(e.k,0,1),fl:e.k<.75?1:0});
   else if(e.t==='limit'){if(Math.random()<.5)this.send({t:'pop',i,n:1,a:.35*k});}
-  else if(e.t==='lift')this.send({t:'pop',i,n:2+(Math.random()*3|0)+pp*2,a:.4*k*(1+.28*pp),w:.12});
+  else if(e.t==='lift'){
+   const heat=sm(.65,.96,e.rpm/(e.red||8000));
+   this.send({t:'pop',i,n:1+Math.round(heat*3)+pp*2,a:(.27+.29*heat)*k*(1+.28*pp),w:.08+.05*heat});
+  }
   else if(e.t==='wall'){const v=cl(e.v/7,.12,1.2)*k;const st=e.ty==='rail'||e.ty==='pipe'||e.ty==='bridge';if(st){this.play('bong',{v:.75*v,r:.62+.2*Math.random()});this.play('metal',{v:.8*v,r:.8});}else{this.play('stone',{v:1*v,r:.7});this.play('thud',{v:.9*v,r:.8});}if(e.v>2.5)this.play('crash',{v:.9*v,r:.85+.2*Math.random()});}
   else if(e.t==='hit'){const v=cl(e.v/5,.15,1.1);this.play('thud',{v:.8*v});this.play('metal',{v:.6*v,r:1.1});if(e.v>2)this.play('crash',{v:.7*v});}
   else if(e.t==='gutin'){this.play('thud',{v:.6*k,r:.75});this.play('stone',{v:.35*k,r:.6});}

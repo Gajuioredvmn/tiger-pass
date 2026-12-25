@@ -18,7 +18,7 @@ export class Car{
   const dx=x-this.x,dz=z-this.z,s=Math.sin(this.psi),c=Math.cos(this.psi);
   this.damage={x:cl(dx*c+dz*s,-1.98,1.98),z:cl(-dx*s+dz*c,-.82,.82),k:Math.min(1,strength)};
  }
- reset(s,d,v0=0){this.slidePeak=this.catchWait=0;this.surfaceSlip=0;this.hydro=0;this.pullWater=0;this.damage=null;this.resetId=(this.resetId||0)+1;const o=this.tr.pos(s,d);this.x=o.x;this.z=o.z;this.psi=o.th;this.y=o.y+this.zcg;this.vx=Math.cos(o.th)*v0;this.vz=Math.sin(o.th)*v0;this.vy=v0*this.tr.at(this.tr.g,s);this.r=0;this.pit=Math.atan(this.tr.at(this.tr.g,s));this.rol=0;this.pv=this.rv=0;this.s=s;this.d=d;this.loc={s,d};this.gear=1;this.rpm=this.sp.eng.idle;this.we=this.rpm*PI/30;this.boost=0;this.shT=0;this.shTo=0;this.shLen=.2;this.clutch=1;this.cut=0;this.steerA=0;this.thr=0;this.brk=0;this.hb=0;this.beta=0;this.u=0;this.v=0;this.spd=0;this.ax=0;this.ay=0;this.drift=0;this.driftT=0;this.slip=0;this.wallT=0;this.hook=0;this.hookL=0;this.hookR=0;this.time=0;this.launch=1;this.hs=null;arcReset(this);this.wait=0;this.da=null;this.shH=0;this.folT=0;this.di=0;this.tcf=1;this.perfT=0;this.draft=0;this.w.forEach(w=>{w.om=v0/this.sp.Rw;w.lo=null;w.yr=undefined;w.fitting='';w.pool=w.floatK=0;w.T=62;w.Fx=w.Fy=0;w.sl=0;w.wear=0;});this.brkT=[180,180];this.fwd=0;this.latA=0;this.lastG=0;this.air=0;this.bump=0;this.thR=0;this.wr=v0/this.sp.Rw;if(v0>2){let g=1;while(g<this.sp.gears.length&&this.rpmIn(g)>this.sp.eng.red*.9)g++;this.gear=g;this.we=this.wr*this.ratio();this.rpm=this.we*30/PI;this.launch=0;}}
+ reset(s,d,v0=0){this.axleShift=this.pushWide=this.trailLoad=this.gravelWait=this.swingBack=this.slidePeak=this.catchWait=0;this.surfaceSlip=0;this.hydro=0;this.pullWater=0;this.damage=null;this.resetId=(this.resetId||0)+1;const o=this.tr.pos(s,d);this.x=o.x;this.z=o.z;this.psi=o.th;this.y=o.y+this.zcg;this.vx=Math.cos(o.th)*v0;this.vz=Math.sin(o.th)*v0;this.vy=v0*this.tr.at(this.tr.g,s);this.r=0;this.pit=Math.atan(this.tr.at(this.tr.g,s));this.rol=0;this.pv=this.rv=0;this.s=s;this.d=d;this.loc={s,d};this.gear=1;this.rpm=this.sp.eng.idle;this.we=this.rpm*PI/30;this.boost=0;this.shT=0;this.shTo=0;this.shLen=.2;this.clutch=1;this.cut=0;this.steerA=0;this.thr=0;this.brk=0;this.hb=0;this.beta=0;this.u=0;this.v=0;this.spd=0;this.ax=0;this.ay=0;this.drift=0;this.driftT=0;this.slip=0;this.wallT=0;this.hook=0;this.hookL=0;this.hookR=0;this.time=0;this.launch=1;this.hs=null;arcReset(this);this.wait=0;this.da=null;this.shH=0;this.folT=0;this.di=0;this.tcf=1;this.perfT=0;this.draft=0;this.w.forEach(w=>{w.om=v0/this.sp.Rw;w.lo=null;w.yr=undefined;w.fitting='';w.pool=w.floatK=0;w.T=v0>0||!this.asst.lim?62:44;w.Fx=w.Fy=0;w.sl=0;w.wear=0;});this.brkT=[180,180];this.fwd=0;this.latA=0;this.lastG=0;this.air=0;this.bump=0;this.thR=0;this.wr=v0/this.sp.Rw;if(v0>2){let g=1;while(g<this.sp.gears.length&&this.rpmIn(g)>this.sp.eng.red*.9)g++;this.gear=g;this.we=this.wr*this.ratio();this.rpm=this.we*30/PI;this.launch=0;}}
  ratio(g=this.gear){return g>0?this.sp.gears[g-1]*this.sp.fd:0;}
  // rpm the engine would have in gear g at the present road speed
  rpmIn(g){return this.wr*this.ratio(g)*30/PI;}
@@ -110,6 +110,12 @@ export class Car{
   this.surfaceSlip+=(slipSum*.25-this.surfaceSlip)*(1-Math.exp(-dt*31));
   this.hydro+=(floatSum*.25-this.hydro)*(1-Math.exp(-dt*(floatSum*.25>this.hydro?24:7)));
   this.pullWater+=(imbalance*.5-this.pullWater)*(1-Math.exp(-dt*15));
+  this.gravelWait=Math.max(0,this.gravelWait-dt);
+  if(rough>.14&&spd>7&&!this.gravelWait&&!I.hold){
+   const w=W.reduce((a,b)=>a.sf.rough>b.sf.rough?a:b);
+   this.ev.push({t:'gravel',pan:Math.sign(w.y)*.65,v:spd,k:w.sf.rough});
+   this.gravelWait=.07+1.6/spd+.045*Math.abs(Math.sin(w.s*11));
+  }
   if(AC){const q=(A.lim>0?drive:arc)(this,dt,I,u,v,spd,gx,gz,rough);Fx=q.fx;Fy=q.fy;Tb=q.Tb;this.psi+=this.r*dt;}else{
   const R=this.ratio();let eng=this.shT>0||this.hs?0:1;if(this.reT>0){this.reT-=dt;eng=cl(1-this.reT/.10,.25,1);}
   const locked=I.launchHold;let thr=this.thr;if(this.da)thr*=mix1(1,this.da.tk,A.spin);if(this.stun>0){this.stun-=dt;thr=0;}if(this.hs)thr=this.hs.up&&this.hs.tb>.045?.92:0;else if(this.shT>0){if(this.shH){thr=0;if(this.shQ){const tg=this.rpmIn(this.shTo)*PI/30;this.we+=(tg-this.we)*Math.min(1,dt*(this.shQ===2?60:16));}}else thr=this.shDir<0?Math.max(thr,.72):thr*.06;}
@@ -163,6 +169,9 @@ export class Car{
   else if(this.slidePeak&&adr<.085&&this.hb<.1){
    const force=sm(8,23,spd)*cl(this.slidePeak*2,.32,1);
    const side=Math.sign(this.ay)||Math.sign(this.r);
+   // Rebound only if the driver is still holding opposite lock.
+   if(AC&&A.lim>0&&side*I.st<-.38)
+    this.swingBack=I.st*force*.25;
    this.rv-=side*.18*force;
    this.pv+=.043*force;
    this.ev.push({t:'grip',force,side});

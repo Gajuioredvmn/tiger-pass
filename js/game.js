@@ -146,8 +146,8 @@ export class Game{
     cam.q.x+=z*.24;cam.q.z-=x*.24;
    }
    lb=.10*(st==='coast'?1:0);mb=.35;}
-  else if(st==='replay'){focus=this.rf||0;if(this.rin){cam.mode='cockpit';v.cars[focus].pose(poses[focus],0);cam.drive(C[focus],v.cars[focus],dt,{lean:focus?0:v.cabin.lean});eye=2;}else{const c2=this.dir.step({a:C[focus],b:C[1-focus]},d,cam);cut=cut||c2;}lb=.105;mb=.6;}
-  else if(drive){cam.drive(a,v.cars[0],dt,{ex:this.ex||0,lookBack:this.lookBack,lean:v.cabin.lean});eye=cam.mode==='cockpit'?2:0;if(eye)mb=.24+.38*sm(18,49,a.spd);hideDrv=cam.mode==='hood';}
+  else if(st==='replay'){focus=this.rf||0;if(this.rin){cam.mode='cockpit';v.cars[focus].pose(poses[focus],0);cam.drive(C[focus],v.cars[focus],dt,{other:C[1-focus],lean:focus?0:v.cabin.lean});eye=2;}else{const c2=this.dir.step({a:C[focus],b:C[1-focus]},d,cam);cut=cut||c2;}lb=.105;mb=.6;}
+  else if(drive){cam.drive(a,v.cars[0],dt,{other:C[1],ex:this.ex||0,lookBack:this.lookBack,lean:v.cabin.lean});eye=cam.mode==='cockpit'?2:0;if(eye)mb=.24+.38*sm(18,49,a.spd);hideDrv=cam.mode==='hood';}
   v.cars.forEach((cv,i)=>{if(!cv)return;const on=eye&&i===(st==='replay'?focus:0);cv.u.uEye.value=on?(eye===2?-.20:-.35):-99;cv.parts.driver.visible=!(hideDrv&&i===0);});
   v.look(cam.p,cam.q,cam.fov,cam.roll);{const film=(st==='replay'&&!this.rin)||st==='finish'||st==='coast'||st==='result';const c=C[focus]||a;v.veg.sight(film?cam.p:null,film?{x:c.x,y:c.y+.25,z:c.z}:null);}v.fx.U.uSmokeK.value=drive?.42:1;// while driving, his smoke must not hide the road
   const U=v.post.U;
@@ -168,15 +168,19 @@ export class Game{
    if(!wet||!c||(!drive&&st!=='replay')||seconds<tracks[base].z||
       Math.abs(tracks[base].x-c.s)>16||seconds-tracks[base].z>.32){
     for(let j=0;j<6;j++)tracks[base+j].z=-10;
+    tracks[base].w=0;
    }
    if(!wet||!c||(!drive&&st!=='replay'))continue;
    if(seconds-last.z>.145){
     for(let j=5;j>0;j--)tracks[base+j].copy(tracks[base+j-1]);
    }
    const contact=c.w.some(w=>w.Fz>150)&&c.spd>4&&v.cars[i]?.g.visible;
-   tracks[base].set(c.s-1.22,c.d-1.22*Math.sin(c.beta||0),seconds,contact?1:0);
+   // w = contact flag + retained tread water, decaying after a puddle.
+   const carry=Math.max((tracks[base].w-1)*Math.exp(-d*1.7),v.cars[i]?.water||0,...c.w.map(w=>w.pool||0));
+   tracks[base].set(c.s-1.22,c.d-1.22*Math.sin(c.beta||0),seconds,contact?1+cl(carry,0,1):0);
   }
   v.sh.uRain.value=wet*shower(driver.s,seconds);
+  U.rainAhead.value=wet*shower(driver.s+140,seconds)*(1-cover);
   U.roadWet.value=wet?waterLevel(driver.s,seconds)*(1-cover):0;
   // Accumulate travel, not elapsed time times current speed. Braking late
   // in a race must not teleport the beads up the windshield.
@@ -192,7 +196,9 @@ export class Game{
   const glass=this.glass??=new Windshield();
   if(wet){
    const yaw=driver.r||0;
-   glass.update(d,rain,speed,U.plume.value,-((driver.ay||yaw*speed)/11+(driver.beta||0)*1.3),braking,eye===2,lead?cl((lead.d-driver.d)*.66,-1,1):0,U.roadWet.value);
+   const exit=tunnel?driver.s-tunnel[1]:-1;
+   const gust=sm(0,3,exit)*(1-sm(4,28,exit))*sm(9,30,speed);
+   glass.update(d,rain,speed,U.plume.value,-((driver.ay||yaw*speed)/11+(driver.beta||0)*1.3),braking,eye===2,lead?cl((lead.d-driver.d)*.66,-1,1):0,U.roadWet.value,gust);
   }else if(glass.rate||glass.load[255]){
    glass.beads.spray(0,0,0);glass.beads.drops.length=0;glass.beads.pixels.fill(0);glass.beads.map.needsUpdate=true;
    glass.load.fill(0);glass.age.fill(0);glass.wash.fill(0);glass.exposure=glass.rate=glass.cycle=glass.flow=0;
@@ -226,7 +232,10 @@ export class Game{
   U.ink.value=st==='race'&&v.panels?.on>0?sm(0,.285,v.panels.burst||0):0;
   U.ca.value=.0015+P.ca+dr*spk*.0012;P.flash*=Math.exp(-dt*9);U.flash.value=P.flash;U.zone.value=P.zone;P.fade=Math.min(1,P.fade+dt*1.8);U.fade.value=P.fade*(this.fadeK??1);
   // eyes adapt inside the tunnel
-  const cs=this.t?cam.p:0;const tn=this.t&&this.t.kit&&this.t.kit.tun,tin=tn?sm(tn[0],tn[0]+14,driver.s)*(1-sm(tn[1]-10,tn[1]+2,driver.s)):0;this.ad=(this.ad||0)+((st==='race'||st==='replay'?tin:0)-(this.ad||0))*(1-Math.exp(-dt*(tin>this.ad?1.8:4.9)));U.expo.value=v.tl.expo*(1-.18*v.sh.uRain.value)*(1+this.ad*(v.todN==='day'?1.1:v.todN==='dusk'?.45:.0));v.sh.uEmis.value=Math.max(v.P.emis,this.ad*.95);
+  const cs=this.t?cam.p:0;const tn=this.t&&this.t.kit&&this.t.kit.tun,tin=tn?sm(tn[0],tn[0]+14,driver.s)*(1-sm(tn[1]-10,tn[1]+2,driver.s)):0;this.ad=(this.ad||0)+((st==='race'||st==='replay'?tin:0)-(this.ad||0))*(1-Math.exp(-dt*(tin>this.ad?1.8:4.9)));// Adapt slowly to grouped patches of sun and shade along the route.
+  const shade=sm(.28,1.24,Math.sin(driver.s*.08)+.52*Math.sin(driver.s*.173))*(1-tin)*(1-v.sh.uNight.value)*(1-rain);
+  this.shadeEye=cut?shade:(this.shadeEye||0)+(shade-(this.shadeEye||0))*(1-Math.exp(-dt*3));
+  U.expo.value=v.tl.expo*(1+.105*this.shadeEye)*(1-.18*v.sh.uRain.value)*(1+this.ad*(v.todN==='day'?1.1:v.todN==='dusk'?.45:.0));v.sh.uEmis.value=Math.max(v.P.emis,this.ad*.95);
   if(d>0&&st!=='title')C.forEach((c,i)=>{if(v.cars[i]&&v.cars[i].g.visible)v.fx.car(i,c,v.cars[i],d,{seat:eye>0&&i===focus,trail:!wet&&v.sh.uNight.value>.2?(c.spd>9?sm(9,24,c.spd):0)*(v.todN==='night'?.75:.2)*(drive&&i===0?0:1):0});});
   if(wet&&d>0)C.forEach((car,i)=>{
    const flow=U.runoffCars.value,j=2*i;

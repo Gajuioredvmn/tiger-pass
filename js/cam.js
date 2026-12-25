@@ -10,7 +10,7 @@ export const FP={x:-.12,y:.05,z:.02,lp:-.105,yw:.055,f0:48,f1:7,go:.36,w:11,ff:7
 export const SEAT=-.27;/* the driver sits this far to the left of the middle of the car */
 export class Cams{
  constructor(track){this.FP=FP;this.t=track;this.mode='chase';this.p={x:0,y:0,z:0};this.q={x:0,y:0,z:0};this.fov=58;this.roll=0;this.yaw=null;this.ph=null;this.dist=4.6;this.kick=0;this.shake=0;this.time=0;this.dof=[0,10];this.ylag=null;this.look=0;this.body=null;this.gx=0;this.gy=0;this.sw=0;this.lx=0;this.dk=0;this.ka=0;this.kdS=0;this.vs=null;this.rl=0;}
- reset(){this.recoil=0;this.yaw=null;this.ph=null;this.ylag=null;this.look=0;this.yv=this.wv=0;this.dv=0;this.sw=this.lx=this.dk=this.ka=this.kdS=this.rl=0;this.vs=null;this.slipView=0;}
+ reset(){this.headMotion=null;this.recoil=0;this.yaw=null;this.ph=null;this.ylag=null;this.look=0;this.yv=this.wv=0;this.dv=0;this.sw=this.lx=this.dk=this.ka=this.kdS=this.rl=0;this.vs=null;this.slipView=0;}
  /** the tail lets go: a jolt, and the lens is thrown along with the car */
  slide(k){this.dk=Math.max(this.dk,k);this.shake=Math.min(1.2,this.shake+.30*k);}
  hit(k){this.shake=Math.min(1.2,this.shake+k);}
@@ -39,7 +39,21 @@ export class Cams{
   else{const E=EYE[c.sp.id],b=cv.body,mw=b.matrixWorld;const hood=m==='hood',e=mw.elements,w=(x,y,z,k)=>({x:e[0]*x+e[4]*y+e[8]*z+e[12]*k,y:e[1]*x+e[5]*y+e[9]*z+e[13]*k,z:e[2]*x+e[6]*y+e[10]*z+e[14]*k});
    // the seat. A driver braces himself: his head gives a little to the pedals and the bends, it is not thrown about
    const lean=hood?0:sm(0,1,o.lean||0);const roadBuzz=sm(16,48,sp);
-   const bob=nz(this.time*.8,9)*(.0016+.0026*roadBuzz)*Math.min(1,sp/25)+this.shake*.012*nz(this.time,4);const p=w(hood?cv.geo.cab[0]+.16:E[0]+FP.x-cl(this.gx*.0048,-.056,.034)-this.kick*.012,(hood?cv.geo.cab[1]+.235:E[1]+FP.y)+bob-.010*lean-.012*sm(3,11,-this.gx),hood?0:SEAT+FP.z-.045*lean-cl(this.gy*.0012,-.018,.018),1);
+   // Two damped offsets relative to the seat. The belt catches the torso
+   // as brake load comes off, while lateral momentum carries through S turns.
+   const h=this.headMotion??={x:0,y:0,u:0,v:0,focus:0};
+   const gap=o.other?o.other.s-c.s:200,side=o.other?o.other.d-c.d:0;
+   const rel=o.other?sp-o.other.spd:0;
+   const buffeting=sm(3,17,Math.abs(rel))*(1-sm(1,6,Math.abs(gap)))*(1-sm(2,5,Math.abs(side)));
+   const step=Math.min(.033,dt);
+   h.u+=(cl(-this.gx*.002,-.012,.022)-h.x)*220*step-h.u*15*step;
+   h.v+=(cl(-this.gy*.002,-.021,.021)-side*.006*buffeting-h.y)*135*step-h.v*12*step;
+   h.x+=step*h.u;h.y+=step*h.v;
+   const threat=gap>0?(1-sm(5,21,gap))*sm(1,9,rel)*(1-sm(1,3,Math.abs(side))):0;
+   h.focus+=(threat-h.focus)*(1-Math.exp(-dt*(threat>h.focus?12:4)));
+   const rough=Math.max(...c.w.map(w=>w.sf.rough));
+   const buzz=sm(4,24,sp)*Math.min(1,rough)*.0035*Math.sin(this.time*86);
+   const bob=(hood?0:buzz)+nz(this.time*.8,9)*(.0016+.0026*roadBuzz)*Math.min(1,sp/25)+this.shake*.012*nz(this.time,4);const p=w(hood?cv.geo.cab[0]+.16:E[0]+FP.x+h.x-cl(this.gx*.0048,-.056,.034)-this.kick*.012,(hood?cv.geo.cab[1]+.235:E[1]+FP.y)+bob-.010*lean-.012*sm(3,11,-this.gx),hood?0:SEAT+FP.z+h.y-.045*lean-cl(this.gy*.0012,-.018,.018),1);
    // the eyes. They hold still in the world while the nose swings under them, and look between the way the car goes and the way it points: into the bend.
    // As long as the tail is out they only ever move on round the bend, never back to the outside of it
    this.dk*=Math.exp(-dt*3.4);this.kdS+=((c.kd||0)-this.kdS)*Math.min(1,dt*6);const nose=-c.beta*vk,ss=nose>.09?1:nose<-.09?-1:0;const lim=hood?.42:.50;
@@ -55,7 +69,7 @@ export class Cams{
    const f=w(Math.cos(lk+(hood?0:FP.yw)),lp,Math.sin(lk+(hood?0:FP.yw)),0);Object.assign(this.p,p);this.q.x=p.x+f.x*10;this.q.y=p.y+f.y*10;this.q.z=p.z+f.z*10;
    // the lens lets go of speed slowly, as it does behind the car: a touch of the brake is no wall
    if(this.vs===null)this.vs=sp;this.vs+=(sp-this.vs)*Math.min(1,dt*(sp<this.vs?1.5:5));this.fov=(hood?62:FP.f0)+(hood?20:FP.f1)*Math.pow(cl(this.vs/50,0,1.05),1.15)+cl(this.gx*.25,-.4,2.5)+this.kick*.8+this.dk*2.5+2.1*this.slipView;
-   this.rl+=(-c.rol*.40-cl(this.gy*.0012,-.02,.02)-this.rl)*Math.min(1,dt*6);this.roll=this.rl+.022*lean+settle*.021;if(!hood)this.dof=[0,6];}
+   this.rl+=(-c.rol*.40-cl(this.gy*.0012,-.02,.02)-this.rl)*Math.min(1,dt*6);this.roll=this.rl+.022*lean+settle*.021;if(!hood)this.dof=[.003*h.focus,cl(gap,4,16)];}
   return this;}
  /** the driver turns his head: yaw to the right, pitch up */
  head(c,cv,yaw,pit,fov,dof){const E=EYE[c.sp.id],e=cv.body.matrixWorld.elements;const w=(x,y,z,k)=>({x:e[0]*x+e[4]*y+e[8]*z+e[12]*k,y:e[1]*x+e[5]*y+e[9]*z+e[13]*k,z:e[2]*x+e[6]*y+e[10]*z+e[14]*k});const n=nz(this.time*.22,3)*.004;const p=w(E[0]+.05*Math.max(0,-Math.sin(pit)),E[1]+n*.5-.03*Math.max(0,-Math.sin(pit)),SEAT+.05*Math.sin(yaw),1),k=Math.cos(pit),f=w(Math.cos(yaw+n)*k,Math.sin(pit+n),Math.sin(yaw+n)*k,0);Object.assign(this.p,p);this.q.x=p.x+f.x*10;this.q.y=p.y+f.y*10;this.q.z=p.z+f.z*10;this.fov=fov;this.roll=Math.sin(yaw)*.02;this.dof=dof||[0,6];return this;}

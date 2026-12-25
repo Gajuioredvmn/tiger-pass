@@ -63,7 +63,7 @@ export class FX{
      vec3 col=mix(vec3(.53,.63,.71),vec3(.12,.17,.23),uNight);
      for(int i=0;i<2;i++){
       vec3 delta=vW-uTailP[i].xyz;
-      col+=vec3(.38,.042,.016)*min(2.,uTailK[i])/(1.+dot(delta,delta));
+      col+=vec3(.47,.046,.018)*min(2.,uTailK[i])/(1.+.57*dot(delta,delta));
      }
      // Scatter each headlight cookie inside the moving spray volume.
      if(uNight>.05)for(int j=0;j<2;j++){
@@ -142,9 +142,11 @@ export class FX{
      this.sprayPhase[id]+=Math.min(.10,dt)*rate;
      while(this.sprayPhase[id]>=1){
       const age=--this.sprayPhase[id]/rate;
-      const fan=rnd(),lateral=.62*side+sg*(1.25+1.65*rush+pool*(2.+6.*fan)+Math.abs(side)*fan*.56+rnd());
+      // A deep puddle throws a low sheet outboard and a taller inner plume.
+      const jet=pool>.56&&rnd()<.52;
+      const fan=jet?.85+.15*rnd():rnd()*(pool>.56?.42:1),lateral=.62*side+sg*(1.25+1.65*rush+pool*(2.+8.*fan)+Math.abs(side)*fan*.56+rnd());
       const speed=.24+.15*rnd();
-      const rise=(rear?1.4:.74)*(.52+rnd()*.75)*rush+pool*(2.8+1.9*rush-2.4*fan);
+      const rise=(rear?1.4:.74)*(.52+rnd()*.75)*rush+pool*(2.8+1.9*rush-3.1*fan);
       const strength=(rear?.255:.119)*intensity*(1.+pool*.85);
       this.mist.put({
        aP:[x-c.vx*age,y+.10,z-c.vz*age,strength],
@@ -180,7 +182,12 @@ export class FX{
   // leaves in the wake
   if(c.spd>14&&o.leaves!==0){this.la[i]+=dt*(c.spd-12)*.55*(.4+(o.leafK??1));while(this.la[i]>1){this.la[i]-=1;const s=rnd()<.5?-1:1;const wx=-g.ax-1.0,wz=s*(.5+rnd()*.9);this.leaves(c.x+cs*wx-sn*wz,c.y-c.zcg+.05,c.z+sn*wx+cs*wz,c.vx*.30-sn*s*1.2,1.2+c.spd*.05,c.vz*.30+cs*s*1.2,1,c.y-c.zcg-.02);}}
   // light streaks
-  const K=o.trail||0;for(let s=0;s<2;s++){const tr=this.trail[i*2+s];v.set(g.tail[0]-.02,g.tail[1],(s?1:-1)*g.tail[2]).applyMatrix4(cv.body.matrixWorld);tr.h.unshift([v.x,v.y,v.z,this.t]);const keep=.10+.16*Math.min(1,c.spd/30);while(tr.h.length>this.TN||(tr.h.length>2&&this.t-tr.h[tr.h.length-1][3]>keep))tr.h.pop();const n=tr.h.length,P=tr.p.array,D=tr.d.array,Q=tr.k.array;for(let j=0;j<this.TN;j++){const a=tr.h[Math.min(j,n-1)],b=tr.h[Math.min(j+1,n-1)],f=tr.h[Math.max(0,Math.min(j-1,n-1))];const kk=j<n&&K>0?Math.max(0,1-(this.t-a[3])/keep):0;for(let u=0;u<2;u++){const q=(j*2+u);P[q*3]=a[0];P[q*3+1]=a[1];P[q*3+2]=a[2];D[q*3]=f[0]-b[0];D[q*3+1]=f[1]-b[1];D[q*3+2]=f[2]-b[2];Q[q*2]=kk;Q[q*2+1]=u?1:-1;}}tr.p.needsUpdate=tr.d.needsUpdate=tr.k.needsUpdate=true;tr.m.visible=K>0&&n>2;}this.trU.uTK.value=K;}
+  const K=o.trail||0;for(let s=0;s<2;s++){const tr=this.trail[i*2+s];v.set(g.tail[0]-.02,g.tail[1],(s?1:-1)*g.tail[2]).applyMatrix4(cv.body.matrixWorld);
+   // Never bridge a reset, replay seek or inactive light with a ribbon.
+   const last=tr.h[0];
+   if(!K||last&&(this.t-last[3]>.26||
+      Math.hypot(v.x-last[0],v.y-last[1],v.z-last[2])>1.6+1.5*c.spd*dt))tr.h.length=0;
+   tr.h.unshift([v.x,v.y,v.z,this.t]);const keep=.10+.16*Math.min(1,c.spd/30);while(tr.h.length>this.TN||(tr.h.length>2&&this.t-tr.h[tr.h.length-1][3]>keep))tr.h.pop();const n=tr.h.length,P=tr.p.array,D=tr.d.array,Q=tr.k.array;for(let j=0;j<this.TN;j++){const a=tr.h[Math.min(j,n-1)],b=tr.h[Math.min(j+1,n-1)],f=tr.h[Math.max(0,Math.min(j-1,n-1))];const kk=j<n&&K>0?Math.max(0,1-(this.t-a[3])/keep):0;for(let u=0;u<2;u++){const q=(j*2+u);P[q*3]=a[0];P[q*3+1]=a[1];P[q*3+2]=a[2];D[q*3]=f[0]-b[0];D[q*3+1]=f[1]-b[1];D[q*3+2]=f[2]-b[2];Q[q*2]=kk;Q[q*2+1]=u?1:-1;}}tr.p.needsUpdate=tr.d.needsUpdate=tr.k.needsUpdate=true;tr.m.visible=K>0&&n>2;}this.trU.uTK.value=K;}
  update(dt){this.t+=dt;this.U.uT.value=this.t;this.trU.uT.value=this.t;this.mistMesh.visible=(this.sh.uWeather?.value.x??this.sh.uRain.value)>0;this.mist.flush();this.smoke.flush();this.spark.flush();this.leaf.flush();this.flame.flush();}
 }
 
@@ -432,7 +439,7 @@ export class Windshield{
   this.wash=new Float32Array(256);
   this.cycle=0;this.rate=0;this.dryTime=0;this.flow=0;this.exposure=0;
  }
- update(dt,rain,speed,plume,lateral,brake=0,inside=true,bias=0,roadWet=rain){
+ update(dt,rain,speed,plume,lateral,brake=0,inside=true,bias=0,roadWet=rain,gust=0){
   const spray=Math.max(rain,roadWet);
   const receiving=rain>0||plume*spray>.06;
   const target=.39+.55*rain+.11*plume;
@@ -482,7 +489,7 @@ export class Windshield{
   }
   this.elapsed+=dt;
   if(this.elapsed>=1/30){
-   if(inside)this.beads.step(Math.min(this.elapsed,.08),rain,speed,lateral,brake,this.age,plume*spray,bias);
+   if(inside)this.beads.step(Math.min(this.elapsed,.08),rain,speed*(1+.42*gust),lateral,brake,this.age,plume*spray,bias);
    else {this.beads.drops.length=0;this.beads.spray(0,0,0);}
    this.elapsed=0;
   }

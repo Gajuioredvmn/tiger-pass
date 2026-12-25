@@ -37,7 +37,7 @@ float carAO(vec3 P){float a=1.;for(int i=0;i<2;i++){vec3 r=P-uBlob[i].xyz;if(dot
  float gap=abs(r.y+.02-hub.y);
  float contact=exp(-dot(patchDist,patchDist)-gap*12.);
  float footprint=exp(-dot(delta,delta)*13.-gap*7.);
- a*=1.-.26*footprint;
+ a*=1.-.37*footprint;
  // A wider penumbra connects the contact patches to the underside.
  float falloff=exp(-dot(d,d)*2.4)*sat(1.-abs(r.y)*1.3);
  a*=(1.-.23*falloff)*(1.-.91*contact);}return a;}
@@ -45,6 +45,7 @@ float carAO(vec3 P){float a=1.;for(int i=0;i<2;i++){vec3 r=P-uBlob[i].xyz;if(dot
 uniform sampler2D uDap;
 // soft shade of a crown breaks into spots of light: same mean, but with the grain of leaves. The pattern lies along the sun, so it wraps over walls and cars
 float dap(float s,vec3 w,float z){float k=smoothstep(.02,.18,s)*(1.-smoothstep(.90,1.,s))*(1.-smoothstep(32.,92.,z));if(k<.01)return s;vec2 L=normalize(uSunDir.xz+vec2(1e-4)),p=w.xz-uSunDir.xz/max(uSunDir.y,.12)*w.y;vec2 q=vec2(dot(p,vec2(-L.y,L.x)),dot(p,L)*clamp(uSunDir.y*1.25,.34,1.));
+ q+=vec2(.12*sin(uTime*1.6+q.y*.33),.074*sin(uTime*2.3+q.x*.42));
  float n=texture(uDap,q/5.3).r*.58+texture(uDap,vec2(q.x*.8-q.y*.6,q.x*.6+q.y*.8)/12.7+.31).r*.42;n+=(texture(uDap,q/47.+.11).r-.5)*.34;return mix(s,smoothstep(-.13,.13,(n-.5)*1.16+s-.5),k*.82);}
 vec4 seaT(vec2 q,float l){return textureLod(uSeaT,(q+uTime*vec2(1.1,.45))/1600.,l);}
 vec4 sea(vec3 r,float d,float yP){float Y=uSea.x,H=uSea.y,c=cameraPosition.y;if(r.y>-.0012&&c>Y+H)return vec4(0.);float t=c>Y+H?(Y+H-c)/r.y:0.;if(t>=d)return vec4(0.);float sl=max(-r.y,.02),l=0.;vec4 s;bool hit=false;
@@ -67,7 +68,11 @@ vec3 fogC(vec3 c,vec3 P){vec3 v=P-cameraPosition;float d=length(v);vec3 r=v/d;if
  float layers=smoothstep(85.,520.,d)*(.55+.45*uTs.w);
  t+=layers*valley*(.19-.126*uNight);
  t+=smoothstep(180.,1450.,d)*(.14-.09*uNight);
- t=1.-exp(-t);float s=max(dot(r,uSunDir),0.);vec3 a=mix(uFogA,uFogB,sat(r.y*3.+.25));a+=uFogS*(pow(s,5.)*.35+pow(s,40.)*.8);return mix(c,a,t);}
+ t=1.-exp(-t);float s=max(dot(r,uSunDir),0.);vec3 a=mix(uFogA,uFogB,sat(r.y*3.+.25));a+=uFogS*(pow(s,5.)*.35+pow(s,40.)*.8);// Narrow light shafts and cooler, less saturated mountain layers.
+ float ray=pow(s,14.)*(1.-uNight)*smoothstep(8.,56.,d)*(1.-smoothstep(70.,240.,d));
+ if(ray>.001)a+=uFogS*ray*.36*smoothstep(.37,.74,texture(uDap,r.xy*2.7+uTime*.002).r);
+ c=mix(c,vec3(dot(c,vec3(.21,.72,.07))),.17*layers);
+ return mix(c,a,t);}
 void fin(vec3 c,vec3 P){
  // Moving cloud cover on the whole valley, including the road shoulders.
  float shade=sin(dot(P.xz,vec2(.017,.011))+.17*uTime)+.42*sin(P.z*.035-.12*uTime);

@@ -53,6 +53,11 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
   float tar=repair*(1.-smoothstep(.01,.055,abs(cut)));
   float closeUp=1.-smoothstep(.016,.09,max(dv.x,dv.y));
   float aggregate=(vns(p*43.)-.5)*closeUp;
+  // Broken sealant and loose aggregate collect at the shoulder.
+  float shoulder=smoothstep(hw-1.05,hw,ad);
+  float seam=abs(mod(s+1.3*d+.35*n2+.12*n3,13.)-6.5);
+  float fracture=(1.-smoothstep(.007,.039,seam))*smoothstep(.38,.61,n1)*closeUp;
+  a*=1.-.44*fracture+.34*aggregate*shoulder-.08*shoulder*n3;
   a*=1.+aggregate*.42-.24*inset-.33*tar-.09*wt*n2;
   ro=clamp(ro-(.13*inset+.19*tar)*${lm.pl?'(1.-.85*smoothstep(.40,.15,uSunDir.y))':'1.'}-.08*wt+.16*aggregate,.32,.97);
   // tar seams & cracks
@@ -127,17 +132,20 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
   if(slick>0.){
    pool=puddle(s,d,level);
    if(vZ<68.){
-    float drained=0.;
+    float drained=0.,imprint=0.;
     for(int j=0;j<12;j++){
      if(j==5||j==11)continue;
      vec4 b=uTracks[j+1],a0=uTracks[j];
      if(s<b.x||s>a0.x||b.z<0.||a0.w*b.w<.5)continue;
      vec4 q=mix(b,a0,clamp((s-b.x)/max(.01,a0.x-b.x),0.,1.));
      float strip=abs(abs(d-q.y)-.76);
+     imprint=max(imprint,(q.w-1.)*(1.-smoothstep(.062,.15,strip))*(1.-smoothstep(.22,.91,uWeather.y-q.z)));
      drained=max(drained,(1.-smoothstep(.065,.19,strip))*(1.-smoothstep(.04,.56,uWeather.y-q.z)));
     }
     drained*=1.-smoothstep(40.,68.,vZ);
-    slick*=1.-.48*drained;
+    imprint*=1.-smoothstep(40.,68.,vZ);
+    a*=1.-.26*imprint*(1.-smoothstep(.18,.7,slick));
+    slick=max(.25*imprint,slick*(1.-.48*drained));
     pool*=1.-.78*drained;
    }
    vec2 rings=fract(p*2.)-.5;
@@ -150,9 +158,11 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
   a*=1.-.32*slick-.21*pool;
   ro=mix(mix(ro,.38+.19*aggregate,slick),.21,pool);
   float cloud=smoothstep(.32,.72,vns(vW.xz*.013+vec2(.012,.006)*uTime));
+  float foliage=smoothstep(.28,1.24,sin(s*.08)+.52*sin(s*.173))*(1.-uRain);
   sn*=1.-.32*cloud-.46*uRain;
+  sn*=1.-.28*foliage*(1.-smoothstep(.32,.72,n2));
   float edgeShade=smoothstep(hw-.58,hw+.04,ad)*(1.-lay);
-  vec3 c=a*shI(N)*ao*bl*(1.-.26*edgeShade);c+=uSunCol*sn*cs*mix(.28,1.,smoothstep(.015,.22,bl))*lit(uSunDir,N,V,a,ro,.035);
+  vec3 c=a*shI(N)*ao*bl*(1.-.34*edgeShade);c+=uSunCol*sn*cs*mix(.28,1.,smoothstep(.015,.22,bl))*lit(uSunDir,N,V,a,ro,.035);
   float fr=pow(1.-sat(dot(N0,V)),5.);c+=shI(normalize(reflect(-V,N0)+N0*.7))*fr*(.086+.043*wt+.065*inset${lm.pl?'*smoothstep(.15,.40,uSunDir.y)':''})*(1.-.5*ro)*ao*bl;
   if(slick>0.){
    vec3 reflected=reflect(-V,normalize(mix(N0,N,.24)));

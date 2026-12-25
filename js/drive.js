@@ -41,7 +41,15 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  const tn=p.tune||{},su=tn.susp??1,df=tn.diff??1,H=hand(p);
  // ---- tyres ---------------------------------------------------------------------------------------------------------
  const hT=(W[0].T+W[1].T+W[2].T+W[3].T)/4;C.hot=cl((hT-(p.heatK>1.2?152:118))*.0011*(p.heatK||1),0,.055);
- const aG=(1-.28*(C.hydro||0)-(C.surfaceSlip||0))*(A.gx||1)*(p.aM*G+1.14*p.cl/m*V*V*p.mu)*(1-C.hot)*(su===2?.985:1)*(df===2&&C.kd<.1?.985:1)*(1+.16*Math.min(1,C.hook))*(rough>.5?H.bump===1?.86:1-.14*H.bump:1)*H.grip,aS=C.aS=aG*(DR.gs-(DR.gs-DR.gh)*sm(18,34,V));
+ // A short, light brake transfers load onto the steering axle. Heavy
+ // braking consumes the spare grip instead of increasing it further.
+ const front=W[0].Fz+W[1].Fz,total=front+W[2].Fz+W[3].Fz;
+ const instant=total>1?cl(front/total-p.front,-.16,.16):0;
+ C.axleShift+=(instant-C.axleShift)*(1-Math.exp(-dt*14));
+ const transfer=Math.max(0,C.axleShift);
+ const trail=transfer*sm(.025,.16,C.brk)*(1-sm(.32,.62,C.brk))*sm(5,15,V);
+ const cold=1-sm(36,58,hT);
+ const aG=(1-.065*cold)*(1-.28*(C.hydro||0)-(C.surfaceSlip||0))*(A.gx||1)*(p.aM*G+1.14*p.cl/m*V*V*p.mu)*(1-C.hot)*(su===2?.985:1)*(df===2&&C.kd<.1?.985:1)*(1+.16*Math.min(1,C.hook))*(rough>.5?H.bump===1?.86:1-.14*H.bump:1)*H.grip,aS=C.aS=aG*(DR.gs-(DR.gs-DR.gh)*sm(18,34,V));
  // ---- the wheel turns the nose --------------------------------------------------------------------------------------
  C.sT=as>.06?0:C.sT+dt;if(as>.04)C.sS=s0<0?-1:1;const ss=C.sS,fresh=C.sT<.28;C.sv+=((as-C.s1)/dt-C.sv)*Math.min(1,dt*12);C.s1=as;
  // the bend on the side the wheel is turned to: how tight it gets within the next second, how fast that can be taken
@@ -52,10 +60,18 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  // Fade out only the part of bend assistance that suppresses a deliberate
  // full turn. Keep the extra yaw it provides in tight hairpins.
  const lock=sm(.62,1,as);
+ // Saturated fronts push wide at speed. Coasting frees that capacity.
+ const overload=sm(1.06,1.52,V/vb)*sm(18,32,V)*sm(.35,.95,C.thr)*(1-C.kd);
+ C.pushWide=overload;
+ C.trailLoad=trail;
  // in a bend the wheel is scaled to the bend: half over is about right for any of them, further over turns in hard
  if(A.mag>0&&V>6&&kN>0){const g=(A.ga||DR.ga)*(1-Math.pow(1-as,DR.gp));const guided=g*kN*H.turn;
   w=mix(w,guided,A.mag*sm(.06,.22,kN/cap)*(guided<w?1-lock:1));}
- w*=1+DR.sy*C.kd;
+ w*=(1+DR.sy*C.kd)*(1+.72*trail-.13*overload);
+ // Lift on a loaded corner unloads the rear. Blend out on countersteer.
+ const lift=sm(.46,.79,C.thP||0)*(1-sm(.08,.30,C.thr))*sm(16,27,V)
+    *sm(5,11,Math.abs(C.ay))*sm(.22,.65,as)*(1-sm(.05,.24,C.brk));
+ if(lift>0&&sl*ss>0&&C.kd<.2)w+=lift*(.36+.22*H.lift);
  if(sl*ss<0)w*=1+(H.swing-1)*.35*sm(0,1,C.kd);// across to the other side
  // bringing the nose back to the road takes hold harder than turning it away, and softly as it comes straight
  w*=1+DR.cb*sm(.03,.17,-wrap(C.psi-t.th_(S+V*.1))*ss);
@@ -77,7 +93,13 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  {const M=DR.bM+DR.bX*(1-A.lim)*2.5+(I.hb>.3?.08:0)+(tn.tire===2?.05:0)+H.wide,r=Math.max(0,C.rw*ss);if(w>r)w=mix(w,r,sm(M-.24,M,sl*ss));}
  // lying against a barrier with the wheel turned into it: nothing to gain there
  if(as>.04&&V>1){const rm=t.lim(S,ss>0)-(ss>0?C.loc.d:-C.loc.d)-p.W/2,hi=wrap(C.psi-t.th_(S))*ss,r=Math.max(0,kN);if(rm<.45&&hi>-.03&&w>r)w=mix(w,r,1-sm(.10,.45,rm));}
- let r=as>.03?ss*w:0;C.yk*=Math.exp(-dt/DR.kt);r+=C.yk;if(I.hold)r=0;
+ let r=as>.03?ss*w:0;C.yk*=Math.exp(-dt/DR.kt);r+=C.yk;
+ if(C.swingBack){
+  r+=C.swingBack*(1-sm(.12,.32,b));
+  C.swingBack*=Math.exp(-dt*10);
+  if(Math.abs(C.swingBack)<.001)C.swingBack=0;
+ }
+ if(I.hold)r=0;
  const sr=su===0?.84:su===2?1.16:1;if(back)C.r*=Math.max(0,1-dt*8);else C.r+=(cl(r,-4.4,4.4)-C.r)*Math.min(1,dt*(Math.abs(r)<Math.abs(C.r)&&r*C.r>=0?DR.yr:DR.yl)*sr*H.nose);
  // ---- the mass follows ------------------------------------------------------------------------------------------------
  const sg=sl<0?-1:1,x=b/DR.b1;let aL=mix(aG*Math.min(1,b/(DR.b0*H.lag)),aS*(x<1?x*(1.45-.45*x*x):1)*(1-(1-DR.bi)*(1-sm(.08,DR.bt,C.kT))*C.bi),K)+K*.6*H.pull*Math.max(0,C.fd/m)*Math.sin(b);
@@ -88,6 +110,7 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
   C.bi+=(1-sm(.2,1.4,-x1-ro+.7)-C.bi)*Math.min(1,dt*12);if(x1>ri)aL*=1-A.lim*K*.9*sm(0,1,x1-ri);else if(-x1>ro)aL*=1+A.lim*K*DR.net*sm(0,1.2,-x1-ro)*(1-sm(1.04,1.22,V/vb));}
  // up against a barrier: it carries the car along, the tyres do not push on into it
  {const th=t.th_(S),rc=t.lim(S,sg>0)-(sg>0?C.loc.d:-C.loc.d)-p.W*.465-p.L*.47*Math.abs(Math.sin(C.psi-th));C.gl=0;if(rc<.30&&wrap(hv-th)*sg>-.06){const q=1-sm(0,.30,rc);C.gl=aL*q;aL-=C.gl;}}/* gl: what the barrier takes, and what rubbing along it costs */
+ aL*=1+.39*trail-.10*overload;
  C.rw=sg*aL/Math.max(V,3);const load=cl(aL/aG,0,1);
  // ---- letting the tail go: brake, handbrake, a lower gear, a lift with a quick hand, or simply too much of everything ----------------
  C.bc=cl(C.bc+dt*(I.brk>.3&&V>8?4:-.33),0,1);C.kT+=dt;C.bkA=I.brk>.12?0:C.bkA+dt;C.lfA=C.thr<.2&&C.thP>.45?0:C.lfA+dt;C.shA=C.shT>0&&C.shDir<0&&C.shM?0:C.shA+dt;C.pwT=as>.9&&b>DR.b0*.9&&V>13&&C.thr>.4&&inB>.3?C.pwT+dt:0;
@@ -106,7 +129,9 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  // the brake knows the bends ahead: pressed late it bites as hard as they ask for; once the car is slow enough for them it only holds, so nobody is parked in front of a bend
  if(C.brk>.05&&A.bh>0&&V>6){let nd=-9,nr=0;for(let z=4;z<112;z+=4){const k=Math.abs(t.at(t.k,S+z));if(k<.007)continue;const q=aG*(DR.gs-(DR.gs-DR.gh)*sm(18,34,Math.sqrt(aG*1.25/k)))*.96/k*DR.bv*DR.bv,a=(V*V-q)/(2*Math.max(z-V*.10,3));if(a>nd)nd=a;if(k>.016&&z<V*1.1+14)nr=1;}
   C.nd=nd;if(nd>0)bg=Math.max(bg,Math.min(A.bh*DR.bh,nd/G*DR.bf));else if(nr)bg*=mix(DR.bs,1,sm(1.6,2.8,C.bkT));}
- const ab=H.stop*(C.brk*bg*(.45+.55*sm(0,.26,C.bkT))+(C.hb||0)*.22)*G*Math.sqrt(1-(.50*load)**2)*(1-(1-mix(DR.brL,mix(DR.brS,DR.brO,sm(1.04,1.22,V/vb)),C.bm))*sm(.15,.6,C.kd));
+ // Project normal load onto the incline. Gravity along it is applied by roll().
+ const grade=t.at(t.g,S),normal=1/Math.hypot(1,grade);
+ const ab=normal*H.stop*(C.brk*bg*(.45+.55*sm(0,.26,C.bkT))+(C.hb||0)*.22)*G*Math.sqrt(1-(.50*load)**2)*(1-(1-mix(DR.brL,mix(DR.brS,DR.brO,sm(1.04,1.22,V/vb)),C.bm))*sm(.15,.6,C.kd));
  const scrub=V>3?.28*load*load*sm(12,30,V)*(1-K)+C.kd*H.cost*(DR.c0*sm(.06,.20,b)+DR.c1*sm(.30,.80,b)+DR.c2*sm(.72,.95,b)+C.bm*sm(.08,.30,b)*Math.min(DR.cm,Math.max(0,V-vb)*DR.ck))+DR.hs*ov+(rough>0?rough*2.4*H.bump:0)+(C.gl>0?DR.wf*C.gl*sm(5,13,V)*(A.wl||1)*sm(0,5,V-C.floorV()):0):0;
  const lowK=sm(1.5,5.5,V);C.over=0;
  return roll(C,dt,I,{V,hv,back,ob:b,thr,aF:(C.fd*(H.low+(H.high-H.low)*sm(18,42,V))*Math.cos(b)-drag-eb)/m+(C.exT>0&&thr>.5?[0,DR.x1,DR.x2][C.exK]*H.out*Math.min(1,C.exT*3):0),aB:ab+scrub,ag:gx*Math.cos(hv)+gz*Math.sin(hv),lowK,sp:.26*C.kd*thr*sm(.12,.30,b)});}
