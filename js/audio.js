@@ -61,7 +61,7 @@ export class Sound{
   if(!wet&&!this.rainMix)return;
   const c=this.ctx,now=c.currentTime;
   if(!this.rainMix){
-   this.rainMix=['glass','roof','spray','blade'].map((name,i)=>{
+   this.rainMix=['glass','roof','spray','blade','body','motor','thunder'].map((name,i)=>{
     const layer={gain:this.G(0,this.car)};
     fetch('data/rain'+i+'.mp3').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer();})
      .then(raw=>c.decodeAudioData(raw)).then(buf=>{layer.buf=buf;})
@@ -71,10 +71,28 @@ export class Sound{
   }
   const speed=cl(weather.z/38,0,1);
   const pool=game.v.cars[game.state==='replay'?game.rf||0:0]?.water||0;
-  const levels=[inside?.82:.14,inside?.31:.24,speed*(inside?.44:.92)*(1+pool),inside?.46:0];
-  const cycle=weather.y*.79;
+  const motor=U.motor?.value;
+  const cycle=motor?.x??weather.y*.79,rate=motor?.y??.79;
+  const moving=inside&&active&&rate>0&&(wet||motor);
+  const wall=U.plume?.value||0;
+  const levels=[wet*(inside?1.12+.33*wall:.16),wet*(inside?.56:.24),
+    wet*speed*(inside?.50:.92)*(1+pool),moving?.76:0,
+    wet*(inside?.85:.08),moving?.32:0];
   this.rainMix.forEach((layer,i)=>{
-   const level=wet*levels[i];
+   const sweep=i===3||i===5;
+   if(i===6){
+    const id=U.thunder??-1;
+    if(!active||id<0)layer.strike=null;
+    else if(layer.buf&&layer.strike!==id){
+     layer.strike=id;
+     const src=c.createBufferSource();
+     src.buffer=layer.buf;src.connect(layer.gain);
+     layer.gain.gain.value=inside?.34:.58;
+     src.start(now);
+    }
+    return;
+   }
+   const level=levels[i];
    if(!layer.buf)return;
    if(!level&&!layer.src)return;
    layer.gain.gain.setTargetAtTime(level,now,i===2?.043:.09);
@@ -82,17 +100,17 @@ export class Sound{
     if(layer.src){layer.src.stop(now+.32);layer.src=null;}
     return;
    }
-   if(i===3&&layer.cycle===Math.floor(cycle))return;
-   if(i!==3&&layer.src){
+   if(sweep&&layer.src&&layer.cycle===Math.floor(cycle))return;
+   if(!sweep&&layer.src){
     if(i===2)layer.src.playbackRate.setTargetAtTime(.78+.38*speed,now,.11);
     return;
    }
    if(layer.src)layer.src.stop();
    const src=layer.src=c.createBufferSource();
-   src.buffer=layer.buf;src.loop=i!==3;src.connect(layer.gain);
+   src.buffer=layer.buf;src.loop=!sweep;src.connect(layer.gain);
    layer.cycle=Math.floor(cycle);
-   if(i===3)src.playbackRate.value=layer.buf.duration*.79;
-   src.start(now,i===3?(cycle-layer.cycle)*layer.buf.duration:0);
+   if(sweep)src.playbackRate.value=layer.buf.duration*rate;
+   src.start(now,sweep?(cycle-layer.cycle)*layer.buf.duration:0);
   });
  }
  // Switch thresholds keep a held touch or a noisy axis from rattling.

@@ -48,3 +48,46 @@ makeWipers()({render(mesh){
  assert.ok(mesh.geometry.boundingBox.max.z>.05)
  assert.ok(mesh.geometry.boundingBox.max.x<.68)
 }},null,new T.Matrix4(),motion,1)
+
+// The once-per-frame wipe must clear the entire swept interval, including
+// when a coarse frame crosses the top of the arc. Unswept glass stays wet.
+import {Windshield} from '../js/fx.js'
+for(const hz of [15,30,60,120]){
+ const glass=new Windshield()
+ glass.load.fill(1);glass.age.fill(1)
+ glass.cycle=.20;glass.rate=.95
+ while(glass.cycle<.26)glass.update(1/hz,1,27,0,0)
+ assert.ok(glass.load[127]<.16)
+ assert.equal(glass.data[255*4],255)
+ while(glass.cycle<.55)glass.update(1/hz,1,27,0,.5)
+ assert.ok(glass.load[127]>.4&&glass.load[254]<.25)
+ assert.ok(glass.flow>0)
+ for(let i=0;i<hz*4;i++)glass.update(1/hz,0,27,0,0)
+ assert.equal(glass.rate,0)
+ assert.equal(glass.cycle%1,0)
+ assert.ok(glass.load.every(x=>x===0))
+ glass.update(1/hz,1,30,1,0)
+ assert.ok(glass.rate>1)
+}
+
+// The linkage and rubber share one clock, including the final pass under cover.
+const wetSound=new Sound(),cues=[]
+wetSound.ctx={currentTime:4,createBufferSource:()=>({
+ playbackRate:{setTargetAtTime(){}},connect(){},stop(){},start(t,offset){cues.push([this.buffer.id,this.playbackRate.value,offset])}
+})}
+wetSound.rainMix=Array.from({length:7},(_,id)=>({
+ gain:{gain:{setTargetAtTime(){}}},buf:{duration:1.3,id}
+}))
+const U=game.v.post.U
+U.motor={value:{x:1.25,y:.92}}
+U.thunder=0;weather.x=1;inside.value=1
+wetSound.rainSound(game,true)
+wetSound.rainSound(game,true)
+assert.equal(cues.filter(([id])=>id===6).length,1)
+for(const id of [3,5])assert.deepEqual(cues.find(([i])=>i===id),[id,1.3*.92,.325])
+weather.x=0;U.thunder=-1
+wetSound.rainSound(game,true)
+assert.deepEqual(wetSound.rainMix.map(l=>!!l.src),[false,false,false,true,false,true,false])
+U.motor.value.y=0
+wetSound.rainSound(game,true)
+assert.ok(wetSound.rainMix.every(l=>!l.src))

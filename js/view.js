@@ -60,7 +60,7 @@ export class View{
    m.geometry=levels[d>threshold*threshold?1:0];}}}
  look(p,t,fov,roll=0){const c=this.cam;c.position.set(p.x,p.y,p.z);c.up.set(0,1,0);c.lookAt(t.x,t.y,t.z);if(roll)c.rotateZ(roll);c.fov=fov;c.updateProjectionMatrix();c.updateMatrixWorld();c.matrixWorldInverse.copy(c.matrixWorld).invert();}
  /** first-person cabin: pose it, light it, and refresh the mirror every other frame */
- inside(k,cv,s,dt){const K=this.cabin,b=cv.body.matrixWorld.elements,E=EYE[cv.id];const X=new T.Vector3(b[0],b[1],b[2]).normalize(),Y=new T.Vector3(b[4],b[5],b[6]).normalize(),Z=new T.Vector3(b[8],b[9],b[10]).normalize();const S=Math.hypot(b[0],b[1],b[2]);const m=this._cm||(this._cm=new T.Matrix4());const p=new T.Vector3(b[12],b[13],b[14]).addScaledVector(X,E[0]).addScaledVector(Y,E[1]).addScaledVector(Z,SEAT);m.makeBasis(Z,Y,X.clone().negate());m.setPosition(p);K.place(m);K.pose({...k,dt});const U=K.U,u=cv.u;U.uEnv.value=this.rig.cube.texture;U.uMip.value=this.rig.mips;U.uTrk.value.copy(u.uTrk.value);U.uTrk2.value.copy(u.uTrk2.value);const n=this.sh.uNight.value;U.uK.value.set(1,1,n*.9,s.brake*n);this.cabin.live.step(k.car,this.time,this.sh.uNight.value);K.p.wiper.visible=!(this.post.U.weather.value.x>0);/* in the rain the moving blades belong to the wet glass */
+ inside(k,cv,s,dt){const K=this.cabin,b=cv.body.matrixWorld.elements,E=EYE[cv.id];const X=new T.Vector3(b[0],b[1],b[2]).normalize(),Y=new T.Vector3(b[4],b[5],b[6]).normalize(),Z=new T.Vector3(b[8],b[9],b[10]).normalize();const S=Math.hypot(b[0],b[1],b[2]);const m=this._cm||(this._cm=new T.Matrix4());const p=new T.Vector3(b[12],b[13],b[14]).addScaledVector(X,E[0]).addScaledVector(Y,E[1]).addScaledVector(Z,SEAT);m.makeBasis(Z,Y,X.clone().negate());m.setPosition(p);K.place(m);K.pose({...k,dt});const U=K.U,u=cv.u;U.uEnv.value=this.rig.cube.texture;U.uMip.value=this.rig.mips;U.uTrk.value.copy(u.uTrk.value);U.uTrk2.value.copy(u.uTrk2.value);const n=this.sh.uNight.value;U.uK.value.set(1,1,n*.9,s.brake*n);this.cabin.live.step(k.car,this.time,this.sh.uNight.value);K.p.wiper.visible=!(this.post.U.motor.value.y>0);/* in the rain the moving blades belong to the wet glass */
   this.mt=(this.mt||0)+1;if(this.mt%2&&!this.cut)return;const c=K.mcam;c.position.copy(p).addScaledVector(X,-.55).addScaledVector(Y,.08).addScaledVector(Z,-SEAT);c.up.copy(Y);c.lookAt(c.position.x-X.x*10+Y.x*-.35,c.position.y-X.y*10+Y.y*-.35,c.position.z-X.z*10+Y.z*-.35);c.updateMatrixWorld();c.matrixWorldInverse.copy(c.matrixWorld).invert();const r=this.r;cv.g.visible=false;const all=this.world.g;r.setRenderTarget(this.mrt);r.setClearColor(0,1);r.clear(true,true,false);r.render(this.scene,c);cv.g.visible=true;}
  /** cs: [{car state for CarView.pose, vis, headOn, tailK, ...}] */
  frame(cs,dt,o={}){this.r.info.reset();const sh=this.sh,rig=this.rig,C=this.cars,cam=this.cam,post=this.post,U=post.U;this.time+=dt;
@@ -74,8 +74,8 @@ sh.uTime.value=this.time;const night=sh.uNight.value;
    if(o.cabin&&!o.cut&&this.mt%(this.qn==='low'?4:2)!==0)C.forEach(c=>c&&(c.u.uEnv.value=rig.cube.texture));else if(!o.noReflect)rig.reflect(this.scene,C[main],C[1-main],o.fullReflect);else C.forEach(c=>c&&(c.u.uEnv.value=rig.cube.texture));}
   let cab=0;if(this.cabin){const K=this.cabin;K.g.visible=false;if(o.cabin){const i=cab=o.focus&&C[o.focus]?o.focus:0;if(this.worn!==i)this.wear(i);this.inside(o.cabin,C[i],cs[i],dt);}}
   this.fx.update(dt);this.cull();this.plain&&this.plain.update(cam,this.time,this.q,post.h);this.veg.update(cam,this.q.far,o.cut);const rc=this.r.info.render;this.pre={c:rc.calls,t:rc.triangles};this.r.info.reset();this.r.setRenderTarget(post.rt);this.r.setClearColor(0,1/300);this.r.clear(true,true,false);const ck=o.cabin&&this.cabin;if(ck){ck.g.visible=true;C[cab].nose(true);}this.r.render(this.scene,cam);if(ck){ck.g.visible=false;C[cab].nose(false);}
-  if(ck&&U.weather.value.x>0){
-   U.wiper.value.fromArray(wiperMotion(U.weather.value.y));
+  if(ck&&U.motor.value.y>0){
+   U.wiper.value.fromArray(wiperMotion(U.motor.value.x/.79));
    this.drawWipers??=makeWipers();
    this.drawWipers(this.r,cam,ck.U.uCab.value,U.wiper.value,night);
   }
@@ -83,7 +83,7 @@ sh.uTime.value=this.time;const night=sh.uNight.value;
   // sun shafts
   const sd=sh.uSunDir.value,sv=this.sv.set(cam.position.x+sd.x*4000,cam.position.y+sd.y*4000,cam.position.z+sd.z*4000,1).applyMatrix4(PV);if(sv.w>0&&this.todN!=='night'){const x=sv.x/sv.w*.5+.5,y=sv.y/sv.w*.5+.5;const e=Math.max(Math.abs(x-.5),Math.abs(y-.5));U.sunS.value.set(x,y,cl((1.05-e)/.45,0,1)*(this.todN==='dusk'?.55:.14),0);const sc=sh.uSunCol.value;U.sunC.value.set(sc.x,sc.y,sc.z).multiplyScalar(.16);}else U.sunS.value.z=0;
   U.inside.value=ck?1:0;
-  if(U.weather.value.x>0){
+  if(U.weather.value.x>0||U.motor.value.w>0){
    U.windowDrop.value=ck?.U.uWindow.value||0;
    U.shell0.value.copy(C[0].body.matrixWorld).invert();
    U.shell1.value.copy((C[1]?.g.visible?C[1]:C[0]).body.matrixWorld).invert();

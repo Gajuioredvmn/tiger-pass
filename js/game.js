@@ -1,3 +1,4 @@
+import {Windshield} from './fx.js';
 // Game flow: title -> garage -> intro film -> battle -> finish -> result -> replay
 import {View,poseOf} from './view.js';import {Race,MODES,DT} from './race.js';import {Line,LEVELS} from './ai.js';import {Cams,Director,SHOTS,trackside,local,lerp3} from './cam.js';import {CARS,PAINTS,WHEELS,TUNE,TUNE_DEF,buildSpec,stats,AR} from './cars.js';import {Car,wrap} from './sim.js';import {Recorder,Player} from './replay.js';import {TRACKS} from './tracks.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};const ease=t=>t*t*(3-2*t);
@@ -134,7 +135,10 @@ export class Game{
   v.look(cam.p,cam.q,cam.fov,cam.roll);{const film=(st==='replay'&&!this.rin)||st==='finish'||st==='coast'||st==='result';const c=C[focus]||a;v.veg.sight(film?cam.p:null,film?{x:c.x,y:c.y+.25,z:c.z}:null);}v.fx.U.uSmokeK.value=drive?.42:1;// while driving, his smoke must not hide the road
   const U=v.post.U;
   const clock=st==='replay'?this.pl.t:this.race.time;
-  const wet=this.S.rain ? .88+.08*Math.sin(clock*.205)+.04*Math.sin(clock*.49) : 0;
+  // Seed storms from race time so a replay gets the same squalls.
+  const storm=(Math.max(clock,0)+3)%37;
+  const wet=this.S.rain ? .32+.48*sm(0,6,storm)*(1-sm(22,34,storm))
+    +.20*sm(6,10,storm)*(1-sm(16,21,storm))+.62*sm(30,32,storm)*(1-sm(33,37,storm)) : 0;
   const tunnel=this.t.kit?.tun;
   const lead=C[1-focus],driver=C[focus]||a;
   const cover=tunnel?sm(tunnel[0],tunnel[0]+7,driver.s)*(1-sm(tunnel[1]-7,tunnel[1],driver.s)):0;
@@ -142,7 +146,8 @@ export class Game{
   // Accumulate travel, not elapsed time times current speed. Braking late
   // in a race must not teleport the beads up the windshield.
   const speed=C[focus]?.spd||0;
-  U.runoff.value=wet?U.runoff.value+d*(.28-1.25*cl(speed/36,0,1)):0;
+  const braking=cl(Math.max(driver.brk||0,-(driver.ax||0)/11),0,1);
+  U.runoff.value=wet?U.runoff.value+d*(.28-1.25*cl(speed/36,0,1)+1.65*braking):0;
   // Mist hits the windshield only when following in the other car's wake.
   let plume=0;
   if(wet&&lead&&v.cars[1-focus]?.g.visible){
@@ -152,7 +157,20 @@ export class Game{
     (1-sm(.3,spread,Math.abs(driver.d-lead.d)));
   }
   U.plume.value+=(plume-U.plume.value)*(cut?1:1-Math.exp(-d*(plume>U.plume.value?12:4)));
-  U.weather.value.set(wet*(1-cover),v.time,speed,v.sh.uNight.value);
+  const rain=wet*(1-cover);
+  U.weather.value.set(rain,v.time,speed,v.sh.uNight.value);
+  const glass=this.glass??=new Windshield();
+  if(wet){
+   const yaw=driver.r||0;
+   glass.update(d,rain,speed,U.plume.value,-((driver.ay||yaw*speed)/11+(driver.beta||0)*1.3));
+  }else if(glass.rate||glass.load[255]){
+   glass.load.fill(0);glass.age.fill(0);glass.rate=glass.cycle=glass.flow=0;
+  }
+  U.waterMap.value=glass.map;
+  U.motor.value.set(glass.cycle,glass.rate,glass.flow,wet?Math.min(1,glass.load[255]+rain):0);
+  const strike=storm-12;
+  U.lightning.value=rain&&strike>=0?Math.exp(-strike*8)*(1-cover):0;
+  U.thunder=rain&&strike>=2.2&&strike<2.7?Math.floor((clock+3)/37):-1;
   U.printPass.value=cl((v.panels?.passInk||0)*3,0,1);
   P.lb+=(lb-P.lb)*Math.min(1,dt*7);if(cut&&lb&&P.lb<.01)P.lb=lb;U.lb.value=P.lb;U.dof.value.set(cam.dof[0],cam.dof[1],0,1);const spk=cl((a.spd-18)/32,0,1);const dr=drive?1:0;
   U.ink.value=st==='race'&&v.panels?.on>0?sm(0,.285,v.panels.burst||0):0;

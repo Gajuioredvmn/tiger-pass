@@ -92,7 +92,7 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
   if(slick>0.){
    // Match the wheel splash envelope in fx.js in track metres.
    float basin=sin(.41*s+.84*d)+.61*sin(.173*s-1.74*d)+.17*(n2-.5);
-   pool=smoothstep(1.12,1.45,basin)*slick;
+   pool=smoothstep(1.12-.42*uRain,1.45-.25*uRain,basin)*slick;
    N=normalize(mix(N,N0,pool*.87));
   }
   a*=1.-.32*slick-.21*pool;

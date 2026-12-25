@@ -63,7 +63,7 @@ export class FX{
     const load=Math.min(1,c.spd/36)*rain;
     const along=c.s+wx,across=c.d+wz;
     const basin=Math.sin(.41*along+.84*across)+.61*Math.sin(.173*along-1.74*across);
-    const pool=Math.max(0,Math.min(1,(basin-1.12)/.33));
+    const pool=Math.max(0,Math.min(1,(basin-1.12+.42*rain)/(.33+.17*rain)));
     cv.water=Math.max(cv.water,pool);
     this.acc[id]+=dt*load*((k>1?39:o.seat?0:16)+pool*(o.seat?14:56));// from the seat his own front wheels throw their water past the doors, not over the bonnet
     while(this.acc[id]>=1){
@@ -180,4 +180,47 @@ export function makeWipers(){
   uniforms.cab.value.copy(cab);uniforms.motion.value.copy(motion);uniforms.night.value=night;
   renderer.render(mesh,cam);
  };
+}
+
+// One persistent water history per angular strip, shared by the identical
+// wiper arcs. The last texel is reserved for glass outside either arc.
+export class Windshield{
+ constructor(){
+  this.data=new Uint8Array(256*4);
+  this.map=new T.DataTexture(this.data,256,1);
+  this.map.magFilter=this.map.minFilter=T.LinearFilter;
+  this.crossings=Float64Array.from({length:256},(_,i)=>Math.acos(1-2*Math.min(i/254,1))/(Math.PI*2));
+  this.load=new Float32Array(256);
+  this.age=new Float32Array(256);
+  this.cycle=0;this.rate=0;this.dryTime=0;this.flow=0;
+ }
+ update(dt,rain,speed,plume,lateral){
+  const target=.39+.55*rain+.11*plume;
+  this.dryTime=rain>0?0:this.dryTime+dt;
+  const park=this.dryTime>.68;
+  if(!this.rate&&!park)this.rate=target;
+  const prev=this.cycle;
+  this.cycle+=dt*this.rate;
+  if(Math.floor(prev)!==Math.floor(this.cycle)){
+   if(park)this.cycle=Math.floor(this.cycle);
+   this.rate=park?0:target;
+  }
+  this.flow+=dt*Math.max(-1,Math.min(1,lateral))*.058;
+  const deposit=rain*(1.05+Math.min(speed/40,1)*.95+plume*3.7);
+  for(let i=0;i<256;i++){
+   const pass=this.crossings[i];
+   // Compare absolute crossings, including a turnaround between frames.
+   const crossed=i<255&&this.cycle>prev&&(
+    Math.floor(this.cycle-pass)>Math.floor(prev-pass)||
+    Math.floor(this.cycle+pass)>Math.floor(prev+pass));
+   if(crossed){this.load[i]=0;this.age[i]=0;}
+   else {
+    this.age[i]+=dt;
+    this.load[i]=Math.min(1.5,Math.max(0,this.load[i]+dt*(deposit-(rain?0:.46))));
+   }
+   this.data[4*i]=Math.round(Math.min(1,this.load[i])*255);
+   this.data[4*i+1]=Math.min(255,Math.round(this.age[i]*128));
+  }
+  this.map.needsUpdate=true;
+ }
 }

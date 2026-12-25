@@ -58,7 +58,7 @@ bool beyondRange(vec3 p,float limit){
  return smoothstep(.64,1.,range2/(limit*limit))>=threshold;
 }
 vec3 fogC(vec3 c,vec3 P){vec3 v=P-cameraPosition;float d=length(v);vec3 r=v/d;if(uSea.z>0.&&P.y<uSea.x+uSea.y){vec4 w=sea(r,d,P.y);c=mix(c,w.rgb,w.a);}
- float y0=cameraPosition.y-uFog.z,dy=v.y;float k=dy/uFog.y;float f=abs(k)>.001?(1.-exp(-k))/k:1.;float t=uFog.x*exp(-max(y0,-60.)/uFog.y)*f*d;t+=d*(uFog.w+.0026*uRain);
+ float y0=cameraPosition.y-uFog.z,dy=v.y;float k=dy/uFog.y;float f=abs(k)>.001?(1.-exp(-k))/k:1.;float t=uFog.x*exp(-max(y0,-60.)/uFog.y)*f*d;t+=d*(uFog.w+.0042*uRain);
  // Aerial perspective rises gradually beyond the next corner.
  t+=smoothstep(48.,590.,d)*(.30-.18*uNight)*uTs.w;
  // More suspended haze down in the valley than along the ridgeline.
@@ -68,5 +68,10 @@ vec3 fogC(vec3 c,vec3 P){vec3 v=P-cameraPosition;float d=length(v);vec3 r=v/d;if
  t+=layers*valley*(.19-.126*uNight);
  t+=smoothstep(180.,1450.,d)*(.14-.09*uNight);
  t=1.-exp(-t);float s=max(dot(r,uSunDir),0.);vec3 a=mix(uFogA,uFogB,sat(r.y*3.+.25));a+=uFogS*(pow(s,5.)*.35+pow(s,40.)*.8);return mix(c,a,t);}
-void fin(vec3 c,vec3 P){c=fogC(c,P);oC=vec4(min(max(c,0.),vec3(60.)),1./vZ);}
+void fin(vec3 c,vec3 P){
+ if(uRain>0.){
+  float sheen=pow(max(0.,normalize(cameraPosition-P).y),2.);
+  c=c*(1.-.23*uRain)+uRain*sheen*vec3(.043,.057,.073)*(1.-.86*uNight);
+ }
+ c=fogC(c,P);oC=vec4(min(max(c,0.),vec3(60.)),1./vZ);}
 `;
