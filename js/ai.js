@@ -48,7 +48,7 @@ export class Driver{
  step(dt,o){const c=this.c,t=c.tr,L=this.line,I=this.I;this.t+=dt;const v=c.spd;const lv=this.lv;
   let com=lv.c*this.gain;// commitment
   // ---- mistakes ----
-  let brakeLate=0,wob=0;let mo=0;if(this.mist){if(!this.mist0)this.mist0=this.mistT;this.mistT-=dt;const el=this.mist0-this.mistT;if(this.mist==='late'){com*=el<.55?1.20:.70;mo=el<.35?0:1.5;}else if(this.mist==='wobble'){wob=Math.sin(this.t*6.5)*.42;com*=.78;}else if(this.mist==='wide'){com*=.80;mo=1.8;}if(this.mistT<=0){this.mist=null;this.mist0=0;this.cool=8+this.rnd()*7;}}
+  let wob=0,mo=0;if(this.mist){if(!this.mist0)this.mist0=this.mistT;this.mistT-=dt;const el=this.mist0-this.mistT;if(this.mist==='late'){com*=el<.55?1.20:.70;mo=el<.35?0:1.5;}else if(this.mist==='wobble'){wob=Math.sin(this.t*6.5)*.42;com*=.78;}else if(this.mist==='wide'){com*=.80;mo=1.8;}if(this.mistT<=0){this.mist=null;this.mist0=0;this.cool=8+this.rnd()*7;}}
   this.miO=(this.miO||0)+((mo?-Math.sign(t.at(t.k,c.s+8))*mo:0)-(this.miO||0))*Math.min(1,dt*(mo?3.2:1.6));
   // ---- lateral target -----
   const look=.16+.0;const sp=c.s+Math.max(2.5,v*look);this.off+=cl(this.offT-this.off,-dt*2.2,dt*2.2);
@@ -81,13 +81,17 @@ export class Driver{
   this.wetLead=(this.wetLead||0)+(early-(this.wetLead||0))*Math.min(1,dt*9);
   const ahead=v*this.wetLead;
   const V=Math.min(this.vt(c.s+v*(.05+lv.react*.25),com),this.vt(c.s+v*(.05+lv.react*.25)+ahead,com));const Va=this.vt(c.s+v*(.26-.07*lv.id)+ahead,com);let brk=0,thr=0;const dv=v-V;
-  if(dv>.25){brk=cl(dv*.42+.12,0,1);if(brk<.16)brk=0;}else{const need=cl((Va-v)*.55+.55,0,1);thr=need;}
+  // A pressured driver tolerates a small overspeed before braking.
+  const delay=this.block||this.mist||this.side?0:(this.brakeRisk||0);
+  if(dv>.25+.88*delay){brk=cl(dv*.42+.12,0,1);if(brk<.16)brk=0;}else{const need=cl((Va-v)*.55+.55,0,1);thr=need;}
   // friction circle on throttle: ease in while the car is still loaded sideways
   const latU=c.asst.arc>0?0:Math.abs(c.ay)/(mu*G);const rs=Math.max(c.w[2].sl,c.w[3].sl);if(thr>0&&!this.sl){thr*=1-.75*sm(.80,1.02,latU);if(rs>1.15&&!(c.asst.arc>0))thr*=cl(1-(rs-1.15)*1.6,.25,1);}
   {const ow=-de*Math.sign(kp||1)*(Math.abs(kp)>.006?1:0);thr*=1-.85*sm(.38,1.12,ow);if(ow>1.08&&v>12)brk=Math.max(brk,.14);/* below the pressure that throws the tail out: running wide is no moment for a slide */}
   if(Math.abs(c.beta)>.18&&!(c.asst.arc>0)){thr=Math.max(thr,this.sl?cl(.62+(V-v)*.12,.35,1):.35);brk*=this.sl?.15:.4;}
   if(v<4&&V>6){thr=1;brk=0;}
   thr*=cl(lv.pw*(1-(this.ease||0)),.45,1);
+  // Never trade collision avoidance for a late brake.
+  if(delay&&dv<3)brk*=1-.45*delay;
   if(this.block>0){thr=0;brk=Math.max(brk,this.block);}
   this.thrF+=(thr-this.thrF)*Math.min(1,dt/.05);this.brkF+=(brk-this.brkF)*Math.min(1,dt/.04);I.thr=this.thrF;I.brk=this.brkF<.03?0:this.brkF;I.hb=this.hbF;if(hb)I.thr=0;
   // ---- gears -----

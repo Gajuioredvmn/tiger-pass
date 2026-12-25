@@ -20,7 +20,7 @@ export class Sound{
     .then(b=>this.buf[name]=b).catch(()=>console.warn('Missing foley',name));
   }
   if(!this.pk)return;for(const k in this.pk.h.one){const[a,g]=this.pk.h.one[k];const d=this.decode(a,g);const b=c.createBuffer(1,d.length,this.pk.h.fs);b.copyToChannel(d,0);this.buf[k]=b;}
-  try{const u=new URL('./synth-worklet.js',import.meta.url);try{await c.audioWorklet.addModule(u);}catch(e){const s=await(await fetch(u)).text();await c.audioWorklet.addModule(URL.createObjectURL(new Blob([s],{type:'text/javascript'})));}
+  try{const u=new URL('./synth-worklet.js',import.meta.url);u.search=new URL(import.meta.url).search;try{await c.audioWorklet.addModule(u);}catch(e){const s=await(await fetch(u)).text();await c.audioWorklet.addModule(URL.createObjectURL(new Blob([s],{type:'text/javascript'})));}
    const n=this.n=new AudioWorkletNode(c,'touge-synth',{numberOfInputs:0,numberOfOutputs:3,outputChannelCount:[2,2,2]});n.connect(this.f0,0);n.connect(this.f1,1);n.connect(this.f2,2);this.ready();}catch(e){console.warn('audio worklet',e);try{await this.plain();}catch(e2){console.warn('audio',e2);}}}
  ready(){this.ok=true;if(this.want)this.want.forEach((w,i)=>w&&this.bank(i,w));}
  // the mountain without cars: birds by day, crickets by night, a little of both at dusk
@@ -57,7 +57,13 @@ export class Sound{
    // behind the car you hear the exhaust, ahead of it the intake
    const cs_=Math.cos(a.psi),sn=Math.sin(a.psi);const fr=cl(-(dx*cs_+dz*sn)/D*.5+.5,0,1);const mx=own?(inside?.72:hood?.62:.16):.05+.6*fr;let vol=own?(inside?.72:hood?.78:.92):cl(1.25/(1+D/6.5),0,.95);if(!own&&i===1&&view!=='cine')vol*=.92;if(o.near)vol=Math.max(vol,o.near[i]);const air=own||o.near&&o.near[i]?1:cl(1.05-D/170,.10,1);
    const w=a.w;const sf=Math.max(w[0].skid,w[1].skid),sr=Math.max(w[2].skid,w[3].skid);const onr=1-Math.max(w[0].sf.rough,w[2].sf.rough)*.85;let sv=0;for(let k=0;k<4;k++){const q=w[k];sv=Math.max(sv,Math.abs((q.om||0)*.3-(q.vl||0))*.5+Math.abs(Math.sin(a.beta||0))*a.spd);}
-   const lo=o.dead?0:cl((a.load??(a.thr*1.1))*1.05,0,1)*(a.shT>0?.25:1);P.push({rpm:a.rpm,lo,vol:vol*(o.mute?0:1),pan,mx,boost:a.boost||0,thr:a.thr,spd:a.spd,wr:(a.fwd||a.spd)/a.sp.Rw,skf:sf*onr,skr:sr*onr*(1+.6*Math.exp(-(a.kT??9)*6)),sv:Math.min(16,sv),dop,air,whine:(inside?1:.35)*(1+(a.sp.tune?.weight||0)*.6),hook:a.hook||0,road:Math.max(w[0].sf.rough,w[2].sf.rough),wind:o.hall!=null?.22:(inside?.50:1)*(1+.32*cl((a.spd-22)/36,0,1)),pipe:a.sp.tune?.pipe||0});}
+   // Normal loads shift the contact sound, independently from engine pan.
+   const left=w[0].Fz+w[2].Fz,right=w[1].Fz+w[3].Fz;
+   const tyrePan=own?cl((right-left)/Math.max(1,left+right),-.65,.65):0;
+   const slip=Math.abs(a.beta||0);
+   const warning=.115*sm(5,13,Math.abs(a.ay||0))*sm(7,18,a.spd);
+   const howl=sm(.07,.56,slip)*sm(6,19,a.spd);
+   const lo=o.dead?0:cl((a.load??(a.thr*1.1))*1.05,0,1)*(a.shT>0?.25:1);P.push({rpm:a.rpm,lo,vol:vol*(o.mute?0:1),pan,mx,boost:a.boost||0,thr:a.thr,spd:a.spd,wr:(a.fwd||a.spd)/a.sp.Rw,tyrePan,skf:Math.max(sf,warning)*onr,skr:Math.max(sr*(.84+.23*howl),howl*.87)*onr*(1+.6*Math.exp(-(a.kT??9)*6)),sv:Math.min(16,sv),dop,air,whine:(inside?1:.35)*(1+(a.sp.tune?.weight||0)*.6),hook:a.hook||0,road:Math.max(w[0].sf.rough,w[2].sf.rough),wind:o.hall!=null?.22:(inside?.50:1)*(1+.32*cl((a.spd-22)/36,0,1)),pipe:a.sp.tune?.pipe||0});}
   this.n.port.postMessage({t:'p',c:P,by:o.by&&!o.mute?{n:o.by.n.map(v=>v*(inside?.55:1)),p:o.by.p}:null});
   const a=cs[0];const set=(p,v,k=.06)=>p.setTargetAtTime(v,now,k);set(this.f0.frequency,inside?3600:hood?9000:17000);set(this.f1.frequency,inside?2600:16000);set(this.f2.frequency,inside?2400:14000);
   const T=cam.p;const cs0=o.camS??a.s;const tk=o.tun,tin=o.hall!=null?o.hall:tk?sm(tk[0]+2,tk[0]+26,cs0)*(1-sm(tk[1]-22,tk[1]+6,cs0)):0;const cut=o.cliff??.35;set(this.tun.gain,tin*(inside?.23:.36),tin>.5?.105:.24);set(this.val.gain,(1-tin)*(.10+.22*cut)*(inside?.25:1),.2);
@@ -229,6 +235,10 @@ export class Sound{
   s.rad=rad;
  }
  event(e,cs,cam,view){if(!this.ok||e.mute)return;const i=e.w||0;const own=i===0&&view!=='cine';const a=cs[i];let k=1,pan=0;const pp=a&&a.sp&&a.sp.tune?a.sp.tune.pipe||0:0;/* the straight pipe spits on every lift */if(a&&!own){const D=Math.hypot(a.x-cam.p.x,a.z-cam.p.z);k=cl(1.2/(1+D/6),0,1);}
+  if(e.t==='grip'){
+   this.play('thud',{r:.73,v:k*e.force*.51,pan:own?-.25*e.side:pan,bus:this.car});
+   return;
+  }
   if(e.t==='surface'){
    const strength=k*cl(e.v/32,.25,1),side=own?e.pan:0;
    const tap=(name,level,rate,delay=0)=>this.play(name,{v:level*strength,r:rate,pan:side,d:delay,bus:this.car});

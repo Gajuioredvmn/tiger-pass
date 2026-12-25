@@ -6,7 +6,13 @@ export function shower(s,time){
  return ease(sat(.79+.99*Math.cos(.005*s+.052*time)+.19*Math.sin(.013*s-.07*time)))
 }
 export function waterLevel(s,time){
- return .48+.34*shower(s,time)+.18*shower(s,time-14)
+ // Finite rain history keeps seeking in a replay deterministic.
+ const rain=shower(s,time)
+ const history=.45*shower(s,time-5)+.35*shower(s,time-12)+.20*shower(s,time-23)
+ return rain+(1-rain)*(.06+.88*history)
+}
+export function crosswind(s,time){
+ return 1.85*Math.sin(.009*s+.79*time)+.75*Math.sin(.027*s-.33*time)
 }
 export function puddle(s,d,level){
  const basin=Math.sin(.41*s+.84*d)+.61*Math.sin(.173*s-1.74*d)
@@ -42,7 +48,9 @@ float shower(float s,float t){
  return smoothstep(0.,1.,.79+.99*cos(.005*s+.052*t)+.19*sin(.013*s-.07*t));
 }
 float waterLevel(float s,float t){
- return .48+.34*shower(s,t)+.18*shower(s,t-14.);
+ float rain=shower(s,t);
+ float history=.45*shower(s,t-5.)+.35*shower(s,t-12.)+.20*shower(s,t-23.);
+ return rain+(1.-rain)*(.06+.88*history);
 }
 float puddle(float s,float d,float level){
  float basin=sin(.41*s+.84*d)+.61*sin(.173*s-1.74*d);
@@ -89,7 +97,7 @@ export class Splash {
    this.packet.power=Math.max(this.packet.power,power)
    return
   }
-  this.packet={power,d:lead.d+.28*side,width:2.18+.042*gap,delay:(gap-2)/(driver.spd+10)+.04}
+  this.packet={power,d:lead.d+.28*side+crosswind(lead.s,clock)*(gap-2)/(driver.spd+10)*.48,width:2.18+.042*gap,delay:(gap-2)/(driver.spd+10)+.04}
  }
 }
 

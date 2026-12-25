@@ -1,4 +1,4 @@
-import {shower,waterLevel,Splash} from './weather.js';
+import {shower,waterLevel,Splash,crosswind} from './weather.js';
 import {Windshield,tyreWake,tunnelCover} from './fx.js';
 // Game flow: title -> garage -> intro film -> battle -> finish -> result -> replay
 import {View,poseOf} from './view.js';import {Race,MODES,DT} from './race.js';import {Line,LEVELS} from './ai.js';import {Cams,Director,SHOTS,trackside,local,lerp3,FP,SEAT,EYE} from './cam.js';import {CARS,PAINTS,WHEELS,TUNE,TUNE_DEF,buildSpec,stats,AR} from './cars.js';import {Car,wrap} from './sim.js';import {Recorder,Player} from './replay.js';import {TRACKS} from './tracks.js';
@@ -108,6 +108,10 @@ export class Game{
  onEvent(e){
   if(e.t==='shift'&&e.to&&(this.state==='race'||this.state==='replay'))this.lev[e.w||0].request=e;
   const v=this.v,c=this.src[e.w??0];if(e.t==='kick'&&!e.w)this.cam.slide(e.sw?.75:e.k||1);if(e.t==='out'&&!e.w)this.cam.kick=e.g?1.25:.45;if(e.t==='shift'&&!e.w)this.cam.kick=e.dir>0?(e.manual?e.q===2?1.3:.8:.35):.15;if(e.t==='go'&&this.race.launchQ===2)this.cam.kick=1.4;
+  if(!e.w&&e.t==='grip'){
+   this.cam.recoil=e.side*e.force;this.cam.gripAt=this.cam.time;
+   this.cam.hit(.095*e.force);
+  }
   if(!e.w&&e.t==='surface')this.cam.hit((e.part==='joint'?.095:e.part==='grate'?.14:.065)*cl(e.v/26,.35,1));
   if(!e.w&&e.t==='gutin')this.cam.hit(.13);
   if(e.t==='wall'&&!e.w)this.cam.hit(cl(e.v*.13,.1,1));if(e.t==='wall'&&c){v.fx.sparks(e.x,c.y+.05,e.z,c.vx*.7,.8,c.vz*.7,Math.min(26,6+e.v*3|0),c.y-c.zcg);}
@@ -143,7 +147,7 @@ export class Game{
    }
    lb=.10*(st==='coast'?1:0);mb=.35;}
   else if(st==='replay'){focus=this.rf||0;if(this.rin){cam.mode='cockpit';v.cars[focus].pose(poses[focus],0);cam.drive(C[focus],v.cars[focus],dt,{lean:focus?0:v.cabin.lean});eye=2;}else{const c2=this.dir.step({a:C[focus],b:C[1-focus]},d,cam);cut=cut||c2;}lb=.105;mb=.6;}
-  else if(drive){cam.drive(a,v.cars[0],dt,{ex:this.ex||0,lookBack:this.lookBack,lean:v.cabin.lean});eye=cam.mode==='cockpit'?2:0;if(eye)mb=.24;hideDrv=cam.mode==='hood';}
+  else if(drive){cam.drive(a,v.cars[0],dt,{ex:this.ex||0,lookBack:this.lookBack,lean:v.cabin.lean});eye=cam.mode==='cockpit'?2:0;if(eye)mb=.24+.38*sm(18,49,a.spd);hideDrv=cam.mode==='hood';}
   v.cars.forEach((cv,i)=>{if(!cv)return;const on=eye&&i===(st==='replay'?focus:0);cv.u.uEye.value=on?(eye===2?-.20:-.35):-99;cv.parts.driver.visible=!(hideDrv&&i===0);});
   v.look(cam.p,cam.q,cam.fov,cam.roll);{const film=(st==='replay'&&!this.rin)||st==='finish'||st==='coast'||st==='result';const c=C[focus]||a;v.veg.sight(film?cam.p:null,film?{x:c.x,y:c.y+.25,z:c.z}:null);}v.fx.U.uSmokeK.value=drive?.42:1;// while driving, his smoke must not hide the road
   const U=v.post.U;
@@ -182,7 +186,7 @@ export class Game{
   // Mist hits the windshield only when following in the other car's wake.
   const rain=v.sh.uRain.value*(1-cover);
   const rival=v.cars[1-focus];
-  const plume=U.roadWet.value&&rival?.g.visible?tyreWake(driver,lead,tunnel,rival.water):0;
+  const plume=U.roadWet.value&&rival?.g.visible?tyreWake(driver,lead,tunnel,rival.water,crosswind(lead?.s??driver.s,seconds)):0;
   U.plume.value+=(plume-U.plume.value)*(cut||!U.roadWet.value?1:1-Math.exp(-d*(plume>U.plume.value?14:8)));
   U.weather.value.set(rain,v.time,speed,v.sh.uNight.value);
   const glass=this.glass??=new Windshield();

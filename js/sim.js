@@ -18,7 +18,7 @@ export class Car{
   const dx=x-this.x,dz=z-this.z,s=Math.sin(this.psi),c=Math.cos(this.psi);
   this.damage={x:cl(dx*c+dz*s,-1.98,1.98),z:cl(-dx*s+dz*c,-.82,.82),k:Math.min(1,strength)};
  }
- reset(s,d,v0=0){this.surfaceSlip=0;this.hydro=0;this.pullWater=0;this.damage=null;this.resetId=(this.resetId||0)+1;const o=this.tr.pos(s,d);this.x=o.x;this.z=o.z;this.psi=o.th;this.y=o.y+this.zcg;this.vx=Math.cos(o.th)*v0;this.vz=Math.sin(o.th)*v0;this.vy=v0*this.tr.at(this.tr.g,s);this.r=0;this.pit=Math.atan(this.tr.at(this.tr.g,s));this.rol=0;this.pv=this.rv=0;this.s=s;this.d=d;this.loc={s,d};this.gear=1;this.rpm=this.sp.eng.idle;this.we=this.rpm*PI/30;this.boost=0;this.shT=0;this.shTo=0;this.shLen=.2;this.clutch=1;this.cut=0;this.steerA=0;this.thr=0;this.brk=0;this.hb=0;this.beta=0;this.u=0;this.v=0;this.spd=0;this.ax=0;this.ay=0;this.drift=0;this.driftT=0;this.slip=0;this.wallT=0;this.hook=0;this.hookL=0;this.hookR=0;this.time=0;this.launch=1;this.hs=null;arcReset(this);this.wait=0;this.da=null;this.shH=0;this.folT=0;this.di=0;this.tcf=1;this.perfT=0;this.draft=0;this.w.forEach(w=>{w.om=v0/this.sp.Rw;w.lo=null;w.yr=undefined;w.fitting='';w.pool=w.floatK=0;w.T=62;w.Fx=w.Fy=0;w.sl=0;w.wear=0;});this.brkT=[180,180];this.fwd=0;this.latA=0;this.lastG=0;this.air=0;this.bump=0;this.thR=0;this.wr=v0/this.sp.Rw;if(v0>2){let g=1;while(g<this.sp.gears.length&&this.rpmIn(g)>this.sp.eng.red*.9)g++;this.gear=g;this.we=this.wr*this.ratio();this.rpm=this.we*30/PI;this.launch=0;}}
+ reset(s,d,v0=0){this.slidePeak=this.catchWait=0;this.surfaceSlip=0;this.hydro=0;this.pullWater=0;this.damage=null;this.resetId=(this.resetId||0)+1;const o=this.tr.pos(s,d);this.x=o.x;this.z=o.z;this.psi=o.th;this.y=o.y+this.zcg;this.vx=Math.cos(o.th)*v0;this.vz=Math.sin(o.th)*v0;this.vy=v0*this.tr.at(this.tr.g,s);this.r=0;this.pit=Math.atan(this.tr.at(this.tr.g,s));this.rol=0;this.pv=this.rv=0;this.s=s;this.d=d;this.loc={s,d};this.gear=1;this.rpm=this.sp.eng.idle;this.we=this.rpm*PI/30;this.boost=0;this.shT=0;this.shTo=0;this.shLen=.2;this.clutch=1;this.cut=0;this.steerA=0;this.thr=0;this.brk=0;this.hb=0;this.beta=0;this.u=0;this.v=0;this.spd=0;this.ax=0;this.ay=0;this.drift=0;this.driftT=0;this.slip=0;this.wallT=0;this.hook=0;this.hookL=0;this.hookR=0;this.time=0;this.launch=1;this.hs=null;arcReset(this);this.wait=0;this.da=null;this.shH=0;this.folT=0;this.di=0;this.tcf=1;this.perfT=0;this.draft=0;this.w.forEach(w=>{w.om=v0/this.sp.Rw;w.lo=null;w.yr=undefined;w.fitting='';w.pool=w.floatK=0;w.T=62;w.Fx=w.Fy=0;w.sl=0;w.wear=0;});this.brkT=[180,180];this.fwd=0;this.latA=0;this.lastG=0;this.air=0;this.bump=0;this.thR=0;this.wr=v0/this.sp.Rw;if(v0>2){let g=1;while(g<this.sp.gears.length&&this.rpmIn(g)>this.sp.eng.red*.9)g++;this.gear=g;this.we=this.wr*this.ratio();this.rpm=this.we*30/PI;this.launch=0;}}
  ratio(g=this.gear){return g>0?this.sp.gears[g-1]*this.sp.fd:0;}
  // rpm the engine would have in gear g at the present road speed
  rpmIn(g){return this.wr*this.ratio(g)*30/PI;}
@@ -42,7 +42,7 @@ export class Car{
   // road-aware steering aid: input asks for a direction relative to the road; grip limits still decide what really happens
   if(A.line>0&&spd>5){const S=this.loc.s,k_=t.at(t.k,S+spd*.15);const he=wrap(Math.atan2(this.vz,this.vx)-t.th_(S+spd*.05));let ht=st*cl(6/spd,.10,.42);const d=this.loc.d,hw=(d<0?t.at(t.hl,S):t.at(t.hr,S))-p.W/2;const eg=cl((Math.abs(d)-(hw-.55))/.7,0,1);ht-=Math.sign(d)*eg*cl(2.4/spd,.05,.16);
    const al=spd*spd*k_+spd*(ht-he)/.40;const q=cl(al/(G*(p.muF||p.mu)*.97),-.99,.99);const sA=Math.sign(q)*.9*(1-Math.sqrt(1-Math.abs(q)));const bl=A.line*(1-.45*sm(.86,1,Math.abs(st)));st=cl(st*(1-bl)+sA*bl,-1,1);}
-  const dmax=Math.min(lk,Math.atan(p.wb*11.5/Math.max(spd*spd,9))*1.15+.125);const aP=.142;const dir=st*dmax,ali=bf+st*aP;const k=A.steer*sm(4.5,9,spd);let del=dir*(1-k)+ali*k;del=cl(del,-lk,lk);
+  const dmax=Math.min(lk,Math.atan(p.wb*11.5/Math.max(spd*spd,9))*1.15+.125);const aP=.142;const dir=st*dmax,ali=bf+st*aP;const k=A.steer*sm(4.5,9,spd);let del=dir*(1-k)+ali*k+.032*this.pullWater;del=cl(del,-lk,lk);
   this.steerA+=cl(del-this.steerA,-dt*7.5,dt*7.5);const dl=this.steerA,cd=Math.cos(dl),sd=Math.sin(dl);
   // --- wheels on the road: surface, suspension ------------------------------------------------------
   const tunnel=t.kit?.tun;
@@ -51,14 +51,25 @@ export class Car{
   let Fzt=0,Mp=0,Mr=0;const cx=this.x,cz=this.z;let rough=0,hookL=0,hookR=0;const comp=[0,0,0,0];
   for(let i=0;i<4;i++){const w=W[i];const wx=cx+c*w.x-sn*w.y,wz=cz+sn*w.x+c*w.y;const lo=t.locate(wx,wz,this.loc.s+w.x,w.lo||(w.lo={}));w.s=lo.s;w.d=lo.d;t.surf(lo.s,lo.d,w.sf);let yr=w.sf.y;
    const wet=rainTime!=null&&!(tunnel&&w.s>=tunnel[0]&&w.s<=tunnel[1])&&w.sf.edge<.16;
-   w.pool=wet?puddle(w.s,w.d,waterLevel(w.s,rainTime)):0;
    const part=fitting(w.s,w.d,w.sf.edge,t.bridges||[]);
+   const moisture=wet?waterLevel(w.s,rainTime):0;
+   w.pool=wet?puddle(w.s,w.d,moisture):0;
+   // Shallow depressions and the broken shoulder excite only the tyre
+   // travelling over them, before spring compression is calculated.
+   if(w.sf.edge>-.39){
+    const ripple=Math.sin(w.s*4.9)+.48*Math.sin(w.s*9.4);
+    yr+=.007*sm(-.39,-.05,w.sf.edge)*ripple;
+   }else if(!part&&w.s%83>40&&w.s%83<41.6){
+    const side=Math.floor(w.s/83)%2?1:-1;
+    const dz=(w.s%83-40.8)/.8,dx=(w.d-side*1.42)/.54;
+    yr-=.019*Math.max(0,1-dz*dz-dx*dx)**2;
+   }
    if(part){
     yr+=part==='joint'?.009:part==='grate'?-.008:-.005;
     if(part!==w.fitting&&spd>3&&w.Fz>150&&!(i%2&&W[i-1].fitting===part))
      this.ev.push({t:'surface',part,v:spd,pan:part==='joint'?0:Math.sign(w.y)*.42});
    }
-   w.fitting=part;w.slipLoss=wet?slippery(w.s,w.d,w.sf.edge,part,t.kit?.dir):0;
+   w.fitting=part;w.slipLoss=wet?sm(0,.45,moisture)*slippery(w.s,w.d,w.sf.edge,part,t.kit?.dir):0;
    if(w.sf.rough>0&&spd>1)yr+=w.sf.rough*.016*Math.sin(lo.s*7.3+i*2)*Math.min(1,spd/12);
    // Long-wave pavement undulations shared by both axles at the same spot.
    // Distances are metres, so the ride frequency follows the car's speed.
@@ -139,13 +150,26 @@ export class Car{
   if(spd<2.5)M-=this.r*this.Iz*6*(1-spd/2.5);this.r+=dt*M/this.Iz;this.r=cl(this.r,-3.6,3.6);this.psi+=this.r*dt;
   }
   if(this.hydro>.0001){
-   const drag=dt*this.hydro*2.8,turn=dt*this.pullWater*.36;
+   const drag=dt*this.hydro*2.8,turn=dt*this.pullWater*.48;
    this.vx-=drag*c;this.vz-=drag*sn;
    this.r+=turn;
    if(AC)this.psi+=turn*dt;
   }
+  // Reconnect once as rear slip subsides, never from a collision,
+  // airborne wheel or an ongoing handbrake slide.
+  this.catchWait=Math.max(0,this.catchWait-dt);
+  if(spd<8||this.wallT>0||this.scr>.1||W[2].Fz<150||W[3].Fz<150)this.slidePeak=0;
+  else if(adr>.21&&!this.catchWait)this.slidePeak=Math.max(this.slidePeak,adr);
+  else if(this.slidePeak&&adr<.085&&this.hb<.1){
+   const force=sm(8,23,spd)*cl(this.slidePeak*2,.32,1);
+   const side=Math.sign(this.ay)||Math.sign(this.r);
+   this.rv-=side*.18*force;
+   this.pv+=.043*force;
+   this.ev.push({t:'grip',force,side});
+   this.slidePeak=0;this.catchWait=.48;
+  }
   // vertical, pitch, roll
-  let S=0;for(let i=0;i<4;i++){const w=W[i];S+=w.Fz;Mp+=w.Fz*w.x;Mr+=w.Fz*w.y;}{/* arcade grip pulls up to two g; the body only feels what springs and a real track width can carry, so no wheel leaves the road */const mg=p.m*G,q=this.asst.arc>0;Mp+=(q?mg*.95*Math.tanh(Fx/(mg*1.05)):Fx)*p.hcg*(q?.97:.82);Mr+=(q?mg*.98*Math.tanh(Fy/(mg*1.15)):Fy)*p.hcg*(q?.93:.80);}this.vy+=dt*((S-dn)/p.m-G);this.pv+=dt*(Mp/this.Ip-this.pv*1.2);this.rv+=dt*(Mr/this.Ir-this.rv*1.2);this.y+=this.vy*dt;this.pit+=this.pv*dt;this.rol+=this.rv*dt;this.pit=cl(this.pit,-.4,.4);this.rol=cl(this.rol,-.3,.3);
+  let S=0;for(let i=0;i<4;i++){const w=W[i];S+=w.Fz;Mp+=w.Fz*w.x;Mr+=w.Fz*w.y;}{/* arcade grip pulls up to two g; the body only feels what springs and a real track width can carry, so no wheel leaves the road */const mg=p.m*G,q=this.asst.arc>0;Mp+=(q?mg*.95*Math.tanh(Fx/(mg*1.05)):Fx)*p.hcg*(q?1.06:.82);Mr+=(q?mg*.98*Math.tanh(Fy/(mg*1.15)):Fy)*p.hcg*(q?1.01:.80);}this.vy+=dt*((S-dn)/p.m-G);this.pv+=dt*(Mp/this.Ip-this.pv*1.2);this.rv+=dt*(Mr/this.Ir-this.rv*1.2);this.y+=this.vy*dt;this.pit+=this.pv*dt;this.rol+=this.rv*dt;this.pit=cl(this.pit,-.4,.4);this.rol=cl(this.rol,-.3,.3);
   this.x+=this.vx*dt;this.z+=this.vz*dt;t.locate(this.x,this.z,lo.s,lo);this.s=lo.s;this.d=lo.d;this.slip=slm;this.air=S<p.m*G*.12?this.air+dt:0;
   // drift state
   const dg=adr>.17&&spd>8;this.driftT=dg?this.driftT+dt:0;this.drift+=((dg?1:0)-this.drift)*Math.min(1,dt*7);

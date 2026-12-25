@@ -10,7 +10,7 @@ export const FP={x:-.12,y:.05,z:.02,lp:-.105,yw:.055,f0:48,f1:7,go:.36,w:11,ff:7
 export const SEAT=-.27;/* the driver sits this far to the left of the middle of the car */
 export class Cams{
  constructor(track){this.FP=FP;this.t=track;this.mode='chase';this.p={x:0,y:0,z:0};this.q={x:0,y:0,z:0};this.fov=58;this.roll=0;this.yaw=null;this.ph=null;this.dist=4.6;this.kick=0;this.shake=0;this.time=0;this.dof=[0,10];this.ylag=null;this.look=0;this.body=null;this.gx=0;this.gy=0;this.sw=0;this.lx=0;this.dk=0;this.ka=0;this.kdS=0;this.vs=null;this.rl=0;}
- reset(){this.yaw=null;this.ph=null;this.ylag=null;this.look=0;this.yv=this.wv=0;this.dv=0;this.sw=this.lx=this.dk=this.ka=this.kdS=this.rl=0;this.vs=null;this.slipView=0;}
+ reset(){this.recoil=0;this.yaw=null;this.ph=null;this.ylag=null;this.look=0;this.yv=this.wv=0;this.dv=0;this.sw=this.lx=this.dk=this.ka=this.kdS=this.rl=0;this.vs=null;this.slipView=0;}
  /** the tail lets go: a jolt, and the lens is thrown along with the car */
  slide(k){this.dk=Math.max(this.dk,k);this.shake=Math.min(1.2,this.shake+.30*k);}
  hit(k){this.shake=Math.min(1.2,this.shake+k);}
@@ -18,6 +18,8 @@ export class Cams{
  safe(p,hint,m=.30,min=.45){const o=this.t.locate(p.x,p.z,hint,this._o||(this._o={}));const R=o.d>0,ty=this.t.typeAt(o.s,R);let L=this.t.lim(o.s,R)-m;if(ty==='rail'||ty==='pipe')L+=p.y>this.t.pos(o.s,o.d,0,this._p||(this._p={})).y+1.05?.9:0;const d=cl(o.d,-this.t.lim(o.s,false)+(R?0:m-(ty==='rail'||ty==='pipe'?.9:0)),R?L:99);if(d!==o.d){const q=this.t.pos(o.s,d,0,{});p.x=q.x;p.z=q.z;o.d=d;}const y=this.t.pos(o.s,o.d,0,this._p||(this._p={})).y+min;if(p.y<y)p.y=y;return p;}
  /** normal driving views. c = sim car, cv = its model */
  drive(c,cv,dt,o={}){this.time+=dt;const T=this.t,sp=c.spd,m=this.mode;this.kick*=Math.exp(-dt*7);this.shake*=Math.exp(-dt*5);this.gx+=(c.ax-this.gx)*Math.min(1,dt*4);this.gy+=(c.ay-this.gy)*Math.min(1,dt*5);const ex=o.ex||0;const X=c.x+c.vx*ex,Z=c.z+c.vz*ex,psi=c.psi+c.r*ex;
+  this.recoil=(this.recoil||0)*Math.exp(-dt*8);
+  const settle=this.recoil*Math.sin((this.time-(this.gripAt||0))*24);
   // Lateral speed drives the lens through the catch and recovery.
   const slip=sm(7,26,sp)*sm(1.2,10,sp*Math.abs(Math.sin(c.beta)));
   const prev=this.slipView||0;
@@ -33,26 +35,27 @@ export class Cams{
    if(this.vs===null)this.vs=sp;this.vs+=(sp-this.vs)*Math.min(1,dt*(sp<this.vs?1.7:5));const vf=this.vs,ax=this.gx<0?this.gx*.4:this.gx;
    const D=(far?6.5:4.25)+cl(ax*.060,-.30,.70)+vf*.017+this.kick*.16+this.dk*.30+this.kdS*.35;this.dist+=(D-this.dist)*Math.min(1,dt*4);const H=(far?2.10:1.40)-.18*sm(16,46,sp)-.085*this.slipView;const road=T.pos(c.s,c.d,0,this._r||(this._r={})).y;const yy=mix(road,c.y-c.zcg,.35);if(this.ylag===null)this.ylag=yy;const g=T.at(T.g,c.s);this.ylag+=c.fwd*g*dt;this.ylag+=(yy-this.ylag)*Math.min(1,dt*9);
    const cy=Math.cos(this.yaw+this.sw),sy=Math.sin(this.yaw+this.sw);const p=this.p,ox=-sy*this.lx,oz=cy*this.lx;p.x=X-cy*this.dist+ox;p.z=Z-sy*this.dist+oz;p.y=this.ylag+H-g*this.dist*.86;this.safe(p,c.s-this.dist,.28,.62);const A=.012*Math.pow(cl(sp/52,0,1.15),2.2)+this.shake*.05+(c.scr>.1?.018:0),ch=sm(.12,.45,Math.abs(nose))*sm(8,20,sp)*.0085;p.x+=nz(this.time,1)*A;p.y+=nz(this.time,2)*A+Math.sin(this.time*83)*ch;p.z+=nz(this.time,3)*A;
-   const la=6.2;this.q.x=X+cy*la+ox;this.q.z=Z+sy*la+oz;this.q.y=this.ylag+.92+g*la*.92;this.fov=(far?57:60)+24*Math.pow(cl(vf/50,0,1.08),1.15)+cl(this.gx*.42,-.8,4.5)+this.kick*1.3+this.dk*5+this.kdS*2.5+2.8*this.slipView;this.rl+=(cl(this.gy*SW.r,-.06,.06)-this.rl)*Math.min(1,dt*3);this.roll=this.rl+nz(this.time*.7,5)*A*.5;}
+   const la=6.2;this.q.x=X+cy*la+ox;this.q.z=Z+sy*la+oz;this.q.y=this.ylag+.92+g*la*.92;this.fov=(far?57:60)+24*Math.pow(cl(vf/50,0,1.08),1.15)+cl(this.gx*.42,-.8,4.5)+this.kick*1.3+this.dk*5+this.kdS*2.5+2.8*this.slipView;this.rl+=(cl(this.gy*SW.r,-.06,.06)-this.rl)*Math.min(1,dt*3);this.roll=this.rl+settle*.026+nz(this.time*.7,5)*A*.5;}
   else{const E=EYE[c.sp.id],b=cv.body,mw=b.matrixWorld;const hood=m==='hood',e=mw.elements,w=(x,y,z,k)=>({x:e[0]*x+e[4]*y+e[8]*z+e[12]*k,y:e[1]*x+e[5]*y+e[9]*z+e[13]*k,z:e[2]*x+e[6]*y+e[10]*z+e[14]*k});
    // the seat. A driver braces himself: his head gives a little to the pedals and the bends, it is not thrown about
    const lean=hood?0:sm(0,1,o.lean||0);const roadBuzz=sm(16,48,sp);
-   const bob=nz(this.time*.8,9)*(.0016+.0026*roadBuzz)*Math.min(1,sp/25)+this.shake*.012*nz(this.time,4);const p=w(hood?cv.geo.cab[0]+.16:E[0]+FP.x-cl(this.gx*.0036,-.044,.034)-this.kick*.012,(hood?cv.geo.cab[1]+.235:E[1]+FP.y)+bob-.010*lean-.012*sm(3,11,-this.gx),hood?0:SEAT+FP.z-.045*lean-cl(this.gy*.0012,-.018,.018),1);
+   const bob=nz(this.time*.8,9)*(.0016+.0026*roadBuzz)*Math.min(1,sp/25)+this.shake*.012*nz(this.time,4);const p=w(hood?cv.geo.cab[0]+.16:E[0]+FP.x-cl(this.gx*.0048,-.056,.034)-this.kick*.012,(hood?cv.geo.cab[1]+.235:E[1]+FP.y)+bob-.010*lean-.012*sm(3,11,-this.gx),hood?0:SEAT+FP.z-.045*lean-cl(this.gy*.0012,-.018,.018),1);
    // the eyes. They hold still in the world while the nose swings under them, and look between the way the car goes and the way it points: into the bend.
    // As long as the tail is out they only ever move on round the bend, never back to the outside of it
    this.dk*=Math.exp(-dt*3.4);this.kdS+=((c.kd||0)-this.kdS)*Math.min(1,dt*6);const nose=-c.beta*vk,ss=nose>.09?1:nose<-.09?-1:0;const lim=hood?.42:.50;
    // Look farther toward the exit during opposite lock, then settle.
    const counter=sm(.08,.38,Math.abs(nose))*sm(7,20,sp);
    const exit=cl(wrap(T.th_(c.s+cl(sp*.57,5,24))-T.th_(c.s)),-.34,.34);
-   const want=psi+cl(exit*counter*.24-nose*(FP.go+.115*counter)+cl((c.rw??c.r)*(hood?.02:.035),-.05,.05)*(1-this.kdS)+cl(ka*1.0,-.035,.035),-lim,lim);if(this.yaw===null){this.yaw=this.ph=want;this.yv=this.wv=0;}this.wv+=(cl(wrap(want-this.ph)/Math.max(dt,.004),-3,3)-this.wv)*Math.min(1,dt*FP.ff);this.ph=want;
+   const apex=hood?0:exit*vk*.23*(1-counter);
+   const want=psi+cl(apex+exit*counter*.24-nose*(FP.go+(hood?.115:.29)*counter)+cl((c.rw??c.r)*(hood?.02:.035),-.05,.05)*(1-this.kdS)+cl(ka*1.0,-.035,.035),-lim,lim);if(this.yaw===null){this.yaw=this.ph=want;this.yv=this.wv=0;}this.wv+=(cl(wrap(want-this.ph)/Math.max(dt,.004),-3,3)-this.wv)*Math.min(1,dt*FP.ff);this.ph=want;
    const om=mix(26,FP.w,this.kdS),er=wrap(want-this.yaw);this.yv+=(er*om*om-(this.yv-this.wv)*2*om)*Math.min(dt,.02);if(ss&&this.kdS>.25&&this.yv*ss<0&&wrap(psi-this.yaw)*ss>-.12)this.yv*=Math.max(0,1-dt*30);this.yaw=wrap(this.yaw+this.yv*Math.min(dt,.05));
    this.look=cl(wrap(this.yaw-psi),-.62,.62);this.yaw=wrap(psi+this.look);const lk=this.look+(o.lookBack?Math.PI:0);
    // the dive under the brakes moves the dashboard, not the road
-   const dy=Math.atan(T.at(T.g,c.s))-c.pit;this.dv=(this.dv||0)+(cl(dy,-.09,.09)-(this.dv||0))*Math.min(1,dt*12);const lp=(hood?-.055:FP.lp)+this.dv*FP.st;
+   const dy=Math.atan(T.at(T.g,c.s))-c.pit;this.dv=(this.dv||0)+(cl(dy,-.09,.09)-(this.dv||0))*Math.min(1,dt*12);const lp=(hood?-.055:FP.lp-.016*sm(2,12,-this.gx))+this.dv*FP.st;
    const f=w(Math.cos(lk+(hood?0:FP.yw)),lp,Math.sin(lk+(hood?0:FP.yw)),0);Object.assign(this.p,p);this.q.x=p.x+f.x*10;this.q.y=p.y+f.y*10;this.q.z=p.z+f.z*10;
    // the lens lets go of speed slowly, as it does behind the car: a touch of the brake is no wall
    if(this.vs===null)this.vs=sp;this.vs+=(sp-this.vs)*Math.min(1,dt*(sp<this.vs?1.5:5));this.fov=(hood?62:FP.f0)+(hood?20:FP.f1)*Math.pow(cl(this.vs/50,0,1.05),1.15)+cl(this.gx*.25,-.4,2.5)+this.kick*.8+this.dk*2.5+2.1*this.slipView;
-   this.rl+=(-c.rol*.40-cl(this.gy*.0012,-.02,.02)-this.rl)*Math.min(1,dt*6);this.roll=this.rl+.022*lean;if(!hood)this.dof=[0,6];}
+   this.rl+=(-c.rol*.40-cl(this.gy*.0012,-.02,.02)-this.rl)*Math.min(1,dt*6);this.roll=this.rl+.022*lean+settle*.021;if(!hood)this.dof=[0,6];}
   return this;}
  /** the driver turns his head: yaw to the right, pitch up */
  head(c,cv,yaw,pit,fov,dof){const E=EYE[c.sp.id],e=cv.body.matrixWorld.elements;const w=(x,y,z,k)=>({x:e[0]*x+e[4]*y+e[8]*z+e[12]*k,y:e[1]*x+e[5]*y+e[9]*z+e[13]*k,z:e[2]*x+e[6]*y+e[10]*z+e[14]*k});const n=nz(this.time*.22,3)*.004;const p=w(E[0]+.05*Math.max(0,-Math.sin(pit)),E[1]+n*.5-.03*Math.max(0,-Math.sin(pit)),SEAT+.05*Math.sin(yaw),1),k=Math.cos(pit),f=w(Math.cos(yaw+n)*k,Math.sin(pit+n),Math.sin(yaw+n)*k,0);Object.assign(this.p,p);this.q.x=p.x+f.x*10;this.q.y=p.y+f.y*10;this.q.z=p.z+f.z*10;this.fov=fov;this.roll=Math.sin(yaw)*.02;this.dof=dof||[0,6];return this;}

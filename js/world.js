@@ -88,6 +88,15 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
    }else if(radius<.34){
     metal=.024+.025*step(0.,cos(d*78.)*cos(s*78.))+.046*step(.285,radius);
    }
+   // The shallow depressions use the same tyre coordinates as sim.js.
+   if(metal<0.&&ad<hw-.39){
+    float lane=mix(-1.42,1.42,mod(floor(s/83.),2.));
+    vec2 basin=vec2((d-lane)/.54,(mod(s,83.)-40.8)/.8);
+    float radius2=dot(basin,basin)+.31*(n3-.5);
+    float worn=fade*(1.-smoothstep(.38,1.,radius2));
+    a*=1.-worn*(.36+.19*basin.y);
+    ro=mix(ro,.74,worn);
+   }
    if(metal>=0.){
     a=mix(a,metal*vec3(.91,1.,1.08),fade);
     ro=mix(ro,.29,fade);
@@ -109,7 +118,10 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
   vec3 V=normalize(cameraPosition-vW);vec3 l2=texture(uLM2,vL).rgb;float ao=texture(uLMa,vL).r,sn=dap(texture(uLMs,vL).r,vW,vZ);float cs=carShadow(vW);float bl=carAO(vW);
   // dry, coarse tarmac: it never shows a picture of what is above it. Only looking far along it, a faint broad sheen of the sky
   float level=uWeather.x>0.?waterLevel(s,uWeather.y):0.;
-  float slick=level*(1.-lay)*(.55+.45*smoothstep(.18,.84,n2));
+  // Baked sun occlusion and canopy AO protect the thin surface film.
+  // Standing water still shares its depth with the tyre simulation.
+  float shadeFilm=(1.-smoothstep(.32,.87,sn*ao))*level*(1.-level);
+  float slick=(level+.82*shadeFilm)*(1.-lay)*(.55+.45*smoothstep(.18,.84,n2));
   float pool=0.,glimmer=1.;
   if(s>uTk.x&&s<uTk.y)slick=0.;
   if(slick>0.){

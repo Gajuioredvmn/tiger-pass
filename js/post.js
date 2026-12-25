@@ -303,7 +303,7 @@ export class Post{
     if(s0.a<0.)v=vec2(0.);
     else{
       float edge=smoothstep(.14,.49,max(abs(cc.x),abs(cc.y)*.80));
-      v*=mix(.78,1.06,edge);
+      v*=mix(.78,1.06,edge)*mix(1.,mix(.18,1.30,edge),inside*smoothstep(16.,40.,weather.z));
     }
     float vl=length(v*vec2(asp,1.));float limit=.075;if(vl>limit)v*=limit/vl;
     float co=dof.x*clamp((z-dof.y)/max(z,.3),-1.,1.);if(s0.a<0.&&dof.w<.5)co*=.0+abs(co)/(abs(co)+.0001);float ab=abs(co);
@@ -345,7 +345,7 @@ export class Post{
       float band=sin(wp.x*.031+weather.y*.31)+.56*sin(wp.z*.048-weather.y*.27);
       float lowFog=weather.x*smoothstep(48.,145.,z)*(1.-smoothstep(13.,58.,abs(wp.y-cam.y-18.)));
       c=mix(c,cloud,.36*lowFog*smoothstep(-.62,.94,band));
-      c=mix(c,cloud,veil*(.55-.28*inside));
+      c=mix(c,cloud,veil*(.55-.28*inside+.32*weather.x*smoothstep(68.,195.,z)));
       vec2 rain=u*vec2(161.*asp,23.);
       rain.x+=rain.y*(.61-clamp(weather.z/39.,0.,1.)*(u.x-.5)*4.);
       rain.y+=weather.y*26.+hs(vec2(floor(rain.x),13.))*16.;

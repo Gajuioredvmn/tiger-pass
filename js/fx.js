@@ -1,5 +1,5 @@
 // Moving effects: tyre smoke, sparks, skid marks, kicked-up leaves, exhaust flames, tail-light streaks, beam haze
-import {waterLevel,puddle} from './weather.js';
+import {waterLevel,puddle,crosswind} from './weather.js';
 import * as T from '../lib/three.module.min.js';
 import {VCOM,FCOM} from './glsl.js';
 const rnd=()=>Math.random();const P2=(m)=>{m.blending=T.CustomBlending;m.blendEquation=T.AddEquation;m.blendSrcAlpha=T.ZeroFactor;m.blendDstAlpha=T.OneFactor;m.transparent=true;m.depthWrite=false;return m;};
@@ -116,7 +116,8 @@ export class FX{
   const yaw=c.r||0;
   const force=-(c.ay||yaw*c.spd)*.32-(c.beta||0)*5;
   this.side[i]+=(Math.max(-6,Math.min(6,force))-this.side[i])*(1-Math.exp(-dt*6));
-  const side=this.side[i]+4.8*Math.sin(c.beta||0)*Math.min(1,c.spd/24),rush=Math.min(1,Math.max(0,(c.spd-6)/25));
+  const gust=weather?crosswind(c.s,weather.y):0;
+  const side=gust+this.side[i]+4.8*Math.sin(c.beta||0)*Math.min(1,c.spd/24),rush=Math.min(1,Math.max(0,(c.spd-6)/25));
   for(let k=0;k<4;k++){const w=c.w[k];const wx=k<2?g.ax:-g.ax,wz=(k&1?1:-1)*g.tr/2;const x=c.x+cs*wx-sn*wz,z=c.z+sn*wx+cs*wz,y=w.yr??c.y-.45;const id=i*4+k;const S=this.skid[id];
    // smoke
    const sl=w.skid||0;
@@ -143,7 +144,7 @@ export class FX{
       const age=--this.sprayPhase[id]/rate;
       const fan=rnd(),lateral=.62*side+sg*(1.25+1.65*rush+pool*(2.+6.*fan)+Math.abs(side)*fan*.56+rnd());
       const speed=.24+.15*rnd();
-      const rise=(rear?1.4:.74)*(.52+rnd()*.75)*rush+pool*(3.6-2.4*fan);
+      const rise=(rear?1.4:.74)*(.52+rnd()*.75)*rush+pool*(2.8+1.9*rush-2.4*fan);
       const strength=(rear?.255:.119)*intensity*(1.+pool*.85);
       this.mist.put({
        aP:[x-c.vx*age,y+.10,z-c.vz*age,strength],
@@ -283,12 +284,12 @@ export function makeWipers(){
 // projected area. A small spatial grid limits contact tests to neighbours.
 // Track-space separation stays continuous around bends. Only loaded tyres
 // outside the tunnel feed the wake. Intensity is independent of rainfall.
-export function tyreWake(driver,lead,tunnel,pool=0){
+export function tyreWake(driver,lead,tunnel,pool=0,wind=0){
  if(!lead||lead.spd<=6||(tunnel&&lead.s>=tunnel[0]&&lead.s<=tunnel[1]))return 0;
  const gap=lead.s-driver.s;
  if(gap<2||gap>=37)return 0;
  const width=1.85+.057*gap;
- const offset=Math.abs(lead.d-driver.d)/width;
+ const offset=Math.abs(lead.d-driver.d+wind*Math.min(.58,gap/((driver.spd||0)+12))*.52)/width;
  if(offset>=1)return 0;
  let contact=0;
  for(const wheel of lead.w)if(wheel.Fz>150)contact+=.25;
