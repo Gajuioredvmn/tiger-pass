@@ -170,7 +170,7 @@ export class Game{
    glass.update(d,rain,speed,U.plume.value,-((driver.ay||yaw*speed)/11+(driver.beta||0)*1.3),braking,eye===2,lead?cl((lead.d-driver.d)*.66,-1,1):0);
   }else if(glass.rate||glass.load[255]){
    glass.beads.spray(0,0,0);glass.beads.drops.length=0;glass.beads.pixels.fill(0);glass.beads.map.needsUpdate=true;
-   glass.load.fill(0);glass.age.fill(0);glass.rate=glass.cycle=glass.flow=0;
+   glass.load.fill(0);glass.age.fill(0);glass.wash.fill(0);glass.rate=glass.cycle=glass.flow=0;
   }
   const hit=glass.beads.hit;
   U.sprayHit.value.set(hit?.pan||0,hit?.power||0,hit?.age??1);

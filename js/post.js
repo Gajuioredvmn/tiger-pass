@@ -100,7 +100,7 @@ export class Post{
     vec2 uv=vec2(q.x,h*.786);
     float phase=fract(motor.x);
     float angle=wiper.x+wiper.z;
-    vec2 water=texelFetch(waterMap,ivec2(255,0),0).rg;
+    vec3 water=texelFetch(waterMap,ivec2(255,0),0).rgb;
     float tracks=0.,bank=0.,sinceBlade=3.,wiped=0.,shadow=0.,fling=0.,trace=0.;
     for(int i=0;i<2;i++){
      vec2 r=uv-vec2(${WIPE.x}+${WIPE.gap}*float(i),${WIPE.y});
@@ -108,7 +108,7 @@ export class Post{
      float reach=step(${WIPE.heel},len)*step(len,${WIPE.tip});
      if(reach>.5&&a>=.055&&a<=${WIPE.up}){
       float arc=(a-.055)/(${WIPE.up}-.055);
-      vec2 local=texture(waterMap,vec2((arc*254.+.5)/256.,.5)).rg;
+      vec3 local=texture(waterMap,vec2((arc*254.+.5)/256.,.5)).rgb;
       if(local.g<=water.g){
        // Minute nicks in the rubber leave narrow, concentric traces.
        tracks=smoothstep(.72,.98,sin(len*461.+2.*sin(len*147.))*sin(len*95.));
@@ -152,7 +152,12 @@ export class Post{
     vec2 waves=drift*vec2(66.,30.);
     vec2 bend=sin(waves+1.9*sin(waves.yx*.72)+sin(waves*2.73));
     float film=smoothstep(.17,.90,water.r)*smoothstep(.28,.69,sinceBlade);
+    // A broad wave travels up the pane from the road. Its stored coverage
+    // is zero on the freshly swept side of each blade, even mid-burst.
+    float front=smoothstep(.15,.35,sinceBlade-.085*h+.027*bend.x);
+    float wash=water.b*front*(1.-.44*smoothstep(.64,1.,h));
     float sheet=mix(.22,.77,periphery)*film*(.30+.60*smoothstep(-.67,.83,bend.x+bend.y)+.10*cap.b);
+    sheet=max(sheet,wash*(.87+.13*bend.y));
     // Thin rivulets join a continuous refractive film. Spread the light
     // across neighbouring pixels only on the uncleared part of the glass.
     if(sheet>.015){
@@ -163,6 +168,15 @@ export class Post{
      vec3 glow=texture(tB,lensUV+.017*bend).rgb;
      vec3 scattered=through*.86+vec3(.017,.024,.031)+min(glow,vec3(1.3))*weather.w*.85;
      c=mix(c,scattered,min(.97,sheet*1.08));
+    }
+    if(wash>.01){
+     // Scatter headlight glare through moving fine spray, retaining the
+     // road silhouette below the translucent water.
+     vec3 mist=texture(caps,drift*vec2(2.52,3.17)+.24*bend*.009).rgb;
+     float flecks=smoothstep(.025,.27,mist.b);
+     float scatter=.26+.085*bend.x+.06*bend.y+.24*flecks;
+     vec3 sheen=vec3(.63,.78,.91)*scatter+min(texture(tB,u).rgb,vec3(1.))*.41;
+     c=mix(c,c*.51+sheen,wash);
     }
     float wall=plume*weather.x*(1.-smoothstep(.27,.82,h));
     c=mix(c,vec3(.26,.30,.34),wall*(.11+.47*sheet));
@@ -204,7 +218,9 @@ export class Post{
     float refill=smoothstep(.09,.44,sinceBlade);
     vec3 glassDelta=(c-road)*refill+fling*.52;
     vec3 focused=road+.39*min(glassDelta,limit);
-    return mix(focused,road+.99*glassDelta,periphery)*(1.-.37*shadow);
+    // Lift the normal centre attenuation only in a close tyre wake.
+    vec3 result=mix(focused,road+.99*glassDelta,periphery);
+    return mix(result,road+.83*glassDelta,wash)*(1.-.37*shadow);
    }
    vec3 agx(vec3 c){const mat3 A=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104);const mat3 B=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116);
     c=A*c;c=clamp(log2(max(c,1e-10)),-12.47393,4.026069);c=(c+12.47393)/16.5;vec3 x=c,x2=x*x,x4=x2*x2;c=15.5*x4*x2-40.14*x4*x+31.96*x4-6.868*x2*x+.4298*x2+.1191*x-.00232;return B*c;}

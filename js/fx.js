@@ -393,6 +393,9 @@ export class Windshield{
   this.crossings=Float64Array.from({length:256},(_,i)=>Math.acos(1-2*Math.min(i/254,1))/(Math.PI*2));
   this.load=new Float32Array(256);
   this.age=new Float32Array(256);
+  // Blue stores tyre spray independently of the ordinary rain channel,
+  // which is often saturated at both short and long following distances.
+  this.wash=new Float32Array(256);
   this.cycle=0;this.rate=0;this.dryTime=0;this.flow=0;
  }
  update(dt,rain,speed,plume,lateral,brake=0,inside=true,bias=0){
@@ -408,18 +411,35 @@ export class Windshield{
   }
   this.flow+=dt*Math.max(-1,Math.min(1,lateral))*.058;
   const deposit=rain*(1.05+Math.min(speed/40,1)*.95+plume*3.7);
+  const pressure=Math.max(0,Math.min(1,(plume-.13)/.67));
+  const incoming=pressure*pressure*(3-2*pressure)*rain;
+  const response=1-Math.exp(-12*dt);
+  const secondsPerCycle=dt/(this.cycle-prev||1);
   for(let i=0;i<256;i++){
    const pass=this.crossings[i];
    // Compare absolute crossings, including a turnaround between frames.
    const crossed=i<255&&this.cycle>prev&&(
     Math.floor(this.cycle-pass)>Math.floor(prev-pass)||
     Math.floor(this.cycle+pass)>Math.floor(prev+pass));
-   if(crossed){this.load[i]=0;this.age[i]=0;}
+   if(crossed){
+    // Count the part of a slow frame already spent behind the blade.
+    const up=this.cycle-pass,back=this.cycle+pass;
+    this.age[i]=Math.min(up-Math.floor(up),back-Math.floor(back))*secondsPerCycle;
+    this.load[i]=0;this.wash[i]=0;
+   }
    else {
     this.age[i]+=dt;
+    // The rubber leaves a clean strip before another sheet can build.
+    if(this.age[i]>.15){
+     const old=this.wash[i];
+     const elapsed=this.age[i]-.15;
+     const rate=elapsed>=dt?response:1-Math.exp(-12*elapsed);
+     this.wash[i]=incoming>old?old+(incoming-old)*rate:Math.max(incoming,old-dt*1.45);
+    }
     this.load[i]=Math.min(1.5,Math.max(0,this.load[i]+dt*(deposit-(rain?0:.46))));
    }
    this.data[4*i]=Math.round(Math.min(1,this.load[i])*255);
+   this.data[4*i+2]=Math.round(this.wash[i]*255);
    this.data[4*i+1]=Math.min(255,Math.round(this.age[i]*128));
   }
   this.elapsed+=dt;

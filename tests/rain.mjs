@@ -205,3 +205,32 @@ splat.glassStrike({...packet,age:.4})
 assert.equal(attacks.length,2)
 splat.glassStrike({...packet})
 assert.equal(attacks.length,4)
+
+// A saturated rain map must not erase the difference between 8 m and 30 m.
+// Compare at the same stroke position, then follow the blade across the pane.
+for(const hz of [15,30,60,120]){
+ const run=(gap)=>{
+  const glass=new Windshield(),wake=strength({s:gap})
+  glass.load.fill(1)
+  glass.age.fill(1)
+  const advance=phase=>{
+   while(glass.cycle<phase-1e-6)
+    glass.update(Math.min(1/hz,(phase-glass.cycle)/(glass.rate||1.1)),1,34,wake,0,0,false)
+  }
+  advance(3.11)
+  return {glass,advance}
+ }
+ const far=run(30).glass,{glass,advance}=run(8)
+ const blue=127*4+2
+ assert.equal(far.data[blue],0)
+ assert.ok(glass.data[blue]>220)
+ advance(3.29)
+ assert.equal(glass.data[blue],0)
+ assert.ok(glass.data[240*4+2]>200)
+ advance(3.44)
+ assert.equal(glass.data[240*4+2],0)
+ advance(3.68)
+ assert.ok(glass.data[blue]>220)
+ for(let j=0;j<hz;j++)glass.update(1/hz,1,34,0,0,0,false)
+ assert.ok(glass.wash.every(v=>v===0))
+}
