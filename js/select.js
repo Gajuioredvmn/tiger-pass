@@ -135,12 +135,12 @@ export class Select{
   const bk=k==='tiger'?S.mode:k+'.'+S.mode,r=S.best[bk];this.$('.slab .best').innerHTML=t.soon?'前方施工，鋪好就開放':r?`最佳紀錄 <b>${fmt(r)}</b>`:'還沒有紀錄，第一趟由你來跑';
   const sl=this.$('.slab');sl.classList.remove('in');void sl.offsetWidth;sl.classList.add('in');this.rb.set(k,t.ac);this.f_hours();this.photo();}
  f_hours(){const S=this.S,h=this.$('.hours');h.innerHTML='';this.hours().forEach(k=>{const b=H(`<button class="${k===S.tod?'on':''}"><svg viewBox="0 0 40 40">${SUN[k]||SUN.day}</svg><span>${this.hour(k)[0]}</span></button>`);b.addEventListener('click',()=>this.setHour(k));h.append(b);});
-  const rain=H(`<button class="${S.rain?'on':''}" aria-pressed="${!!S.rain}" aria-label="雨天"><svg viewBox="0 0 40 40"><path d="M10 24a7 7 0 1 1 2-14 10 10 0 0 1 19 4 5 5 0 0 1 0 10Z M13 29l-3 6m12-6-3 6m12-6-3 6"/></svg><span>${S.rain?'雨天':'下雨'}</span></button>`);
-  rain.addEventListener('click',()=>{S.rain=!S.rain;this.f_hours();this.cb.save();});
+  const rain=H(`<button class="${S.rain?'on':''}" aria-pressed="${!!S.rain}" aria-label="${S.tod==='snow'?'下雪':'下雨'}"><svg viewBox="0 0 40 40"><path d="M10 24a7 7 0 1 1 2-14 10 10 0 0 1 19 4 5 5 0 0 1 0 10Z M13 29l-3 6m12-6-3 6m12-6-3 6"/></svg><span>${S.tod==='snow'?'下雪':'下雨'}</span></button>`);
+  rain.addEventListener('click',()=>{S.rain=!S.rain;this.o.play('tok',{v:.17,r:.9});this.f_hours();this.photo();this.cb.save();});
   h.append(rain);
  }
  setHour(k){if(k===this.S.tod)return;this.S.tod=k;this.o.play('tok',{v:.17,r:1.15});this.f_hours();this.photo();}
- photo(){const u=`data/sel/${this.pick}_${TRACKS[this.pick].soon?'t':this.S.tod}.webp`;if(u===this.bgk)return;this.bgk=u;const L=this.$('.bg').children,a=L[this.bi=this.bi?0:1],b=L[this.bi?0:1];const im=new Image();const put=()=>{if(this.bgk!==u)return;a.style.backgroundImage=`url(${u})`;a.className='on';b.className='';};im.onload=put;im.onerror=put;im.src=u;}
+ photo(){const u=`data/sel/${this.pick}_${TRACKS[this.pick].soon?'t':this.S.tod+(this.S.rain?'_r':'')}.webp`;if(u===this.bgk)return;this.bgk=u;const L=this.$('.bg').children,a=L[this.bi=this.bi?0:1],b=L[this.bi?0:1];const im=new Image();const put=()=>{if(this.bgk!==u)return;a.style.backgroundImage=`url(${u})`;a.className='on';b.className='';};im.onload=put;im.onerror=put;im.src=u;}
  // ---- 2 the car ----
  // the cars stand on a shelf like die-cast models; the one you take gets its number plate
  f_car(){const S=this.S,pl=this.$('.shelf');pl.innerHTML='';Object.values(CARS).forEach((c,i)=>{const n=c.name.split(' ')[0],b=H(`<button data-k="${c.id}" aria-label="${n}" style="--i:${i}"><i style="background-image:url(data/sel/car_${c.id}.webp)"></i><span>${n}<b>${PLATE[c.id]}</b></span></button>`);b.addEventListener('click',()=>this.setCar(c.id));pl.append(b);});
@@ -191,5 +191,5 @@ export class Select{
   a.classList.remove('in');void a.offsetWidth;a.classList.add('in');q('.q').textContent=R.start;q('.who').textContent=R.who;q('.how').textContent=R.how;q('.lv').innerHTML='<span>難纏</span>'+RIVALS.map((_,k)=>`<i class="${k<=i?'on':''}" style="--n:${k}">${TYRE}</i>`).join('');q('.ty').innerHTML=`<span>你贏過${ta}</span>`+tally(S.wins[i],ta);
   this.goTxt();this.total();}
  total(){const S=this.S;
-  const t=TRACKS[S.track];this.$('.sum').innerHTML=`${shield(t.sh)}<div><b>${t.n}</b>${this.hour(S.tod,S.track)[0]}${S.rain?'雨天':''}・${CARS[S.car].name.split(' ')[0]}・${MODEN[S.mode][0]}</div>`;}
+  const t=TRACKS[S.track];this.$('.sum').innerHTML=`${shield(t.sh)}<div><b>${t.n}</b>${this.hour(S.tod,S.track)[0]}${S.rain?S.tod==='snow'?'・下雪':'・下雨':''}・${CARS[S.car].name.split(' ')[0]}・${MODEN[S.mode][0]}</div>`;}
 }

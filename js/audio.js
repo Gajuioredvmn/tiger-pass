@@ -88,7 +88,7 @@ export class Sound{
    set(e.filter.frequency,building?5400:rock?3600:rail?2850:1300,.12);
    set(e.gain.gain,(1-tin)*(inside?.46:1)*(building?.145:rock?.12:rail?.062:.038)/(1+.066*range),.095);
   }
-  if(this.am){const l=(o.air||0)*(inside?.4:1),q=o.tod;if(this.am.day)set(this.am.day.gain,l*(q==='day'?1:q==='dusk'?.4:0),.5);if(this.am.night)set(this.am.night.gain,l*(q==='night'?1:q==='dusk'?.55:0)*(o.place==='wind'?.25:1),.5);const wood=o.place==='wood',bd=wood?'wind':o.place,hu=1-.65*(o.hush||0);if(wood){/* birds in the forest; the cloud swallows them */if(this.am.day)set(this.am.day.gain,l*1.2*hu*(q==='day'||q==='fog'?1:q==='dusk'?1.15:0),.5);}if(bd)this.bed(bd);for(const k of['sea','wind']){const g=this.am[k];if(g)set(g.gain,bd!==k?0:wood?(l*.55+(o.mute?0:.010)*(inside?.3:1)):k==='sea'?(l*1.15+(o.mute?0:.045)*(inside?.35:1))*cl(1.28-cam.p.y/185,.42,1.2)*(1-.75*tin):l*1.25+(o.mute?0:.018)*(inside?.3:1),.5);}}
+  if(this.am){const l=(o.air||0)*(inside?.4:1),q=o.tod,dry=o.wet?.16:1;/* birds and crickets sit out the rain */if(this.am.day)set(this.am.day.gain,l*dry*(q==='day'?1:q==='dusk'?.4:0),.5);if(this.am.night)set(this.am.night.gain,l*dry*(q==='night'?1:q==='dusk'?.55:0)*(o.place==='wind'?.25:1),.5);const wood=o.place==='wood',bd=wood?'wind':o.place,hu=(1-.65*(o.hush||0))*dry;if(wood){/* birds in the forest; the cloud swallows them */if(this.am.day)set(this.am.day.gain,l*1.2*hu*(q==='day'||q==='fog'?1:q==='dusk'?1.15:0),.5);}if(bd)this.bed(bd);for(const k of['sea','wind']){const g=this.am[k];if(g)set(g.gain,bd!==k?0:wood?(l*.55+(o.mute?0:.010)*(inside?.3:1)):k==='sea'?(l*1.15+(o.mute?0:.045)*(inside?.35:1))*cl(1.28-cam.p.y/185,.42,1.2)*(1-.75*tin):l*1.25+(o.mute?0:.018)*(inside?.3:1),.5);}}
   if(o.train||this.rl)this.rail(o.train,cam,rx,rz,inside,!!o.mute||!o.train,o.horn,set);
   // barrier grinding
   const s=a.scr||0;this.scr-=dt;if(s>.15&&this.scr<=0){this.scr=.12+Math.random()*.1;this.play(['scrape1','scrape3','scrape6'][(Math.random()*3)|0],{v:.35*s,r:.8+.5*Math.random()+a.spd*.006});}}
@@ -137,7 +137,7 @@ export class Sound{
  }
  rainSound(game,active){
   const U=game.v.post.U,weather=U.weather.value;
-  const wet=active?weather.x:0,inside=U.inside.value>.5;
+  const wet=active?weather.x*(U.fell?.value.z?.10:1):0,inside=U.inside.value>.5;/* snow falls without a sound */
   const pavement=active?(U.roadWet?.value??wet):0;
   if(!wet&&!pavement&&!this.rainMix)return;
   const c=this.ctx,now=c.currentTime;

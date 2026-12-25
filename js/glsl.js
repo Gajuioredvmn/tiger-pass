@@ -14,7 +14,7 @@ uniform vec3 cameraPosition;uniform mat4 viewMatrix;
 uniform float uRain;uniform vec3 uSunDir,uSunCol,uSH[9];uniform vec4 uRange,uLmSel,uTk,uTs;/* road: tunnel from, to, 1/length of the parameter strip, 1/height of the light atlas; start, finish, tea */uniform vec3 uLampK;uniform float uNight,uTime,uEmis,uWetK;
 // street lamps follow the hour, tunnel lamps never go out
 vec3 lampK(float s){return max(uLampK,vec3(8.1)*(smoothstep(uTk.x,uTk.x+13.,s)*(1.-smoothstep(uTk.y-13.,uTk.y,s))));}
-uniform float uSnow;uniform vec4 uFog;uniform vec3 uFogA,uFogB,uFogS;uniform vec4 uSea;uniform vec3 uSeaA,uSeaS;uniform sampler2D uSeaT;
+uniform float uSnow,uCast;/* uCast: the sky is shut, it rains today */uniform vec4 uFog;uniform vec3 uFogA,uFogB,uFogS;uniform vec4 uSea;uniform vec3 uSeaA,uSeaS;uniform sampler2D uSeaT;
 uniform mat4 uHM[2];uniform vec4 uHP[2],uHC[2];uniform vec4 uTailP[2];uniform vec4 uTailK;uniform sampler2D uCookie;
 uniform mat4 uShM[2];uniform sampler2DShadow uShT;uniform vec4 uBlob[2],uBlobF[2],uContact[8];
 in highp vec3 vW;in highp float vZ;layout(location=0) out highp vec4 oC;
@@ -78,6 +78,10 @@ vec3 fogC(vec3 c,vec3 P){vec3 v=P-cameraPosition;float d=length(v);vec3 r=v/d;if
  float layers=smoothstep(85.,520.,d)*(.55+.45*uTs.w);
  t+=layers*valley*(.19-.126*uNight);
  t+=smoothstep(180.,1450.,d)*(.14-.09*uNight);
+ if(uCast>0.){// Rain in the mountains: rags of cloud cling to the slopes, thicker down in the valley.
+  float L=min(d,1700.),n=textureLod(uSeaT,(cameraPosition.xz+r.xz*L)/560.+P.y*.0009+uTime*vec2(.0028,.0011),log2(max(L*.0016,1.))).r;
+  t+=uCast*smoothstep(90.,460.,d)*(.04+.95*smoothstep(.48,.86,n)*mix(.45,1.2,valley));
+ }
  t=1.-exp(-t);float s=max(dot(r,uSunDir),0.);vec3 a=mix(uFogA,uFogB,sat(r.y*3.+.25));a+=uFogS*(pow(s,5.)*.35+pow(s,40.)*.8);// Narrow light shafts and cooler, less saturated mountain layers.
  float ray=pow(s,14.)*(1.-uNight)*smoothstep(8.,56.,d)*(1.-smoothstep(70.,240.,d));
  if(ray>.001)a+=uFogS*ray*.36*smoothstep(.37,.74,texture(uDap,r.xy*2.7+uTime*.002).r);

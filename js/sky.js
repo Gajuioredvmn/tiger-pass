@@ -9,13 +9,27 @@ export const TOD={
  night:{sky:'night',az:62,el:38,sun:[.62,.76,1.0],sunI:.24,shK:2.7,skyK:1.15,exp:2.3,lm:[0,0,0,1],lamp:1,night:1,emis:1,fog:[.00036,120,400,.00002],fA:[.040,.040,.056],fB:[.012,.018,.036],fS:[.03,.04,.06],sea:[445,64,.97,.030],sA:[.016,.021,.036],sS:[.050,.064,.090],shift:0,
   grade:{sat:1.08,con:1.08,lift:[.0,.002,.006],tint:[.985,1.0,1.03]},bloom:.08,wet:[.78,.40,0,0]},
 };
+// The same hours when it rains. Nothing throws a shadow, the light comes from the whole sky, the valleys fill with cloud and the lamps are on by day.
+// skyC, shT: tint of the one grey panorama and of the light that falls from it (tex/sky_rain.webp, tools: sky_rain.py)
+const WET={
+ day:{sun:[.86,.93,1.0],sunK:.05,shK:2.8,shT:[.92,.985,1.06],skyK:1,skyC:[.92,.985,1.07],exp:1.14,lamp:.55,night:.10,emis:.55,fA:[.262,.290,.320],fB:[.275,.308,.345],fS:[.02,.02,.02],sA:[.215,.240,.270],sS:[.10,.11,.12],bloom:.06,
+  grade:{sat:.95,con:1.09,lift:[.0,.001,.003],tint:[.99,1.0,1.015]}},
+ dusk:{sun:[.50,.66,1.0],sunK:.02,shK:1.45,shT:[.60,.79,1.14],skyK:.40,skyC:[.66,.84,1.20],exp:1.38,lamp:1,night:.80,emis:1,fA:[.088,.110,.148],fB:[.086,.110,.152],fS:[.20,.105,.055],sA:[.085,.105,.145],sS:[.05,.05,.06],bloom:.08,
+  grade:{sat:1.04,con:1.07,lift:[.0,.001,.006],tint:[.995,.995,1.02]}},
+ night:{sun:[.62,.76,1.0],sunK:.10,shK:.20,shT:[.46,.60,1.0],skyK:.115,skyC:[.52,.64,.94],exp:2.5,lamp:1,night:1,emis:1,fA:[.027,.033,.047],fB:[.016,.021,.034],fS:[.0,.0,.0],sA:[.012,.016,.026],sS:[.012,.015,.022],bloom:.09,
+  grade:{sat:1.06,con:1.07,lift:[.0,.002,.006],tint:[.99,1.0,1.025]}},
+ /* white ground under a white sky: it snows */
+ snow:{sun:[.90,.95,1.0],sunK:.05,shK:3.5,shT:[.94,.985,1.05],skyK:1.45,skyC:[.95,.985,1.05],exp:.94,lamp:.55,night:.10,emis:.55,fA:[.43,.46,.50],fB:[.43,.47,.52],fS:[.02,.02,.02],sA:[.42,.45,.49],sS:[.10,.11,.12],bloom:.06,
+  grade:{sat:.95,con:1.08,lift:[.0,.001,.003],tint:[.99,1.0,1.015]}}};
+/** p: an hour with everything filled in */
+export function wet(p){const w=WET[p.snow?'snow':p.sky],f=p.fog,o={...p,...w,hour:p.sky,sky:'rain',sunI:p.sunI*w.sunK,air:1,haze:15,moon:0,gal:0,shift:0,shaft:0,fog:[f[0]*1.6+.00006,f[1],f[2],f[3]+.00022]};if(p.lay)o.layC=w.fB.map(x=>x*1.04);return o;}
 export const dirOf=(az,el)=>{const a=az*Math.PI/180,e=el*Math.PI/180;return new T.Vector3(Math.cos(e)*Math.cos(a),Math.sin(e),Math.cos(e)*Math.sin(a));};
 export function makeSky(sh){
- const g=new T.SphereGeometry(1,48,32);const U=Object.assign({},sh,{uSkyT:{value:null},uSkyR:{value:0},uSkyK:{value:1},uShift:{value:0},uStar:{value:0},uGal:{value:0},uHaze:{value:0},uMoon:{value:0},uDisc:{value:new T.Vector4(1,1,1,1)}});
+ const g=new T.SphereGeometry(1,48,32);const U=Object.assign({},sh,{uSkyT:{value:null},uSkyR:{value:0},uSkyC:{value:new T.Vector3(1,1,1)},uDeck:{value:1},uSkyK:{value:1},uShift:{value:0},uStar:{value:0},uGal:{value:0},uHaze:{value:0},uMoon:{value:0},uDisc:{value:new T.Vector4(1,1,1,1)}});
  const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,side:T.BackSide,depthWrite:false,depthTest:true,vertexShader:VCOM+`in vec3 position;out vec3 vD;void main(){vD=position;vW=cameraPosition+position*1000.;vZ=6000.;vec4 v=viewMatrix*vec4(vW,1.);gl_Position=(projectionMatrix*v).xyww;}`,
- fragmentShader:FCOM+`uniform sampler2D uSkyT;uniform float uSkyR,uSkyK,uShift,uStar,uGal,uHaze,uMoon;uniform vec4 uDisc;in vec3 vD;
- void main(){vec3 d=normalize(vD);float el=asin(clamp(d.y,-1.,1.))*180./PI-uShift;float az=atan(d.z,d.x)/(2.*PI);vec2 uv=vec2(fract(az+uSkyR),1.-clamp(el,.12,89.9)/90.);vec2 gx=vec2(dFdx(az),dFdx(uv.y)),gy=vec2(dFdy(az),dFdy(uv.y));gx.x-=floor(gx.x+.5);gy.x-=floor(gy.x+.5);
- vec3 e=textureGrad(uSkyT,vec2(uv.x,uv.y),gx,gy).rgb;{float hz=smoothstep(4.5,.3,el);if(hz>0.)e=mix(e,(textureLod(uSkyT,vec2(uv.x-.012,uv.y),5.5).rgb+textureLod(uSkyT,vec2(uv.x+.012,uv.y),5.5).rgb+textureLod(uSkyT,uv,5.).rgb)/3.,hz);}vec3 c=e/max(1.-e,vec3(.012));c*=uSkyK;
+ fragmentShader:FCOM+`uniform sampler2D uSkyT;uniform vec3 uSkyC;uniform float uSkyR,uSkyK,uShift,uStar,uGal,uHaze,uMoon,uDeck;/* uDeck: the photograph of the closed sky is here */uniform vec4 uDisc;in vec3 vD;
+ void main(){vec3 d=normalize(vD);float el=asin(clamp(d.y,-1.,1.))*180./PI-uShift;float az=atan(d.z,d.x)/(2.*PI);vec2 uv=vec2(fract(az+uSkyR+uCast*uTime*.0005),1.-clamp(el,.12,89.9)/90.);vec2 gx=vec2(dFdx(az),dFdx(uv.y)),gy=vec2(dFdy(az),dFdy(uv.y));gx.x-=floor(gx.x+.5);gy.x-=floor(gy.x+.5);
+ vec3 e=textureGrad(uSkyT,vec2(uv.x,uv.y),gx,gy).rgb;{float hz=smoothstep(4.5,.3,el);if(hz>0.)e=mix(e,(textureLod(uSkyT,vec2(uv.x-.012,uv.y),5.5).rgb+textureLod(uSkyT,vec2(uv.x+.012,uv.y),5.5).rgb+textureLod(uSkyT,uv,5.).rgb)/3.,hz);}vec3 c=e/max(1.-e,vec3(.012));c*=uSkyK*uSkyC;
  float s=dot(d,uSunDir);if(uStar>0.){/* moonlit clouds have a body, not only a bright rim */vec3 e4=textureLod(uSkyT,uv,4.2).rgb,c4=e4/max(1.-e4,vec3(.012))*uSkyK;c=mix(c,max(c,c4*1.05),.85);}
  if(uStar>0.){vec3 q=d*170.;vec3 i=floor(q);float st=0.;for(int k=0;k<2;k++){vec3 w=i+float(k)*19.;vec3 r=vec3(h21(w.xy+w.z*7.1),h21(w.yz+w.x*3.3),h21(w.zx+w.y*5.7));float t=step(.985,r.x*.5+r.y*.5+.02*0.);vec3 pp=fract(q)-(.25+.5*r);st+=smoothstep(.09,.0,length(pp))*step(.965,h21(w.xz+w.y*1.7))*(.2+pow(r.z,6.)*3.);q=q*1.7+3.;i=floor(q);}
   float cl=dot(c,vec3(.333));c+=vec3(.75,.85,1.)*st*.16*uStar*smoothstep(3.,25.,el)*smoothstep(.05,.018,cl);
@@ -23,12 +37,13 @@ export function makeSky(sh){
  else{c+=uDisc.rgb*(smoothstep(.99990,.99996,s)*uDisc.w*22.+pow(max(s,0.),1800.)*1.6+pow(max(s,0.),160.)*.16);}
  vec2 windUV=d.xz/(.19+abs(d.y))*.84+uTime*vec2(.012,.007);
  float bank=smoothstep(.43,.76,.67*vns(windUV)+.33*vns(windUV*3.));
- c=mix(c,vec3(.56,.66,.78),.21*bank*(1.-uNight)*smoothstep(.01,.18,d.y));
- if(uRain>0.){
+ c=mix(c,vec3(.56,.66,.78),.21*bank*(1.-uNight)*(1.-uCast)*smoothstep(.01,.18,d.y));
+ float shut=uCast*uDeck;c*=1.-.26*uRain*shut;
+ if(uRain+uCast>0.){
   vec2 low=windUV;
   float cloud=.62*vns(low)+.25*vns(low*3.)+.13*vns(low*8.);
   vec3 overcast=mix(vec3(.105,.134,.17),vec3(.36,.41,.45),cloud)*(1.-.91*uNight);
-  c=mix(c,overcast,smoothstep(.18,.85,uRain));
+  c=mix(c,overcast,max(smoothstep(.18,.85,uRain),uCast)*(1.-shut));
   float scud=vns(low*2.7+vec2(.025,.009)*uTime);
   c=mix(c,overcast*.62,uRain*smoothstep(.34,.78,scud)*(1.-smoothstep(.04,.34,abs(d.y))));
  }

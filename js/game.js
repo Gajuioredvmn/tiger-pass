@@ -67,7 +67,7 @@ export class Game{
  /** the friend on the other phone, if there is one (duel.js) */
  get pal(){const D=this.duel;return D&&D.on&&D.him?D:null;}
  /** (re)build both cars and the race object for the current choices */
- setup(tod){const S=this.S,D=this.pal,net=D&&D.stage==='film'?D:null;const tune=S.tune[S.car]||{};if(tod)this.v.tod(tod);this.v.setCar(0,S.car,this.cfg(S.car,tune));const rv=this.rv=D?D.him.car:S.rival;this.v.faceOf(D?null:rv);(this.rivalCut??=new RivalCut()).load(D?null:rv);let rl=D?{...D.him.look}:{...RLOOK[rv]};if(!D&&rv===S.car&&rl.paint===S.look[S.car].paint)rl.paint=(rl.paint+2)%PAINTS.length;const rt=D?D.him.tune:LEVELS[S.level].tune;this.v.setCar(1,rv,this.cfg(rv,rt,rl));this.race=new Race(this.t,this.line,{car:S.car,rival:rv,rain:!!S.rain,tune,mode:S.mode,level:D?2:S.level,rtune:D?rt:undefined,net,side:net&&!D.host?-1:1,rubber:D?0:S.rubber,asst:S.asst,auto:S.auto,seed:(Date.now()%99991)+7});for(let i=0;i<240;i++)this.race.step(DT,this.I0||(this.I0={st:0,thr:0,brk:0,hb:0}));this.race.ev.length=0;this.race.time=0;this.v.fx.clear();this.src=this.race.cars;this.cam.reset();this.v.cut=true;}
+ setup(tod){const S=this.S,D=this.pal,net=D&&D.stage==='film'?D:null;const tune=S.tune[S.car]||{};if(tod)this.v.tod(tod,S.rain);this.v.setCar(0,S.car,this.cfg(S.car,tune));const rv=this.rv=D?D.him.car:S.rival;this.v.faceOf(D?null:rv);(this.rivalCut??=new RivalCut()).load(D?null:rv);let rl=D?{...D.him.look}:{...RLOOK[rv]};if(!D&&rv===S.car&&rl.paint===S.look[S.car].paint)rl.paint=(rl.paint+2)%PAINTS.length;const rt=D?D.him.tune:LEVELS[S.level].tune;this.v.setCar(1,rv,this.cfg(rv,rt,rl));this.race=new Race(this.t,this.line,{car:S.car,rival:rv,rain:!!S.rain,tune,mode:S.mode,level:D?2:S.level,rtune:D?rt:undefined,net,side:net&&!D.host?-1:1,rubber:D?0:S.rubber,asst:S.asst,auto:S.auto,seed:(Date.now()%99991)+7});for(let i=0;i<240;i++)this.race.step(DT,this.I0||(this.I0={st:0,thr:0,brk:0,hb:0}));this.race.ev.length=0;this.race.time=0;this.v.fx.clear();this.src=this.race.cars;this.cam.reset();this.v.cut=true;}
  go(state,o={}){if(this.v.panels&&state!=='finish'&&state!=='coast')this.v.panels.clear();this.prev=this.state;this.state=state;this.stT=0;this.rivalCut?.hide();this.sc=o;this.emit('state',state,this.prev);this.v.cut=true;}
  title(){this.setup(this.S.tod);this.go('title');}
  /** drive both cars to the viewpoint once after every rebuild */
@@ -258,6 +258,7 @@ export class Game{
   const storm=(Math.max(clock,0)+3)%37;
   const wet=this.S.rain ? .32+.48*sm(0,6,storm)*(1-sm(22,34,storm))
     +.20*sm(6,10,storm)*(1-sm(16,21,storm))+.62*sm(30,32,storm)*(1-sm(33,37,storm)) : 0;
+  const snows=!!(wet&&v.P?.snow);// up on the pass it does not rain, it snows
   const tunnel=this.t.kit?.tun;
   const lead=C[1-focus],driver=C[focus]||a;
   const cover=tunnelCover(tunnel,driver.s);
@@ -281,7 +282,7 @@ export class Game{
    const carry=Math.max((tracks[base].w-1)*Math.exp(-d*1.7),v.cars[i]?.water||0,...c.w.map(w=>w.pool||0));
    tracks[base].set(c.s-1.22,c.d-1.22*Math.sin(c.beta||0),seconds,contact?1+cl(carry,0,1):0);
   }
-  v.sh.uRain.value=wet*shower(driver.s,seconds);
+  v.sh.uRain.value=wet*Math.max(.20,shower(driver.s,seconds));// between the showers it still drizzles
   U.rainAhead.value=wet*shower(driver.s+140,seconds)*(1-cover);
   U.roadWet.value=wet?waterLevel(driver.s,seconds)*(1-cover):0;
   // Accumulate travel, not elapsed time times current speed. Braking late
@@ -300,7 +301,7 @@ export class Game{
    const yaw=driver.r||0;
    const exit=tunnel?driver.s-tunnel[1]:-1;
    const gust=sm(0,3,exit)*(1-sm(4,28,exit))*sm(9,30,speed);
-   glass.update(d,rain,speed,U.plume.value,-((driver.ay||yaw*speed)/11+(driver.beta||0)*1.3),braking,eye===2,lead?cl((lead.d-driver.d)*.66,-1,1):0,U.roadWet.value,gust);
+   glass.update(d,snows?rain*.28:rain,speed,U.plume.value,-((driver.ay||yaw*speed)/11+(driver.beta||0)*1.3),braking,eye===2,lead?cl((lead.d-driver.d)*.66,-1,1):0,U.roadWet.value,gust);
   }else if(glass.rate||glass.load[255]){
    glass.beads.spray(0,0,0);glass.beads.drops.length=0;glass.beads.pixels.fill(0);glass.beads.map.needsUpdate=true;
    glass.load.fill(0);glass.age.fill(0);glass.wash.fill(0);glass.exposure=glass.rate=glass.cycle=glass.flow=0;
@@ -325,7 +326,7 @@ export class Game{
   const strike=storm-12;
   const stormId=Math.floor((seconds+3)/37);
   if(!wet||this.flashId!==stormId||strike<0)this.flashId=null;
-  if(rain>.31&&strike>=0&&strike<.22)this.flashId=stormId;
+  if(!snows&&rain>.31&&strike>=0&&strike<.22)this.flashId=stormId;
   const delay=1.35+1.62*(.5+.5*Math.sin(stormId*13+1));
   U.lightning.value=this.flashId===stormId?(Math.exp(-strike*12)+(strike>.17?.55*Math.exp(-14*(strike-.17)):0))*(1-cover):0;
   U.thunder=this.flashId===stormId&&strike>=delay&&strike<delay+.5?stormId:-1;

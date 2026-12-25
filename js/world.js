@@ -126,7 +126,7 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
   // Baked sun occlusion and canopy AO protect the thin surface film.
   // Standing water still shares its depth with the tyre simulation.
   float shadeFilm=(1.-smoothstep(.32,.87,sn*ao))*level*(1.-level);
-  float slick=(level+.82*shadeFilm)*(1.-lay)*(.55+.45*smoothstep(.18,.84,n2));
+  float slick=(max(level,.40*uCast)+.82*shadeFilm)*(1.-lay)*(.55+.45*smoothstep(.18,.84,n2));
   float pool=0.,glimmer=1.;
   if(s>uTk.x&&s<uTk.y)slick=0.;
   if(slick>0.){
@@ -155,7 +155,7 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
    glimmer=clamp(.68+.44*n3+.35*ripple*uRain,.36,1.12);
    N=normalize(mix(N,N0,pool*.67)+vec3(rings.x,0.,rings.y)*ripple*pool*uRain*.14);
   }
-  a*=1.-.32*slick-.21*pool;
+  a*=1.-.44*slick-.21*pool;
   ro=mix(mix(ro,.38+.19*aggregate,slick),.21,pool);
   float cloud=smoothstep(.32,.72,vns(vW.xz*.013+vec2(.012,.006)*uTime));
   float foliage=smoothstep(.28,1.24,sin(s*.08)+.52*sin(s*.173))*(1.-uRain);
@@ -179,8 +179,24 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
     c+=vec3(.87,.025,.008)*streak*(.18+.72*n2)*uTailK[i]*(slick*.18+pool*.53)*glimmer*bl;
    }
    // Broad highlights on damp aggregate, stronger only in pooled water.
-   c+=(.32*slick+.78*pool)*bl*glimmer*(shI(reflected)*(.048+.36*fr)*ao+
-      l2*l2*lampK(vSD.x)*(.24+.68*fr)+.64*beams(vW,N,V,a,.32)+tails(vW,N0,a)*.52);
+   // Under your feet a wet road is black, toward the horizon it turns to
+   // silver: the film takes the light of the sky, more of it the flatter you look.
+   vec3 film=shI(normalize(reflected+vec3(0.,.30,0.)))*(.03+.97*fr)*mix(.30,1.,ao);
+   c+=(.46*slick+.80*pool)*bl*glimmer*(1.-.35*wt)*film;
+   c+=(.32*slick+.78*pool)*bl*glimmer*(l2*l2*lampK(vSD.x)*(.24+.68*fr)+
+      min(.52*beams(vW,N,V,a,.36),vec3(1.5))+tails(vW,N0,a)*.52);
+   // Drops burst on the tarmac: a fine dance of specks near the lens, no two in step.
+   if(vZ<19.&&uRain>.04&&uSnow<.5){
+    float px=max(dv.x,dv.y),spark=0.;
+    for(int i=0;i<2;i++){
+     vec2 g=p*(7.3+4.4*float(i))+float(i)*vec2(3.7,9.1)+.9*vec2(n3,n2),cell=floor(g);
+     float clock=uTime*(4.1+2.7*h21(cell+3.))+17.*h21(cell),turn=floor(clock),age=fract(clock);
+     vec2 at=vec2(h21(cell+turn*.37),h21(cell*1.7+turn*.61))*.8-.4;
+     float r=(.05+.10*age)/(7.3+4.4*float(i))*1.3;
+     spark+=(1.-smoothstep(.2,1.,length(fract(g)-.5-at)/(7.3+4.4*float(i))/max(r*.5,px*.8)))*min(1.,r/(px*1.6))*(1.-age)*step(h21(cell+turn*.13),.10+.42*uRain);
+    }
+    c+=spark*(1.-smoothstep(6.,19.,vZ))*bl*(shI(vec3(0.,1.,0.))*.20+l2*l2*lampK(vSD.x)*.10+tails(vW,N0,vec3(.4)));
+   }
   }
   c+=l2*l2*lampK(vSD.x)*(a/PI*2.2+fr*.015)*bl;c+=(beams(vW,N,V,a,ro)+tails(vW,N0,a))*smoothstep(.0,.36,bl);fin(c,vW);}`});
  const strip=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,side:T.DoubleSide,vertexShader:VS,fragmentShader:FCOM+SURF+GRD+`in vec3 vN;in vec3 vSD;flat in int vM;
