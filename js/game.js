@@ -1,4 +1,4 @@
-import {loadGrips,roadsideDriver,DRAW} from "./cabin.js";
+import {loadGrips,roadsideDriver,DRAW,pickupLean} from "./cabin.js";
 import {actor,mood,RivalCut} from './rival-cut.js';
 import {shower,waterLevel,Splash,crosswind} from './weather.js';
 import {Windshield,tyreWake,tunnelCover} from './fx.js';
@@ -258,12 +258,16 @@ export class Game{
    this.emit('ev',{t:'lighter',w:focus});
   this.previousJaw=jawTime;
   if(habit==='rusa'&&(handsFree||moving>0)&&jawTime<1.18){
-   // Follow the pickup at the grid. Keep the road in view at speed.
-   const glance=sm(.15,.48,jawTime)*(1-sm(.71,1.18,jawTime))*
-    (moving>0?(st==='replay'?.94:.18)*(1-(C[focus].roadExit||0)):1);
-   const right=v.cars[focus].body.matrixWorld.elements;
-   cam.q.x+=right[8]*5.7*glance;cam.q.z+=right[10]*5.7*glance;
-   cam.q.y-=8.6*glance;
+   // Translate the eyes with the torso in car space. A smaller glance
+   // in live play preserves the view of the road.
+   const lean=pickupLean(jawTime,C[focus].roadExit);
+   const glance=lean*(moving>0?(st==='replay'?.94:.18):1);
+   const body=v.cars[focus].body.matrixWorld.elements;
+   for(const [i,key] of ['x','y','z'].entries()){
+    const offset=(body[i]*.038-body[i+4]*.041+body[i+8]*.085)*lean;
+    cam.p[key]+=offset;
+    cam.q[key]+=offset+(body[i+8]*4.75-body[i+4]*8.6)*glance;
+   }
   }
   if(habit==='rusa'&&jawTime>1.63&&jawTime<4.2){
    const bite=(jawTime-1.63)/.44,cycle=Math.floor(bite);

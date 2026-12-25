@@ -40,6 +40,7 @@ function capture(h,count,data){
    let z=u.value
    if(typeof z==='number')gl.uniform1f(loc,z)
    else if(z.isMatrix4)gl.uniformMatrix4fv(loc,false,z.elements)
+   else if(z.isMatrix3)gl.uniformMatrix3fv(loc,false,z.elements)
    else {const a=z.toArray();gl['uniform'+a.length+'fv'](loc,a)}
   }
   gl.beginTransformFeedback(gl.POINTS)
@@ -162,7 +163,24 @@ for(const rate of [30,60,120]){
   }
  }
 }
-const report={rings,contacts,filterClearance,tapped,peak,seat,thumbTotal,thumbMin,thumbBad,worst,min,total,bad,rested,caught,crossed,phase:k.phase,error:gl.getError()}
-if(contacts!==194||tapped!==2||!(peak>seat+.008&&peak<.085)||!thumbTotal||thumbBad||bad||report.error||!rested||!caught||!crossed||k.phase!==-2)throw Error(JSON.stringify(report))
+// At full lean, check the rendered sleeve around the two bones as
+// well as the CPU pose. A long straight tube misses the bent elbow.
+const lockPhase=k.phase
+k.pose({dt:1/60,resetHands:true,car:{spd:0,beta:0},habit:'rusa',gesture:.64,steer:0,ax:0,ay:0,a:0,b:0})
+const right=k.p.slR,arm=right.material.uniforms.pickupArm.value.elements
+capture(right,n,points)
+for(const [joint,z] of [[0,0],[1,.15],[2,.3]]){
+ const mean=[0,0,0]
+ let vertices=0
+ for(let i=0;i<n;i++){
+  if(Math.abs(sleeve.position.getZ(i)*k.h.parts.sleeve.sc-z)>.0041)continue
+  for(let j=0;j<3;j++)mean[j]+=points[3*i+j]
+  vertices++
+ }
+ const offset=Math.hypot(...mean.map((v,j)=>v/vertices-arm[3*joint+j]))
+ if(!(offset<.024))throw Error('sleeve missed joint '+joint+' by '+offset)
+}
+const report={rings,contacts,filterClearance,tapped,peak,seat,thumbTotal,thumbMin,thumbBad,worst,min,total,bad,rested,caught,crossed,phase:lockPhase,error:gl.getError()}
+if(contacts!==194||tapped!==2||!(peak>seat+.008&&peak<.085)||!thumbTotal||thumbBad||bad||report.error||!rested||!caught||!crossed||lockPhase!==-2)throw Error(JSON.stringify(report))
 return report
 }

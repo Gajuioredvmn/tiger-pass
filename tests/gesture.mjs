@@ -399,3 +399,35 @@ for(const fps of [30,60,120]){
  for(let j=0;j<2*fps;j++)roadHands(c,i++*dt,dt)
  assert.equal(c.roadGesture,DRAW.wait)
 }
+
+// Lean across the console with the same arm lengths at the grid, at
+// speed and on an interrupted reach. The right hand stays on the rim.
+for(const fps of [30,60,120])for(const moving of [false,true])for(const lock of [0,-3.81,3.81]){
+ const cabin=new Cabin({},pk,{})
+ const car={sp:{id:'rusa'},spd:moving?24:0,beta:0}
+ let reached=false
+ for(let i=0;i<=Math.ceil(fps*1.2);i++){
+  const now=i/fps,gesture=lock?Math.min(.65,now):now
+  const exit=lock?Math.min(1,Math.max(0,(now-.65)/.24)):0
+  cabin.pose({dt:1/fps,car,habit:'rusa',gesture,road:moving?gesture:0,exit,
+   steer:exit?lock:0,a:0,b:0,ax:0,ay:0})
+  const right=cabin.p.slR.material.uniforms,left=cabin.props?.leaf
+  const weight=right.pickupBlend.value
+  assert.ok(new Vector3().setFromMatrixColumn(cabin.p.slR.matrix,2).length()<=1.201)
+  if(now>=1.16||exit===1)assert.equal(weight,0)
+  if(!weight)continue
+  assert.equal(right.hiddenHand.value,0)
+  for(const mesh of left?.visible?[cabin.p.slR,left]:[cabin.p.slR]){
+   const joints=mesh.material.uniforms.pickupArm.value.elements
+   const [wrist,elbow,shoulder]=[0,3,6].map(j=>new Vector3().fromArray(joints,j))
+   assert.ok(Math.abs(wrist.distanceTo(elbow)-.28)<1e-6,'forearm stretched')
+   assert.ok(Math.abs(elbow.distanceTo(shoulder)-.32)<1e-6,'upper arm stretched')
+   if(weight===1&&exit===0){
+    assert.ok(shoulder.x>(mesh===left?-.13:.27),'shoulder did not follow reach')
+    if(mesh===left)reached=true
+   }
+  }
+ }
+ assert.ok(reached)
+}
+console.log('Fixed-length reach, shoulder lean and interrupted returns passed')
