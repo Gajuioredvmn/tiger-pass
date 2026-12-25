@@ -4,8 +4,14 @@ import * as T from '../lib/three.module.min.js';
 import {HEAD} from './glsl.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);},rad=Math.PI/180;
 const QV=HEAD+`in vec3 position;out vec2 vU;void main(){vU=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`;
+// The gaiter is sewn to the console at 40 mm and clamped to the shaft
+// at 145 mm. Use the same bend for the ink image and its cast shadow.
+const GAITER=`uniform bool gaiter;
+float follow(float y){return gaiter?smoothstep(.040,.145,y):1.;}
+vec4 placed(vec3 p){vec4 q=vec4(p,1.);return mix(q,modelMatrix*q,follow(p.y));}`;
 const SV=HEAD+`in vec4 position;in vec4 aN;in vec2 aU;in vec4 aC;uniform mat4 modelMatrix,viewMatrix,projectionMatrix,uSM;uniform mat3 uNM;uniform float sc;out vec3 vN,vW;out vec2 vU;out vec3 vC,vO;out float vZ;out vec4 vS;
-void main(){vO=position.xyz*sc;vec4 w=modelMatrix*vec4(position.xyz*sc,1.);vW=w.xyz;vN=uNM*aN.xyz;vU=aU/32000.;vC=aC.xyz;vS=uSM*w;vec4 v=viewMatrix*w;vZ=-v.z;gl_Position=projectionMatrix*v;}`;
+${GAITER}
+void main(){vO=position.xyz*sc;vec4 w=placed(vO);vW=w.xyz;vN=mix(aN.xyz,uNM*aN.xyz,follow(vO.y));vU=aU/32000.;vC=aC.xyz;vS=uSM*w;vec4 v=viewMatrix*w;vZ=-v.z;gl_Position=projectionMatrix*v;}`;
 const SF=HEAD+`in vec3 vN,vW;in vec2 vU;in vec3 vC,vO;in float vZ;in vec4 vS;uniform sampler2D tex;uniform sampler2DShadow uSh;uniform vec3 L,cameraPosition,uTone;uniform float amb,key;out vec4 o;
 void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_FrontFacing)N=-N;float a=vC.x,g=vC.y;
  if(vC.z>.5){vec3 t=texture(tex,vU).rgb;float up=1.-smoothstep(.20,.55,t.r);a=mix(.05,.95,up);
@@ -145,9 +151,10 @@ export class Manga{
  /** build the close-up sets from sets.bin */
  load(pk,shoe){this.PV=pk.h.PV;this.KH=pk.h.KH;const U=this.U={tex:{value:shoe},uSh:{value:this.sm.depthTexture},uSM:{value:new T.Matrix4()},L:{value:new T.Vector3(.4,.75,.5).normalize()},amb:{value:.42},key:{value:1.5},uTone:{value:new T.Vector3(1,1,1)}};const geo={};
   for(const k in pk.h.parts){const p=pk.h.parts[k],g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pk.get(p.p),4));g.setAttribute('aN',new T.BufferAttribute(pk.get(p.n),4,true));g.setAttribute('aU',new T.BufferAttribute(pk.get(p.u),2));g.setAttribute('aC',new T.BufferAttribute(pk.get(p.c),4,true));g.setIndex(new T.BufferAttribute(pk.get(p.i),1));geo[k]={g,sc:p.sc};}
-  const mk=(k,sc)=>{const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:SV,fragmentShader:SF,side:k==='well'?T.FrontSide:T.DoubleSide,uniforms:{...U,sc:{value:geo[k].sc},uNM:{value:new T.Matrix3()}}});const q=new T.Mesh(geo[k].g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.onBeforeRender=()=>{m.uniforms.uNM.value.getNormalMatrix(q.matrixWorld);m.uniformsNeedUpdate=true;};sc.add(q);return q;};
+  const mk=(k,sc)=>{const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:SV,fragmentShader:SF,side:k==='well'?T.FrontSide:T.DoubleSide,uniforms:{...U,gaiter:{value:k==='boot'},sc:{value:geo[k].sc},uNM:{value:new T.Matrix3()}}});const q=new T.Mesh(geo[k].g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.onBeforeRender=()=>{m.uniforms.uNM.value.getNormalMatrix(q.matrixWorld);m.uniformsNeedUpdate=true;};sc.add(q);return q;};
   const F=this.feet=new T.Scene(),H=this.hand=new T.Scene();for(const s of[F,H])s.matrixWorldAutoUpdate=false;const p=this.P={};for(const k of['well','pedC','pedB','pedT','shoe','leg'])p[k]=mk(k,F);p.shoeL=mk('shoe',F);p.legL=mk('leg',F);for(const k of['console','boot','lever','hand'])p[k]=mk(k,H);
-  this.dm=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:HEAD+`in vec4 position;uniform mat4 modelMatrix,viewMatrix,projectionMatrix;uniform float sc;void main(){gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position.xyz*sc,1.);}`,fragmentShader:`precision mediump float;void main(){}`,uniforms:{sc:{value:1}},side:T.DoubleSide,colorWrite:false});this.sc=new T.OrthographicCamera(-.42,.42,.42,-.42,.1,3);this.pose();}
+  this.dm=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:HEAD+`in vec4 position;uniform mat4 modelMatrix,viewMatrix,projectionMatrix;uniform float sc;${GAITER}
+void main(){gl_Position=projectionMatrix*viewMatrix*placed(position.xyz*sc);}`,fragmentShader:`precision mediump float;void main(){}`,uniforms:{sc:{value:1},gaiter:{value:false}},side:T.DoubleSide,colorWrite:false});this.sc=new T.OrthographicCamera(-.42,.42,.42,-.42,.1,3);this.pose();}
  /** sole of the shoe as a few hundred points: the floor and the pedals are pushed by these, so nothing ever passes through */
  soles(){const g=this.P.shoe.geometry.attributes.position,sc=this.P.shoe.material.uniforms.sc.value;const m=new Map();for(let i=0;i<g.count;i++){const x=g.getX(i)*sc,y=g.getY(i)*sc,z=g.getZ(i)*sc;if(y>.052)continue;const k=Math.round(x/.006)+'_'+Math.round(z/.006);const o=m.get(k);if(!o||y<o[1])m.set(k,[x,y,z]);}this.sole=[...m.values()];}
  /** where the pad ends up when this shoe rests on it: rotation about the pivot in degrees, 0 = nobody touches it */
@@ -165,7 +172,7 @@ export class Manga{
   const l=D.lf,al=Math.sin(Math.PI*l);M(p.shoeL,mix(-.236,C.cx,l),0,mix(-.020,C.cz,l)+.012*al,mix(50,C.c0-(C.c0-C.c1)*D.clu,l)+7*al,mix(6,3,l),0,-1);this.heelY(p.shoeL,.012*al+(l<.02?.012:0));v.set(0,.088,-.052).applyMatrix4(p.shoeL.matrix);M(p.legL,v.x,v.y,v.z,-3+6*D.clu*l,-5,3,-1);
   // the pedals go exactly as far as the shoes push them
   const fc=this.push(p.shoeL,'C'),fb=this.push(p.shoe,'B'),ft=this.push(p.shoe,'T');this.ped=[fc,fb,ft];M(p.pedC,-.10,PV[1],PV[2],fc);M(p.pedB,.035,PV[1],PV[2],fb);M(p.pedT,.128,PV[1],PV[2],ft);
-  const la=D.a*13,lb=-D.b*10;M(p.console,0,0,0);M(p.boot,0,0,0,la*.62,0,lb*.62);M(p.lever,0,0,0,la,0,lb);v.set(0,this.KH,0).applyMatrix4(p.lever.matrix);M(p.hand,v.x,v.y,v.z,la*.45+D.a*3,D.b*5,lb*.5);}
+  const la=D.a*13,lb=-D.b*10;M(p.console,0,0,0);M(p.boot,0,0,0,la,0,lb);M(p.lever,0,0,0,la,0,lb);v.set(0,this.KH,0).applyMatrix4(p.lever.matrix);M(p.hand,v.x,v.y,v.z,la*.45+D.a*3,D.b*5,lb*.5);}
  /** render one of the sets into the working buffer */
  /** a second, wide working buffer for full-page shots; made the first time a film asks for it */
  bigRT(){if(!this.rtB){const o={type:T.HalfFloatType,format:T.RGBAFormat,minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false,stencilBuffer:false};this.rtB=new T.WebGLRenderTarget(1280,592,{...o,depthBuffer:true,samples:4});this.big=new T.WebGLRenderTarget(1280,592,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false,depthBuffer:false});}return this.rtB;}
@@ -173,7 +180,7 @@ export class Manga{
  shoot(set,c,o={}){const r=this.r,S=this[set],cam=this.cam,RT=o.big?this.bigRT():this.rt;this.pose();cam.aspect=RT.width/RT.height;cam.fov=c.fov||34;cam.near=.02;cam.far=60;cam.position.set(...c.p);cam.up.set(0,1,0);cam.lookAt(...c.q);if(c.roll)cam.rotateZ(c.roll);cam.updateProjectionMatrix();cam.updateMatrixWorld();cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
   const L=this.U.L.value.set(...(c.L||[.45,.75,.5])).normalize();const s=this.sc,t=set==='feet'?[0,.16,-.10]:[0,.18,.02];s.position.set(t[0]+L.x*1.5,t[1]+L.y*1.5,t[2]+L.z*1.5);s.up.set(0,1,0);s.lookAt(...t);s.updateMatrixWorld();s.matrixWorldInverse.copy(s.matrixWorld).invert();s.updateProjectionMatrix();this.U.uSM.value.multiplyMatrices(s.projectionMatrix,s.matrixWorldInverse);this.U.amb.value=c.amb??.42;this.U.key.value=c.key??1.5;
   const kids=S.children,om=kids.map(q=>q.material);r.setRenderTarget(this.sm);r.setClearColor(0,1);r.clear(true,true,false);for(const q of kids){this.dm.uniforms.sc.value=q.material.uniforms.sc.value;this.dm.uniformsNeedUpdate=true;}
-  S.overrideMaterial=null;kids.forEach(q=>{const d=q.userData.d||(q.userData.d=(()=>{const m=this.dm.clone();m.uniforms.sc.value=q.material.uniforms.sc.value;return m;})());q.material=d;});r.render(S,s);kids.forEach((q,i)=>{q.material=om[i];});
+  S.overrideMaterial=null;kids.forEach(q=>{const d=q.userData.d||(q.userData.d=(()=>{const m=this.dm.clone();m.uniforms.sc.value=q.material.uniforms.sc.value;m.uniforms.gaiter.value=q===this.P.boot;return m;})());q.material=d;});r.render(S,s);kids.forEach((q,i)=>{q.material=om[i];});
   r.setRenderTarget(RT);r.setClearColor(0,1/300);r.clear(true,true,false);r.render(S,cam);}
  /** ink the working buffer into tile i (0..8) */
  tile(i,k={},src){const r=this.r,u=this.ink.uniforms;u.sceneInk.value=k.scene?1:0;u.tS.value=(src||this.rt).texture;const w=(src||this.rt).width,h=(src||this.rt).height;u.px.value.set(1/w,1/h);u.uK.value.set(k.exp??1.15,k.dot??5.2,k.line??1.25,k.col??0);this.atlas.viewport.set((i%3)*704,Math.floor(i/3)*512,704,512);this.atlas.scissor.copy(this.atlas.viewport);this.atlas.scissorTest=true;r.setRenderTarget(this.atlas);r.render(this.qs,this.qc);}

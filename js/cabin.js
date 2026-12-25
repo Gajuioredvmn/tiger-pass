@@ -184,6 +184,12 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
    em+=vec3(.76,.88,1.)*ao*(.10+.90*ribbon)*(.19+.31*brush)
        *mix(1.,.23,uNight)*(.32+min(sp.r,1.));
  }
+ else if(vM==11){
+   vec4 mark=texture(uFace,vU);
+   a=mix(a,mark.rgb,mark.a);
+   ro=.19;sp=vec3(.062);
+   em+=mark.rgb*mark.a*mix(.34,.08,uNight);
+ }
  else if(vM==3){
    float weave=sin((vL.x+vL.y)*1250.)*sin((vL.x-vL.y+vL.z)*1120.);
    a*=.90+.18*detail*weave+.25*(vns(vL.zy*85.)-.5);sp=vec3(.014);ro=.91;
@@ -235,6 +241,55 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
    c+=a*vec3(.48,.12,.035)*uNight*ao*sat(-vP.z);
  }
  c+=em;if(inside<.5){c+=beams(vW,N,V,a,.5);c=fogC(c,vW);}oC=vec4(min(max(c,0.),vec3(40.)),-1./vZ);}`;
+// One draw for the bent steel stem, lock rings, stitched grip and enamel cap.
+// Profiles are (radius, height) in mm. The crown stays centred in the palm.
+function makeShifter(mesh,knob){
+ const pos=[],norm=[],col=[],uv=[],idx=[];
+ function turn(profile,mat,rgb,gloss,stem=false){
+  const base=pos.length/4;
+  const section=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),48);
+  const {position:p,normal:n}=section.attributes;
+  for(let i=0;i<p.count;i++){
+   const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+   const lift=stem?y*.001:knob.y+y*.001;
+   const t=stem?Math.max(0,Math.min(1,(lift-.13)/.21)):1;
+   const slope=t>0&&t<1?(knob.z*n.getZ(i)+knob.x*n.getX(i))/.21:0;
+   const N=new T.Vector3(n.getX(i),n.getY(i)-slope,n.getZ(i)).normalize();
+   pos.push(x*.001+t*knob.x,lift,z*.001+t*knob.z,stem?211:249);
+   norm.push(N.x,N.y,N.z,0);col.push(...rgb,gloss*16+mat);
+   if(mat===11)uv.push(.5+x/33,.5-z/33);
+   else uv.push(y/4,.4+(Math.abs(x)-12)/23);
+  }
+  for(const i of section.index.array)idx.push(base+i);
+  section.dispose();
+ }
+ turn([[7,48],[7,129],[7,131],[7,339],[7,341],[7,372]],1,[177,187,195],13,true);
+ turn([[7,-43],[11,-42],[12,-41],[12,-39],[10,-38],[10,-37],[12,-36],[12,-31],[14,-29],[14,-25]],1,[196,200,207],13);
+ turn([[12,-29],[15,-28],[16,-24],[19,-20],[23,-15],[26,-8],[27,-2],[27,4],[26,10],[24,15],[21,19],[18,21],[16,21]],2,[52,47,46],8);
+ turn([[18,20],[18.5,21],[18,22],[17,22.5],[16,22],[16,21]],1,[211,211,208],14);
+ turn([[16.5,21],[16.5,22],[14,22.6],[9,23.1],[0,23.4]],11,[24,23,24],12);
+ const g=mesh.geometry;
+ for(const [name,data,size] of [['position',pos,4],['aN',norm,4],['aU',uv,2]])
+  g.setAttribute(name,new T.Float32BufferAttribute(data,size));
+ g.setAttribute('aC',new T.Uint8BufferAttribute(col,4,true));
+ g.setIndex(idx);
+ const U=mesh.material.uniforms;
+ U.sc.value=U.us.value=1;
+ if(typeof document==='undefined')return;
+ const c=document.createElement('canvas');c.width=c.height=256;
+ const ctx=c.getContext('2d');
+ ctx.strokeStyle='white';ctx.lineWidth=8;ctx.lineCap='round';
+ ctx.beginPath();ctx.moveTo(62,128);ctx.lineTo(194,128);
+ for(const x of [62,128,194]){ctx.moveTo(x,95);ctx.lineTo(x,161)}
+ ctx.stroke();ctx.font='bold 44px sans-serif';ctx.textAlign='center';
+ for(const [i,digit] of [...'13524R'].entries()){
+  ctx.fillStyle=digit==='R'?'#ff3010':'white';
+  ctx.fillText(digit,62+i%3*66,i<3?81:207);
+ }
+ // Reuse the dial sampler slot on this mesh only.
+ U.uFace={value:new T.CanvasTexture(c)};
+ U.uFace.value.anisotropy=4;
+}
 // One transparent draw for the windscreen and both door windows. Keep the
 // opaque scene's signed depth in alpha for motion blur and the mirror.
 function cabinGlass(W,uniforms){
@@ -264,7 +319,10 @@ function cabinGlass(W,uniforms){
    in vec3 n,point;in vec2 st;uniform mat3 uInv;uniform samplerCube uEnv;uniform float uMip;
    void main(){
     vec3 V=normalize(cameraPosition-vW);
-    vec3 N=normalize(n+transpose(uInv)*vec3(.105*(st.x-.5),.044*(st.y-.5),0.));
+    float side=step(.8,abs((uInv*n).x));
+    vec2 bow=(st-.5)*vec2(.18,.064);
+    vec3 bend=mix(vec3(bow.x,bow.y,0.),vec3(0.,bow.y,bow.x),side);
+    vec3 N=normalize(n+transpose(uInv)*bend);
     float grazing=pow(1.-sat(abs(dot(V,N))),4.);
     vec3 ray=reflect(-V,N);
     vec3 local=uInv*ray;
@@ -274,7 +332,6 @@ function cabinGlass(W,uniforms){
     float lip=1.-smoothstep(.001,.005,abs(d-.037));
     float inner=1.-smoothstep(.001,.0035,abs(d-.045));
     float band=smoothstep(.60,.98,st.y);
-    float side=step(.8,abs((uInv*n).x));
     float shoulder=smoothstep(.26,.76,abs(local.x));
     float day=1.-.85*uNight;
     vec3 cool=vec3(.38,.76,.90);
@@ -285,7 +342,7 @@ function cabinGlass(W,uniforms){
     float slots=.5+.5*cos(dash.x*245.);
     float ledge=1.-smoothstep(.003,.012,abs(z-.05));
     float front=(1.-side)*(1.-smoothstep(.25,.56,st.y));
-    float dashLight=front*(.095*ledge+.065*vent*slots);
+    float dashLight=front*(.13*ledge+.081*vent*slots+.042*exp(-abs(z-.056)*260.));
     // Reflections of the opposite window and passing scenery, strongest
     // at the sides. Two separated highlights trace the laminated surface.
     vec3 outside=normalize(ray+vec3(0.,.86*(1.-side),0.));
@@ -293,7 +350,14 @@ function cabinGlass(W,uniforms){
     float angle=.61*local.x+.32*st.y+.12*local.z;
     float strip=abs(abs(angle)-.434);
     float gleam=exp(-strip*27.)+.47*exp(-abs(strip-.034)*175.);
-    float reflected=.026+.073*shoulder+.07*side+.22*grazing;
+    // A second, softer image at the outer air/glass interface. Keep it
+    // faint near the centre, where the sightline passes almost straight through.
+    vec3 ghost=normalize(outside+.014*(N-outside*dot(N,outside)));
+    vec3 echo=min(textureLod(uEnv,ghost,.21*uMip).rgb,vec3(1.7));
+    float reflected=.021+.091*shoulder+.062*side+.28*grazing;
+    sky+=echo*vec3(.18,.32,.29)*(.36+shoulder);
+    float bevel=1.-smoothstep(.001,.009,abs(d-.052));
+    sky+=vec3(.05,.28,.22)*bevel*day;
     vec3 ink=sky*reflected+cool*day*(.010+.074*band+.25*lip+.10*inner
       +dashLight+gleam*(.025+.105*shoulder+.13*side));
     // Hairline wiper marks catch low sun, strongest near the outer glass.
@@ -308,7 +372,7 @@ function cabinGlass(W,uniforms){
     float frit=(1.-smoothstep(.014,.047,d))*(1.-smoothstep(.18,.40,length(dots)));
     ink*=1.-.70*frit;
     float opacity=.071+.14*grazing+.31*band+.40*seal+.035*shoulder+front*vent*.09;
-    oC=vec4(ink,mix(opacity,.94,.76*frit));
+    oC=vec4(ink,mix(min(.96,opacity+.085*bevel+.024*side),.94,.76*frit));
    }`});
  const mesh=new T.Mesh(geo,mat);mesh.frustumCulled=false;mesh.renderOrder=20;
  return mesh;
@@ -320,16 +384,9 @@ export class Cabin{
   const geo={};const mk=(k)=>{const p=H.parts[k];let g=geo[k];if(!g){g=geo[k]=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pk.get(p.p),4));g.setAttribute('aN',new T.BufferAttribute(pk.get(p.n),4,true));g.setAttribute('aU',new T.BufferAttribute(pk.get(p.u),2));g.setAttribute('aC',new T.BufferAttribute(pk.get(p.c),4,true));if(p.p2){g.setAttribute('aP2',new T.BufferAttribute(pk.get(p.p2),4));g.setAttribute('aN2',new T.BufferAttribute(pk.get(p.n2),4,true));}if(p.p3){g.setAttribute('aP3',new T.BufferAttribute(pk.get(p.p3),4));g.setAttribute('aN3',new T.BufferAttribute(pk.get(p.n3),4,true));}g.setIndex(new T.BufferAttribute(pk.get(p.i),1));}
    const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,uniforms:{...this.U,sc:v(p.sc),us:v(p.us),mk:v(p.p2?1:0),m2:v(new T.Vector2()),fingers:v(new T.Vector4(0,0,0,0)),thumb:v(0),releaseGrip:v(0),relaxed:v(0),wrist:v(new T.Vector3())}});const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;q.renderOrder=-5;this.g.add(q);return q;};
   this.p={};for(const k of['shell','face','pod','mir','dm','bonnet','wiper','wheel','horn','lever','charm'])this.p[k]=mk(k);this.p.handR=mk('hand');this.p.handL=mk('hand');this.p.slR=mk('sleeve');this.p.slL=mk('sleeve');
-  // Extend only the shaft above the boot. Keep the knob spherical and
-  // place the hand at its new centre, in view above the centre console.
-  const lever=this.p.lever,scale=H.parts.lever.sc;
-  const points=new Float32Array(lever.geometry.attributes.position.array);
-  this.knob=new T.Vector3(0,H.KH+.146,-.092);
-  for(let i=0;i<points.length;i+=4){
-   if(points[i+1]*scale<.20)continue;
-   points[i+1]+=.146/scale;points[i+2]-=.092/scale;
-  }
-  lever.geometry.setAttribute('position',new T.BufferAttribute(points,4));
+  // Dogleg toward the driver to clear the touch brake at landscape aspect.
+  this.knob=new T.Vector3(-.078,H.KH+.146,-.092);
+  makeShifter(this.p.lever,this.knob);
   this.rimWrist=H.wa.map((x,i)=>(x+GRIP_OFFSET[i])*1.095);
   this.shiftWrist=H.wb.map(x=>x*1.095);
   this.restTime=0;this.lean=0;this.plannedReturn=false;this.catchTime=0;this.wrists=[null,null];this.phase=0;this.target=0;this.pendingShift=false;this.travel=0;

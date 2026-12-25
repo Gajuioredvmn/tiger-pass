@@ -226,7 +226,16 @@ export function carMaterials(sh,tex){
    c+=carBeams(N,V,a,ro,cc)*(1.-.94*inn);
    c=fogC(c+em,vW);oC=vec4(min(max(c,0.),vec3(60.)),-1./vZ);}`});
   const glass=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:u,transparent:true,depthWrite:false,side:T.FrontSide,vertexShader:CAR_V,fragmentShader:FCOM+CAR_F+`
-  void main(){vec3 N=normalize(vN.xyz);vec3 V=normalize(cameraPosition-vW);if(dot(N,V)<0.)N=-N;float nv=dot(N,V)+.001;float F=.045+.955*pow(max(1.-nv,0.),5.);vec4 rl=roadLight(vW);float sn=rl.x;vec3 R=probeRay(vW,reflect(-V,N));vec3 c=env(R,.02)*F*1.15;float nl=dot(N,uSunDir);if(nl>0.){vec3 H=normalize(uSunDir+V);c+=uSunCol*sn*nl*F*min(ggx(sat(dot(N,H)),.004),300.)*.12;}
+  uniform mat4 uObj;
+  void main(){
+   vec3 N=normalize(vN.xyz),V=normalize(cameraPosition-vW);
+   if(vM==4){
+     // Bow the reflection across the width of each pane in car space.
+     vec3 tangent=mix(vec3(0.,0.,vO.z),vec3(vO.x,0.,0.),smoothstep(.45,.85,abs(vON.z)));
+     tangent.y=.48*(vO.y-1.);
+     N=normalize(N+.094*transpose(mat3(uObj))*tangent);
+   }
+   if(dot(N,V)<0.)N=-N;float nv=dot(N,V)+.001;float F=.045+.955*pow(max(1.-nv,0.),5.);vec4 rl=roadLight(vW);float sn=rl.x;vec3 R=probeRay(vW,reflect(-V,N));vec3 c=env(R,.02)*F*1.15;float nl=dot(N,uSunDir);if(nl>0.){vec3 H=normalize(uSunDir+V);c+=uSunCol*sn*nl*F*min(ggx(sat(dot(N,H)),.004),300.)*.12;}
    c+=carBeams(N,V,vec3(0.),.3,1.);float al=vM==5?.10:mix(.46,.75,smoothstep(.80,1.26,vO.y));if(vM==5){
     float cut=.5+.5*sin(vO.z*480.);
     float glint=1.-smoothstep(.001,.007,abs(vO.y-(uRow<1.5?.563:.652)));
@@ -238,20 +247,16 @@ export function carMaterials(sh,tex){
      float rim=pow(1.-sat(nv),3.);
      vec3 rear=normalize(R+.028*(N-R*dot(N,R)));
      c+=env(rear,.105)*(.037+.105*rim)*vec3(.72,.91,1.);
-     // Curved sky band over the reflected landscape.
-     float arc=R.y-.24+.17*vO.z*vO.z+.07*vO.x;
-     float gleam=exp(-abs(arc)*14.)+.36*exp(-abs(arc-.055)*90.);
-     c+=env(R,.035)*(.115+.18*rim);
-     // Thin edge of the sky reflected in the curved glazing.
-     float edgeLight=1.-smoothstep(.0,.026,abs(arc+.017));
-     c+=vec3(.13,.19,.22)*edgeLight*rl.y*(1.-uNight)*(.22+rim);
-     c+=vec3(.32,.60,.84)*(.057+.29*gleam)*rl.y*(1.-.91*uNight);
-     al+=.055+.12*rim;
-     float horizon=1.-smoothstep(.0,.15,abs(R.y-.12));
-     c+=vec3(.085,.15,.22)*(.25+horizon)*(.48+F)*(1.-.73*uNight);
-     float upper=smoothstep(.82,1.33,vO.y);
-     tint=mix(vec3(.003,.009,.014),vec3(.011,.030,.044),upper);
-     c+=vec3(.07,.11,.15)*upper*(.28+F)*rl.y*(1.-.85*uNight);
+     // Coated outer surface. Let the cabin show through at normal
+     // incidence and retain the probe's actual horizon through a turn.
+     float upper=smoothstep(.86,1.32,vO.y);
+     vec3 scene=env(R,.038);
+     c+=scene*(.135+.14*rim)*vec3(.87,.99,1.);
+     float path=1./sqrt(.56+.44*nv*nv);
+     al=1.-exp(-(.54+.50*upper)*path)*(1.-F);
+     tint=mix(vec3(.004,.014,.018),vec3(.008,.031,.038),upper);
+     c+=vec3(.028,.058,.069)*upper*rl.y*(1.-.92*uNight);
+     al=clamp(al,0.,1.);
      if(vON.x<-.25&&vO.x<-.40){
        float wire=abs(fract(vO.y*22.)-.5);
        c+=vec3(.070,.041,.018)*(1.-smoothstep(.0,.045,wire))*(1.-smoothstep(5.,10.,vZ));
