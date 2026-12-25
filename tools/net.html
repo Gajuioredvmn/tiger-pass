@@ -3,16 +3,21 @@
 <h1>連線檢查</h1><p>兩支手機各開一次這一頁，看能不能對戰。</p><ul id="l"></ul><p id="s"></p><details id="d"><summary>詳細紀錄</summary><pre id="g"></pre></details><p><a href="../">回遊戲</a></p>
 <script type="module">
 const {Link,ICE,BOARDS}=await import('../js/net.js?'+Date.now());// always the newest
-const L=document.getElementById('l'),row=(n)=>{const e=document.createElement('li');e.innerHTML='<b>…</b><span></span><small></small>';e.children[1].textContent=n;L.append(e);return(ok,t)=>{e.className=ok?'ok':'no';e.children[0].textContent=ok?'✓':'✗';e.children[2].textContent=t;return ok;};};
+const L=document.getElementById('l'),row=(n)=>{const e=document.createElement('li');e.innerHTML='<b>…</b><span></span><small></small>';e.children[1].textContent=n;L.append(e);return(ok,t)=>{e.className=ok===true?'ok':ok?'':'no';e.children[0].textContent=ok===true?'✓':ok?'△':'✗';e.children[2].textContent=t;return ok;};};
 const G=document.getElementById('g'),t00=performance.now(),say=(w,t)=>{G.textContent+=`${((performance.now()-t00)/1000).toFixed(1)} ${w} ${t}\n`;};
 /** both ends in this page: from the meeting place to the first word on the line */
 const pair=via=>new Promise(done=>{const t0=performance.now(),T=()=>((performance.now()-t0)/1000).toFixed(1);let a,b,n=0;const end=(ok,t)=>{if(n<0)return;n=-1;done([ok,t]);setTimeout(()=>{a.close();b&&b.close();},300);};
- say('—',via);a=new Link({host:true,ver:'check',via,tap:t=>say('開',t)},{step:t=>say('開',t),ready:c=>{if(b)return;b=new Link({host:false,code:c,ver:'check',via,tap:t=>say('進',t)},{step:t=>say('進',t),up:()=>b.say({k:'hello'}),down(){},msg(){},wave(){},fail:w=>end(false,w),ready(){}});},up(){},down(){},wave(){},fail:w=>end(false,w),msg:o=>end(o.k==='hello',`${T()} 秒接通，來回 ${Math.round(a.rtt*1000)} 毫秒`)});setTimeout(()=>end(false,'20 秒內沒接通：'+a.log.slice(-2).join('、')),20000);});
+ say('—',via);a=new Link({host:true,ver:'check',via,tap:t=>say('開',t)},{step:t=>say('開',t),ready:c=>{if(b)return;b=new Link({host:false,code:c,ver:'check',via,tap:t=>say('進',t)},{step:t=>say('進',t),up:()=>b.say({k:'hello'}),down(){},msg(){},wave(){},fail:w=>w==='blocked'?end('half','找得到對方，但這個瀏覽器連不過去'):end(false,'沒有回應'),ready(){}});},up(){},down(){},wave(){},fail(){},msg:o=>end(o.k==='hello',`${T()} 秒接通，來回 ${Math.round(a.rtt*1000)} 毫秒`)});setTimeout(()=>end(false,'20 秒內沒接通：'+a.log.slice(-2).join('、')),20000);});
 const ice=(servers,kind)=>new Promise(done=>{const pc=new RTCPeerConnection({iceServers:servers,...(kind==='relay'?{iceTransportPolicy:'relay'}:{})});let ok='';pc.createDataChannel('x');pc.onicecandidate=e=>{if(e.candidate)say(kind,e.candidate.candidate.split(' ').slice(2,8).join(' '));if(e.candidate&&e.candidate.type===kind)ok=kind;if(ok||!e.candidate)end();};const end=()=>{if(!pc)return;pc.onicecandidate=null;pc.close();done(ok);};pc.onicecandidateerror=e=>say(kind,'錯 '+e.errorCode+' '+e.url);pc.createOffer().then(o=>pc.setLocalDescription(o));setTimeout(end,9000);});
 const r=['配對站','追蹤站','備用站','找得到對外位址','中繼站'].map(row),R=[];
 if(!window.RTCPeerConnection){r[0](false,'這個瀏覽器不能直接連線，換 Safari 或 Chrome');}
 else{let q;for(const[i,via]of[[0,'exchange'],[1,'tracker'],[2,'board']]){q=await pair(via);R.push(r[i](q[0],q[1]));}
  q=await ice(ICE.filter(s=>!s.username),'srflx');R.push(r[3](!!q,q?'不同網路的手機也能直接連':'只連得到同一個 Wi-Fi 裡的手機'));q=await ice(ICE.filter(s=>s.username),'relay');R.push(r[4](!!q,q?'直接連不到時可以繞路':'沒有中繼。兩邊都用行動網路時可能接不上'));
- document.getElementById('s').textContent=(R[0]||R[1]||R[2])?(R[3]||R[4]?'可以對戰。三個站只要有一個打勾就夠。':'同一個 Wi-Fi 可以對戰。'):'這個網路擋住了配對，換一個網路再試。';}
-document.title='檢查完了：'+R.map(v=>v?'✓':'✗').join('');
+ const ok=R.slice(0,3).some(v=>v===true),half=R.slice(0,3).some(v=>v==='half');
+ document.getElementById('s').textContent=ok?(R[3]||R[4]?'可以對戰。三個站只要有一個打勾就夠。':'同一個 Wi-Fi 可以對戰。'):half?'配對沒問題，但這個瀏覽器不讓網頁直接連線。換 Safari 或 Chrome 再試。':'這個網路擋住了配對，換一個網路再試。';
+ // relays one by one, for the log
+ for(const u of ['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478','turn:eu-0.turn.peerjs.com:3478?transport=tcp','turn:us-0.turn.peerjs.com:3478?transport=tcp'])say('中繼',u+' '+(await ice([{urls:u,username:'peerjs',credential:'peerjsp'}],'relay')||'沒有'));
+ for(const u of ['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443?transport=tcp','turns:openrelay.metered.ca:443?transport=tcp'])say('中繼',u+' '+(await ice([{urls:u,username:'openrelayproject',credential:'openrelayproject'}],'relay')||'沒有'));
+ say('','完');}
+document.title='檢查完了：'+R.map(v=>v===true?'✓':v?'△':'✗').join('');
 </script></html>
