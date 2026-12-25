@@ -130,7 +130,11 @@ def bake(folder, name, output):
             rim = np.clip(1-(z-10)**2/380,0,1)*np.clip((17-across)/10,0,1)
             amount = (across-1)*fade*rim/1.8464
             opened += amount[:,None]*[-.92,1,0]
-            opened = smooth(opened, 5, .35*(fade*rim)[:,None])
+            # Ease the stretched saddle into the index without smoothing
+            # the pads or filling the opening between the fingers.
+            x,y,z = opened.T
+            saddle = np.clip(1-((x+67)/24)**2-((y-12)/17)**2,0,1)
+            opened = smooth(opened, 19, (.56*saddle+.32*fade*rim)[:,None])
         offset = opened-v
         output.write(np.rint(offset*120).astype('<i2').tobytes())
     closed_ao = occlusion(v, f)
@@ -145,6 +149,6 @@ if __name__ == '__main__':
         subprocess.run(['node',root/'tools/grips.mjs'],cwd=temp,check=True)
         subprocess.run(['blender','-b','-t','4','--factory-startup','--python-exit-code','1',
                         '--python',root/'tools/remesh.py'],cwd=temp,check=True)
-        with (root/'data/grips74.bin').open('wb') as output:
+        with (root/'data/grips76.bin').open('wb') as output:
             for key in ('leaf','lighter','smoker'):
                 bake(Path(temp), key, output)

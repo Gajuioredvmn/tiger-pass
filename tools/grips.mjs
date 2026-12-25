@@ -86,12 +86,14 @@ function create(kind){
   // Left hand, radial edge uppermost. All targets share the same
   // section counts so the baker can transfer flexion after remeshing.
   const open=kind==='open',leaf=open||kind==='leaf',relax=open||kind==='release'
+  // The radial palm edge recedes below the index knuckle. Keep the
+  // little-finger edge fixed and let the index loft form the upper contour.
   loft([[-269,-102,68,.2],[-242,-89,57,42,35],[-180,-57,30,39,32],
    [-162,-49,24,33,26],[-155,-46,21,30,23],[-150,-45,19,28,21],[-134,-40,14,26,18],
-   [-116,-33,8,29,18],[-99,-29,4,36,19],[-78,-25,0,42,17],[-62,-23,-2,42,15],
-   [-47,-20,-3,38,14],[-33,-18,-4,29,10],[-26,-17,-5,.2]],0)
-  // Thenar pad slopes into the wrist and the thumb web.
-  loft([[-143,-35,8,3],[-118,-29,10,14],[-95,-17,10,23],[-75,-7,9,18],[-58,-1,6,10],[-45,2,5,.2]],0,.55)
+   [-116,-33,8,29,18],[-99,-30,4,35,18.5],[-78,-30,0,37,16],[-62,-31,-2,34,14.5],
+   [-47,-30,-3,28,13.5],[-33,-24,-4,23,10],[-26,-17,-5,.2]],0)
+  // Keep the thenar pad at the heel, tapering before the web.
+  loft([[-143,-35,8,3],[-118,-30,9,14],[-95,-21,9,21],[-78,-12,8,16],[-67,-8,6,10],[-55,-7,4,.2]],0,.55)
   if(leaf){
    loft(open?
     [[-120,-27,8,13],[-93,-10,11,19],[-84,6,12,15.4],[-79,19,11,12.5],[-72,29,10,10.5],[-65,36,10,10.7],[-55,41,11,9.3],[-48,43,11,.2]]:

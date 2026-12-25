@@ -5,7 +5,7 @@ import {Game} from '../js/game.js'
 import {Cabin,decodeGrips,roadsideDriver} from '../js/cabin.js'
 import {Vector3,Group} from '../lib/three.module.min.js'
 const bytes=await readFile(new URL('../data/cabin.png',import.meta.url))
-decodeGrips(await readFile(new URL("../data/grips74.bin",import.meta.url)).then(b=>b.buffer.slice(b.byteOffset,b.byteOffset+b.length)))
+decodeGrips(await readFile(new URL("../data/grips76.bin",import.meta.url)).then(b=>b.buffer.slice(b.byteOffset,b.byteOffset+b.length)))
 const pk=parsePack(await fetchBuf('data:image/png;base64,'+bytes.toString('base64')))
 const pos=m=>new Vector3().setFromMatrixPosition(m.matrix)
 const smooth=(a,b,x)=>{
@@ -66,7 +66,7 @@ for(const id of ['okami','rusa'])for(const fps of [30,60,120]){
    assert.ok(Math.abs(props.nut.matrix.getMaxScaleOnAxis()-1)<1e-6)
    assert.ok(props.leaf.matrix.elements[10]>.89,'never present the back of the hand')
    if(g.stT<1.02)assert.ok(local.distanceTo(new Vector3(-.009,-.00053,.00264))<.001)
-   if(g.stT>1.32)assert.ok(local.distanceTo(new Vector3(-.063,-.024,.02806))<.001)
+   if(g.stT>1.32)assert.ok(local.distanceTo(new Vector3(-.063,-.024,.02614))<.001)
    const {position,spread,joint}=props.leaf.geometry.attributes
    // Left palm facing the driver, thumb uppermost. In the open pose the
    // thumb tip ends near the index base, well short of the index tip.
@@ -82,14 +82,14 @@ for(const id of ['okami','rusa'])for(const fps of [30,60,120]){
      assert.ok(count>0)
      return sum.divideScalar(count)
     }
-    const thumb=point(5,1),root=point(1,.095)
+    const thumb=point(5,1),root=point(1,.125)
     assert.ok(Math.abs(thumb.x-root.x)<.012&&thumb.y-root.y>.03)
     assert.ok(point(1,1).x-thumb.x>.055&&point(4,1).y<root.y)
    }
    const weight=props.leaf.material.uniforms.press.value
    const relative=props.nut.matrix.clone().invert().multiply(props.leaf.matrix)
    const v=new Vector3(),delta=new Vector3()
-   const sections=[.095,.375,.625,1.065].map(u=>({u,sum:new Vector3(),n:0}))
+   const sections=[.375,.625,1.065].map(u=>({u,sum:new Vector3(),n:0}))
    const pads=[Infinity,Infinity]
    let gap=Infinity
    for(let j=0;j<position.count;j++){
@@ -100,13 +100,19 @@ for(const id of ['okami','rusa'])for(const fps of [30,60,120]){
     v.fromBufferAttribute(position,j).addScaledVector(delta.fromBufferAttribute(spread,j),flexion)
     if(id===1){
      const along=joint.getX(j),arc=4*flexion*(1-flexion)
-     v.addScaledVector(new Vector3(.00134,-.00021,-.00001),arc*smooth(.125,.375,along))
+     v.addScaledVector(new Vector3(.001,-.00021,-.00001),arc*smooth(.125,.375,along))
      v.addScaledVector(new Vector3(.00031,.00003,.00037),arc*smooth(.625,.93,along))
      for(const section of sections)if(Math.abs(along-section.u)<.055){
       section.sum.add(v)
       section.n++
      }
     }
+    // Keep the web below the index contour throughout the release.
+    // In a pinch leave daylight between the thumb and index pads.
+    if(id!==5&&v.x>-.054&&v.x<-.043)
+     assert.ok(v.y<.010+.003*weight,'raised ridge in thumb web')
+    if(weight===0&&v.x>-.035&&v.x<-.025)
+     assert.ok(v.y<.005||v.y>.010,'filled-in pinch')
     v.applyMatrix4(relative)
     const d=Math.hypot(v.x/.013,v.y/.011,v.z/.018)
     gap=Math.min(gap,(d-1)*13)
@@ -117,7 +123,10 @@ for(const id of ['okami','rusa'])for(const fps of [30,60,120]){
    }
    // Measure the bent index along the joints, never a foreshortened
    // straight line from knuckle to tip. Check both pads independently.
-   const points=sections.map(({sum,n})=>sum.divideScalar(n))
+   // Use the MCP pivot from indexPose. The newly exposed web biases
+   // a centroid taken from the partial surface around the knuckle.
+   const mcp=new Vector3(-.042,-.006,-.006).lerp(new Vector3(-.043,.001,-.005),weight)
+   const points=[mcp,...sections.map(({sum,n})=>sum.divideScalar(n))]
    const length=points.slice(1).reduce((d,p,i)=>d+p.distanceTo(points[i])*1000,0)
    assert.ok(length>71&&length<75,'index length '+length+' mm')
    if(g.stT<=1.02)for(const d of pads)assert.ok(Math.abs(d)<.5,'pinch contact '+d)

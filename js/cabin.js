@@ -630,7 +630,7 @@ export function decodeGrips(buffer){
 }
 export async function loadGrips(){
  try{
-  const r=await fetch('data/grips74.bin');
+  const r=await fetch('data/grips76.bin');
   if(r.ok)decodeGrips(await r.arrayBuffer());
  }catch{grips.clear();}
 }
@@ -666,7 +666,7 @@ function heldHand(cab,kind){
     // Chord-to-arc correction at mid flexion, in metres, from the
     // fixed-length proximal and distal segments in indexPose.
     if(id==1){
-     vec3 arc=smoothstep(.125,.375,joint.x)*vec3(.00134,-.00021,-.00001)
+     vec3 arc=smoothstep(.125,.375,joint.x)*vec3(.001,-.00021,-.00001)
              +smoothstep(.625,.93,joint.x)*vec3(.00031,.00003,.00037);
      p+=4.*flexion*(1.-flexion)*arc;
     }`:''}
@@ -733,7 +733,7 @@ function heldHand(cab,kind){
     float head=fold(p.x-13.+.48*p.y+.005*p.y*p.y,1.04);
     float heart=fold(p.x-25.+.24*p.y+.006*p.y*p.y,1.2)*smoothstep(-46.,-17.,p.y);
     float wrist=fold(p.x+49.-.008*p.y*p.y,1.04)+.48*fold(p.x+54.-.006*p.y*p.y,.78);
-    crease+=palm*(1.-smoothstep(15.,31.,abs(p.y)))*(.33*life+.24*head+.27*heart+.25*wrist);
+    crease+=palm*(1.-smoothstep(15.,31.,abs(p.y)))*(.21*life+.24*head+.27*heart+.25*wrist);
     ${kind==='leaf'?`
     float contact=1.-smoothstep(.012,.024,length(P-nutCenter));
     a*=1.-.55*contact;`:`
@@ -888,8 +888,8 @@ function ignite(cab,o,m,el,u){
 // Millimetres from the pinch point. Fit to the moving finger pads, so
 // the nut travels over the skin rather than cutting across the index.
 const palmPath=new T.CatmullRomCurve3([
- [-9,-.53,2.64],[-11.02,.37,8.97],[-17.43,-.4,14.57],[-28.32,-5.65,19.59],
- [-40.95,-12.38,23.52],[-53.48,-18.26,25.39],[-63,-24,28.06]
+ [-9,-.53,2.64],[-9.38,-2.06,11.16],[-16.12,-6.02,16.39],[-28.46,-10.16,17.26],
+ [-41.65,-15.15,21.03],[-54.12,-19.47,23.53],[-63,-24,26.14]
 ].map(v=>new T.Vector3(...v).multiplyScalar(.001)),false,'catmullrom');
 
 function smokingPose(t){
@@ -966,7 +966,7 @@ function idleLeft(cab,o,l,u,elbow){
     .multiply(M().makeRotationY(-.045+.035*sip))
     .setPosition(at);
   const travel=palmPath.getPoint(release);
-  hand.multiply(M().makeTranslation(.063*release,.024*release,-.02806*release));
+  hand.multiply(M().makeTranslation(.063*release,.024*release,-.02614*release));
   const item=hand.clone().multiply(M().makeTranslation(...travel.toArray()))
     .multiply(M().makeRotationY(.51+.94*release));
   nut.visible=t<1.62;
