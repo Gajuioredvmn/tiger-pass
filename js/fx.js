@@ -1,4 +1,5 @@
 // Moving effects: tyre smoke, sparks, skid marks, kicked-up leaves, exhaust flames, tail-light streaks, beam haze
+import {waterLevel,puddle} from './weather.js';
 import * as T from '../lib/three.module.min.js';
 import {VCOM,FCOM} from './glsl.js';
 const rnd=()=>Math.random();const P2=(m)=>{m.blending=T.CustomBlending;m.blendEquation=T.AddEquation;m.blendSrcAlpha=T.ZeroFactor;m.blendDstAlpha=T.OneFactor;m.transparent=true;m.depthWrite=false;return m;};
@@ -64,6 +65,16 @@ export class FX{
       vec3 delta=vW-uTailP[i].xyz;
       col+=vec3(.38,.042,.016)*min(2.,uTailK[i])/(1.+dot(delta,delta));
      }
+     // Scatter each headlight cookie inside the moving spray volume.
+     if(uNight>.05)for(int j=0;j<2;j++){
+      vec4 beam=uHM[j]*vec4(vW,1.);
+      if(beam.w<.7||uHC[j].w<=0.)continue;
+      vec2 q=beam.xy/beam.w;
+      if(max(abs(q.x),abs(q.y))<1.){
+       float cone=texture(uCookie,q*.5+.5).r;
+       col+=min(vec3(.48),uHC[j].rgb*uHC[j].w*cone/(42.+beam.w*beam.w))*.64;
+      }
+     }
      oC=vec4(col*a,a);
     }`}));
   mist.blendSrc=T.OneFactor;mist.blendDst=T.OneMinusSrcAlphaFactor;
@@ -95,7 +106,9 @@ export class FX{
  /** feed one car's state every frame. gy = road height under a wheel */
  car(i,c,cv,dt,o){const g=cv.geo,mw=cv.g.matrixWorld,v=this._v||(this._v=new T.Vector3());const cs=Math.cos(c.psi),sn=Math.sin(c.psi);
   cv.water=0;cv.contact=0;
-  const tunRange=c.tr?.kit?.tun,wet=tunRange&&c.s>tunRange[0]&&c.s<tunRange[1]?0:this.sh.uRain.value;
+  const tunRange=c.tr?.kit?.tun,weather=this.sh.uWeather?.value;
+  const wet=tunRange&&c.s>tunRange[0]&&c.s<tunRange[1]?0:
+   weather?weather.x*waterLevel(c.s,weather.y):this.sh.uRain.value;
   const yaw=c.r||0;
   const force=-(c.ay||yaw*c.spd)*.32-(c.beta||0)*5;
   this.side[i]+=(Math.max(-6,Math.min(6,force))-this.side[i])*(1-Math.exp(-dt*6));
@@ -110,9 +123,9 @@ export class FX{
    if(spray&&w.Fz>150)cv.contact+=.25;
    if(spray&&c.spd>6&&w.Fz>150){
     const load=Math.min(1,c.spd/36)*wet;
-    const along=c.s+wx,across=c.d+wz;
-    const basin=Math.sin(.41*along+.84*across)+.61*Math.sin(.173*along-1.74*across);
-    const pool=Math.max(0,Math.min(1,(basin-1.12+.42*wet)/(.33+.17*wet)));
+    // Replays and remote ghosts have no local contact history.
+    const along=w.s??c.s+wx,across=w.d??c.d+wz;
+    const pool=w.pool??puddle(along,across,weather?waterLevel(along,weather.y):wet);
     cv.water=Math.max(cv.water,pool);
     if(!o.seat&&rush>0){
      const rear=k>=2,sg=Math.sign(wz);
@@ -122,9 +135,9 @@ export class FX{
      this.sprayPhase[id]+=Math.min(.10,dt)*rate;
      while(this.sprayPhase[id]>=1){
       const age=--this.sprayPhase[id]/rate;
-      const lateral=.62*side+sg*(1.25+1.65*rush+pool*3.7+rnd());
+      const fan=rnd(),lateral=.62*side+sg*(1.25+1.65*rush+pool*(2.+6.*fan)+rnd());
       const speed=.24+.15*rnd();
-      const rise=(rear?1.4:.74)*(.52+rnd()*.75)*rush+pool*1.95;
+      const rise=(rear?1.4:.74)*(.52+rnd()*.75)*rush+pool*(3.6-2.4*fan);
       const strength=(rear?.255:.119)*intensity*(1.+pool*.85);
       this.mist.put({
        aP:[x-c.vx*age,y+.10,z-c.vz*age,strength],
@@ -161,7 +174,7 @@ export class FX{
   if(c.spd>14&&o.leaves!==0){this.la[i]+=dt*(c.spd-12)*.55*(.4+(o.leafK??1));while(this.la[i]>1){this.la[i]-=1;const s=rnd()<.5?-1:1;const wx=-g.ax-1.0,wz=s*(.5+rnd()*.9);this.leaves(c.x+cs*wx-sn*wz,c.y-c.zcg+.05,c.z+sn*wx+cs*wz,c.vx*.30-sn*s*1.2,1.2+c.spd*.05,c.vz*.30+cs*s*1.2,1,c.y-c.zcg-.02);}}
   // light streaks
   const K=o.trail||0;for(let s=0;s<2;s++){const tr=this.trail[i*2+s];v.set(g.tail[0]-.02,g.tail[1],(s?1:-1)*g.tail[2]).applyMatrix4(cv.body.matrixWorld);tr.h.unshift([v.x,v.y,v.z,this.t]);const keep=.10+.16*Math.min(1,c.spd/30);while(tr.h.length>this.TN||(tr.h.length>2&&this.t-tr.h[tr.h.length-1][3]>keep))tr.h.pop();const n=tr.h.length,P=tr.p.array,D=tr.d.array,Q=tr.k.array;for(let j=0;j<this.TN;j++){const a=tr.h[Math.min(j,n-1)],b=tr.h[Math.min(j+1,n-1)],f=tr.h[Math.max(0,Math.min(j-1,n-1))];const kk=j<n&&K>0?Math.max(0,1-(this.t-a[3])/keep):0;for(let u=0;u<2;u++){const q=(j*2+u);P[q*3]=a[0];P[q*3+1]=a[1];P[q*3+2]=a[2];D[q*3]=f[0]-b[0];D[q*3+1]=f[1]-b[1];D[q*3+2]=f[2]-b[2];Q[q*2]=kk;Q[q*2+1]=u?1:-1;}}tr.p.needsUpdate=tr.d.needsUpdate=tr.k.needsUpdate=true;tr.m.visible=K>0&&n>2;}this.trU.uTK.value=K;}
- update(dt){this.t+=dt;this.U.uT.value=this.t;this.trU.uT.value=this.t;this.mistMesh.visible=this.sh.uRain.value>0;this.mist.flush();this.smoke.flush();this.spark.flush();this.leaf.flush();this.flame.flush();}
+ update(dt){this.t+=dt;this.U.uT.value=this.t;this.trU.uT.value=this.t;this.mistMesh.visible=(this.sh.uWeather?.value.x??this.sh.uRain.value)>0;this.mist.flush();this.smoke.flush();this.spark.flush();this.leaf.flush();this.flame.flush();}
 }
 
 // Both arms share one mesh. Local x runs along the blade, z is height
@@ -406,11 +419,13 @@ export class Windshield{
   this.wash=new Float32Array(256);
   this.cycle=0;this.rate=0;this.dryTime=0;this.flow=0;this.exposure=0;
  }
- update(dt,rain,speed,plume,lateral,brake=0,inside=true,bias=0){
+ update(dt,rain,speed,plume,lateral,brake=0,inside=true,bias=0,roadWet=rain){
+  const spray=Math.max(rain,roadWet);
+  const receiving=rain>0||plume*spray>.06;
   const target=.39+.55*rain+.11*plume;
   // Only new impacts use this clock. Existing films drain normally.
   this.exposure=rain>0?Math.min(2,this.exposure+dt):0;
-  this.dryTime=rain>0?0:this.dryTime+dt;
+  this.dryTime=receiving?0:this.dryTime+dt;
   const park=this.dryTime>.68;
   if(!this.rate&&!park)this.rate=target;
   const prev=this.cycle;
@@ -420,9 +435,9 @@ export class Windshield{
    this.rate=park?0:target;
   }
   this.flow+=dt*Math.max(-1,Math.min(1,lateral))*.058;
-  const deposit=rain*(1.05+Math.min(speed/40,1)*.95+plume*3.7);
+  const deposit=rain*(1.05+Math.min(speed/40,1)*.95)+spray*plume*3.7;
   const pressure=Math.max(0,Math.min(1,(plume-.13)/.67));
-  const incoming=pressure*pressure*(3-2*pressure)*rain;
+  const incoming=pressure*pressure*(3-2*pressure)*spray;
   const response=1-Math.exp(-12*dt);
   const secondsPerCycle=dt/(this.cycle-prev||1);
   for(let i=0;i<256;i++){
@@ -446,7 +461,7 @@ export class Windshield{
      const rate=elapsed>=dt?response:1-Math.exp(-12*elapsed);
      this.wash[i]=incoming>old?old+(incoming-old)*rate:Math.max(incoming,old-dt*1.45);
     }
-    this.load[i]=Math.min(1.5,Math.max(0,this.load[i]+dt*(deposit-(rain?0:.46))));
+    this.load[i]=Math.min(1.5,Math.max(0,this.load[i]+dt*(deposit-(receiving?0:.46))));
    }
    this.data[4*i]=Math.round(Math.min(1,this.load[i])*255);
    this.data[4*i+2]=Math.round(this.wash[i]*255);
@@ -454,7 +469,7 @@ export class Windshield{
   }
   this.elapsed+=dt;
   if(this.elapsed>=1/30){
-   if(inside)this.beads.step(Math.min(this.elapsed,.08),rain,speed,lateral,brake,this.age,plume*rain,bias);
+   if(inside)this.beads.step(Math.min(this.elapsed,.08),rain,speed,lateral,brake,this.age,plume*spray,bias);
    else {this.beads.drops.length=0;this.beads.spray(0,0,0);}
    this.elapsed=0;
   }

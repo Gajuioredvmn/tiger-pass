@@ -25,6 +25,7 @@ export class Race{
   const best=e.red*(this.p.sp.drive==='AWD'?.72:.60);const q=Math.abs(r-best)/e.red;this.launchQ=q<.055?2:q<.14?1:0;this.emit('go',{q:this.launchQ,rpm:r});this.p.launchQ=this.launchQ;if(!this.launchQ)this.pen[0].take('launch');}
  /** I = player's pedals; returns nothing, fills this.ev */
  step(dt,I){const p=this.p,r=this.r,racing=this.phase==='race'||this.phase==='after';
+  for(const car of this.cars)car.rainTime=this.o.rain?Math.max(0,this.time):null;
   // ---- player -----
   const Q=this.I;Q.st=I.st;Q.thr=I.thr;Q.brk=I.brk;Q.hb=I.hb;Q.hold=!racing;Q.launchHold=!racing;
   if(!racing){// hold the car, let the engine sing; a soft limiter for launch

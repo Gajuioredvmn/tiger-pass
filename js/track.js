@@ -1,9 +1,10 @@
 // Road geometry queries used by physics, AI, cameras and scenery. Pure logic (also runs in Node).
 // s = chainage in metres along the centre line, d = lateral offset in metres (right of travel = +).
+import {bridgeSpans} from './weather.js'
 export class Track{
  constructor(info,arr){this.info=info;this.n=info.n;this.L=info.n-1;Object.assign(this,arr);this.types=info.types;this.start=info.start;this.finish=info.finish;
   const n=this.n;this.g=new Float32Array(n);for(let i=0;i<n;i++){const a=Math.max(0,i-2),b=Math.min(n-1,i+2);const ds=Math.hypot(this.x[b]-this.x[a],this.z[b]-this.z[a]);this.g[i]=(this.y[b]-this.y[a])/ds;}
-  this.ds=1;}
+  this.bridges=bridgeSpans(this);this.ds=1;}
  at(a,s){s=s<0?0:s>this.L-.001?this.L-.001:s;const i=s|0,f=s-i;return a[i]*(1-f)+a[i+1]*f;}
  th_(s){s=s<0?0:s>this.L-.001?this.L-.001:s;const i=s|0,f=s-i;return this.th[i]+(this.th[i+1]-this.th[i])*f;}
  // world position of (s,d) with height h over the road plane

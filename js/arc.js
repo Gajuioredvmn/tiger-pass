@@ -38,7 +38,7 @@ export function arc(C,dt,I,u,v,spd,gx,gz,rough){
  const back=u<-.4&&spd>.4;let hv=spd>.25&&!back?Math.atan2(C.vz,C.vx):C.psi;const be=back?0:cl(wrap(hv-C.psi),-1.2,1.2);let V=back?0:spd;
  // ---- what the hands ask for -------------------------------------------------------------------------------------
  const tn=p.tune||{},su=tn.susp??1,df=tn.diff??1,hT=(W[0].T+W[1].T+W[2].T+W[3].T)/4;C.hot=cl((hT-(p.heatK>1.2?152:118))*.0011*(p.heatK||1),0,.055);
- const aM=(p.aM*G+1.14*p.cl/m*V*V*p.mu)*(1-C.hot)*(su===2?.985:1)*(df===2&&C.kd<.1?.985:1)*(1+.16*Math.min(1,C.hook))*(1+(A.tw||.22)*C.kd*(1-(A.tw?.35:.75)*sm(18,32,V)))*(rough>.5?.86:1);const cap=Math.min(aM/Math.max(V,3),V/ARC.rMin);let want=s0*cap;
+ const aM=(1-.28*(C.hydro||0))*(p.aM*G+1.14*p.cl/m*V*V*p.mu)*(1-C.hot)*(su===2?.985:1)*(df===2&&C.kd<.1?.985:1)*(1+.16*Math.min(1,C.hook))*(1+(A.tw||.22)*C.kd*(1-(A.tw?.35:.75)*sm(18,32,V)))*(rough>.5?.86:1);const cap=Math.min(aM/Math.max(V,3),V/ARC.rMin);let want=s0*cap;
  const as=Math.abs(s0),ss=s0<0?-1:1;
  // sliding: the car also goes where its nose points
  if(C.kd>.02)want+=(cap*cl(-be/.50,-1,1)-want)*ARC.pull*C.kd;

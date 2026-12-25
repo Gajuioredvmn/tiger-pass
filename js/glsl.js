@@ -69,6 +69,9 @@ vec3 fogC(vec3 c,vec3 P){vec3 v=P-cameraPosition;float d=length(v);vec3 r=v/d;if
  t+=smoothstep(180.,1450.,d)*(.14-.09*uNight);
  t=1.-exp(-t);float s=max(dot(r,uSunDir),0.);vec3 a=mix(uFogA,uFogB,sat(r.y*3.+.25));a+=uFogS*(pow(s,5.)*.35+pow(s,40.)*.8);return mix(c,a,t);}
 void fin(vec3 c,vec3 P){
+ // Moving cloud cover on the whole valley, including the road shoulders.
+ float shade=sin(dot(P.xz,vec2(.017,.011))+.17*uTime)+.42*sin(P.z*.035-.12*uTime);
+ c*=1.-.16*(1.-uNight)*smoothstep(-.32,.91,shade);
  if(uRain>0.){
   float sheen=pow(max(0.,normalize(cameraPosition-P).y),2.);
   c=c*(1.-.23*uRain)+uRain*sheen*vec3(.043,.057,.073)*(1.-.86*uNight);

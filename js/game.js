@@ -1,3 +1,4 @@
+import {shower,waterLevel} from './weather.js';
 import {Windshield,tyreWake,tunnelCover} from './fx.js';
 // Game flow: title -> garage -> intro film -> battle -> finish -> result -> replay
 import {View,poseOf} from './view.js';import {Race,MODES,DT} from './race.js';import {Line,LEVELS} from './ai.js';import {Cams,Director,SHOTS,trackside,local,lerp3,FP,SEAT,EYE} from './cam.js';import {CARS,PAINTS,WHEELS,TUNE,TUNE_DEF,buildSpec,stats,AR} from './cars.js';import {Car,wrap} from './sim.js';import {Recorder,Player} from './replay.js';import {TRACKS} from './tracks.js';
@@ -107,6 +108,8 @@ export class Game{
  onEvent(e){
   if(e.t==='shift'&&e.to&&(this.state==='race'||this.state==='replay'))this.lev[e.w||0].request=e;
   const v=this.v,c=this.src[e.w??0];if(e.t==='kick'&&!e.w)this.cam.slide(e.sw?.75:e.k||1);if(e.t==='out'&&!e.w)this.cam.kick=e.g?1.25:.45;if(e.t==='shift'&&!e.w)this.cam.kick=e.dir>0?(e.manual?e.q===2?1.3:.8:.35):.15;if(e.t==='go'&&this.race.launchQ===2)this.cam.kick=1.4;
+  if(!e.w&&e.t==='surface')this.cam.hit((e.part==='joint'?.095:e.part==='grate'?.14:.065)*cl(e.v/26,.35,1));
+  if(!e.w&&e.t==='gutin')this.cam.hit(.13);
   if(e.t==='wall'&&!e.w)this.cam.hit(cl(e.v*.13,.1,1));if(e.t==='wall'&&c){v.fx.sparks(e.x,c.y+.05,e.z,c.vx*.7,.8,c.vz*.7,Math.min(26,6+e.v*3|0),c.y-c.zcg);}
   if(e.t==='hit'){this.cam.hit(cl(e.v*.10,.1,.8));v.fx.sparks(e.x,this.src[0].y,e.z,this.src[0].vx*.8,.5,this.src[0].vz*.8,Math.min(16,4+e.v*2|0),this.src[0].y-this.src[0].zcg);}
   if((e.t==='shift'&&(e.dir>0&&e.rpm>5200||e.dir<0&&c?.rpm>4700))||e.t==='bov'){if(c&&(e.dir<0||Math.random()<.75)){const cv=v.cars[e.w??0];if(cv&&cv.g.visible){const g=cv.geo.ex;const p=local(c,g[0],g[1],g[2]);for(let q=0;q<3;q++)v.fx.fire(p.x,p.y,p.z,-Math.cos(c.psi),.05,-Math.sin(c.psi),.30+.35*Math.random());this.popL=.09;}}}
@@ -144,7 +147,7 @@ export class Game{
   v.cars.forEach((cv,i)=>{if(!cv)return;const on=eye&&i===(st==='replay'?focus:0);cv.u.uEye.value=on?(eye===2?-.20:-.35):-99;cv.parts.driver.visible=!(hideDrv&&i===0);});
   v.look(cam.p,cam.q,cam.fov,cam.roll);{const film=(st==='replay'&&!this.rin)||st==='finish'||st==='coast'||st==='result';const c=C[focus]||a;v.veg.sight(film?cam.p:null,film?{x:c.x,y:c.y+.25,z:c.z}:null);}v.fx.U.uSmokeK.value=drive?.42:1;// while driving, his smoke must not hide the road
   const U=v.post.U;
-  const clock=st==='replay'?this.pl.t:this.race.time;
+  const clock=st==='replay'?this.pl.t-(this.rec.start||0):this.race.time;
   // Seed storms from race time so a replay gets the same squalls.
   const storm=(Math.max(clock,0)+3)%37;
   const wet=this.S.rain ? .32+.48*sm(0,6,storm)*(1-sm(22,34,storm))
@@ -152,22 +155,25 @@ export class Game{
   const tunnel=this.t.kit?.tun;
   const lead=C[1-focus],driver=C[focus]||a;
   const cover=tunnelCover(tunnel,driver.s);
-  v.sh.uRain.value=wet;
+  const seconds=Math.max(0,clock);
+  v.sh.uWeather.value.set(+!!wet,seconds);
+  v.sh.uRain.value=wet*shower(driver.s,seconds);
+  U.roadWet.value=wet?waterLevel(driver.s,seconds)*(1-cover):0;
   // Accumulate travel, not elapsed time times current speed. Braking late
   // in a race must not teleport the beads up the windshield.
   const speed=C[focus]?.spd||0;
   const braking=cl(Math.max(driver.brk||0,-(driver.ax||0)/11),0,1);
   U.runoff.value=wet?U.runoff.value+d*(.28-1.25*cl(speed/36,0,1)+1.65*braking):0;
   // Mist hits the windshield only when following in the other car's wake.
-  const rain=wet*(1-cover);
+  const rain=v.sh.uRain.value*(1-cover);
   const rival=v.cars[1-focus];
-  const plume=rain&&rival?.g.visible?tyreWake(driver,lead,tunnel,rival.water):0;
-  U.plume.value+=(plume-U.plume.value)*(cut||!rain?1:1-Math.exp(-d*(plume>U.plume.value?14:8)));
+  const plume=U.roadWet.value&&rival?.g.visible?tyreWake(driver,lead,tunnel,rival.water):0;
+  U.plume.value+=(plume-U.plume.value)*(cut||!U.roadWet.value?1:1-Math.exp(-d*(plume>U.plume.value?14:8)));
   U.weather.value.set(rain,v.time,speed,v.sh.uNight.value);
   const glass=this.glass??=new Windshield();
   if(wet){
    const yaw=driver.r||0;
-   glass.update(d,rain,speed,U.plume.value,-((driver.ay||yaw*speed)/11+(driver.beta||0)*1.3),braking,eye===2,lead?cl((lead.d-driver.d)*.66,-1,1):0);
+   glass.update(d,rain,speed,U.plume.value,-((driver.ay||yaw*speed)/11+(driver.beta||0)*1.3),braking,eye===2,lead?cl((lead.d-driver.d)*.66,-1,1):0,U.roadWet.value);
   }else if(glass.rate||glass.load[255]){
    glass.beads.spray(0,0,0);glass.beads.drops.length=0;glass.beads.pixels.fill(0);glass.beads.map.needsUpdate=true;
    glass.load.fill(0);glass.age.fill(0);glass.wash.fill(0);glass.exposure=glass.rate=glass.cycle=glass.flow=0;
@@ -188,7 +194,7 @@ export class Game{
   U.ink.value=st==='race'&&v.panels?.on>0?sm(0,.285,v.panels.burst||0):0;
   U.ca.value=.0015+P.ca+dr*spk*.0012;P.flash*=Math.exp(-dt*9);U.flash.value=P.flash;U.zone.value=P.zone;P.fade=Math.min(1,P.fade+dt*1.8);U.fade.value=P.fade*(this.fadeK??1);
   // eyes adapt inside the tunnel
-  const cs=this.t?cam.p:0;const tn=this.t&&this.t.kit&&this.t.kit.tun,tin=tn?sm(tn[0]+22,tn[0]+45,a.s)*(1-sm(tn[1]-34,tn[1]-12,a.s)):0;this.ad=(this.ad||0)+((st==='race'||st==='replay'?tin:0)-(this.ad||0))*Math.min(1,dt*(tin>this.ad?1.55:3.65));U.expo.value=v.tl.expo*(1-.19*wet)*(1+this.ad*(v.todN==='day'?1.1:v.todN==='dusk'?.45:.0));v.sh.uEmis.value=Math.max(v.P.emis,this.ad*.95);
+  const cs=this.t?cam.p:0;const tn=this.t&&this.t.kit&&this.t.kit.tun,tin=tn?sm(tn[0],tn[0]+14,driver.s)*(1-sm(tn[1]-10,tn[1]+2,driver.s)):0;this.ad=(this.ad||0)+((st==='race'||st==='replay'?tin:0)-(this.ad||0))*(1-Math.exp(-dt*(tin>this.ad?1.8:4.9)));U.expo.value=v.tl.expo*(1-.18*v.sh.uRain.value)*(1+this.ad*(v.todN==='day'?1.1:v.todN==='dusk'?.45:.0));v.sh.uEmis.value=Math.max(v.P.emis,this.ad*.95);
   if(d>0&&st!=='garage'&&st!=='title')C.forEach((c,i)=>{if(v.cars[i]&&v.cars[i].g.visible)v.fx.car(i,c,v.cars[i],d,{seat:eye>0&&i===focus,trail:!wet&&v.sh.uNight.value>.2?(c.spd>9?sm(9,24,c.spd):0)*(v.todN==='night'?.75:.2)*(drive&&i===0?0:1):0});});
   if(wet&&d>0)C.forEach((car,i)=>{
    const flow=U.runoffCars.value,j=2*i;

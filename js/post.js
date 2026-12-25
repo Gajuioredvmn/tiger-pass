@@ -8,8 +8,8 @@ export class Post{
   this.down=Q(`uniform sampler2D t;uniform vec2 px;uniform float th;vec3 S(vec2 u){vec3 c=min(max(texture(t,u).rgb,0.),vec3(40.));return c;}void main(){vec3 a=S(vU+px*vec2(-1,-1)),b=S(vU+px*vec2(1,-1)),c=S(vU+px*vec2(-1,1)),d=S(vU+px*vec2(1,1)),e=S(vU);
    if(th>0.){vec4 w=1./(1.+vec4(max(a.r,max(a.g,a.b)),max(b.r,max(b.g,b.b)),max(c.r,max(c.g,c.b)),max(d.r,max(d.g,d.b))));vec3 s=(a*w.x+b*w.y+c*w.z+d*w.w)/dot(w,vec4(1.));float l=max(s.r,max(s.g,s.b));s*=smoothstep(th*.35,th*1.6,l);o=vec4(s,1.);}else o=vec4((a+b+c+d)*.2+e*.2,1.);}`,{t:{value:null},px:{value:new T.Vector2()},th:{value:0}});
   this.up=Q(`uniform sampler2D t,b;uniform vec2 px;uniform float k;void main(){vec3 s=texture(t,vU+px*vec2(-1,0)).rgb*2.+texture(t,vU+px*vec2(1,0)).rgb*2.+texture(t,vU+px*vec2(0,1)).rgb*2.+texture(t,vU+px*vec2(0,-1)).rgb*2.+texture(t,vU+px*vec2(-1,-1)).rgb+texture(t,vU+px*vec2(1,-1)).rgb+texture(t,vU+px*vec2(-1,1)).rgb+texture(t,vU+px*vec2(1,1)).rgb;o=vec4(texture(b,vU).rgb+s/12.*k,1.);}`,{t:{value:null},b:{value:null},px:{value:new T.Vector2()},k:{value:1}});
-  this.U={exposure:{value:0},sprayHit:{value:new T.Vector3()},runoffCars:{value:new T.Vector4()},sideFlow:{value:0},beadMap:{value:null},caps:{value:null},motor:{value:new T.Vector4()},waterMap:{value:null},lightning:{value:0},plume:{value:0},wiper:{value:new T.Vector3()},shell0:{value:new T.Matrix4()},shell1:{value:new T.Matrix4()},windowDrop:{value:0},runoff:{value:0},weather:{value:new T.Vector4()},cabInv:{value:new T.Matrix4()},inside:{value:0},printPass:{value:0},tN:{value:null},ttl:{value:new T.Vector4(0,0,0,0)},tS:{value:null},tB:{value:null},tP:{value:null},px:{value:new T.Vector2()},ink:{value:0},shp:{value:.66},expo:{value:1},bl:{value:.06},iPV:{value:new T.Matrix4()},pPV:{value:new T.Matrix4()},cam:{value:new T.Vector3()},camF:{value:new T.Vector3()},mb:{value:0},dof:{value:new T.Vector4(0,10,.0,0)},tm:{value:0},sat:{value:1},con:{value:1},lift:{value:new T.Vector3()},tint:{value:new T.Vector3(1,1,1)},vig:{value:.35},ca:{value:0},grain:{value:.03},fade:{value:1},lb:{value:0},asp:{value:1.8},zone:{value:0},sunS:{value:new T.Vector4()},sunC:{value:new T.Vector3()},pnl:{value:new T.Vector4(0,0,0,0)},pnlS:{value:0},flash:{value:0}};
-  this.fin=Q(`uniform sampler2D tS,tB,tP;uniform vec2 px;uniform float ink,shp,expo,bl,mb,tm,sat,con,vig,ca,grain,fade,lb,asp,zone,pnlS,flash;uniform mat4 iPV,pPV;uniform vec3 cam,camF,lift,tint,sunC;uniform mat4 cabInv,shell0,shell1;uniform vec4 motor;uniform sampler2D waterMap,caps,beadMap;uniform float sideFlow;uniform vec4 runoffCars;uniform float exposure;uniform vec3 sprayHit;uniform float lightning;uniform vec3 wiper;uniform float plume,windowDrop;uniform float runoff,inside,printPass;uniform vec4 weather;uniform vec4 dof,sunS,pnl,ttl;uniform sampler2D tN;
+  this.U={roadWet:{value:0},exposure:{value:0},sprayHit:{value:new T.Vector3()},runoffCars:{value:new T.Vector4()},sideFlow:{value:0},beadMap:{value:null},caps:{value:null},motor:{value:new T.Vector4()},waterMap:{value:null},lightning:{value:0},plume:{value:0},wiper:{value:new T.Vector3()},shell0:{value:new T.Matrix4()},shell1:{value:new T.Matrix4()},windowDrop:{value:0},runoff:{value:0},weather:{value:new T.Vector4()},cabInv:{value:new T.Matrix4()},inside:{value:0},printPass:{value:0},tN:{value:null},ttl:{value:new T.Vector4(0,0,0,0)},tS:{value:null},tB:{value:null},tP:{value:null},px:{value:new T.Vector2()},ink:{value:0},shp:{value:.66},expo:{value:1},bl:{value:.06},iPV:{value:new T.Matrix4()},pPV:{value:new T.Matrix4()},cam:{value:new T.Vector3()},camF:{value:new T.Vector3()},mb:{value:0},dof:{value:new T.Vector4(0,10,.0,0)},tm:{value:0},sat:{value:1},con:{value:1},lift:{value:new T.Vector3()},tint:{value:new T.Vector3(1,1,1)},vig:{value:.35},ca:{value:0},grain:{value:.03},fade:{value:1},lb:{value:0},asp:{value:1.8},zone:{value:0},sunS:{value:new T.Vector4()},sunC:{value:new T.Vector3()},pnl:{value:new T.Vector4(0,0,0,0)},pnlS:{value:0},flash:{value:0}};
+  this.fin=Q(`uniform sampler2D tS,tB,tP;uniform vec2 px;uniform float ink,shp,expo,bl,mb,tm,sat,con,vig,ca,grain,fade,lb,asp,zone,pnlS,flash;uniform mat4 iPV,pPV;uniform vec3 cam,camF,lift,tint,sunC;uniform mat4 cabInv,shell0,shell1;uniform vec4 motor;uniform sampler2D waterMap,caps,beadMap;uniform float sideFlow;uniform vec4 runoffCars;uniform float roadWet,exposure;uniform vec3 sprayHit;uniform float lightning;uniform vec3 wiper;uniform float plume,windowDrop;uniform float runoff,inside,printPass;uniform vec4 weather;uniform vec4 dof,sunS,pnl,ttl;uniform sampler2D tN;
    float hs(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
    // Separate clocks per patch of glass. The birth time compared to the
    // last blade crossing prevents old beads fading back into a clean pane.
@@ -84,10 +84,13 @@ export class Post{
      vec2 glass=vec2(door.z,door.y+drop);
      // The exterior mirror is viewed through the near side glass.
      c=impact(c,u,glass*66.,3.,1.);
+     // The integrated side-flow already follows speed. Larger drops
+     // stretch downwind, with their paths deflected by lateral load.
+     glass.y+=.024*sin(glass.x*8.+motor.z*12.)+.38*motor.z;
      glass.x-=sideFlow;
      glass.y+=weather.y*.019;
      glass.y+=.016*sin(glass.x*9.);
-     return impact(c,u,glass*vec2(21.,38.),3.,0.);
+     return impact(c,u,glass*vec2(mix(32.,13.,smoothstep(4.,38.,weather.z)),38.),3.,0.);
     }
     // Signed foreground depth keeps the rear-view mirror and wiper
     // assembly out of the film even when the lens grazes the pane.
@@ -133,7 +136,7 @@ export class Post{
     // Refraction grows as broken films of water re-form behind each blade.
     sinceBlade=water.g*2.;
     wiped=1.-smoothstep(.14,.9,water.r);
-    trace=tracks*exp(-sinceBlade*4.)*motor.w;
+    trace=tracks*exp(-sinceBlade*5.)*motor.w;
 
     vec2 drift=uv-vec2(motor.z* .68,-runoff*.048);
     // Blender microstructure beneath the mobile, coalescing caps.
@@ -183,7 +186,7 @@ export class Post{
      vec3 sheen=vec3(.63,.78,.91)*scatter+min(texture(tB,u).rgb,vec3(1.))*.41;
      c=mix(c,c*.51+sheen,wash);
     }
-    float wall=plume*weather.x*(1.-smoothstep(.27,.82,h));
+    float wall=plume*max(roadWet,weather.x)*(1.-smoothstep(.27,.82,h));
     c=mix(c,vec3(.26,.30,.34),wall*(.11+.47*sheet));
     float edge=min(min(h,1.-h),(.8376-.1445*h-abs(q.x-.27))*1.6);
     float fog=(1.-smoothstep(0.,.16,edge))*weather.x;
@@ -200,7 +203,7 @@ export class Post{
      vec3 reflection=vec3(.82,.91,1.)*(sky*.73+glint*1.86)*(1.-weather.w*.39);
      c=mix(c,lens*(.86-.66*lip)+reflection+lights*(.22+.63*lip),cover);
     }
-    c+=trace*vec3(.047,.058,.069);
+
     vec3 dry=c;
     c=impact(c,u,uv*83.+7.9,sinceBlade,1.);
     c=impact(c,u,uv*31.+3.6,sinceBlade,0.);
@@ -221,7 +224,9 @@ export class Post{
     vec3 limit=road*.45+vec3(.105);
     // Hold the clean pass through the first part of the return stroke.
     float refill=smoothstep(.09,.44,sinceBlade);
-    vec3 glassDelta=(c-road)*refill+fling*.52;
+    // Fine arc scratches catch glare briefly even before full refill.
+    vec3 streak=vec3(.042,.054,.065)+min(texture(tB,u).rgb,vec3(.6))*.17;
+    vec3 glassDelta=(c-road)*refill+fling*.52+trace*streak;
     vec3 focused=road+.39*min(glassDelta,limit);
     // Lift the normal centre attenuation only in a close tyre wake.
     vec3 result=mix(focused,road+.99*glassDelta,periphery);
@@ -301,14 +306,14 @@ export class Post{
      float coat=weather.x*smoothstep(.52,.92,up)*(1.-smoothstep(6.,15.,z));
      c+=coat*(vec3(.012,.019,.026)+spot*smoothstep(.57,.94,density)*vec3(.23,.28,.31));
     }
-    if(weather.x>0.&&z>.72){
+    if(max(roadWet,weather.x)>0.&&z>.72){
       // Broken reflections on the wet road, using the visible lights above it.
       if(s0.a>0.&&rd.y<-.055&&z<58.){
        vec3 norm=surface/max(length(surface),.000001);
        float ground=smoothstep(.89,.99,abs(norm.y))*(1.-smoothstep(1.,3.,abs(wp.y-cam.y)));
        vec2 tap=vec2(u.x+.007*(n-.5),u.y+min(.53,-rd.y*.78));
        vec3 light=texture(tS,tap).rgb;
-       c+=min(vec3(1.45),max(light-.32,0.))*ground*.27*weather.x;
+       c+=min(vec3(1.45),max(light-.32,0.))*ground*.31*roadWet;
       }
       // Cool the sky and soften the far mountain behind a curtain of rain.
       float veil=weather.x*smoothstep(13.+inside*42.,104.+inside*80.,z);
@@ -352,6 +357,26 @@ export class Post{
   this.fin.uniforms.tS=this.U.tS;}
  size(w,h){this.w=w;this.h=h;const o={type:T.HalfFloatType,format:T.RGBAFormat,minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false,depthBuffer:false,stencilBuffer:false};this.rt?.dispose();this.mip.forEach(m=>{m.d.dispose();m.u?.dispose();});this.mip=[];
   this.rt=new T.WebGLRenderTarget(w,h,{...o,depthBuffer:true,samples:this.samples});let a=Math.max(8,Math.round(w/2)),b=Math.max(8,Math.round(h/2));for(let i=0;i<6;i++){this.mip.push({w:a,h:b,d:new T.WebGLRenderTarget(a,b,o),u:i<5?new T.WebGLRenderTarget(a,b,o):null});a=Math.max(4,a>>1);b=Math.max(4,b>>1);}}
+ // Keep the live rear camera separate from the dry mirror texture.
+ wetMirror(source){
+  if(!this.U.caps.value||this.U.motor.value.w<=0)return source.texture;
+  if(!this.mirrorPass){
+   this.mirrorTarget=new T.WebGLRenderTarget(source.width,source.height,{type:T.HalfFloatType,depthBuffer:false});
+   this.mirrorPass=Q(`uniform sampler2D sceneTex,caps;uniform vec4 motor;uniform float exposure;
+    void main(){
+     vec2 uv=vU;
+     vec3 drop=texture(caps,uv*vec2(.68,.155)+vec2(.08,motor.z*.13)).rgb;
+     vec2 tilt=drop.rg*2.-1.;
+     float wet=smoothstep(.03,.32,drop.b)*motor.w*smoothstep(.05,1.2,exposure);
+     vec3 base=texture(sceneTex,uv).rgb;
+     vec3 ray=texture(sceneTex,clamp(uv+tilt*vec2(.011,.044),.003,.997)).rgb;
+     float sparkle=pow(max(0.,dot(tilt,vec2(-.45,.84))),6.);
+     o=vec4(mix(base,ray*.80+vec3(.65,.80,1.)*sparkle,wet*.78),1.);
+    }`,{sceneTex:{value:source.texture},caps:this.U.caps,motor:this.U.motor,exposure:this.U.exposure});
+  }
+  this.pass(this.mirrorPass,this.mirrorTarget);
+  return this.mirrorTarget.texture;
+ }
  pass(m,t){this.q.material=m;this.r.setRenderTarget(t);this.r.render(this.scene,this.cam);}
  bloom(th){let s=this.rt.texture,pw=this.w,ph=this.h;const D=this.down.uniforms,U=this.up.uniforms;this.mip.forEach((m,i)=>{D.t.value=s;D.px.value.set(1/pw,1/ph);D.th.value=i?0:th;this.pass(this.down,m.d);s=m.d.texture;pw=m.w;ph=m.h;});let t=s;for(let i=this.mip.length-2;i>=0;i--){const m=this.mip[i],n=this.mip[i+1];U.t.value=t;U.b.value=m.d.texture;U.px.value.set(1/n.w,1/n.h);U.k.value=.92;this.pass(this.up,m.u);t=m.u.texture;}this.U.tB.value=t;}
  render(target){

@@ -54,7 +54,7 @@ export class Sound{
    const lo=o.dead?0:cl((a.load??(a.thr*1.1))*1.05,0,1)*(a.shT>0?.25:1);P.push({rpm:a.rpm,lo,vol:vol*(o.mute?0:1),pan,mx,boost:a.boost||0,thr:a.thr,spd:a.spd,wr:(a.fwd||a.spd)/a.sp.Rw,skf:sf*onr,skr:sr*onr*(1+.6*Math.exp(-(a.kT??9)*6)),sv:Math.min(16,sv),dop,air,whine:(inside?1:.35)*(1+(a.sp.tune?.weight||0)*.6),hook:a.hook||0,road:Math.max(w[0].sf.rough,w[2].sf.rough),wind:inside?.50:1});}
   this.n.port.postMessage({t:'p',c:P,by:o.by&&!o.mute?{n:o.by.n.map(v=>v*(inside?.55:1)),p:o.by.p}:null});
   const a=cs[0];const set=(p,v,k=.06)=>p.setTargetAtTime(v,now,k);set(this.f0.frequency,inside?3600:hood?9000:17000);set(this.f1.frequency,inside?2600:16000);set(this.f2.frequency,inside?2400:14000);
-  const T=cam.p;const cs0=o.camS??a.s;const tk=o.tun,tin=tk?sm(tk[0]+2,tk[0]+26,cs0)*(1-sm(tk[1]-22,tk[1]+6,cs0)):0;const cut=o.cliff??.35;set(this.tun.gain,tin*(inside?.17:.32),.12);set(this.val.gain,(1-tin)*(.10+.22*cut)*(inside?.25:1),.2);
+  const T=cam.p;const cs0=o.camS??a.s;const tk=o.tun,tin=tk?sm(tk[0]+2,tk[0]+26,cs0)*(1-sm(tk[1]-22,tk[1]+6,cs0)):0;const cut=o.cliff??.35;set(this.tun.gain,tin*(inside?.23:.36),tin>.5?.105:.24);set(this.val.gain,(1-tin)*(.10+.22*cut)*(inside?.25:1),.2);
   if(this.am){const l=(o.air||0)*(inside?.4:1),q=o.tod;if(this.am.day)set(this.am.day.gain,l*(q==='day'?1:q==='dusk'?.4:0),.5);if(this.am.night)set(this.am.night.gain,l*(q==='night'?1:q==='dusk'?.55:0)*(o.place==='wind'?.25:1),.5);if(o.place)this.bed(o.place);for(const k of['sea','wind']){const g=this.am[k];if(g)set(g.gain,o.place!==k?0:k==='sea'?(l*1.15+(o.mute?0:.045)*(inside?.35:1))*cl(1.28-cam.p.y/185,.42,1.2)*(1-.75*tin):l*1.25+(o.mute?0:.018)*(inside?.3:1),.5);}}
   // barrier grinding
   const s=a.scr||0;this.scr-=dt;if(s>.15&&this.scr<=0){this.scr=.12+Math.random()*.1;this.play(['scrape1','scrape3','scrape6'][(Math.random()*3)|0],{v:.35*s,r:.8+.5*Math.random()+a.spd*.006});}}
@@ -85,7 +85,8 @@ export class Sound{
  rainSound(game,active){
   const U=game.v.post.U,weather=U.weather.value;
   const wet=active?weather.x:0,inside=U.inside.value>.5;
-  if(!wet&&!this.rainMix)return;
+  const pavement=active?(U.roadWet?.value??wet):0;
+  if(!wet&&!pavement&&!this.rainMix)return;
   const c=this.ctx,now=c.currentTime;
   if(!this.rainMix){
    this.rainMix=['glass','roof','spray','blade','body','motor','thunder'].map((name,i)=>{
@@ -99,7 +100,7 @@ export class Sound{
   const speed=cl(weather.z/38,0,1);
   const car=game.v.cars[game.state==='replay'?game.rf||0:0];
   const pool=car?.water||0;
-  const rolling=wet*Math.sqrt(speed)*(car?.contact??1);
+  const rolling=pavement*Math.sqrt(speed)*(car?.contact??1);
   // A fast attack and slower release distinguish puddles from continuous hiss.
   const hit=rolling*pool;
   const decay=Math.exp(-Math.max(0,now-(this.sprayTime??now))/.13);
@@ -109,7 +110,7 @@ export class Sound{
   const cycle=motor?.x??weather.y*.79,rate=motor?.y??.79;
   const moving=inside&&active&&rate>0&&(wet||motor);
   const wall=U.plume?.value||0;
-  if(inside&&wet&&wall>.035)this.glassStrike(game.glass?.beads.hit);
+  if(inside&&pavement&&wall>.035)this.glassStrike(game.glass?.beads.hit);
   // Rubber rush follows travel speed. Motor load peaks at reversal.
   const travel=Math.abs(Math.sin(cycle*Math.PI*2));
   // One linkage knock per actual change of direction, including parking.
@@ -139,7 +140,7 @@ export class Sound{
    const level=levels[i];
    if(!layer.buf)return;
    if(!level&&!layer.src)return;
-   layer.gain.gain.setTargetAtTime(level,now,sweep?.025:i===2?.017:.09);
+   layer.gain.gain.setTargetAtTime(level,now,sweep?.025:i===2?.028:.18);
    if(!level){
     if(layer.src){layer.src.stop(now+.32);layer.src=null;}
     return;
@@ -188,6 +189,14 @@ export class Sound{
   s.rad=rad;
  }
  event(e,cs,cam,view){if(!this.ok||e.mute)return;const i=e.w||0;const own=i===0&&view!=='cine';const a=cs[i];let k=1,pan=0;if(a&&!own){const D=Math.hypot(a.x-cam.p.x,a.z-cam.p.z);k=cl(1.2/(1+D/6),0,1);}
+  if(e.t==='surface'){
+   const strength=k*cl(e.v/32,.25,1),side=own?e.pan:0;
+   const tap=(name,level,rate,delay=0)=>this.play(name,{v:level*strength,r:rate,pan:side,d:delay,bus:this.car});
+   if(e.part==='joint'){tap('thud',.43,.84);tap('metal',.13,.68,.012);}
+   else if(e.part==='grate'){for(let j=0;j<3;j++)tap('clink',.22-j*.035,1.1+j*.17,.017*j);}
+   else {tap('bong',.24,1.42);tap('thud',.31,1.3,.009);}
+   return;
+  }
   if(e.t==='detent'){this.play('detent',{v:.85*k,r:e.dir>0?.94:1.05,pan:.18});return;}
   if(e.t==='shift'){this.play('gate',{v:.46*k,r:e.dir>0?1:.92,pan:.16});this.send({t:'clack',i,a:(e.heel?.62:.42)*k,k:e.dir>0?1:.86});if(e.heel){this.play('thud',{v:.24*k,r:1.7});if(e.q===2)this.play('clink',{v:.10*k,r:1.5});}if(e.dir>0&&e.rpm>5000)this.send({t:'pop',i,n:e.q===2?1:2,a:(e.q===2?.55:.42)*k,w:.02});}
   else if(e.t==='hold'){this.play('thud',{v:.20*k,r:2.1});this.send({t:'clack',i,a:.36*k,k:.95});}

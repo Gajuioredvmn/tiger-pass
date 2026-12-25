@@ -1,4 +1,5 @@
 // Static world: road, roadside strip, terrain. Geometry comes quantised from data/world.png
+import {roadWater} from './weather.js';
 import * as T from '../lib/three.module.min.js';
 import {VCOM,FCOM} from './glsl.js';import {PLF} from './plain.js';import {LAND,TERR,floodU} from './land.js';
 export const LAYERS=['conc','leaves','moss','grass','rock','block','stone','lining','asph','asph2','barkA','barkB','litter'];
@@ -33,7 +34,8 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
  const U=Object.assign({},sh,{uA:{value:arrA},uN:{value:arrN},uLMs:lm.s,uLMa:lm.a,uLM2:lm.l,uFx:{value:fx},uTea:{value:lm.tea},uSg:lm.sg},lm.pl?{uPl:{value:lm.pl.map},uGl:{value:lm.pl.glow},uSkyT:lm.pl.sky.uSkyT,uSkyR:lm.pl.sky.uSkyR,uSkyK:lm.pl.sky.uSkyK,uShift:lm.pl.sky.uShift,uF0:{value:new T.Vector4(...lm.pl.f0)}}:{},lm.ld?{uNd:{value:lm.ld.nd},uGm:{value:lm.ld.gm},uNr:{value:new T.Vector4(...lm.ld.nr,0)}}:{},lm.ld?floodU(lm.ld.flood):{});const ld=lm.ld,GRD=ld?LAND[ld.kind]:GROUND,MUD=ld&&ld.kind==='mn';
  const VS=VCOM+`in vec4 position;in vec4 aN;in vec2 aS;out vec3 vN;out vec3 vSD;flat out int vM;
  void main(){vec3 w=(modelMatrix*vec4(position.xyz,1.)).xyz;float s0=modelMatrix[0][3];vN=aN.xyz;vM=int(aN.w*127.+.5);vSD=vec3(s0+aS.x*.004,aS.y*.004,position.w*.004);place(w);}`;
- const road=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:VS,fragmentShader:FCOM+SURF+`uniform sampler2D uSg;in vec3 vN;in vec3 vSD;flat in int vM;
+ const spans=(lm.bridges||[]).map(([a,b])=>`if(s>=${a}.&&s<${b}.)deck=s-${a}.;`).join('');
+ const road=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:VS,fragmentShader:FCOM+SURF+roadWater+`uniform vec2 uWeather;uniform sampler2D uSg;in vec3 vN;in vec3 vSD;flat in int vM;
  void main(){if(beyondRange(vW,uRange.z))discard;vec2 vL=lmUV(vSD.xy);float s=vSD.x,d=vSD.y,hw=vSD.z;vec2 p=vec2(d,s);vec4 fx=texture(uFx,vec2(s*uTk.z,.75));float ad=abs(d);
   vec2 dv=fwidth(p);float lay=step(hw+.16,ad);if(lay>.5)p=vW.xz;vec3 a=texture(uA,vec3(p.x/2.6,p.y/2.6,8.)).rgb;vec3 q=texture(uN,vec3(p/2.6,8.)).rgb;vec3 m=texture(uA,vec3(p/11.+.3,9.)).rgb;float mg=m.g*9.;
   float n1=vns(p*vec2(.6,.09)),n2=vns(p*vec2(3.,.8)+3.),n3=vns(p*vec2(9.,7.));
@@ -71,6 +73,26 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
   // words on the tarmac, for both directions: r carries how far along the word we are
   float yk=0.;int i2=int(s*.5);float r0=texelFetch(uFx,ivec2(i2,1),0).r,r1=texelFetch(uFx,ivec2(i2+1,1),0).r;if(r0>.03&&r1>.03&&abs(r0-r1)<.12){float wr=mix(r0,r1,fract(s*.5));float ty=step(.5,wr),q0=(wr-(ty>.5?.54:.04))/.42*12.-4.;if(q0>0.&&q0<4.){vec2 wq=vec2((ad-1.86)/1.62+.5,1.-q0/4.);if(d<0.)wq.y=1.-wq.y;if(wq.x>0.&&wq.x<1.){vec2 a0=(ty>.5?vec2(790.,518.):vec2(716.,518.))+wq*vec2(72.,144.);float k=textureGrad(uSg,a0/1280.,vec2(dFdx(d)/1.62*72.,dFdx(s)/4.*144.)/1280.,vec2(dFdy(d)/1.62*72.,dFdy(s)/4.*144.)/1280.).r;k=smoothstep(.35,.62,k);if(k>pw){pw=k;yk=ty;}}}}
   pw=max(pw,step(abs(s-uTs.x),.22)*smoothstep(hw-.3,hw-.35,ad));pw=max(pw,step(abs(s-uTs.y),.6)*smoothstep(hw-.3,hw-.35,ad)*step(.5,fract((floor(d/.6)+floor(s/.6))*.5)));vec3 cc=vec3(.62,.38,.035);vec3 pt=pw>ce?mix(pc,cc,yk):cc;pw=max(pw,ce)*wear*(1.-.35*wt)*(1.-.5*sk);a=mix(a,pt*(.75+.35*n3),pw*.92);ro=mix(ro,.55,pw*.6);
+  // Match the contact shapes in weather.fitting, antialiased at distance.
+  float deck=-1.;
+  ${spans}
+  if(lay<.5&&vZ<70.){
+   float seam=mod(deck,26.);
+   float radius=length(vec2(d-mix(-1.14,1.14,mod(floor(s/113.),2.)),mod(s,113.)-52.));
+   float fade=1.-smoothstep(26.,70.,vZ);
+   float metal=-1.;
+   if(deck>=0.){
+    if(seam<.58)metal=.015+.065*step(.36,fract(seam*9.));
+   }else if(abs(ad-hw+.28)<.24&&abs(mod(s,47.)-19.)<.42){
+    metal=.009+.075*step(.47,fract(s*13.));
+   }else if(radius<.34){
+    metal=.024+.025*step(0.,cos(d*78.)*cos(s*78.))+.046*step(.285,radius);
+   }
+   if(metal>=0.){
+    a=mix(a,metal*vec3(.91,1.,1.08),fade);
+    ro=mix(ro,.29,fade);
+   }
+  }
   // dirt and leaves gathered at the edge
   float eg=smoothstep(hw-.75,hw+.25,ad+(n2-.5)*.7)*(1.-.80*lay*step(4.9,hw));vec3 lf=texture(uA,vec3(p/1.9,1.)).rgb*vec3(.62,.62,.44);a=mix(a,lf,eg*smoothstep(.50,.78,n3*.5+n2*.6)*.72);a=mix(a,a*vec3(.8,.74,.62),eg*.6);${ld?"if(uSnow>.01){/* ploughed: bare wheel tracks, a grey film between them, a white rim */float f1=vns(p*vec2(.8,.16)+3.),f2=vns(p*vec2(2.1,.62)+9.),f3=vns(p*vec2(6.,3.1));float rim=smoothstep(hw-1.0,hw-.15,ad+(f2-.5)*1.1+(f1-.5)*.8+(f3-.5)*.25),sl=smoothstep(.50,.86,f1*.55+f2*.33+f3*.16)*(1.-.92*wt)*.42;vec3 sw=mix(vec3(.46,.47,.49),vec3(.74,.77,.82),rim)*(.86+.2*f3);float k=sat(max(rim,sl))*uSnow;a=mix(a*mix(1.,.70,uSnow),sw,k);ro=mix(ro*.88,.72,k);}":''}
   vec3 N0=normalize(vN);// Recover the road's local frame, including camber, from its UV gradients.
@@ -86,26 +108,41 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
   vec3 N=normalize(N0+handed*(fine-clamp(relief,vec3(-.23),vec3(.23))));
   vec3 V=normalize(cameraPosition-vW);vec3 l2=texture(uLM2,vL).rgb;float ao=texture(uLMa,vL).r,sn=dap(texture(uLMs,vL).r,vW,vZ);float cs=carShadow(vW);float bl=carAO(vW);
   // dry, coarse tarmac: it never shows a picture of what is above it. Only looking far along it, a faint broad sheen of the sky
-  float slick=uRain*(1.-lay)*(.55+.45*smoothstep(.18,.84,n2));
+  float level=uWeather.x>0.?waterLevel(s,uWeather.y):0.;
+  float slick=level*(1.-lay)*(.55+.45*smoothstep(.18,.84,n2));
   float pool=0.;
   if(s>uTk.x&&s<uTk.y)slick=0.;
   if(slick>0.){
-   // Match the wheel splash envelope in fx.js in track metres.
-   float basin=sin(.41*s+.84*d)+.61*sin(.173*s-1.74*d)+.17*(n2-.5);
-   pool=smoothstep(1.12-.42*uRain,1.45-.25*uRain,basin)*slick;
-   N=normalize(mix(N,N0,pool*.87));
+   pool=puddle(s,d,level);
+   vec2 rings=fract(p*2.)-.5;
+   float phase=fract(uTime*1.8+h21(floor(p*2.)));
+   float ripple=sin((length(rings)-phase*.42)*83.)*(1.-phase)*
+     (1.-smoothstep(.015,.085,abs(length(rings)-phase*.42)));
+   N=normalize(mix(N,N0,pool*.92)+vec3(rings.x,0.,rings.y)*ripple*pool*uRain*.14);
   }
   a*=1.-.32*slick-.21*pool;
   ro=mix(mix(ro,.16+.18*aggregate,slick),.065,pool);
   float cloud=smoothstep(.32,.72,vns(vW.xz*.013+vec2(.012,.006)*uTime));
-  sn*=1.-.26*cloud-.46*uRain;
+  sn*=1.-.32*cloud-.46*uRain;
   float edgeShade=smoothstep(hw-.58,hw+.04,ad)*(1.-lay);
   vec3 c=a*shI(N)*ao*bl*(1.-.26*edgeShade);c+=uSunCol*sn*cs*mix(.28,1.,smoothstep(.015,.22,bl))*lit(uSunDir,N,V,a,ro,.035);
   float fr=pow(1.-sat(dot(N0,V)),5.);c+=shI(normalize(reflect(-V,N0)+N0*.7))*fr*(.086+.043*wt+.065*inset${lm.pl?'*smoothstep(.15,.40,uSunDir.y)':''})*(1.-.5*ro)*ao*bl;
   if(slick>0.){
    vec3 reflected=reflect(-V,normalize(mix(N0,N,.24)));
-   c+=(slick+.86*pool)*bl*(shI(reflected)*(.055+.32*fr)*ao+
-      l2*l2*lampK(vSD.x)*(.17+.53*fr)+.62*beams(vW,N0,V,a,.19)+tails(vW,N0,a)*.8);
+   // Stretch paired red reflections away from the rear lights in the
+   // ground plane. The asphalt grain breaks up the reflection at its edges.
+   for(int i=0;i<2;i++){
+    vec2 r=vW.xz-uTailP[i].xz;
+    vec2 f=uBlobF[i].xy;
+    float back=-dot(r,f);
+    if(back<0.||back>15.||uTailK[i]<=0.)continue;
+    float side=abs(dot(r,vec2(-f.y,f.x))+.13*(n3-.5));
+    float delta=(side-.59)/(.11+.038*back);
+    float streak=exp(-delta*delta-.24*back)*smoothstep(0.,.35,back);
+    c+=vec3(.87,.025,.008)*streak*(.23+.77*n2)*uTailK[i]*(slick*.47+pool)*bl;
+   }
+   c+=(slick+1.24*pool)*bl*(shI(reflected)*(.068+.43*fr)*ao+
+      l2*l2*lampK(vSD.x)*(.26+.80*fr)+.77*beams(vW,N0,V,a,.19)+tails(vW,N0,a)*.8);
   }
   c+=l2*l2*lampK(vSD.x)*(a/PI*2.2+fr*.015)*bl;c+=(beams(vW,N,V,a,ro)+tails(vW,N0,a))*smoothstep(.0,.36,bl);fin(c,vW);}`});
  const strip=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,side:T.DoubleSide,vertexShader:VS,fragmentShader:FCOM+SURF+GRD+`in vec3 vN;in vec3 vSD;flat in int vM;

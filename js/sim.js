@@ -1,4 +1,5 @@
 // Vehicle dynamics: 4 tyres with combined slip and load sensitivity, sprung body, clutch, gearbox, LSD, turbo, open-gutter hooking. Pure logic.
+import {waterLevel,puddle,hydroplane,fitting} from './weather.js';
 import {curve} from './cars.js';import {arc,arcReset} from './arc.js';import {drive} from './drive.js';
 const G=9.81,PI=Math.PI,cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};
 const XF=[1,1,-1,-1],YR=[-1,1,-1,1];
@@ -17,7 +18,7 @@ export class Car{
   const dx=x-this.x,dz=z-this.z,s=Math.sin(this.psi),c=Math.cos(this.psi);
   this.damage={x:cl(dx*c+dz*s,-1.98,1.98),z:cl(-dx*s+dz*c,-.82,.82),k:Math.min(1,strength)};
  }
- reset(s,d,v0=0){this.damage=null;this.resetId=(this.resetId||0)+1;const o=this.tr.pos(s,d);this.x=o.x;this.z=o.z;this.psi=o.th;this.y=o.y+this.zcg;this.vx=Math.cos(o.th)*v0;this.vz=Math.sin(o.th)*v0;this.vy=v0*this.tr.at(this.tr.g,s);this.r=0;this.pit=Math.atan(this.tr.at(this.tr.g,s));this.rol=0;this.pv=this.rv=0;this.s=s;this.d=d;this.loc={s,d};this.gear=1;this.rpm=this.sp.eng.idle;this.we=this.rpm*PI/30;this.boost=0;this.shT=0;this.shTo=0;this.shLen=.2;this.clutch=1;this.cut=0;this.steerA=0;this.thr=0;this.brk=0;this.hb=0;this.beta=0;this.u=0;this.v=0;this.spd=0;this.ax=0;this.ay=0;this.drift=0;this.driftT=0;this.slip=0;this.wallT=0;this.hook=0;this.hookL=0;this.hookR=0;this.time=0;this.launch=1;this.hs=null;arcReset(this);this.wait=0;this.da=null;this.shH=0;this.folT=0;this.di=0;this.tcf=1;this.perfT=0;this.draft=0;this.w.forEach(w=>{w.om=v0/this.sp.Rw;w.lo=null;w.yr=undefined;w.T=62;w.Fx=w.Fy=0;w.sl=0;w.wear=0;});this.brkT=[180,180];this.fwd=0;this.latA=0;this.lastG=0;this.air=0;this.bump=0;this.thR=0;this.wr=v0/this.sp.Rw;if(v0>2){let g=1;while(g<this.sp.gears.length&&this.rpmIn(g)>this.sp.eng.red*.9)g++;this.gear=g;this.we=this.wr*this.ratio();this.rpm=this.we*30/PI;this.launch=0;}}
+ reset(s,d,v0=0){this.hydro=0;this.pullWater=0;this.damage=null;this.resetId=(this.resetId||0)+1;const o=this.tr.pos(s,d);this.x=o.x;this.z=o.z;this.psi=o.th;this.y=o.y+this.zcg;this.vx=Math.cos(o.th)*v0;this.vz=Math.sin(o.th)*v0;this.vy=v0*this.tr.at(this.tr.g,s);this.r=0;this.pit=Math.atan(this.tr.at(this.tr.g,s));this.rol=0;this.pv=this.rv=0;this.s=s;this.d=d;this.loc={s,d};this.gear=1;this.rpm=this.sp.eng.idle;this.we=this.rpm*PI/30;this.boost=0;this.shT=0;this.shTo=0;this.shLen=.2;this.clutch=1;this.cut=0;this.steerA=0;this.thr=0;this.brk=0;this.hb=0;this.beta=0;this.u=0;this.v=0;this.spd=0;this.ax=0;this.ay=0;this.drift=0;this.driftT=0;this.slip=0;this.wallT=0;this.hook=0;this.hookL=0;this.hookR=0;this.time=0;this.launch=1;this.hs=null;arcReset(this);this.wait=0;this.da=null;this.shH=0;this.folT=0;this.di=0;this.tcf=1;this.perfT=0;this.draft=0;this.w.forEach(w=>{w.om=v0/this.sp.Rw;w.lo=null;w.yr=undefined;w.fitting='';w.pool=w.floatK=0;w.T=62;w.Fx=w.Fy=0;w.sl=0;w.wear=0;});this.brkT=[180,180];this.fwd=0;this.latA=0;this.lastG=0;this.air=0;this.bump=0;this.thR=0;this.wr=v0/this.sp.Rw;if(v0>2){let g=1;while(g<this.sp.gears.length&&this.rpmIn(g)>this.sp.eng.red*.9)g++;this.gear=g;this.we=this.wr*this.ratio();this.rpm=this.we*30/PI;this.launch=0;}}
  ratio(g=this.gear){return g>0?this.sp.gears[g-1]*this.sp.fd:0;}
  // rpm the engine would have in gear g at the present road speed
  rpmIn(g){return this.wr*this.ratio(g)*30/PI;}
@@ -44,8 +45,20 @@ export class Car{
   const dmax=Math.min(lk,Math.atan(p.wb*11.5/Math.max(spd*spd,9))*1.15+.125);const aP=.142;const dir=st*dmax,ali=bf+st*aP;const k=A.steer*sm(4.5,9,spd);let del=dir*(1-k)+ali*k;del=cl(del,-lk,lk);
   this.steerA+=cl(del-this.steerA,-dt*7.5,dt*7.5);const dl=this.steerA,cd=Math.cos(dl),sd=Math.sin(dl);
   // --- wheels on the road: surface, suspension ------------------------------------------------------
+  const tunnel=t.kit?.tun;
+  const rainTime=this.rainTime;
+  let floatSum=0,imbalance=0;
   let Fzt=0,Mp=0,Mr=0;const cx=this.x,cz=this.z;let rough=0,hookL=0,hookR=0;const comp=[0,0,0,0];
   for(let i=0;i<4;i++){const w=W[i];const wx=cx+c*w.x-sn*w.y,wz=cz+sn*w.x+c*w.y;const lo=t.locate(wx,wz,this.loc.s+w.x,w.lo||(w.lo={}));w.s=lo.s;w.d=lo.d;t.surf(lo.s,lo.d,w.sf);let yr=w.sf.y;
+   const wet=rainTime!=null&&!(tunnel&&w.s>=tunnel[0]&&w.s<=tunnel[1])&&w.sf.edge<.16;
+   w.pool=wet?puddle(w.s,w.d,waterLevel(w.s,rainTime)):0;
+   const part=fitting(w.s,w.d,w.sf.edge,t.bridges||[]);
+   if(part){
+    yr+=part==='joint'?.009:part==='grate'?-.008:-.005;
+    if(part!==w.fitting&&spd>3&&w.Fz>150&&!(i%2&&W[i-1].fitting===part))
+     this.ev.push({t:'surface',part,v:spd,pan:part==='joint'?0:Math.sign(w.y)*.42});
+   }
+   w.fitting=part;
    if(w.sf.rough>0&&spd>1)yr+=w.sf.rough*.016*Math.sin(lo.s*7.3+i*2)*Math.min(1,spd/12);
    // Long-wave pavement undulations shared by both axles at the same spot.
    // Distances are metres, so the ride frequency follows the car's speed.
@@ -59,7 +72,10 @@ export class Car{
   if(I.hb>.3||(this.brk>.22&&Math.abs(I.st)>.5&&spd>8))this.di=Math.min(1,(this.di||0)+dt*9);else if(adr<.13||this.thr<.1)this.di=Math.max(0,(this.di||0)-dt*(adr<.13?1.6:.5));const di=this.di||0;
   for(let i=0;i<4;i++){const w=W[i],fr=i<2;const vx=u-this.r*w.y,vy=v+this.r*w.x;const C=fr?cd:1,Sn=fr?sd:0;const vl=vx*C+vy*Sn,vt=-vx*Sn+vy*C;w.vl=vl;const den=Math.max(Math.abs(vl),2.6);
    const kap=(w.om*p.Rw-vl)/den,ta=vt/Math.max(Math.abs(vl),1.6);const sx=kap/.105,sy=ta/.128;let s=Math.sqrt(sx*sx+sy*sy);w.kap=kap;w.sl=s;
-   let mu=(fr?p.muF||p.mu:p.muR||p.mu)*w.sf.mu*(1-.085*(w.Fz/N0-1))*hot(w.T);if(!fr&&p.drive==='RWD'&&adr>.2&&this.thr>.3)mu*=.965;
+   w.floatK=hydroplane(w.pool,spd,w.Fz);
+   floatSum+=w.floatK;
+   imbalance+=Math.sign(w.y)*w.floatK;
+   let mu=(1-.35*w.floatK)*(fr?p.muF||p.mu:p.muR||p.mu)*w.sf.mu*(1-.085*(w.Fz/N0-1))*hot(w.T);if(!fr&&p.drive==='RWD'&&adr>.2&&this.thr>.3)mu*=.965;
    const F=mu*w.Fz*grip(s);let fx=0,fy=0;if(s>1e-5){fx=F*sx/s;fy=-F*sy/s;}const ld=cl(spd/3,0,1);if(spd<3){fy=-vt*p.m/4*8*(1-ld)+fy*ld;fy=cl(fy,-mu*w.Fz,mu*w.Fz);}
    w.Fx=fx;w.Fy=fy;w.dk=s<1.2&&s>=0?mu*w.Fz*2/.105*p.Rw/den:mu*w.Fz*.25/den;
    const X=fx*C-fy*Sn,Y=fx*Sn+fy*C;Fx+=X;Fy+=Y;Mz+=w.x*Y-w.y*X;
@@ -76,6 +92,10 @@ export class Car{
   if(this.wait>0)this.wait-=dt;if(this.hs){const h=this.hs;h.t+=dt;if(h.go){if(!h.tb)h.r1=this.rpm;h.tb+=dt;}const tg=this.rpmRoad(h.g);h.tg=tg;if(h.auto&&h.t>1.9)this.heel(false);else if(h.up&&h.tb>.05&&this.rpm>Math.min(e.lim-60,tg*1.075+130)){h.up=0;h.n++;h.pk=this.rpm;}else if(!h.up&&this.rpm<tg*.84)h.up=1;}
   if(this.folT>0&&this.shT<=0){if(I.thr>.3&&this.brk<.25){this.folT=0;this.ev.push({t:'follow',q:this.folQ});if(this.folQ===2)this.perfT=1.2;}else if(I.brk<.05)this.folT-=dt;}
   let Tb;const lo=this.loc,th=t.th_(lo.s),g_=t.at(t.g,lo.s),eb=t.at(t.e,lo.s);const ct=Math.cos(th),st_=Math.sin(th);const gx=-G*(g_*ct+eb*st_),gz=-G*(g_*st_-eb*ct);
+  // The assisted models integrate their own steering. Soften their
+  // grip limit too, with gradual recovery as the contact patch drains.
+  this.hydro+=(floatSum*.25-this.hydro)*(1-Math.exp(-dt*(floatSum*.25>this.hydro?24:7)));
+  this.pullWater+=(imbalance*.5-this.pullWater)*(1-Math.exp(-dt*15));
   if(AC){const q=(A.lim>0?drive:arc)(this,dt,I,u,v,spd,gx,gz,rough);Fx=q.fx;Fy=q.fy;Tb=q.Tb;this.psi+=this.r*dt;}else{
   const R=this.ratio();let eng=this.shT>0||this.hs?0:1;if(this.reT>0){this.reT-=dt;eng=cl(1-this.reT/.10,.25,1);}
   const locked=I.launchHold;let thr=this.thr;if(this.da)thr*=mix1(1,this.da.tk,A.spin);if(this.stun>0){this.stun-=dt;thr=0;}if(this.hs)thr=this.hs.up&&this.hs.tb>.045?.92:0;else if(this.shT>0){if(this.shH){thr=0;if(this.shQ){const tg=this.rpmIn(this.shTo)*PI/30;this.we+=(tg-this.we)*Math.min(1,dt*(this.shQ===2?60:16));}}else thr=this.shDir<0?Math.max(thr,.72):thr*.06;}
@@ -114,6 +134,12 @@ export class Car{
     // and keep the slide on the road: compare the path's own turn rate with what the bend needs
     const hd=Math.atan2(this.vz,this.vx),er=wrap(hd-t.th_(lo.s)),hw=(D.sg<0?t.at(t.hr,lo.s+spd*.3):t.at(t.hl,lo.s+spd*.3))-p.W/2-.55;const dT=-D.sg*Math.min(hw,(need>0?.75:.2)+1.0*into);const an=spd*spd*t.at(t.k,lo.s+spd*.10)+2.3*cl(dT-lo.d,-2.2,2.2)-2.7*spd*Math.sin(er);const e=an-spd*chi;const lm=3.5+9*A.line;const gl=cl(e*1.25,-lm,lm)*Math.min(1,D.t*6);D.e=e;this.vx-=Math.sin(hd)*gl*dt;this.vz+=Math.cos(hd)*gl*dt;if(this.thr>.25&&need>0){const vt=Math.min(24,Math.sqrt(9.2/Math.max(Math.abs(km),.012)));const f=cl((vt-spd)*1.6,0,(3.8+2.2*A.line)*(awd?.45:1))*this.thr*w;this.vx+=Math.cos(hd)*f*dt;this.vz+=Math.sin(hd)*f*dt;}D.tk+=(cl(1.02-D.sg*e*.05,.72,1)-D.tk)*Math.min(1,dt*9);if((D.t>.55&&D.a<.09&&adr<.15)||spd<4.5||D.t>9)this.da=null;}}
   if(spd<2.5)M-=this.r*this.Iz*6*(1-spd/2.5);this.r+=dt*M/this.Iz;this.r=cl(this.r,-3.6,3.6);this.psi+=this.r*dt;
+  }
+  if(this.hydro>.0001){
+   const drag=dt*this.hydro*2.8,turn=dt*this.pullWater*.36;
+   this.vx-=drag*c;this.vz-=drag*sn;
+   this.r+=turn;
+   if(AC)this.psi+=turn*dt;
   }
   // vertical, pitch, roll
   let S=0;for(let i=0;i<4;i++){const w=W[i];S+=w.Fz;Mp+=w.Fz*w.x;Mr+=w.Fz*w.y;}{/* arcade grip pulls up to two g; the body only feels what springs and a real track width can carry, so no wheel leaves the road */const mg=p.m*G,q=this.asst.arc>0;Mp+=(q?mg*.95*Math.tanh(Fx/(mg*1.05)):Fx)*p.hcg*(q?.97:.82);Mr+=(q?mg*.98*Math.tanh(Fy/(mg*1.15)):Fy)*p.hcg*(q?.93:.80);}this.vy+=dt*((S-dn)/p.m-G);this.pv+=dt*(Mp/this.Ip-this.pv*1.2);this.rv+=dt*(Mr/this.Ir-this.rv*1.2);this.y+=this.vy*dt;this.pit+=this.pv*dt;this.rol+=this.rv*dt;this.pit=cl(this.pit,-.4,.4);this.rol=cl(this.rol,-.3,.3);

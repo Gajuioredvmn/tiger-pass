@@ -30,7 +30,7 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  const tn=p.tune||{},su=tn.susp??1,df=tn.diff??1;
  // ---- tyres ---------------------------------------------------------------------------------------------------------
  const hT=(W[0].T+W[1].T+W[2].T+W[3].T)/4;C.hot=cl((hT-(p.heatK>1.2?152:118))*.0011*(p.heatK||1),0,.055);
- const aG=(A.gx||1)*(p.aM*G+1.14*p.cl/m*V*V*p.mu)*(1-C.hot)*(su===2?.985:1)*(df===2&&C.kd<.1?.985:1)*(1+.16*Math.min(1,C.hook))*(rough>.5?.86:1),aS=C.aS=aG*(DR.gs-(DR.gs-DR.gh)*sm(18,34,V));
+ const aG=(1-.28*(C.hydro||0))*(A.gx||1)*(p.aM*G+1.14*p.cl/m*V*V*p.mu)*(1-C.hot)*(su===2?.985:1)*(df===2&&C.kd<.1?.985:1)*(1+.16*Math.min(1,C.hook))*(rough>.5?.86:1),aS=C.aS=aG*(DR.gs-(DR.gs-DR.gh)*sm(18,34,V));
  // ---- the wheel turns the nose --------------------------------------------------------------------------------------
  C.sT=as>.06?0:C.sT+dt;if(as>.04)C.sS=s0<0?-1:1;const ss=C.sS,fresh=C.sT<.28;C.sv+=((as-C.s1)/dt-C.sv)*Math.min(1,dt*12);C.s1=as;
  // the bend on the side the wheel is turned to: how tight it gets within the next second, how fast that can be taken
