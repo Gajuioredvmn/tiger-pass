@@ -5,9 +5,12 @@ import {Cabin} from '../js/cabin.js'
 import {trackFromPack} from '../js/track.js'
 import {fetchBuf,parsePack} from '../js/pack.js'
 import {Vector3} from '../lib/three.module.min.js'
+import {actor} from '../js/rival-cut.js'
+import {RIVALS} from '../js/story.js'
 
 const bytes=await readFile(new URL('../data/cabin.png',import.meta.url))
 const pack=parsePack(await fetchBuf('data:image/png;base64,'+bytes.toString('base64')))
+for(const profile of [null,...RIVALS.map(({car:rv})=>actor({rv}))]){
 for(const fps of [30,60,120]){
   const cabin=new Cabin({},pack,{})
   const hands=[cabin.p.handL,cabin.p.handR]
@@ -15,7 +18,7 @@ for(const fps of [30,60,120]){
   const stages=new Set()
   function drive(seconds,steer,beta=0,reach=0){
     for(let i=0;i<Math.round(seconds*fps);i++){
-      cabin.pose({dt:1/fps,steer,car:{beta},reach,a:1,b:-1,ax:0,ay:0})
+      cabin.pose({actor:profile,dt:1/fps,steer,car:{beta},reach,a:1,b:-1,ax:0,ay:0})
       const points=hands.map(hand=>{
         assert(hand.matrix.elements.every(Number.isFinite))
         const u=hand.material.uniforms
@@ -44,7 +47,7 @@ for(const fps of [30,60,120]){
   assert.equal(cabin.phase,0)
   assert.equal(cabin.reach,0)
   assert.deepEqual(stages,new Set([0,1,2,-1,-2]))
-  console.log('Handoff and shift passed at',fps,'fps')
+  console.log(profile?.name||'Player','handoff and shift passed at',fps,'fps')
 }
 
 // Check the clearance between sleeve sections from cuff to elbow during
@@ -55,7 +58,7 @@ for(const sign of [-1,1]){
   driver.phase=sign*j/100
   driver.st=sign*(.15+j*.016)
   driver.travel=sign*Math.min(1.22,Math.abs(driver.st))
-  driver.pose({dt:0,steer:driver.st,ax:0,ay:0,a:0,b:0,reach:0})
+  driver.pose({actor:profile,dt:0,steer:driver.st,ax:0,ay:0,a:0,b:0,reach:0})
   const [l,r]=[driver.p.slL,driver.p.slR].map(h=>
    Array.from({length:31},(_,i)=>new Vector3(0,0,.01*i).applyMatrix4(h.matrix)))
   for(let a=0;a<31;a++)for(let b=0;b<31;b++){
@@ -63,6 +66,8 @@ for(const sign of [-1,1]){
    assert(l[a].distanceTo(r[b])>diameter+.005,'sleeves overlap')
   }
  }
+}
+
 }
 
 for(const input of [{steer:2},{reach:1},{car:{spd:18,brk:1}},{car:{spd:23,beta:-.26}}]){
