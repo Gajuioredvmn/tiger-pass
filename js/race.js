@@ -6,9 +6,15 @@ export const MODES={ // nobody drives for you: these only keep the tyres and the
  normal:{n:'標準',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.72,lim:.95,ga:1.6,nm:.20,wl:1,fl:.60,bt:3,bh:1},auto:true,autoThr:false,cue:1},
  expert:{n:'高手',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:0,arc:1,mag:0,lim:.5,nm:.30,gx:1.06,/* nobody holds your hand, and the car gives everything it has */wl:1.3,fl:.48,bt:3.2,bh:.62},auto:false,autoThr:false,cue:0},
 };
+// Wet friction is applied to fresh specs before computing the AI speed profile.
+function raceSpec(id,tune,rain){
+ const sp=buildSpec(id,tune);
+ if(rain)for(const key of ['mu','muF','muR','aM'])if(Number.isFinite(sp[key]))sp[key]*=.86;
+ return sp;
+}
 export class Race{
- constructor(track,line,o){this.t=track;this.line=line;this.o=o;const sp=buildSpec(o.car,o.tune);sp.brkA=.50;/* a thumb's brake is gentler than the rival's foot: the braking marks lie further out */this.p=new Car(sp,track);Object.assign(this.p.asst,o.asst||MODES[o.mode||'normal'].asst);this.auto=new Auto(.14);this.autoGear=o.auto??MODES[o.mode||'normal'].auto;
-  const LV=LEVELS[o.level??1];this.r=new Car(buildSpec(o.rival,o.rtune||LV.tune),track);this.ai=new Driver(this.r,line,LEVELS[o.level??1],o.seed??11);this.cars=[this.p,this.r];this.vSafe=line.profile(sp,.96);
+ constructor(track,line,o){this.t=track;this.line=line;this.o=o;const sp=raceSpec(o.car,o.tune,o.rain);sp.brkA=.50;/* a thumb's brake is gentler than the rival's foot: the braking marks lie further out */this.p=new Car(sp,track);Object.assign(this.p.asst,o.asst||MODES[o.mode||'normal'].asst);this.auto=new Auto(.14);this.autoGear=o.auto??MODES[o.mode||'normal'].auto;
+  const LV=LEVELS[o.level??1];this.r=new Car(raceSpec(o.rival,o.rtune||LV.tune,o.rain),track);this.ai=new Driver(this.r,line,LEVELS[o.level??1],o.seed??11);this.cars=[this.p,this.r];this.vSafe=line.profile(sp,.96);
   this.time=0;this.phase='grid';this.cnt=0;this.ev=[];this.grid(o.side??1);this.lead=0;this.leadT=0;this.gap=0;this.gapT=0;this.fin=[0,0];this.over=false;this.stat={drift:0,driftBest:0,driftNow:0,perfect:0,shifts:0,walls:0,hook:0,pass:0,passed:0,top:0,near:0,clean:0,hits:0,maxG:0,over:0};this.sec=[];this.heat=0;this.stuck=0;this.away=0;this.lastPass=-9;}
  grid(side){// the player on the right-hand lane when side=1
   const s=this.t.start-2.6;this.p.reset(s,side*1.95);this.r.reset(s,-side*1.95);for(const c of this.cars){c.launch=1;}this.I={st:0,thr:0,brk:0,hb:0,hold:true};}
@@ -32,6 +38,7 @@ export class Race{
   this.strategy(dt);let J;if(this.phase==='after'&&this.fin[1]){J=this.endI||(this.endI={st:0,thr:0,brk:.28,hb:0});r.asst.line=1;J.brk=r.s>this.t.L-90?1:.28;const g=this.ai.auto.step(dt,r,0,J.brk);if(g)r.shift(g,false);if(r.spd<1)J.hold=true;}else J=this.ai.step(dt,p);r.step(dt,J);
   // ---- contact -----
   const v0=Math.hypot(p.vx,p.vz),h=collide(p,r);
+  if(h&&h.v>1.4)for(const c of this.cars)c.dent(h.x,h.z,h.v*.085);
   // the player is nudged, not stopped: half of what the knock took comes off, and over half a second
   if(h&&h.v>.3&&p.asst.lim>0){const v1=Math.hypot(p.vx,p.vz),l=v0-v1;if(l>.15&&v1>1){const k=v0*.995/v1;p.vx*=k;p.vz*=k;p.ease(v0*.995,v0-Math.min(7,l*.5));}}
 this.hT=(this.hT||0)-dt;if(h&&h.v>.30&&(this.hT<=0||h.v>1.5+(this.hV||0))){this.stat.hits++;this.emit('hit',h);this.hT=.28;this.hV=h.v;}
@@ -64,7 +71,7 @@ this.hT=(this.hT||0)-dt;if(h&&h.v>.30&&(this.hT<=0||h.v>1.5+(this.hV||0))){this.
   if(p.scr>0||this.stat.walls||this.stat.hits||Math.abs(wrap(p.psi-this.t.th_(p.s)))>1.65)
    this.mistake=true;
   const clear=(p.sp.L+r.sp.L)*.5+(p.cruise?.25:1);
-  p.cruise=this.phase==='race'&&!this.mistake&&p.s-r.s>clear;
+  p.cruise=!this.o?.rain&&this.phase==='race'&&!this.mistake&&p.s-r.s>clear;
  }
  flush(){for(const[c,w]of[[this.p,0],[this.r,1]]){for(const e of c.ev){e.w=w;this.ev.push(e);if(!w){if(e.t==='wall')this.stat.walls++;if(e.t==='shift'&&e.manual){if(e.q===0)this.mistake=true;this.stat.shifts++;if(e.q===2)this.stat.perfect++;}}}c.ev.length=0;}}
  // the rival's racecraft: where to put the car, when to attack, when to crack

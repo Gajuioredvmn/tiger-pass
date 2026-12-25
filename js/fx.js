@@ -56,9 +56,20 @@ export class FX{
    // Shared mountain breeze in world axes; hot rubber hangs longer than dust.
    const heat=Math.max(0,Math.min(1,((w.T??65)-42)/68));
    const wind=.8+.47*Math.sin(this.t*.54+z*.014);
-   if(sl>.06&&w.Fz>150){const off=w.sf.rough>.4||w.sf.mu<.8;this.acc[id]+=dt*(14+44*sl)*(off?1:.76+.46*heat)*(o.smoke??1);while(this.acc[id]>1){this.acc[id]-=1;const ang=(w.om*c.sp.Rw-(w.vl||0));const bx=-cs*Math.min(5,Math.max(-1,ang*.25)),bz=-sn*Math.min(5,Math.max(-1,ang*.25));const col=off?[.42,.33,.23]:[.80,.80,.82];this.puff(x+(rnd()-.5)*.2,y+.10,z+(rnd()-.5)*.2,c.vx*.34+bx+wind+(rnd()-.5)*.9,.35+rnd()*.5,c.vz*.34+bz-.65*wind+(rnd()-.5)*.9,.24+.16*rnd(),3.2+3.6*sl+rnd()*1.6,(.83+1.7*sl+rnd()*.7)*(off?1:.92+.24*heat),y,col,Math.min(.36,.05+.34*sl)*(off?1:.74+.43*heat)*(k<2?.6:1)*(o.smokeA??1));}}
+   const rain=this.sh.uRain?.value||0,tun=c.tr?.kit?.tun;
+   const spray=rain>0&&!(tun&&c.s>tun[0]&&c.s<tun[1]);
+   if(spray&&c.spd>6&&w.Fz>150){
+    const load=Math.min(1,c.spd/36)*rain;
+    this.acc[id]+=dt*load*(k>1?39:16);
+    while(this.acc[id]>=1){
+     this.acc[id]--;
+     this.puff(x,y+.08,z,c.vx*.27+wind-sn*wz,.42+rnd()*load,c.vz*.27+cs*wz,
+       .18,2+load*3,.48+rnd()*.48,y,[.63,.72,.78],.08+.16*load);
+    }
+   }
+   if(!spray&&sl>.06&&w.Fz>150){const off=w.sf.rough>.4||w.sf.mu<.8;this.acc[id]+=dt*(14+44*sl)*(off?1:.76+.46*heat)*(o.smoke??1);while(this.acc[id]>1){this.acc[id]-=1;const ang=(w.om*c.sp.Rw-(w.vl||0));const bx=-cs*Math.min(5,Math.max(-1,ang*.25)),bz=-sn*Math.min(5,Math.max(-1,ang*.25));const col=off?[.42,.33,.23]:[.80,.80,.82];this.puff(x+(rnd()-.5)*.2,y+.10,z+(rnd()-.5)*.2,c.vx*.34+bx+wind+(rnd()-.5)*.9,.35+rnd()*.5,c.vz*.34+bz-.65*wind+(rnd()-.5)*.9,.24+.16*rnd(),3.2+3.6*sl+rnd()*1.6,(.83+1.7*sl+rnd()*.7)*(off?1:.92+.24*heat),y,col,Math.min(.36,.05+.34*sl)*(off?1:.74+.43*heat)*(k<2?.6:1)*(o.smokeA??1));}}
    // his own rear tyres in a slide: low, short-lived smoke that is dragged along, so the slide can be seen without hiding the road
-   if(i===0&&k>1&&c.kd>.2&&c.spd>7&&Math.abs(c.beta)>.12&&w.sf.rough<.4&&w.Fz>150){
+   if(!spray&&i===0&&k>1&&c.kd>.2&&c.spd>7&&Math.abs(c.beta)>.12&&w.sf.rough<.4&&w.Fz>150){
     const lateral=c.spd*Math.sin(c.beta)+c.r*wx;
     const load=Math.min(1.25,w.Fz/(c.sp.m*2.45));
     const q=Math.min(1,c.kd*Math.abs(lateral)*.105*load);this.own=(this.own||[0,0]);this.own[k-2]+=dt*44*q*(1+1.7*Math.exp(-(c.kT??9)*7));/* a burst when the tail lets go */while(this.own[k-2]>1){this.own[k-2]-=1;const f=.42+.22*rnd(),age=Math.min(.05,dt)*rnd();

@@ -59,3 +59,29 @@ race.winner=1
 const shot=Game.prototype.finishShots.call({t:track,race})
 const {p}=shot.f(0,0,{a:race.r})
 assert(Math.hypot(p.x-race.r.x,p.z-race.r.z)<15)
+
+// Rain is a per-race option. Neither dry setups nor the next race inherit grip loss.
+{
+ const config={car:'kitsune',rival:'okami',mode:'normal'}
+ const wet=new Race(track,line,{...config,rain:true}),dry=new Race(track,line,config)
+ for(const [i,c] of wet.cars.entries()){
+  for(const k of ['mu','muF','muR','aM'])assert(Math.abs(c.sp[k]/dry.cars[i].sp[k]-.86)<1e-6)
+ }
+ wet.go()
+ wet.p.reset(602,0,26);wet.r.reset(560,0,22)
+ wet.posture()
+ assert(!wet.p.cruise)
+ const rec=new Recorder(2)
+ rec.clear()
+ const a=wet.p
+ a.dent(a.x+Math.sin(a.psi)*.78,a.z-Math.cos(a.psi)*.78,.7)
+ a.brkT=[470,350];a.w[1].Fz=3512
+ rec.step(1/60,wet.cars)
+ const replay=new Player(rec,wet.cars)
+ assert(Math.abs(replay.c[0].damage.z+.78)<1e-5)
+ assert.deepEqual(replay.c[0].brkT,[470,350])
+ assert.equal(replay.c[0].w[1].Fz,3512)
+ a.reset(603,0,10)
+ assert.equal(a.damage,null)
+ console.log('Wet setup, damage, rotor temperature and wheel load passed')
+}

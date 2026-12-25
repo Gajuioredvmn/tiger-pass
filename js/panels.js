@@ -149,7 +149,7 @@ export class Panels{
  /** draw everything once while loading so nothing has to compile in the middle of a corner */
  warm(){const M=this.M,r=this.v.r;for(const k of['brake','slam']){const S=FT[k];Object.assign(M.D,S.D(.1,{a0:-1,a1:1,b0:0,b1:0}));M.shoot(S.set,S.c(0));M.tile(0);}this.cp.uniforms.rc.value.set(0,0,1,1/3);r.setRenderTarget(M.atlas);r.render(this.cs,M.qc);r.setRenderTarget(null);M.draw([{tile:0,poly:[0,0,9,0,9,9,0,9]},{tile:0,poly:[0,0,9,0,9,9,0,9],dial:{rpm:3000,max:9000,red:1,tgt:5000},tail:[40,30]}],100,60);const q=this.sq[0];q.visible=true;r.setRenderTarget(null);r.render(this.ss,M.qc);q.visible=false;}
  /** leave no trace: panels gone, and the car gets its lever back */
- clear(){const H=this.heel;if(H&&H.c){H.c.wait=0;if(H.c.hs){if(H.c.hs.auto)H.c.hs=null;else H.c.hs.go=1;}}this.heel=null;this.pend=null;this.q=[];this.seq.length=0;this.fx.length=0;this.free=[0,1,2,3,4,5,6,7,8];this.burst=0;this.busy=false;this.tk=1;this.top=0;this.cool=0;this.slideTime=0;this.cornerTime=0;this.preview=null;this.brakeCool=0;this.braking=false;this.sq_=0;this.bk=0;}
+ clear(){const H=this.heel;if(H&&H.c){H.c.wait=0;if(H.c.hs){if(H.c.hs.auto)H.c.hs=null;else H.c.hs.go=1;}}this.heel=null;this.pend=null;this.q=[];this.seq.length=0;this.fx.length=0;this.free=[0,1,2,3,4,5,6,7,8];this.burst=0;this.passInk=0;this.busy=false;this.tk=1;this.top=0;this.cool=0;this.slideTime=0;this.cornerTime=0;this.preview=null;this.brakeCool=0;this.braking=false;this.sq_=0;this.bk=0;}
  word(k,x,y,s,rot=0,o={}){this.fx.push({c:W_[k],key:k,x,y,s,rot,impact:o.impact||0,travel:o.travel,film:o.film,t:-(o.delay||0),life:o.life||.62,keep:o.keep,f:o.f,at:o.at});}
  add(o){if(!this.free.length)return null;const p={t:-(o.delay||0),life:9,live:.16,seed:(this.k++*37)%101,tile:o.big?0:this.free.shift(),shot:0,flash:.7,...o};this.seq.push(p);return p;}
  drop(){for(const p of this.seq)if(!p.big)this.free.push(p.tile);this.seq.length=0;this.fx=this.fx.filter(q=>q.keep);this.top=this.left=0;}
@@ -269,13 +269,13 @@ export class Panels{
   const corner=action==='corner';
   const s=corner?Math.sign(c.ay)||1:slide?Math.sign(c.beta)||1:Math.sign(other.d-c.d)||1;
   const eye={kind:'eyes',row:f?1:2};
-  const wheel=!film&&{kind:'car',on:f,cam:WHEEL(g,c,s),live:.18};
+  const wheel=!film&&{kind:'car',tyre:true,on:f,cam:WHEEL(g,c,s),live:.18};
   const clutch={kind:'set',fn:'pedals',o:{duration:film?.58:.38,down:e.dir<0},live:film?.58:.38};
   const stick={kind:'set',fn:'selector',o:{...this.gate(e.from||2,e.to||3),duration:film?.49:.45},live:film?.58:.51};
   const front=!film&&{kind:'car',on:f,cam:ROOM(g,c,{x:3.25,y:.43,z:1.12*s,tx:1.85,ty:.54,tz:.34*s,fov:31,roll:.09*s}),live:.24};
   const main={kind:'car',on:f,frame:true,dual:pass};
   const seated=shift&&!film&&g.cam.mode==='cockpit';
-  const life=film?(corner?1.12:shift?1.42:pass?1.81:1.53):seated?.45:.82;
+  const life=film?(corner?1.12:shift?1.42:pass?1.81:1.53):seated?.45:slide?1.12:.82;
 
   const put=(o,poly,dx,dy,delay,ink)=>this.add({...o,poly,delay,ink,entry:[dx,dy],end:life-delay*1.32});
   if(film){
@@ -295,7 +295,11 @@ export class Panels{
     // The main frame and the inset share the exact replay exposure and pose.
     put(main,[0,0,1,0,1,1,0,1],0,0,0,0);
     const detail={kind:'car',on:f,frame:true,detail:true};
-    if(((slide||corner)&&s<0)||(pass&&s>0)){
+    if(slide&&f===0){
+     put(detail,[-.01,.01,.32,-.02,.27,.29,-.01,.35],-.4,0,.05,0);
+     put({kind:'steer',live:.44},[.70,.64,1.01,.54,1.01,1,.65,1],.44,0,.32,1);
+     put(eye,[.67,.01,1.01,-.02,1.01,.20,.62,.26],0,-.32,.66,1);
+    }else if(((slide||corner)&&s<0)||(pass&&s>0)){
      put(detail,[-.01,.01,.32,-.02,.27,.29,-.01,.35],-.4,0,.12,0);
      put(eye,[.67,.01,1.01,-.02,1.01,.20,.62,.26],0,-.32,.23,1);
     }else{
@@ -324,8 +328,15 @@ export class Panels{
       this.punch(hand,'gear',1,.27);
      });
     }
-   }else put(slide?wheel:front,s>0?right:left,0,.14,0,s);
-   if(!shift&&this.on===2)put(eye,[.174,.012,.408,.012,.388,.134,.155,.16],0,-.20,.1,-1);
+   }else if(slide){
+    const cut=g.cam.mode==='cockpit'?(s>0?left:right):s>0?
+      [.056,.40,.263,.34,.231,.63,.049,.683]:
+      [.554,.37,.746,.417,.733,.65,.535,.59];
+    const tyre=put(wheel,cut,0,.14,0,s);
+    tyre.end=.39;
+    put({kind:'steer',live:.42},cut,0,.14,.40,s);
+   }else put(front,s>0?right:left,0,.14,0,s);
+   if(!shift&&this.on===2)put(eye,[.174,.012,.408,.012,.388,.134,.155,.16],0,-.20,slide?.66:.1,-1);
   }
   if(slide||pass)this.actionWord(g,action,film);
   else if(finish)this.word('win',.68,.72,.32,-.095,{delay:.31,life:life-.24});
@@ -334,7 +345,11 @@ export class Panels{
   this.at(life,()=>{if(this.seq.some(p=>p.entry))this.drop();if(film){this.busy=false;this.tk=1;}});
   return true;
  }
- evPlay(e,g){const c=g.src[0],H=this.heel;if((e.t==='pass'||e.t==='passed')&&this.spread(g,e.t))return;
+ evPlay(e,g){const c=g.src[0],H=this.heel;
+  if(e.t==='pass'||e.t==='passed'){
+   this.passInk=.55;
+   if(this.spread(g,e.t))return;
+  }
   if(!e.w&&e.t==='shift'&&!e.heel&&this.on===2&&c.spd>9){
    if(g.cam.mode!=='cockpit')this.gripShift(g,e);
    else if(!this.busy&&!H&&!this.pend&&this.cool<=0&&!this.seq.length&&!this.q.length){
@@ -445,10 +460,16 @@ export class Panels{
   });
   this.at(1.72,()=>this.drop());
  }
- finish(g){this.g=g;this.clear();if(this.on>=0)this.word('win',.75,.27,.36,-.05,{life:1.6,delay:.1,keep:1});}
+ finish(g){
+  this.g=g;this.clear();if(this.on<0)return;
+  // Freeze the first complete finish-camera exposure, never the last cockpit frame.
+  this.add({kind:'car',frame:true,frozen:true,poly:[0,0,1,0,1,1,0,1],end:.82});
+  this.word('win',.75,.27,.36,-.05,{life:1.6,delay:.1,keep:1});
+  this.at(.82,()=>this.drop());
+ }
  /** on: 2 every big braking zone, 1 only what the player does himself, 0 films only, -1 off */
  ev(e,g){this.g=g;if(g.state==='race'){if(this.on>0)this.evPlay(e,g);}else if(g.state==='replay'&&this.on>=0)this.evFilm(e,g);}
- step(dt,g){this.g=g;this.t+=dt;this.cool-=dt;if(!g.src[0])return;if(g.state==='race'){if(this.on>0)this.stepPlay(dt,g);}else if(g.state==='replay'&&this.on>=0)this.stepFilm(dt,g);
+ step(dt,g){this.g=g;this.passInk=Math.max(0,(this.passInk||0)-dt);this.t+=dt;this.cool-=dt;if(!g.src[0])return;if(g.state==='race'){if(this.on>0)this.stepPlay(dt,g);}else if(g.state==='replay'&&this.on>=0)this.stepFilm(dt,g);
   if(this.seq.length===1&&(this.seq[0].fn==='brake'||this.seq[0].leadFoot)&&this.seq[0].t>=this.seq[0].end)this.drop();
   while(this.q.length&&this.q[0][0]<=this.t){const w=this.q.shift();w[1]();}
   for(const p of this.seq){p.t+=dt;p.lt=(p.lt??(-(p.delay||0)))+dt;p.flash*=Math.exp(-dt*26);}for(const w of this.fx)w.t+=dt;this.fx=this.fx.filter(w=>w.t<w.life+.1);this.burst=Math.max(0,this.burst-dt);if(!this.seq.length&&!this.q.length&&!this.heel)this.busy=false;}
@@ -459,9 +480,9 @@ export class Panels{
  // before post-processing and the HUD. Never freeze it on a camera cut.
  replayFrame(g){
   const main=this.seq.find(p=>p.frame&&!p.detail&&p.t>=0);
-  if(!main)return;
+  if(!main||main.frozen&&main.shot)return;
   const {rt,U}=this.v.post;
-  this.M.tile(main.tile,{scene:true,exp:U.expo.value,line:1},rt);
+  this.M.tile(main.tile,{scene:true,exp:U.expo.value,line:1,...(main.dual?{col:1}:{})},rt);
   main.shot++;
   main.aspect=rt.width/rt.height;
   const inset=this.seq.find(p=>p.detail&&p.t>=0);
@@ -484,8 +505,9 @@ export class Panels{
    break;
   }
  }
- tiles(g){if(g.state==='replay')this.replayFrame(g);
-  let best=null,bs=-1;for(const p of this.seq){if(p.frame||p.t<0||p.kind==='dial')continue;const hand=g.state==='race'&&g.cam.mode==='cockpit'&&FT[p.fn]?.set==='hand';
+ tiles(g){if(g.state==='replay'||g.state==='finish')this.replayFrame(g);
+  let best=null,bs=-1;for(const p of this.seq){if(p.frame||p.t<0||p.kind==='dial')continue;
+   if(p.entry&&p.t>p.end){p.hidden=true;continue;}const hand=g.state==='race'&&g.cam.mode==='cockpit'&&FT[p.fn]?.set==='hand';
    p.hidden=hand&&this.v.cabin.reach<.93;
    if(p.hidden)continue;
    if(hand&&p.caption&&(p.fn==='yank'||g.lev[0].move?.time>=.162)){
@@ -507,11 +529,23 @@ export class Panels{
     c0.fov=36;
    }else if(g.state==='race'&&g.cam.mode==='cockpit')c0.fov*=1.27;
    const ink={exp:S.set==='feet'?1.3:1.15};if(p.big){c0.fov*=.86;M.shoot(S.set,c0,{big:1});M.page(ink);}else{M.shoot(S.set,c0);M.tile(p.tile,ink);}p.bg=S.bg;}
+  else if(p.kind==='steer'){
+   // Reuse the posed hands and wheel. Only render the cabin into this tile.
+   const v=this.v,K=v.cabin,k=(this.handCam??=new T.PerspectiveCamera(45,1.375,.03,5)),m=K.U.uCab.value;
+   const eye=new T.Vector3(0,-.036,.055).applyMatrix4(m);
+   const target=new T.Vector3(...K.h.WC);target.y+=.067;target.applyMatrix4(m);
+   k.position.copy(eye);k.up.setFromMatrixColumn(m,1);k.lookAt(target);
+   k.aspect=M.rt.width/M.rt.height;k.fov=45;k.updateProjectionMatrix();k.updateMatrixWorld();
+   K.U.uEnv.value=v.rig.cube.texture;K.U.uMip.value=v.rig.mips;
+   const r=v.r;r.setRenderTarget(M.rt);r.setClearColor(0,0);r.clear();
+   K.g.visible=true;r.render(K.g,k);K.g.visible=false;
+   M.tile(p.tile,{scene:true,exp:3.1,line:1.24});
+  }
   else if(p.kind==='car'){const v=this.v,c=g.src[p.on||0],C=p.cam,k=this.pc;
    const P=local(c,C.x,C.y,C.z),Q=local(c,C.tx,C.ty,C.tz);k.position.set(P.x,P.y-c.zcg*0,P.z);k.up.set(0,1,0);k.lookAt(Q.x,Q.y,Q.z);if(C.roll)k.rotateZ(C.roll);k.fov=C.fov*(g.state==='race'&&g.cam.mode==='cockpit'?1.65:1);const rt=p.big?M.bigRT():M.rt;k.aspect=rt.width/rt.height;k.updateProjectionMatrix();k.updateMatrixWorld();k.matrixWorldInverse.copy(k.matrixWorld).invert();const r=v.r,sh=v.sh;// studio light, whatever the hour: ink needs a clear lit side and a clear dark side
    const S=this.sv||(this.sv={d:new T.Vector3(),c:new T.Vector3(),h:Array.from({length:9},()=>new T.Vector3())});S.d.copy(sh.uSunDir.value);S.c.copy(sh.uSunCol.value);S.n=sh.uNight.value;sh.uSH.value.forEach((q,i)=>S.h[i].copy(q));const e=k.matrixWorld.elements,sd=C.lx||.55;sh.uSunDir.value.set(e[0]*sd+e[8]*.45,.95,e[2]*sd+e[10]*.45).normalize();sh.uSunCol.value.set(3.4,3.4,3.4);sh.uNight.value=0;sh.uSH.value.forEach((q,i)=>q.setScalar(i===0?1.5:i===1?.55:0));const w=v.cars.map(q=>{const o=q.u.uOpt.value.w;q.u.uOpt.value.w=1;return o;});
    r.setRenderTarget(rt);r.setClearColor(0,1/9000);r.clear(true,true,false);r.render(v.scene,k);
-   sh.uSunDir.value.copy(S.d);sh.uSunCol.value.copy(S.c);sh.uNight.value=S.n;sh.uSH.value.forEach((q,i)=>q.copy(S.h[i]));v.cars.forEach((q,i)=>q.u.uOpt.value.w=w[i]);if(p.big)M.page({exp:.62,line:1.2,dot:6});else M.tile(p.tile,{exp:g.state==='race'?1.15:.62,line:1.1,dot:5});p.bg=p.bg||[2,.5,.5,.08];}
+   sh.uSunDir.value.copy(S.d);sh.uSunCol.value.copy(S.c);sh.uNight.value=S.n;sh.uSH.value.forEach((q,i)=>q.copy(S.h[i]));v.cars.forEach((q,i)=>q.u.uOpt.value.w=w[i]);if(p.big)M.page({exp:.62,line:1.2,dot:6});else M.tile(p.tile,{scene:!!p.tyre,exp:p.tyre?1.96:g.state==='race'?1.15:.62,line:1.1,dot:5});p.bg=p.bg||[2,.5,.5,.08];}
   else if(p.kind==='eyes'){const r=this.v.r;this.cp.uniforms.rc.value.set(0,p.row/3,1,1/3);M.atlas.viewport.set((p.tile%3)*704,Math.floor(p.tile/3)*512,704,512);M.atlas.scissor.copy(M.atlas.viewport);M.atlas.scissorTest=true;r.setRenderTarget(M.atlas);r.render(this.cs,M.qc);p.wide=1;p.lt=99;p.shot=1;}}
  draw(g,w,h){const r=this.v.r,M=this.M;this.asp=w/h;
   const L=[];const c=g.src[g.state==='replay'?g.rf||0:0];const u=h/390;for(const p of this.seq){if(p.hidden||p.t<0||(!p.shot&&p.kind!=='dial'))continue;if(p.stick)p.poly=p.stick();const q=eo(p.t/.09);const P=p.poly,[cx,cy]=this.cx(P);const ox=0,oy=0;const gr=p.grow,z=(gr?.45+.55*back(p.t/.13):1+.16*(1-q))+.018*Math.min(1,p.t/.5);const e1=gr?1-q:0,mx=cx+(gr?(gr[0]-cx)*e1:0),my=cy+(gr?(gr[1]-cy)*e1:0);const poly=P.map((v,i)=>i&1?((v-cy)*z+my)*h:((v-cx)*z+mx)*w);

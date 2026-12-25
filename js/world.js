@@ -86,9 +86,19 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
   vec3 N=normalize(N0+handed*(fine-clamp(relief,vec3(-.23),vec3(.23))));
   vec3 V=normalize(cameraPosition-vW);vec3 l2=texture(uLM2,vL).rgb;float ao=texture(uLMa,vL).r,sn=dap(texture(uLMs,vL).r,vW,vZ);float cs=carShadow(vW);float bl=carAO(vW);
   // dry, coarse tarmac: it never shows a picture of what is above it. Only looking far along it, a faint broad sheen of the sky
+  float slick=uRain*(1.-lay)*(.55+.45*smoothstep(.18,.84,n2));
+  a*=1.-.32*slick;
+  ro=mix(ro,.16+.18*aggregate,slick);
+  float cloud=smoothstep(.32,.72,vns(vW.xz*.013+vec2(.012,.006)*uTime));
+  sn*=1.-.26*cloud-.46*uRain;
   float edgeShade=smoothstep(hw-.58,hw+.04,ad)*(1.-lay);
   vec3 c=a*shI(N)*ao*bl*(1.-.26*edgeShade);c+=uSunCol*sn*cs*mix(.28,1.,smoothstep(.015,.22,bl))*lit(uSunDir,N,V,a,ro,.035);
   float fr=pow(1.-sat(dot(N0,V)),5.);c+=shI(normalize(reflect(-V,N0)+N0*.7))*fr*(.086+.043*wt+.065*inset${lm.pl?'*smoothstep(.15,.40,uSunDir.y)':''})*(1.-.5*ro)*ao*bl;
+  if(slick>0.){
+   vec3 reflected=reflect(-V,normalize(mix(N0,N,.24)));
+   c+=slick*bl*(shI(reflected)*(.055+.32*fr)*ao+
+      l2*l2*lampK(vSD.x)*(.17+.53*fr)+.62*beams(vW,N0,V,a,.19)+tails(vW,N0,a)*.8);
+  }
   c+=l2*l2*lampK(vSD.x)*(a/PI*2.2+fr*.015)*bl;c+=(beams(vW,N,V,a,ro)+tails(vW,N0,a))*smoothstep(.0,.36,bl);fin(c,vW);}`});
  const strip=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,side:T.DoubleSide,vertexShader:VS,fragmentShader:FCOM+SURF+GRD+`in vec3 vN;in vec3 vSD;flat in int vM;
  void main(){if(beyondRange(vW,uRange.w))discard;vec2 vL=lmUV(vSD.xy);float s=vSD.x,d=vSD.y,h=vSD.z;vec3 n=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(dot(n,V)<0.&&vM!=2)n=-n;vec3 N=n,a;float ro=.9;vec3 l2=texture(uLM2,vL).rgb;float ao=texture(uLMa,vL).r;

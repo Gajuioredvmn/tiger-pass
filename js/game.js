@@ -1,7 +1,7 @@
 // Game flow: title -> garage -> intro film -> battle -> finish -> result -> replay
 import {View,poseOf} from './view.js';import {Race,MODES,DT} from './race.js';import {Line,LEVELS} from './ai.js';import {Cams,Director,SHOTS,trackside,local,lerp3} from './cam.js';import {CARS,PAINTS,WHEELS,TUNE,TUNE_DEF,buildSpec,stats,AR} from './cars.js';import {Car,wrap} from './sim.js';import {Recorder,Player} from './replay.js';import {TRACKS} from './tracks.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};const ease=t=>t*t*(3-2*t);
-export const DEF={car:'tsubame',rival:'kitsune',level:0,mode:'normal',tod:'dusk',track:'tiger',cam:'chase',tune:{},look:{tsubame:{paint:0,livery:1,wheel:0,rim:0},kitsune:{paint:2,livery:0,wheel:2,rim:0},okami:{paint:4,livery:0,wheel:1,rim:2}},rubber:1,best:{},wins:[0,0,0],seen:0};
+export const DEF={car:'tsubame',rival:'kitsune',level:0,mode:'normal',rain:false,tod:'dusk',track:'tiger',cam:'chase',tune:{},look:{tsubame:{paint:0,livery:1,wheel:0,rim:0},kitsune:{paint:2,livery:0,wheel:2,rim:0},okami:{paint:4,livery:0,wheel:1,rim:2}},rubber:1,best:{},wins:[0,0,0],seen:0};
 const RLOOK={tsubame:{paint:3,livery:3,wheel:1,rim:1},kitsune:{paint:5,livery:0,wheel:0,rim:2},okami:{paint:1,livery:2,wheel:2,rim:2}};
 export class Game{
  constructor(cv,o={}){this.o=o;this.S=o.save||JSON.parse(JSON.stringify(DEF));this.v=new View(cv,o);this.state='load';this.ts=1;this.acc=0;this.time=0;this.rec=new Recorder();this.lev=[{a:0,b:0,h:0},{a:0,b:0,h:0}];this.I={st:0,thr:0,brk:0,hb:0};this.hooks={};this.post={lb:0,fade:0,flash:0,zone:0,rad:0,ca:0};this.pev=[];}
@@ -13,7 +13,7 @@ export class Game{
  emit(k,...a){const h=this.hooks[k];return h&&h(...a);}
  cfg(id,tune,look){return{...(look||this.S.look[id]),tune:{...TUNE_DEF,...(tune||{})}};}
  /** (re)build both cars and the race object for the current choices */
- setup(tod){const S=this.S;const tune=S.tune[S.car]||{};if(tod)this.v.tod(tod);this.v.setCar(0,S.car,this.cfg(S.car,tune));let rl={...RLOOK[S.rival]};if(S.rival===S.car&&rl.paint===S.look[S.car].paint)rl.paint=(rl.paint+2)%8;const rt=LEVELS[S.level].tune;this.v.setCar(1,S.rival,this.cfg(S.rival,rt,rl));this.race=new Race(this.t,this.line,{car:S.car,rival:S.rival,tune,mode:S.mode,level:S.level,rubber:S.rubber,asst:S.asst,auto:S.auto,seed:(Date.now()%99991)+7});for(let i=0;i<240;i++)this.race.step(DT,this.I0||(this.I0={st:0,thr:0,brk:0,hb:0}));this.race.ev.length=0;this.race.time=0;this.v.fx.clear();this.src=this.race.cars;this.cam.reset();this.v.cut=true;}
+ setup(tod){const S=this.S;const tune=S.tune[S.car]||{};if(tod)this.v.tod(tod);this.v.setCar(0,S.car,this.cfg(S.car,tune));let rl={...RLOOK[S.rival]};if(S.rival===S.car&&rl.paint===S.look[S.car].paint)rl.paint=(rl.paint+2)%8;const rt=LEVELS[S.level].tune;this.v.setCar(1,S.rival,this.cfg(S.rival,rt,rl));this.race=new Race(this.t,this.line,{car:S.car,rival:S.rival,rain:!!S.rain,tune,mode:S.mode,level:S.level,rubber:S.rubber,asst:S.asst,auto:S.auto,seed:(Date.now()%99991)+7});for(let i=0;i<240;i++)this.race.step(DT,this.I0||(this.I0={st:0,thr:0,brk:0,hb:0}));this.race.ev.length=0;this.race.time=0;this.v.fx.clear();this.src=this.race.cars;this.cam.reset();this.v.cut=true;}
  go(state,o={}){if(this.v.panels&&state!=='finish'&&state!=='coast')this.v.panels.clear();this.prev=this.state;this.state=state;this.stT=0;this.sc=o;this.emit('state',state,this.prev);this.v.cut=true;}
  title(){this.setup(this.S.tod);this.go('title');}
  /** drive both cars to the viewpoint once after every rebuild */
@@ -87,7 +87,7 @@ export class Game{
   return L;
  }
  cabI(c,i){const L=this.lev[i];return{car:c,cruise:i===0&&!!c.cruise,steer:c.steerA*5.2,a:L.a,b:L.b,reach:L.h,ax:c.ax,ay:c.ay};}
- lamps(i,c,on){const n=this.v.sh.uNight.value;const tn=this.t.kit&&this.t.kit.tun,tun=tn&&c.s>tn[0]+10&&c.s<tn[1]-9;const h=on??(n>.2||tun);const it=this.state==='intro'&&this.ig;const fl=i===1&&it?this.fl:0;if(it&&it.k[i]<it.ca[i]){/* key not turned yet, or the starter drags the lamps down */const q=h?(it.k[i]<0?.8:.45):0;const L=this.lev[i];return{headOn:false,head:0,pos:q,tail:q*.6,brake:0,turnL:0,turnR:0,rev:0,fog:0,glow:0,shiftA:L.a,shiftB:L.b,hand:L.h};}const L=this.lev[i];const hz=c.hz?((this.time*1.45)%1<.52?1:0):0;return{headOn:h||fl||(it&&i===1&&this.si===1),head:Math.max(h?(it?.35+.65*sm(0,.30,it.k[i]-it.ca[i]):this.state==='title'&&this.t.kit&&this.t.kit.title?.34:1):0,fl*1.6),pos:h||fl?1:0,tail:h?1:0,brake:c.brk>.05||this.state==='grid'||this.state==='title'&&0?1:0,turnL:hz,turnR:hz,rev:0,fog:h?1:0,glow:sm(330,760,c.brkT?c.brkT[0]:0),shiftA:L.a,shiftB:L.b,hand:L.h};}
+ lamps(i,c,on){const n=this.v.sh.uNight.value;const tn=this.t.kit&&this.t.kit.tun,tun=tn&&c.s>tn[0]+10&&c.s<tn[1]-9;const h=on??(n>.2||tun||this.S.rain);const it=this.state==='intro'&&this.ig;const fl=i===1&&it?this.fl:0;if(it&&it.k[i]<it.ca[i]){/* key not turned yet, or the starter drags the lamps down */const q=h?(it.k[i]<0?.8:.45):0;const L=this.lev[i];return{headOn:false,head:0,pos:q,tail:q*.6,brake:0,turnL:0,turnR:0,rev:0,fog:0,glow:0,shiftA:L.a,shiftB:L.b,hand:L.h};}const L=this.lev[i];const hz=c.hz?((this.time*1.45)%1<.52?1:0):0;return{headOn:h||fl||(it&&i===1&&this.si===1),head:Math.max(h?(it?.35+.65*sm(0,.30,it.k[i]-it.ca[i]):this.state==='title'&&this.t.kit&&this.t.kit.title?.34:1):0,fl*1.6),pos:h||fl?1:0,tail:h?1:0,brake:c.brk>.05||this.state==='grid'||this.state==='title'&&0?1:0,turnL:hz,turnR:hz,rev:0,fog:h?1:0,glow:sm(330,760,c.brkT?c.brkT[0]:0),shiftA:L.a,shiftB:L.b,hand:L.h};}
  /** advance the simulation by real time dt; I = player input */
  step(dt,I){const st=this.state,R=this.race;this.stT+=dt;if(st==='intro'&&this.ig)this.ignition(dt);const pn=this.v.panels,tk=pn?pn.time(this):1;this.bt=this.bt===undefined?1:this.bt+(tk-this.bt)*Math.min(1,dt*(tk<this.bt?26:8));if(pn&&(st==='race'||st==='finish'||st==='replay'||st==='intro'))pn.step(dt,this);const d=dt*this.ts*this.bt;this.time+=d;
   if(st==='grid'||st==='race'||st==='finish'||st==='coast'){this.acc=Math.min(this.acc+d,.10);while(this.acc>=DT){this.acc-=DT;R.step(DT,I);this.rec.step(DT,R.cars);if(R.ev.length){for(const e of R.ev){this.rec.event(e);this.pev.push(e);}R.ev.length=0;}}this.src=R.cars;this.ex=this.acc;
@@ -104,7 +104,7 @@ export class Game{
   const v=this.v,c=this.src[e.w??0];if(e.t==='kick'&&!e.w)this.cam.slide(e.sw?.75:e.k||1);if(e.t==='out'&&!e.w)this.cam.kick=e.g?1.25:.45;if(e.t==='shift'&&!e.w)this.cam.kick=e.dir>0?(e.manual?e.q===2?1.3:.8:.35):.15;if(e.t==='go'&&this.race.launchQ===2)this.cam.kick=1.4;
   if(e.t==='wall'&&!e.w)this.cam.hit(cl(e.v*.13,.1,1));if(e.t==='wall'&&c){v.fx.sparks(e.x,c.y+.05,e.z,c.vx*.7,.8,c.vz*.7,Math.min(26,6+e.v*3|0),c.y-c.zcg);}
   if(e.t==='hit'){this.cam.hit(cl(e.v*.10,.1,.8));v.fx.sparks(e.x,this.src[0].y,e.z,this.src[0].vx*.8,.5,this.src[0].vz*.8,Math.min(16,4+e.v*2|0),this.src[0].y-this.src[0].zcg);}
-  if((e.t==='shift'&&e.dir>0&&e.rpm>5200)||e.t==='bov'){if(c&&Math.random()<.75){const cv=v.cars[e.w??0];if(cv&&cv.g.visible){const g=cv.geo.ex;const p=local(c,g[0],g[1],g[2]);for(let q=0;q<3;q++)v.fx.fire(p.x,p.y,p.z,-Math.cos(c.psi),.05,-Math.sin(c.psi),.30+.35*Math.random());this.popL=.09;}}}
+  if((e.t==='shift'&&(e.dir>0&&e.rpm>5200||e.dir<0&&c?.rpm>4700))||e.t==='bov'){if(c&&(e.dir<0||Math.random()<.75)){const cv=v.cars[e.w??0];if(cv&&cv.g.visible){const g=cv.geo.ex;const p=local(c,g[0],g[1],g[2]);for(let q=0;q<3;q++)v.fx.fire(p.x,p.y,p.z,-Math.cos(c.psi),.05,-Math.sin(c.psi),.30+.35*Math.random());this.popL=.09;}}}
   if(e.t==='finish'){this.state==='race'&&(this.go('finish'),v.panels.finish(this));this.fT=0;this.fshot=this.finishShots();this.rec.end=this.rec.len+4;}
   v.panels&&v.panels.ev(e,this);this.emit('ev',e);}
  /** choose the camera and draw */
@@ -132,11 +132,23 @@ export class Game{
   else if(drive){cam.drive(a,v.cars[0],dt,{ex:this.ex||0,lookBack:this.lookBack,lean:v.cabin.lean});eye=cam.mode==='cockpit'?2:0;if(eye)mb=.24;hideDrv=cam.mode==='hood';}
   v.cars.forEach((cv,i)=>{if(!cv)return;const on=eye&&i===(st==='replay'?focus:0);cv.u.uEye.value=on?(eye===2?-.20:-.35):-99;cv.parts.driver.visible=!(hideDrv&&i===0);});
   v.look(cam.p,cam.q,cam.fov,cam.roll);{const film=(st==='replay'&&!this.rin)||st==='finish'||st==='coast'||st==='result';const c=C[focus]||a;v.veg.sight(film?cam.p:null,film?{x:c.x,y:c.y+.25,z:c.z}:null);}v.fx.U.uSmokeK.value=drive?.42:1;// while driving, his smoke must not hide the road
-  const U=v.post.U;P.lb+=(lb-P.lb)*Math.min(1,dt*7);if(cut&&lb&&P.lb<.01)P.lb=lb;U.lb.value=P.lb;U.dof.value.set(cam.dof[0],cam.dof[1],0,1);const spk=cl((a.spd-18)/32,0,1);const dr=drive?1:0;
+  const U=v.post.U;
+  const clock=st==='replay'?this.pl.t:this.race.time;
+  const wet=this.S.rain ? .77+.15*Math.sin(clock*.205)+.08*Math.sin(clock*.49) : 0;
+  const tunnel=this.t.kit?.tun;
+  const cover=tunnel?sm(tunnel[0],tunnel[0]+7,a.s)*(1-sm(tunnel[1]-7,tunnel[1],a.s)):0;
+  v.sh.uRain.value=wet;
+  // Accumulate travel, not elapsed time times current speed. Braking late
+  // in a race must not teleport the beads up the windshield.
+  const speed=C[focus]?.spd||0;
+  U.runoff.value=wet?U.runoff.value+d*(.28-1.25*cl(speed/36,0,1)):0;
+  U.weather.value.set(wet*(1-cover),v.time,speed,v.sh.uNight.value);
+  U.printPass.value=cl((v.panels?.passInk||0)*3,0,1);
+  P.lb+=(lb-P.lb)*Math.min(1,dt*7);if(cut&&lb&&P.lb<.01)P.lb=lb;U.lb.value=P.lb;U.dof.value.set(cam.dof[0],cam.dof[1],0,1);const spk=cl((a.spd-18)/32,0,1);const dr=drive?1:0;
   U.ink.value=st==='race'&&v.panels?.on>0?sm(0,.285,v.panels.burst||0):0;
   U.ca.value=.0015+P.ca+dr*spk*.0012;P.flash*=Math.exp(-dt*9);U.flash.value=P.flash;U.zone.value=P.zone;P.fade=Math.min(1,P.fade+dt*1.8);U.fade.value=P.fade*(this.fadeK??1);
   // eyes adapt inside the tunnel
-  const cs=this.t?cam.p:0;const tn=this.t&&this.t.kit&&this.t.kit.tun,tin=tn?sm(tn[0]+22,tn[0]+45,a.s)*(1-sm(tn[1]-34,tn[1]-12,a.s)):0;this.ad=(this.ad||0)+((st==='race'||st==='replay'?tin:0)-(this.ad||0))*Math.min(1,dt*1.8);U.expo.value=v.tl.expo*(1+this.ad*(v.todN==='day'?1.1:v.todN==='dusk'?.45:.0));v.sh.uEmis.value=Math.max(v.P.emis,this.ad*.95);
+  const cs=this.t?cam.p:0;const tn=this.t&&this.t.kit&&this.t.kit.tun,tin=tn?sm(tn[0]+22,tn[0]+45,a.s)*(1-sm(tn[1]-34,tn[1]-12,a.s)):0;this.ad=(this.ad||0)+((st==='race'||st==='replay'?tin:0)-(this.ad||0))*Math.min(1,dt*(tin>this.ad?1.55:3.65));U.expo.value=v.tl.expo*(1-.19*wet)*(1+this.ad*(v.todN==='day'?1.1:v.todN==='dusk'?.45:.0));v.sh.uEmis.value=Math.max(v.P.emis,this.ad*.95);
   if(d>0&&st!=='garage'&&st!=='title')C.forEach((c,i)=>{if(v.cars[i]&&v.cars[i].g.visible)v.fx.car(i,c,v.cars[i],d,{trail:v.sh.uNight.value>.2?(c.spd>9?sm(9,24,c.spd):0)*(v.todN==='night'?.75:.2)*(drive&&i===0?0:1):0});});
   if(v.gauge&&(cam.mode==='cockpit'||eye))v.gauge.draw(a.rpm,a.spd*3.6*AR.show,a.sp.eng.red,cab&&!this.ng?0:a.gear,a.boost||0,drive?a.lamp:0,(a.lampT||0)/.95);
   // Keep the player's arm and window in phase through a change of camera.

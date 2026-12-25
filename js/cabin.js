@@ -18,7 +18,7 @@ function bendAhead(car){
 // Translation from the authored hand pivot to the centre of the wheel grip.
 const GRIP_OFFSET=[-.019,0,.023];
 const VS=VCOM+`in vec4 position;in vec4 aN;in vec2 aU;in vec4 aC;uniform float sc,us,mk;uniform vec2 m2;
-uniform vec4 fingers;
+uniform vec4 fingers;uniform vec3 uFlex;
 uniform mat4 rimInv;
 uniform vec3 wrist;
 uniform float radius,releaseGrip,relaxed;
@@ -72,6 +72,13 @@ void main(){float padLight=0.;vec3 p=position.xyz*sc,n=aN.xyz;if(mk>.5){p=mix(p,
   delta.z=min(delta.z,.011);
   p=wrist+delta;
  }
+ if(uFlex.x>0.){
+   float fold=sin(p.z*162.+p.x*42.+uFlex.x*3.)+.52*sin(p.z*242.+p.y*53.);
+   p.xy*=1.+smoothstep(.008,.052,p.z)*(.035+.052*uFlex.x)*fold;
+   p.y+=uFlex.y*.0035*sin(uFlex.z*23.+p.z*52.)*(1.-smoothstep(.0,.15,p.z));
+ }else if(mk>.5){
+   p.x+=.0013*uFlex.y*smoothstep(.025,.072,p.z);
+ }
  vec4 c=modelMatrix*vec4(p,1.);
  if(mk<0.){
    vec3 fixedPoint=modelMatrix[3].xyz+p;
@@ -123,7 +130,7 @@ void main(){float padLight=0.;vec3 p=position.xyz*sc,n=aN.xyz;if(mk>.5){p=mix(p,
    }
  }
  vP=c.xyz;vL=p;vec3 nn=mat3(modelMatrix)*n;vN=mat3(uCab)*nn;vC=pow(aC.rgb,vec3(2.2));int q=int(aC.a*255.+.5);vG=mk>.5?max(0.,aN3.x):float(q>>4)/15.;vM=q&15;vU=mk>.5?aP3.yz*sc:aU*us;vAo=mix(position.w/255.,.92,padLight);place((uCab*c).xyz);}`;
-const FS=FCOM+`uniform mat4 modelMatrix;uniform samplerCube uEnv;uniform sampler2D uFace,uMir;uniform mat3 uInv;uniform vec3 uSunL,uB0,uB1,uT0,uT1,uRoad,uPaint;uniform vec4 uK;/* sun on road, sky open, lamp glow, brake glow */ uniform float uMip;uniform vec4 uTrk,uTrk2;uniform sampler2D uLMs,uLMa,uLM2;
+const FS=FCOM+`uniform vec3 uFlex;uniform mat4 modelMatrix;uniform samplerCube uEnv;uniform sampler2D uFace,uMir;uniform mat3 uInv;uniform vec3 uSunL,uB0,uB1,uT0,uT1,uRoad,uPaint;uniform vec4 uK;/* sun on road, sky open, lamp glow, brake glow */ uniform float uMip;uniform vec4 uTrk,uTrk2;uniform sampler2D uLMs,uLMa,uLM2;
 vec2 luv(vec3 g){float s=uTrk.w+g.x*uTrk2.x+g.z*uTrk2.y,d=uTrk2.z-g.x*uTrk2.y+g.z*uTrk2.x;float r=floor(s/512.);return vec2((s-r*512.)/512.,(r*113.+56.5+clamp(d,-13.8,13.8)*4.)*uTk.w);}
 in vec3 vN,vC,vP,vL;in vec2 vU;in float vAo;flat in float vG;flat in int vM;
 float box1(float x,float a,float b,float e){return smoothstep(a-e,a+e,x)*(1.-smoothstep(b-e,b+e,x));}
@@ -219,6 +226,8 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
 
  }
  else if(vM==3){
+   float ridge=sin(vL.z*162.+vL.x*42.+uFlex.x*3.);
+   a*=1.+.28*ridge*smoothstep(.006,.05,vL.z);
    float weave=sin((vL.x+vL.y)*1250.)*sin((vL.x-vL.y+vL.z)*1120.);
    a*=.90+.18*detail*weave+.25*(vns(vL.zy*85.)-.5);sp=vec3(.014);ro=.91;
  }
@@ -227,6 +236,9 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
    // Spread-pose coordinates keep the nail beds and folds on flexing fingers.
    vec2 mm=vU*1000.;
    vec2 tip=mm.yx-(mm.x>44.?vec2(-21.,58.):mm.x>10.?vec2(-79.,28.):mm.x> -17.?vec2(-86.,-2.):vec2(-67.,-36.));
+   float vein=abs(vU.x+.008+.006*sin(vU.y*72.)+.002*sin(vU.y*139.));
+   a*=1.-vec3(.16,.035,.02)*(1.-smoothstep(.0005,.002,vein))*smoothstep(-.012,.013,vU.y);
+   a=mix(a,a*vec3(1.18,1.24,1.19),uFlex.y*exp(-abs(vU.y+.017)*76.));
    float nail=(1.-smoothstep(.78,1.1,length(tip/vec2(6.,4.8))))*smoothstep(.0,.52,vG);
    float crease=exp(-abs(tip.x-15.+.042*tip.y*tip.y)*.91)+.64*exp(-abs(tip.x-33.)*.85);
    a=mix(a*(1.-.26*crease*detail),vec3(.61,.335,.239),nail);
@@ -468,11 +480,42 @@ export class Cabin{
   this.U={...sh,rimInv:v(new T.Matrix4()),radius:v(H.RR),uWindow:v(0),uCab:v(new T.Matrix4()),uInv:v(new T.Matrix3()),uEnv:v(null),uMip:v(1),uFace:v(tex.face),uMir:v(tex.mirror),uSunL:v(new T.Vector3()),uB0:v(V3(H.W.B0)),uB1:v(V3(H.W.B1)),uT0:v(V3(H.W.T0)),uT1:v(V3(H.W.T1)),uRoad:v(new T.Vector3()),uPaint:v(new T.Vector3(.8,.8,.8)),uK:v(new T.Vector4(1,1,0,0)),uTrk:v(new T.Vector4()),uTrk2:v(new T.Vector4(1,0,0,0))};
   this.g.add(cabinGlass(H.W,this.U));
   const geo={};const mk=(k)=>{const p=H.parts[k];let g=geo[k];if(!g){g=geo[k]=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pk.get(p.p),4));g.setAttribute('aN',new T.BufferAttribute(pk.get(p.n),4,true));g.setAttribute('aU',new T.BufferAttribute(pk.get(p.u),2));g.setAttribute('aC',new T.BufferAttribute(pk.get(p.c),4,true));if(p.p2){g.setAttribute('aP2',new T.BufferAttribute(pk.get(p.p2),4));g.setAttribute('aN2',new T.BufferAttribute(pk.get(p.n2),4,true));}if(p.p3){g.setAttribute('aP3',new T.BufferAttribute(pk.get(p.p3),4));g.setAttribute('aN3',new T.BufferAttribute(pk.get(p.n3),4,true));}g.setIndex(new T.BufferAttribute(pk.get(p.i),1));}
-   const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,uniforms:{...this.U,sc:v(p.sc),us:v(p.us),mk:v(p.p2?1:0),m2:v(new T.Vector2()),fingers:v(new T.Vector4(0,0,0,0)),thumb:v(0),releaseGrip:v(0),relaxed:v(0),wrist:v(new T.Vector3())}});const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;q.renderOrder=-5;this.g.add(q);return q;};
+   const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,uniforms:{...this.U,uFlex:v(new T.Vector3()),sc:v(p.sc),us:v(p.us),mk:v(p.p2?1:0),m2:v(new T.Vector2()),fingers:v(new T.Vector4(0,0,0,0)),thumb:v(0),releaseGrip:v(0),relaxed:v(0),wrist:v(new T.Vector3())}});const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;q.renderOrder=-5;this.g.add(q);return q;};
   this.p={};for(const k of['shell','face','pod','mir','dm','bonnet','wiper','wheel','horn','lever','charm'])this.p[k]=mk(k);this.p.handR=mk('hand');this.p.handL=mk('hand');this.p.slR=mk('sleeve');this.p.slL=mk('sleeve');
   // Dogleg toward the driver to clear the touch brake at landscape aspect.
   this.knob=new T.Vector3(-.078,H.KH+.146,-.092);
   makeShifter(this.p.lever,this.knob);
+  // Louver tabs, centre divider and hazard rocker in front of the original
+  // vent bank. Merge into one static draw and share the cabin lighting.
+  const trim=new T.BufferGeometry(),xyz=[],nn=[],cc=[],ii=[];
+  const piece=(x,y,z,w,h,d,rgb,mat=0)=>{
+   const b=new T.BoxGeometry(w,h,d),off=xyz.length/4;
+   const {position:P,normal:N}=b.attributes;
+   for(let i=0;i<P.count;i++){
+    xyz.push(x+P.getX(i),y+P.getY(i),z+P.getZ(i),229);
+    nn.push(N.getX(i),N.getY(i),N.getZ(i),0);
+    cc.push(...rgb,96+mat);
+   }
+   for(const i of b.index.array)ii.push(i+off);
+   b.dispose();
+  };
+  const abs=[32,34,37],steel=[133,138,146];
+  for(const x of [.285,.417]){
+   piece(x,-.257,-.579,.029,.012,.012,abs);
+   piece(x,-.255,-.572,.024,.002,.002,steel,1);
+  }
+  piece(.351,-.253,-.579,.027,.068,.011,abs);
+  piece(.351,-.254,-.571,.021,.019,.008,[134,30,22]);
+  for(const t of [-1,1])for(let i=0;i<5;i++)piece(.351+t*i*.0013,-.25-i*.0018,-.566,.002,.002,.001,[236,185,151],9);
+  piece(.351,-.258,-.566,.012,.0015,.001,[236,185,151],9);
+  trim.setAttribute('position',new T.Float32BufferAttribute(xyz,4));
+  trim.setAttribute('aN',new T.Float32BufferAttribute(nn,4));
+  trim.setAttribute('aC',new T.Uint8BufferAttribute(cc,4,true));
+  trim.setAttribute('aU',new T.Float32BufferAttribute(new Float32Array(xyz.length/2),2));
+  trim.setIndex(ii);
+  const switches=new T.Mesh(trim,this.p.shell.material.clone());
+  switches.material.uniforms={...this.p.shell.material.uniforms,sc:v(1)};
+  switches.frustumCulled=false;this.g.add(switches);
   this.rimWrist=H.wa.map((x,i)=>(x+GRIP_OFFSET[i])*1.095);
   this.shiftWrist=H.wb.map(x=>x*1.095);
   this.windowTravel=0;this.windowHold=0;this.restTime=0;this.lean=0;this.plannedReturn=false;this.catchTime=0;this.wrists=[null,null];this.phase=0;this.target=0;this.pendingShift=false;this.travel=0;
@@ -510,6 +553,10 @@ export class Cabin{
   this.windowHold=lower||this.lean>0?.32:Math.max(0,this.windowHold-dt);
   this.windowTravel=cl(this.windowTravel+dt*(lower?1.05:this.windowHold?0:-.81),0,1);
   this.U.uWindow.value=sm(0,1,this.windowTravel);
+  const wind=this.U.uWindow.value*cl((o.car?.spd||0)/27,0,1);
+  const tension=cl(.3+Math.abs(s)*.32+Math.abs(beta)*1.4,0,1);
+  p.handR.material.uniforms.uFlex.value.set(0,tension*(1-this.reach),0);
+  p.handL.material.uniforms.uFlex.value.set(0,tension*(1-rest),0);
   p.handR.material.uniforms.relaxed.value=rest;
   const counter=beta*s>0?sm(.12,.36,Math.abs(beta)):0;
   const demand=Math.abs(s)+counter*.50;
@@ -590,7 +637,8 @@ export class Cabin{
   };
   const El={r:elbow(1,right),l:elbow(-1,left)};
   // the forearm carries straight on from the hand; the wrist may only give a little (natural range, never a hinge)
-  const arm=(q,m,wl,el,k)=>{const wr=new T.Vector3(...wl).applyMatrix4(m),e=m.elements,ax=new T.Vector3(e[4*k.i]*k.s,e[4*k.i+1]*k.s,e[4*k.i+2]*k.s).normalize();const d=new T.Vector3(...el).sub(wr);const L=cl(d.length(),.24,.36);d.normalize();const an=Math.acos(cl(d.dot(ax),-1,1)),mx=20*R;if(an>mx){d.lerp(ax,1-mx/an).normalize();let g=0;while(Math.acos(cl(d.dot(ax),-1,1))>mx+.01&&g++<8)d.lerp(ax,.15).normalize();}this.bend=Math.max(this.bend||0,Math.acos(cl(d.dot(ax),-1,1))/R);const up=new T.Vector3(0,1,0),x=up.clone().cross(d).normalize(),y=d.clone().cross(x);const M2=new T.Matrix4().makeBasis(x.multiplyScalar(.82),y.multiplyScalar(.82),d.multiplyScalar(L/.30));M2.setPosition(wr);this.set(q,M2);};
+  const arm=(q,m,wl,el,k)=>{const wr=new T.Vector3(...wl).applyMatrix4(m),e=m.elements,ax=new T.Vector3(e[4*k.i]*k.s,e[4*k.i+1]*k.s,e[4*k.i+2]*k.s).normalize();const d=new T.Vector3(...el).sub(wr);const L=cl(d.length(),.24,.36);d.normalize();const an=Math.acos(cl(d.dot(ax),-1,1)),mx=20*R;if(an>mx){d.lerp(ax,1-mx/an).normalize();let g=0;while(Math.acos(cl(d.dot(ax),-1,1))>mx+.01&&g++<8)d.lerp(ax,.15).normalize();}this.bend=Math.max(this.bend||0,Math.acos(cl(d.dot(ax),-1,1))/R);const up=new T.Vector3(0,1,0),x=up.clone().cross(d).normalize(),y=d.clone().cross(x);const M2=new T.Matrix4().makeBasis(x.multiplyScalar(.82),y.multiplyScalar(.82),d.multiplyScalar(L/.30));M2.setPosition(wr);this.set(q,M2);
+   q.material.uniforms.uFlex.value.set(.1+.9*cl((.36-L)*8+an*.5,0,1),q===p.slL?wind:0,this.U.uTime?.value||0);};
   // hand on the rim: free to turn about the rim itself, so it always faces its own elbow
   const grip=(ang,el,side)=>{
    const f=rim(ang);
@@ -645,7 +693,7 @@ export class Cabin{
    arm(p.slL,l,this.rimWrist,El.l,{i:2,s:1});
   }
   // the charm swings with the car
-  const q=this.pen,k=o.dt>0?Math.min(o.dt,.03):0;q.vx+=(-o.ay*.9-q.x*78-q.vx*1.3)*k;q.vz+=(o.ax*.9-q.z*78-q.vz*1.3)*k;q.x=cl(q.x+q.vx*k,-1,1);q.z=cl(q.z+q.vz*k,-1,1);this.set(p.charm,new T.Matrix4().makeTranslation(...H.mc).multiply(A.makeRotationFromEuler(new T.Euler(q.z,q.x*.6,q.x,'YXZ'))));for(const n of['shell','face','pod','mir','dm','bonnet','wiper'])if(!p[n].userData.k){p[n].userData.k=1;this.set(p[n],new T.Matrix4());}}
+  const q=this.pen,k=o.dt>0?Math.min(o.dt,.03):0;q.vx+=(wind*(3+2*Math.sin((this.U.uTime?.value||0)*11))-o.ay*.9-q.x*78-q.vx*1.3)*k;q.vz+=(o.ax*.9-q.z*78-q.vz*1.3)*k;q.x=cl(q.x+q.vx*k,-1,1);q.z=cl(q.z+q.vz*k,-1,1);this.set(p.charm,new T.Matrix4().makeTranslation(...H.mc).multiply(A.makeRotationFromEuler(new T.Euler(q.z,q.x*.6,q.x,'YXZ'))));for(const n of['shell','face','pod','mir','dm','bonnet','wiper'])if(!p[n].userData.k){p[n].userData.k=1;this.set(p[n],new T.Matrix4());}}
  /** place the cabin: m = matrix of its origin in the world */
  place(m){this.U.uCab.value.copy(m);const i=new T.Matrix3().setFromMatrix4(m).transpose();this.U.uInv.value.copy(i);this.U.uSunL.value.copy(this.U.uSunDir.value).applyMatrix3(i).normalize();}
 }

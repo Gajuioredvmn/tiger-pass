@@ -8,9 +8,53 @@ export class Post{
   this.down=Q(`uniform sampler2D t;uniform vec2 px;uniform float th;vec3 S(vec2 u){vec3 c=min(max(texture(t,u).rgb,0.),vec3(40.));return c;}void main(){vec3 a=S(vU+px*vec2(-1,-1)),b=S(vU+px*vec2(1,-1)),c=S(vU+px*vec2(-1,1)),d=S(vU+px*vec2(1,1)),e=S(vU);
    if(th>0.){vec4 w=1./(1.+vec4(max(a.r,max(a.g,a.b)),max(b.r,max(b.g,b.b)),max(c.r,max(c.g,c.b)),max(d.r,max(d.g,d.b))));vec3 s=(a*w.x+b*w.y+c*w.z+d*w.w)/dot(w,vec4(1.));float l=max(s.r,max(s.g,s.b));s*=smoothstep(th*.35,th*1.6,l);o=vec4(s,1.);}else o=vec4((a+b+c+d)*.2+e*.2,1.);}`,{t:{value:null},px:{value:new T.Vector2()},th:{value:0}});
   this.up=Q(`uniform sampler2D t,b;uniform vec2 px;uniform float k;void main(){vec3 s=texture(t,vU+px*vec2(-1,0)).rgb*2.+texture(t,vU+px*vec2(1,0)).rgb*2.+texture(t,vU+px*vec2(0,1)).rgb*2.+texture(t,vU+px*vec2(0,-1)).rgb*2.+texture(t,vU+px*vec2(-1,-1)).rgb+texture(t,vU+px*vec2(1,-1)).rgb+texture(t,vU+px*vec2(-1,1)).rgb+texture(t,vU+px*vec2(1,1)).rgb;o=vec4(texture(b,vU).rgb+s/12.*k,1.);}`,{t:{value:null},b:{value:null},px:{value:new T.Vector2()},k:{value:1}});
-  this.U={tN:{value:null},ttl:{value:new T.Vector4(0,0,0,0)},tS:{value:null},tB:{value:null},tP:{value:null},px:{value:new T.Vector2()},ink:{value:0},shp:{value:.66},expo:{value:1},bl:{value:.06},iPV:{value:new T.Matrix4()},pPV:{value:new T.Matrix4()},cam:{value:new T.Vector3()},camF:{value:new T.Vector3()},mb:{value:0},dof:{value:new T.Vector4(0,10,.0,0)},tm:{value:0},sat:{value:1},con:{value:1},lift:{value:new T.Vector3()},tint:{value:new T.Vector3(1,1,1)},vig:{value:.35},ca:{value:0},grain:{value:.03},fade:{value:1},lb:{value:0},asp:{value:1.8},zone:{value:0},sunS:{value:new T.Vector4()},sunC:{value:new T.Vector3()},pnl:{value:new T.Vector4(0,0,0,0)},pnlS:{value:0},flash:{value:0}};
-  this.fin=Q(`uniform sampler2D tS,tB,tP;uniform vec2 px;uniform float ink,shp,expo,bl,mb,tm,sat,con,vig,ca,grain,fade,lb,asp,zone,pnlS,flash;uniform mat4 iPV,pPV;uniform vec3 cam,camF,lift,tint,sunC;uniform vec4 dof,sunS,pnl,ttl;uniform sampler2D tN;
+  this.U={runoff:{value:0},weather:{value:new T.Vector4()},cabInv:{value:new T.Matrix4()},inside:{value:0},printPass:{value:0},tN:{value:null},ttl:{value:new T.Vector4(0,0,0,0)},tS:{value:null},tB:{value:null},tP:{value:null},px:{value:new T.Vector2()},ink:{value:0},shp:{value:.66},expo:{value:1},bl:{value:.06},iPV:{value:new T.Matrix4()},pPV:{value:new T.Matrix4()},cam:{value:new T.Vector3()},camF:{value:new T.Vector3()},mb:{value:0},dof:{value:new T.Vector4(0,10,.0,0)},tm:{value:0},sat:{value:1},con:{value:1},lift:{value:new T.Vector3()},tint:{value:new T.Vector3(1,1,1)},vig:{value:.35},ca:{value:0},grain:{value:.03},fade:{value:1},lb:{value:0},asp:{value:1.8},zone:{value:0},sunS:{value:new T.Vector4()},sunC:{value:new T.Vector3()},pnl:{value:new T.Vector4(0,0,0,0)},pnlS:{value:0},flash:{value:0}};
+  this.fin=Q(`uniform sampler2D tS,tB,tP;uniform vec2 px;uniform float ink,shp,expo,bl,mb,tm,sat,con,vig,ca,grain,fade,lb,asp,zone,pnlS,flash;uniform mat4 iPV,pPV;uniform vec3 cam,camF,lift,tint,sunC;uniform mat4 cabInv;uniform float runoff,inside,printPass;uniform vec4 weather;uniform vec4 dof,sunS,pnl,ttl;uniform sampler2D tN;
    float hs(vec2 p){return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));}
+   // Wet glass is evaluated where the camera ray crosses the actual
+   // sloping windshield. Both blade and clearing use the same polar angle.
+   vec3 pane(vec3 c,vec2 u,vec3 rd,float z){
+    vec3 d=mat3(cabInv)*rd,p=(cabInv*vec4(cam,1.)).xyz;
+    vec3 normal=vec3(0.,.54,-.39);
+    float k=dot(normal,vec3(0.,-.185,-1.04)-p)/max(.001,dot(normal,d));
+    vec3 q=p+k*d;
+    float h=(q.y+.185)/.39;
+    if(k<0.||k>z+.025||abs(q.x-.27)>.82-.12*h||h<0.||h>1.)return c;
+    vec2 uv=vec2(q.x,h*.666);
+    float phase=fract(weather.y*.79);
+    float sweep=.5-.5*cos(phase*6.283185);
+    float angle=.055+sweep*1.90;
+    float wiped=0.,blade=0.,trim=0.,trace=0.;
+    for(int i=0;i<2;i++){
+     vec2 r=uv-vec2(-.288+.744*float(i),-.022);
+     float a=atan(r.y,r.x),len=length(r);
+     float reach=step(.09,len)*step(len,.686);
+     float hit=acos(clamp(1.-2.*(a-.055)/1.90,-1.,1.))/6.283185;
+     float age=min(fract(phase-hit),fract(phase+hit));
+     trace+=reach*pow(.5+.5*sin(419.*len+.67*sin(len*109.)),9.)*exp(-age*6.);
+     wiped=max(wiped,reach*step(.055,a)*step(a,1.955)*(1.-smoothstep(.04,.77,age)));
+     float dist=abs(a-angle)*len;
+     blade=max(blade,reach*(1.-smoothstep(.005,.008,dist)));
+     trim=max(trim,reach*(1.-smoothstep(.0006,.002,abs(dist-.004))));
+    }
+    vec2 grid=uv*vec2(67.,51.);
+    float seed=hs(vec2(floor(grid.x),47.));
+    grid.y+=seed*13.+runoff*(.25+seed);
+    grid.y+=.25*sin(grid.x*1.7);
+    vec2 cell=floor(grid);
+    float id=hs(cell+3.);
+    vec2 offset=fract(grid)-.5+.5*(vec2(id,hs(cell+24.))-.5);
+    float radius=length(offset*vec2(1.,1.13-.42*clamp(weather.z/36.,0.,1.)));
+    float strength=weather.x*(1.-.98*wiped)*smoothstep(.32,.78,id);
+    float bead=(1.-smoothstep(.078,.19,radius/(.62+.58*hs(cell-4.))))*strength;
+    if(bead>.01){
+     vec3 lens=texture(tS,u+offset*vec2(.045,.064)).rgb;
+     float glint=exp(-180.*dot(offset+vec2(.065,-.07),offset+vec2(.065,-.07)));
+     c=mix(c,lens*.77+vec3(.14,.18,.21)+glint*.64,bead);
+    }
+    c+=vec3(.021,.032,.04)*weather.x*(1.-wiped+.52*trace*wiped);
+    return mix(c,vec3(.007,.009,.012)+vec3(.065,.084,.102)*trim,blade);
+   }
    vec3 agx(vec3 c){const mat3 A=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104);const mat3 B=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116);
     c=A*c;c=clamp(log2(max(c,1e-10)),-12.47393,4.026069);c=(c+12.47393)/16.5;vec3 x=c,x2=x*x,x4=x2*x2;c=15.5*x4*x2-40.14*x4*x+31.96*x4-6.868*x2*x+.4298*x2+.1191*x-.00232;return B*c;}
    vec3 S(vec2 u){vec3 c=min(max(texture(tS,u).rgb,0.),vec3(30.));return c/(1.+max(c.r,max(c.g,c.b))*.25);}
@@ -71,7 +115,29 @@ export class Post{
     if(z<88.)c*=relief(u,z);
     c+=texture(tB,u).rgb*bl;
     if(sunS.z>0.){vec2 d=(sunS.xy-u);float vs=0.;vec2 q=u;for(int i=0;i<10;i++){q+=d/14.*(1.+n*.0)*(i==0?n:1.);vs+=step(abs(texture(tS,q).a),3.4e-4)*(1.-float(i)/12.);}float g=exp(-dot(d*vec2(asp,1.),d*vec2(asp,1.))*2.6);float halo=exp(-dot(d,d)*38.);
-    c+=sunC*vs*(.105*g+.038*halo)*sunS.z;}
+    c+=sunC*vs*(.145*g+.056*halo)*sunS.z;}
+    vec3 surface=cross(dFdx(wp),dFdy(wp));
+    if(weather.x>0.&&z>.72){
+      // Broken reflections on the wet road, using the visible lights above it.
+      if(s0.a>0.&&rd.y<-.055&&z<58.){
+       vec3 norm=surface/max(length(surface),.000001);
+       float ground=smoothstep(.89,.99,abs(norm.y))*(1.-smoothstep(1.,3.,abs(wp.y-cam.y)));
+       vec2 tap=vec2(u.x+.007*(n-.5),u.y+min(.53,-rd.y*.78));
+       vec3 light=texture(tS,tap).rgb;
+       c+=min(vec3(1.45),max(light-.32,0.))*ground*.27*weather.x;
+      }
+      vec2 rain=u*vec2(192.*asp,27.);
+      rain.x+=rain.y*.64;
+      rain.y+=weather.y*26.+hs(vec2(floor(rain.x),13.))*16.;
+      float bead=hs(floor(rain));
+      float mist=step(.946,bead)*(1.-smoothstep(.025,.17,abs(fract(rain.x)-.5)))*(1.-smoothstep(.03,.43,abs(fract(rain.y)-.5)));
+      c=mix(c,c*vec3(.81,.88,.95)+vec3(.033,.042,.054)+mist*.20,weather.x*smoothstep(.8,6.,z));
+      if(inside>.5)c=pane(c,u,rd,z);
+    }
+    if(weather.w>.5&&s0.a>0.&&z>3.&&z<48.){
+      float dust=smoothstep(.978,1.,hs(floor(u*vec2(510.*asp,510.)+weather.y*vec2(11.,-16.))));
+      c+=dust*min(c,vec3(.53))*.28;
+    }
     c*=expo;c*=1.-vig*smoothstep(.12,1.05,r2);c=max(c*tint+lift*.2,0.);
     float zl=dot(c,vec3(.2126,.7152,.0722));c=mix(c,vec3(zl)*vec3(.72,.92,1.18),zone*.55);
     c=agx(c);float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,sat);c=(c-.5)*con+.5;c=clamp(c,0.,1.);c=mix(c,c*c*(3.-2.*c),.28);
@@ -89,6 +155,7 @@ export class Post{
       float paper=smoothstep(.16,.65,l)*(1.-.72*line)*(1.-.66*hatch*(1.-l));
       c=mix(c,mix(vec3(.018,.014,.02),vec3(1.,.99,.95),paper),min(1.,ink*edge*1.38));
     }
+    if(printPass>0.&&s0.a>=0.)c=mix(c,vec3(dot(c,vec3(.25,.67,.08))),printPass);
     c+=(n-.5)*grain*(1.-l*.6);c+=flash;
     c*=fade;if(lb>0.){float e=smoothstep(lb-.001,lb+.001,min(u.y,1.-u.y));c*=e;}
     o=vec4(c,1.);}`,this.U);

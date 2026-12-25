@@ -11,7 +11,7 @@ float vns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(
 `;
 export const FCOM=HEAD+`
 uniform vec3 cameraPosition;uniform mat4 viewMatrix;
-uniform vec3 uSunDir,uSunCol,uSH[9];uniform vec4 uRange,uLmSel,uTk,uTs;/* road: tunnel from, to, 1/length of the parameter strip, 1/height of the light atlas; start, finish, tea */uniform vec3 uLampK;uniform float uNight,uTime,uEmis,uWetK;
+uniform float uRain;uniform vec3 uSunDir,uSunCol,uSH[9];uniform vec4 uRange,uLmSel,uTk,uTs;/* road: tunnel from, to, 1/length of the parameter strip, 1/height of the light atlas; start, finish, tea */uniform vec3 uLampK;uniform float uNight,uTime,uEmis,uWetK;
 // street lamps follow the hour, tunnel lamps never go out
 vec3 lampK(float s){return max(uLampK,vec3(8.1)*(smoothstep(uTk.x,uTk.x+13.,s)*(1.-smoothstep(uTk.y-13.,uTk.y,s))));}
 uniform float uSnow;uniform vec4 uFog;uniform vec3 uFogA,uFogB,uFogS;uniform vec4 uSea;uniform vec3 uSeaA,uSeaS;uniform sampler2D uSeaT;
@@ -58,7 +58,7 @@ bool beyondRange(vec3 p,float limit){
  return smoothstep(.64,1.,range2/(limit*limit))>=threshold;
 }
 vec3 fogC(vec3 c,vec3 P){vec3 v=P-cameraPosition;float d=length(v);vec3 r=v/d;if(uSea.z>0.&&P.y<uSea.x+uSea.y){vec4 w=sea(r,d,P.y);c=mix(c,w.rgb,w.a);}
- float y0=cameraPosition.y-uFog.z,dy=v.y;float k=dy/uFog.y;float f=abs(k)>.001?(1.-exp(-k))/k:1.;float t=uFog.x*exp(-max(y0,-60.)/uFog.y)*f*d;t+=d*uFog.w;
+ float y0=cameraPosition.y-uFog.z,dy=v.y;float k=dy/uFog.y;float f=abs(k)>.001?(1.-exp(-k))/k:1.;float t=uFog.x*exp(-max(y0,-60.)/uFog.y)*f*d;t+=d*(uFog.w+.0026*uRain);
  // Aerial perspective rises gradually beyond the next corner.
  t+=smoothstep(48.,590.,d)*(.30-.18*uNight)*uTs.w;
  // More suspended haze down in the valley than along the ridgeline.

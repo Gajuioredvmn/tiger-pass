@@ -106,7 +106,7 @@ export class Select{
   if(i===3){this.wipe(1);setTimeout(()=>{this.leave();this.cb.start();},260);return;}
   this.wipe(i>at?1:-1);setTimeout(()=>{this.p=PG[i];this.e.dataset.p=this.p;this.fill();this.busy=0;},190);}
  /** the road is fetched when you leave the first page */
- async commit(){const S=this.S;if(TRACKS[this.pick].soon){this.nope();return false;}if(this.pick!==S.track){const ok=await this.cb.road(this.pick);if(!ok)return false;}else if(this.g.v.todN!==S.tod)this.cb.change('tod');this.cb.save();return true;}
+ async commit(){const S=this.S;if(TRACKS[this.pick].soon){this.nope();return false;}if(this.pick!==S.track){const ok=await this.cb.road(this.pick);if(!ok)return false;}else if(this.g.v.todN!==S.tod||!!this.g.race.o.rain!==!!S.rain)this.cb.change('tod');this.cb.save();return true;}
  nope(){const b=this.$('.strip .on');b&&(b.classList.remove('no'),void b.offsetWidth,b.classList.add('no'));this.o.play('thud',{v:.22,r:1.4});}
  wipe(d){const w=this.$('.wipe');w.classList.remove('r','l');void w.offsetWidth;w.classList.add(d>0?'r':'l');this.o.swish();}
  next(d,alt){const S=this.S,W=(a,v)=>a[(a.indexOf(v)+d+a.length)%a.length];if(this.p==='road'){if(alt)this.setHour(W(this.hours(),S.tod));else this.setRoad(W(Object.keys(TRACKS),this.pick));}else if(this.p==='car'){if(alt)this.setMode(W(['easy','normal','expert'],S.mode));else this.setCar(W(Object.keys(CARS),S.car),d);}else this.setRival((S.level+d+3)%3);}
@@ -120,7 +120,11 @@ export class Select{
   e.classList.toggle('wip',!!t.soon);this.$('.slab .nums').innerHTML=t.soon?'':[[t.km.toFixed(1),'公里'],[t.drop,'公尺落差'],[t.turns,'個大彎']].map(([a,b])=>`<div><b>${a}</b>${b}</div>`).join('');
   const bk=k==='tiger'?S.mode:k+'.'+S.mode,r=S.best[bk];this.$('.slab .best').innerHTML=t.soon?'前方施工，鋪好就開放':r?`最佳紀錄 <b>${fmt(r)}</b>`:'還沒有紀錄，第一趟由你來跑';
   const sl=this.$('.slab');sl.classList.remove('in');void sl.offsetWidth;sl.classList.add('in');this.rb.set(k,t.ac);this.f_hours();this.photo();}
- f_hours(){const S=this.S,h=this.$('.hours');h.innerHTML='';this.hours().forEach(k=>{const b=H(`<button class="${k===S.tod?'on':''}"><svg viewBox="0 0 40 40">${SUN[k]||SUN.day}</svg><span>${this.hour(k)[0]}</span></button>`);b.addEventListener('click',()=>this.setHour(k));h.append(b);});}
+ f_hours(){const S=this.S,h=this.$('.hours');h.innerHTML='';this.hours().forEach(k=>{const b=H(`<button class="${k===S.tod?'on':''}"><svg viewBox="0 0 40 40">${SUN[k]||SUN.day}</svg><span>${this.hour(k)[0]}</span></button>`);b.addEventListener('click',()=>this.setHour(k));h.append(b);});
+  const rain=H(`<button class="${S.rain?'on':''}" aria-pressed="${!!S.rain}" aria-label="雨天"><svg viewBox="0 0 40 40"><path d="M10 24a7 7 0 1 1 2-14 10 10 0 0 1 19 4 5 5 0 0 1 0 10Z M13 29l-3 6m12-6-3 6m12-6-3 6"/></svg><span>${S.rain?'雨天':'下雨'}</span></button>`);
+  rain.addEventListener('click',()=>{S.rain=!S.rain;this.f_hours();this.cb.save();});
+  h.append(rain);
+ }
  setHour(k){if(k===this.S.tod)return;this.S.tod=k;this.o.play('tok',{v:.17,r:1.15});this.f_hours();this.photo();}
  photo(){const u=`data/sel/${this.pick}_${TRACKS[this.pick].soon?'t':this.S.tod}.webp`;if(u===this.bgk)return;this.bgk=u;const L=this.$('.bg').children,a=L[this.bi=this.bi?0:1],b=L[this.bi?0:1];const im=new Image();const put=()=>{if(this.bgk!==u)return;a.style.backgroundImage=`url(${u})`;a.className='on';b.className='';};im.onload=put;im.onerror=put;im.src=u;}
  // ---- 2 the car ----
@@ -148,5 +152,5 @@ export class Select{
  f_rival(){const s=this.$('.strips');s.innerHTML='';RIVALS.forEach((r,i)=>{const b=H(`<button data-k="${i}"><i style="background-image:url(data/sel/rival${i}.webp)"></i><span>${r.n}</span><small>${CARS[r.car].name.split(' ')[0]}　${CARS[r.car].cls.split('・')[0]}</small></button>`);b.addEventListener('click',()=>this.setRival(i));s.append(b);});this.setRival(this.S.level,1);}
  setRival(i,first){const S=this.S,R=RIVALS[i];if(!first&&i===S.level)return;S.level=i;S.rival=R.car;if(!first){this.o.play('thud',{v:.24,r:1.2});this.o.swish();this.cb.save();}this.$('.strips').querySelectorAll('button').forEach((b,k)=>b.classList.toggle('on',k===i));
   const a=this.$('aside');a.classList.remove('in');void a.offsetWidth;a.classList.add('in');a.querySelector('.q').textContent=R.start;a.querySelector('.who').textContent=R.who;a.querySelector('.lv').innerHTML='<span>難纏</span>'+[0,1,2].map(k=>`<i class="${k<=i?'on':''}">${TYRE}</i>`).join('');a.querySelector('.ty').innerHTML='<span>你贏過他</span>'+tally(S.wins[i]);
-  const t=TRACKS[S.track];this.$('.sum').innerHTML=`${shield(t.sh)}<div><b>${t.n}</b>${this.hour(S.tod,S.track)[0]}・${CARS[S.car].name.split(' ')[0]}・${MODEN[S.mode][0]}</div>`;}
+  const t=TRACKS[S.track];this.$('.sum').innerHTML=`${shield(t.sh)}<div><b>${t.n}</b>${this.hour(S.tod,S.track)[0]}${S.rain?'雨天':''}・${CARS[S.car].name.split(' ')[0]}・${MODEN[S.mode][0]}</div>`;}
 }

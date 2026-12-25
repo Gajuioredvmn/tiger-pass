@@ -18,10 +18,26 @@ export function placeHub(out,body,geo,index,contact,offset=0){
  }
  return out;
 }
-const CAR_V=VCOM+`in vec4 position;in vec4 aN;in vec2 aU;uniform mat4 uObj;uniform vec4 uSt,uSh;uniform float uEye;out vec3 wheelLocal;out vec4 vN;out vec3 vO;out vec3 vON;flat out int vM;out vec2 vU;
+const CAR_V=VCOM+`in vec4 position;in vec4 aN;in vec2 aU;uniform mat4 uObj;uniform vec4 uSt,uSh;uniform vec4 uLoads,uAxle;uniform vec3 uDamage,uPipe;uniform float uShake,uAir;
+uniform float uEye;out vec3 wheelLocal;out vec4 vN;out vec3 vO;out vec3 vON;flat out int vM;out vec2 vU;
 void main(){vec4 lp=vec4(position.xyz,1.);vM=int(position.w+.5);
  if(vM>=29&&vM<=32&&uSt.w>-90.){float S=length(modelMatrix[0].xyz);vec3 p=lp.xyz*S;vec3 q=p-uSt.xyz;float r=length(q);float k=1.-smoothstep(.17,.52,r);if(k>0.&&p.x>uSt.x-.44){float left=step(uSt.z,p.z);float a=clamp(uSt.w,-1.9,1.9)*k*(1.-left*uSh.w);vec3 ax=vec3(.9272,-.3746,0.);float c=cos(a),s=sin(a);q=q*c+cross(ax,q)*s+ax*dot(ax,q)*(1.-c);vec3 hand=uSt.xyz+vec3(-.01,.02,.175);p=uSt.xyz+q+left*uSh.w*k*(uSh.xyz-hand);lp.xyz=p/S;}}
- wheelLocal=lp.xyz*length(modelMatrix[0].xyz);vec4 w=modelMatrix*lp;mat3 m=mat3(modelMatrix);vN=vec4(normalize(m*aN.xyz),aN.w);vec4 o=uObj*w;vO=o.xyz;vON=mat3(uObj)*vN.xyz;vU=aU;place(w.xyz);}`;
+ wheelLocal=lp.xyz*length(modelMatrix[0].xyz);vec4 w=modelMatrix*lp;mat3 m=mat3(modelMatrix);vN=vec4(normalize(m*aN.xyz),aN.w);vec4 o=uObj*w;vO=o.xyz;
+ if((vM==0||vM==1||vM==2)&&uDamage.z>0.){
+   vec3 gap=(vO-vec3(uDamage.x,.53,uDamage.y))*vec3(2.3,4.,2.3);
+   w.xyz-=vN.xyz*(.043*uDamage.z*exp(-dot(gap,gap)));
+ }
+ if(vM==36||vM==37){
+   // Collapse just the contact patch, retaining a round spinning sidewall.
+   vec3 hub=(uObj*modelMatrix[3]).xyz;
+   int j=(hub.x>0.?0:2)+(hub.z>0.?1:0);
+   float flatten=uLoads[j]*smoothstep(.83,1.,(hub.y-vO.y)/uAxle.y);
+   w.y+=.008*flatten;
+   w.xyz+=.006*flatten*vN.xyz;
+ }
+ if(vM==9&&distance(vO,uPipe)<.31)w.y+=uShake;
+ if(vM==31)w.y+=uAir*.004*sin(98.*vO.x+vO.z*76.+uShake*1800.);
+ vON=mat3(uObj)*vN.xyz;vU=aU;place(w.xyz);}`;
 const CAR_F=`
 uniform samplerCube uEnv;uniform sampler2D uSg,uGauge;uniform sampler2D uLMs,uLMa,uLM2;uniform vec4 uTrk,uTrk2;uniform vec4 uPaint,uPaint2;uniform vec3 uRim;uniform vec4 uLamp,uLamp2;uniform vec4 uOpt;uniform vec2 uPl;uniform float uMip,uSelf,uDisc,uEye,uRow;uniform vec4 uCab,uDk,uBd,uAxle;uniform sampler2D uDec;
 in vec4 vN;in vec3 vO;in vec3 vON;flat in int vM;in vec2 vU;
@@ -43,10 +59,11 @@ vec3 carBeams(vec3 N,vec3 V,vec3 alb,float ro,float cc){vec3 c=vec3(0.);if(uNigh
 float sbar(float x,float w){return smoothstep(w,w*.6,abs(x));}
 `;
 export function carMaterials(sh,tex){
- const U=()=>({...sh,uWindow:{value:0},uEnv:{value:null},uSg:tex.sg,uDec:{value:tex.decal},uRow:{value:0},uDk:{value:new T.Vector4(-.40,.50,.56,.30)},uAxle:{value:new T.Vector4()},uBd:{value:new T.Vector4(.685,.42,.735,0)},uGauge:{value:tex.gauge},uTrk:{value:new T.Vector4()},uTrk2:{value:new T.Vector4(1,0,0,0)},uPaint:{value:new T.Vector4(.8,.8,.8,.25)},uPaint2:{value:new T.Vector4(.02,.02,.02,0)},uRim:{value:new T.Vector3(.6,.6,.62)},uLamp:{value:new T.Vector4()},uLamp2:{value:new T.Vector4()},uOpt:{value:new T.Vector4()},uPl:{value:new T.Vector2()},uMip:{value:1},uSelf:{value:1},uDisc:{value:0},uObj:{value:new T.Matrix4()},uSt:{value:new T.Vector4(0,0,0,-99)},uSh:{value:new T.Vector4()},uEye:{value:-99},uCab:{value:new T.Vector4()},uBlurW:{value:new T.Vector4()}});
+ const U=()=>({...sh,uLoads:{value:new T.Vector4()},uDamage:{value:new T.Vector3()},uPipe:{value:new T.Vector3()},
+   uAir:{value:0},uShake:{value:0},uRearHeat:{value:0},uWindow:{value:0},uEnv:{value:null},uSg:tex.sg,uDec:{value:tex.decal},uRow:{value:0},uDk:{value:new T.Vector4(-.40,.50,.56,.30)},uAxle:{value:new T.Vector4()},uBd:{value:new T.Vector4(.685,.42,.735,0)},uGauge:{value:tex.gauge},uTrk:{value:new T.Vector4()},uTrk2:{value:new T.Vector4(1,0,0,0)},uPaint:{value:new T.Vector4(.8,.8,.8,.25)},uPaint2:{value:new T.Vector4(.02,.02,.02,0)},uRim:{value:new T.Vector3(.6,.6,.62)},uLamp:{value:new T.Vector4()},uLamp2:{value:new T.Vector4()},uOpt:{value:new T.Vector4()},uPl:{value:new T.Vector2()},uMip:{value:1},uSelf:{value:1},uDisc:{value:0},uObj:{value:new T.Matrix4()},uSt:{value:new T.Vector4(0,0,0,-99)},uSh:{value:new T.Vector4()},uEye:{value:-99},uCab:{value:new T.Vector4()},uBlurW:{value:new T.Vector4()}});
  return{U,make(u){
   const solid=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:u,side:T.DoubleSide,vertexShader:CAR_V,fragmentShader:FCOM+CAR_F+`
-  in vec3 wheelLocal;
+  in vec3 wheelLocal;uniform vec3 uDamage;uniform float uRearHeat;
   // Five embossed 3x5 characters, indexed around the rotating sidewall.
   float lettering(float theta,float radius){
    vec2 grid=vec2((theta+.39)*25.,(.913-radius)*50.);
@@ -157,18 +174,35 @@ export function carMaterials(sh,tex){
    else if(m==25){vec3 g=texture(uGauge,vU).rgb;a=g*.05;ro=.4;em+=g*mix(.55,1.35,uNight);}
    else if(m==26){a=vec3(.01);sp=vec3(0.);ro=.3;em+=min(env(reflect(-V,normalize(N+vec3(0.,.22,0.))),.25),vec3(2.2)/(1.+uNight*3.))*.42;}
    else if(m==28){if(uPl.x<0.)a=texture(uDec,vec2(-uPl.x+vU.x*320.,uPl.y+vU.y*160.)/1024.).rgb;else{vec2 q=(uPl+vec2(vU.x*192.,vU.y*96.))/1280.;a=texture(uSg,q).rgb;}ro=.35;em+=a*uLamp.z*.55;}
-   else if(m==29){a=vec3(.028,.032,.045);ro=.9;}else if(m==30){a=vec3(.42,.24,.16);ro=.6;}else if(m==31){a=vec3(.010);ro=.55;}else if(m==32){a=vec3(.05,.03,.02);ro=.7;}
+   else if(m==29){
+     float belt=(1.-smoothstep(.021,.026,abs(vO.z+.37+.75*(vO.y-.82))))*smoothstep(.55,.64,vO.y);
+     a=mix(vec3(.028,.032,.045),vec3(.007+.002*cos(vO.y*740.)),belt);ro=.90-.38*belt;}else if(m==30){a=vec3(.42,.24,.16);ro=.6;}else if(m==31){a=vec3(.010);ro=.55;}else if(m==32){a=vec3(.05,.03,.02);ro=.7;}
    else if(m==34){vec2 w=vec2(vO.x+vO.z,vO.x-vO.z)*50.;float q=step(.5,fract((floor(w.x)+floor(w.y))*.5));a=mix(vec3(.010),vec3(.026),q);ro=.3;cc=.8;}
    else if(m==35){a=vec3(.7);ro=.25;}
    else if(m==36||m==37){a=vec3(.0105);ro=.92;sp=vec3(.012);if(m==37)a=vec3(.014);}
    else if(m==38){a=uRim*.16;sp=uRim*.85;ro=.22;}
    else if(m==39){a=vec3(.04);sp=vec3(.72,.72,.74);ro=.13;}
    else if(m==40){
+     float theta=atan(wheelLocal.y,wheelLocal.x+.00001);
+     float dist=length(wheelLocal.xy);
+     float vent=length(vec2((fract(theta*3.8197+.5)-.5)*.034,dist-uAxle.y*.46));
+     if(vZ<4.5&&vent<.0034)discard;
      float cut=.5+.5*cos(length(wheelLocal.xy)*1080.);
      cut=mix(.5,cut,1.-smoothstep(1.5,4.,vZ));
-     a=vec3(.041+.03*cut);sp=vec3(.36+.15*cut);ro=.35-.105*cut;em+=vec3(1.,.16,.02)*uDisc*uDisc*5.;}
-   else if(m==41){a=vec3(.36,.012,.010);ro=.3;cc=.6;}
+     a=vec3(.041+.03*cut);sp=vec3(.36+.15*cut);ro=.35-.105*cut;float heat=vO.x<0.?uRearHeat:uDisc;
+     em+=vec3(1.,.105,.008)*heat*heat*(2.+3.*cut);}
+   else if(m==41){
+    float rib=.5+.5*cos(wheelLocal.y*290.);
+    a=vec3(.36,.012,.010)*(.71+.45*rib);ro=.29;cc=.74;
+    if(length(abs(wheelLocal.xy)-vec2(.085,.042))<.008){a=vec3(.2);sp=vec3(.39);}
+   }
    if(m==4||m==5)discard;
+   if((m==0||m==1||m==2)&&uDamage.z>0.){
+    vec3 delta=vO-vec3(uDamage.x,.53,uDamage.y);
+    float edge=length(delta*vec3(1.6,5.1,1.6));
+    float scrape=smoothstep(.55,.79,vns(vec2((delta.x+delta.z)*9.,delta.y*172.)))*(1.-smoothstep(.28,1.,edge))*uDamage.z;
+    a=mix(a,vec3(.23,.20,.18),scrape);ro+=scrape*.47;cc*=1.-scrape;
+   }
    float inn=((m>=21&&m<=27)||(m>=29&&m<=33))?1.:0.;if(m==2||m==3||m==35){inn=max(inn,step(vO.x,uCab.x-.03)*step(uCab.w,vO.x)*step(abs(vO.z),.70)*step(vO.y,uCab.z-.02)*step(.15,vO.y));}if(!gl_FrontFacing&&(m==0||m==1||m==2)){a=vec3(.085,.086,.090)*(.75+.5*vns(vO.xy*260.+vO.z*90.));cc=0.;ro=.95;sp=vec3(.03);inn=1.;em=vec3(0.);}
    // Occlusion under the sills, in tyre shoulders and inside the alloy barrels.
    if(m==36||m==37){
@@ -329,7 +363,7 @@ function noseGeometry(id){
  return frontTrim[id]=geo;
 }
 export class CarView{
- constructor(id,pk,mats,slot){this.id=id;this.slot=slot;this.g=new T.Group();this.g.matrixAutoUpdate=true;this.u=mats.U();const M=mats.make(this.u);this.mat=M;const d=pk.h.cars[id];this.d=d;this.geo=GEO[id];this.u.uAxle.value.set(this.geo.ax,this.geo.R,this.geo.tr*.5,this.geo.W*.5);this.lods={};this.wheels=[];this.parts={};const PL=slot===1?[-(8+340*Object.keys(PLATE).indexOf(id)),776]:PLATE[id];this.u.uPl.value.set(PL[0],PL[1]);this.u.uCab.value.set(this.geo.cab[0],this.geo.cab[1],this.geo.cab[2],-1.25);
+ constructor(id,pk,mats,slot){this.id=id;this.slot=slot;this.g=new T.Group();this.g.matrixAutoUpdate=true;this.u=mats.U();const M=mats.make(this.u);this.mat=M;const d=pk.h.cars[id];this.d=d;this.geo=GEO[id];this.u.uPipe.value.fromArray(this.geo.ex);this.u.uAxle.value.set(this.geo.ax,this.geo.R,this.geo.tr*.5,this.geo.W*.5);this.lods={};this.wheels=[];this.parts={};const PL=slot===1?[-(8+340*Object.keys(PLATE).indexOf(id)),776]:PLATE[id];this.u.uPl.value.set(PL[0],PL[1]);this.u.uCab.value.set(this.geo.cab[0],this.geo.cab[1],this.geo.cab[2],-1.25);
   const geom=(l)=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pk.get(l.p),4));g.setAttribute('aN',new T.BufferAttribute(pk.get(l.n),4,true));if(l.u)g.setAttribute('aU',new T.BufferAttribute(pk.get(l.u),2,true));g.setIndex(new T.BufferAttribute(pk.get(l.i),1));g.boundingSphere=new T.Sphere(new T.Vector3(),2.9/l.sc);return g;};
   const mesh=(l,mt,par,o)=>{const m=new T.Mesh(l.geo||(l.geo=geom(l)),mt);m.scale.setScalar(l.sc);par.add(m);m.frustumCulled=false;if(o)m.renderOrder=o;m.layers.enable(1);return m;};
   this.body=new T.Group();this.g.add(this.body);this.trim=new T.Mesh(noseGeometry(id),M.solid);this.body.add(this.trim);this.meshL=d.body.map((l,i)=>mesh(l,M.solid,this.body));this.glassL=d.glass.map((l,i)=>mesh(l,M.glass,this.body,40));
@@ -343,12 +377,17 @@ export class CarView{
  setLod(l){if(this.lod===l)return;this.lod=l;this.trim.visible=l<2;const n=(a)=>Math.min(l,a-1);this.meshL.forEach((m,i)=>m.visible=i===n(this.meshL.length));this.glassL.forEach((m,i)=>m.visible=i===n(this.glassL.length));for(const k in this.parts)this.parts[k].userData.l.forEach((m,i,a)=>m.visible=i===n(a.length)&&!(l>1&&(k==='steer'||k==='shift'||k==='cage')));this.wheels.forEach(w=>w.k.forEach(g=>g.children.forEach((m,i,a)=>m.visible=i===n(a.length))));}
  /** st: {x,y,z,psi,pit,rol,zcg,steer,wheels:[{hub,spin,om}],s,d,...lamp levels} */
  pose(st,dt){const g=this.g;this.wm=(this.wm??4)-1;/* the first few pictures draw everything the car has, so nothing is left to be built at speed */g.position.set(st.x,st.y-st.hcg,st.z);g.rotation.order='YZX';g.rotation.set(0,-st.psi,0);const b=this.body;b.rotation.order='YZX';b.position.y=st.drop||0;b.rotation.z=st.pit;b.rotation.x=-st.rol;const G=this.geo;
-  for(let i=0;i<4;i++){const w=this.wheels[i],q=st.w[i],fr=i<2,sg=i%2?1:-1;const cam=(st.camber||.03)*(fr?1.25:1);placeHub(w.g.position,b,G,i,q.y,st.off);w.g.rotation.order='YXZ';w.g.rotation.y=fr?-st.steer:0;const compression=w.g.position.y-G.R-b.position.y;
+  for(let i=0;i<4;i++){const w=this.wheels[i],q=st.w[i],fr=i<2,sg=i%2?1:-1;const cam=(st.camber||.03)*(fr?1.25:1);this.u.uLoads.value.setComponent(i,Math.min(1.4,Math.max(0,(q.load??2800)/4200)));placeHub(w.g.position,b,G,i,q.y,st.off);w.g.rotation.order='YXZ';w.g.rotation.y=fr?-st.steer:0;const compression=w.g.position.y-G.R-b.position.y;
    w.g.rotation.x=-sg*(cam+Math.min(.034,Math.max(-.019,compression*.32)));w.s.rotation.z=-q.spin;const om=Math.abs(q.om||0);w.blur.visible=om>26||this.wm>0;if(om>26)this.u.uBlurW.value.setComponent(i,Math.min(.80,(om-26)/75));}
   
   // spin the wheel about its own tilted axis
   const ax=new T.Vector3(Math.cos(-22*Math.PI/180),Math.sin(-22*Math.PI/180),0);this.parts.steer.quaternion.setFromAxisAngle(ax,(st.steerIn??st.steer*4.2));this.parts.shift.rotation.z=(st.shiftA||0)*.30;this.parts.shift.rotation.x=(st.shiftB||0)*.12;{const sa=st.steerIn??st.steer*4.2,q=this.parts.steer.position,k=this.parts.shift.position;this.u.uSt.value.set(q.x,q.y,q.z,sa);this.u.uSh.value.set(k.x-.02-(st.shiftA||0)*.05,k.y+.215,k.z+.02,st.hand||0);}
   if(this.parts.pop){const t=st.headOn?1:0;this.pop+=(Math.max(-1,Math.min(1,(t-this.pop)*8)))*Math.min(.05,dt)*2.6;this.pop=Math.max(0,Math.min(1,this.pop));const e=this.pop;this.parts.pop.rotation.z=e*e*(3-2*e)*.66;}
-  g.updateMatrixWorld(true);this.u.uObj.value.copy(b.matrixWorld).invert();const u=this.u;u.uTrk.value.set(st.x,st.y-st.hcg,st.z,st.s||0);u.uTrk2.value.set(Math.cos(st.th||0),Math.sin(st.th||0),st.d||0,0);u.uLamp.value.set(st.pos||0,st.head||0,st.tail||0,st.brake||0);u.uLamp2.value.set(st.turnL||0,st.turnR||0,st.rev||0,st.fog||0);u.uDisc.value=st.glow||0;}
+  g.updateMatrixWorld(true);this.u.uObj.value.copy(b.matrixWorld).invert();const u=this.u;u.uTrk.value.set(st.x,st.y-st.hcg,st.z,st.s||0);u.uTrk2.value.set(Math.cos(st.th||0),Math.sin(st.th||0),st.d||0,0);u.uLamp.value.set(st.pos||0,st.head||0,st.tail||0,st.brake||0);u.uLamp2.value.set(st.turnL||0,st.turnR||0,st.rev||0,st.fog||0);u.uDisc.value=st.glow||0;
+  u.uRearHeat.value=Math.min(1,Math.max(0,((st.rearHeat||0)-310)/430));
+  const d=st.damage;u.uDamage.value.set(d?.x||0,d?.z||0,d?.k||0);
+  this.vibe=((this.vibe||0)+(st.rpm||900)*dt*.036)%6.283185;
+  u.uShake.value=.003*Math.sin(this.vibe);
+  u.uAir.value=u.uWindow.value*Math.min(1,(st.spd||0)/24);}
  shadow(on){if(on){this._v=[];this.g.traverse(m=>{if(m.isMesh){this._v.push([m,m.material,m.visible]);m.material=depthMat;}});this.meshL.forEach((m,i)=>m.visible=i===(this.shLod??1));this.glassL.forEach(m=>m.visible=true&&m===this.glassL[this.glassL.length-1]);this.wheels.forEach(w=>{w.blur.visible=false;w.k.forEach(g=>g.children.forEach((m,i,a)=>m.visible=i===a.length-1));});for(const k of['steer','shift','driver'])if(this.parts[k])this.parts[k].userData.l.forEach(m=>m.visible=false);}else for(const[m,a,v]of this._v){m.material=a;m.visible=v;}}
 }

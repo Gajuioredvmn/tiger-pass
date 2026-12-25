@@ -237,7 +237,7 @@ for(const action of ['pass','passed','slide','finish']){
   assert.equal(tile,main.tile)
   assert.equal(inset.source,tile)
   assert.equal(main.aspect,2)
-  assert.deepEqual(style,{scene:true,exp:1.2,line:1})
+  assert.deepEqual(style,{scene:true,exp:1.2,line:1,...(main.dual?{col:1}:{})})
   assert.equal(Math.sign(inset.pan[0]),Math.sign(x))
  }
  assert.equal(captures.length,before+2)
@@ -264,3 +264,18 @@ for(const [ay,steer,ev,expected] of [
  assert(!panels.fx.some(w=>w.travel==='skid'))
 }
 console.log('Sustained corner sketches respect pass priority')
+
+// A finish is inked once. Later finish-camera motion must not overwrite it.
+panels.clear()
+panels.on=2
+g.state='finish'
+panels.finish(g)
+const mark=captures.length
+panels.step(.12,g)
+panels.tiles(g)
+panels.step(.25,g)
+panels.tiles(g)
+assert.equal(captures.length,mark+1)
+panels.step(.51,g)
+assert.equal(panels.seq.length,0)
+console.log('Finish exposure frozen and released')

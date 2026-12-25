@@ -77,6 +77,10 @@ void main(){vec4 s=texture(tS,vU);vec3 c=s.rgb*uK.x;float z=abs(s.a);float l=lum
    paper=clamp(paper+(grain-.5)*(.044+.20*(1.-paper)),0.,1.);
    vec3 inked=mix(vec3(.032,.035,.046),vec3(1.,.987,.948),paper);
    float brake=smoothstep(.55,.93,(c.r-max(c.g,c.b))/max(c.r,.02))*smoothstep(.65,2.5,c.r);
+   if(body&&uK.w>.5){
+    vec3 dye=c/max(max(c.r,c.g),max(c.b,.015));
+    inked=mix(inked,dye*paper,smoothstep(.12,.41,1.-min(dye.r,min(dye.g,dye.b)))*.91);
+   }
    o=vec4(mix(inked,vec3(.93,.095,.04),brake*.82),1.);
    return;
  }
