@@ -64,7 +64,11 @@ function pulp(){
  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
  geo.setIndex(idx);geo.computeVertexNormals();return geo;
 }
-export const cupSeat=new T.Vector3(.278,-.492,-.184);
+export const cupSeat=new T.Vector3(.278,-.492,-.220);
+
+// Exposed roll on the near end of the open pack, beside the cup.
+const tray=new T.Vector3(.304,-.492,-.184);
+export const topRoll=tray.clone().add(new T.Vector3(.046,.082,.056));
 
 export function packet(cab){
  const xyz=[],colors=[],normal=[],index=[];
@@ -82,9 +86,9 @@ export function packet(cab){
   geo.dispose();
  }
  const box=(x,y,z,w,h,l,c)=>part(new T.BoxGeometry(w,h,l),[x,y,z],c);
- const cup=(top,bottom,h,y,c)=>part(new T.CylinderGeometry(top,bottom,h,40),[-.026,y,0],c);
- const rim=(r,t,y,c)=>part(new T.TorusGeometry(r,t,6,44).rotateX(Math.PI/2),[-.026,y,0],c);
- box(.003,-.012,0,.15,.026,.153,0x151619);
+ const cup=(top,bottom,h,y,c)=>part(new T.CylinderGeometry(top,bottom,h,40),[-.026,y,-.036],c);
+ const rim=(r,t,y,c)=>part(new T.TorusGeometry(r,t,6,44).rotateX(Math.PI/2),[-.026,y,-.036],c);
+ box(.003,-.012,-.008,.15,.026,.173,0x151619);
  cup(.041,.039,.024,.01,0x1c1d20);
  rim(.04,.003,.022,0x39383a);
  const paper=0xefe4c5;
@@ -97,7 +101,7 @@ export function packet(cab){
  box(.044,.04,.064,.048,.026,.001,0x276a43);
  box(.044,.048,.065,.029,.003,.001,paper);
  for(let i=0;i<6;i++){
-  const a=i*2.4,x=.044+.005*Math.sin(a),z=-.049+(i%4)*.032,y=i<4?.029:.054;
+  const a=i*2.4,x=.044+.005*Math.sin(a),z=-.049+(i<4?i:7-i)*.032,y=i<4?.029:.056;
   part(betelNut(12).rotateY(Math.PI/2),[x,y,z],row=>row<2?0x304521:row<10?0x90ae69:row<12?0x7b3822:row<15?0xb2c541:0xeeddaa,a*.04);
  }
  const make=(geo,frag,glass=false)=>{
@@ -139,7 +143,7 @@ export function packet(cab){
  }
  const lit='oC=vec4(paint*light,-1./vZ);';
  const base=add(g,lit);
- cab.set(base,new T.Matrix4().makeTranslation(.304,-.492,-.184));
+ cab.set(base,new T.Matrix4().setPosition(tray));
  const lip=add(solid(new T.TorusGeometry(.039,.0019,7,48).rotateX(Math.PI/2).translate(0,.106,0),0xe3e5dd),lit);
  const wall=add(new T.CylinderGeometry(.039,.030,.098,44,1,true).translate(0,.057,0),`
   float f=1.-abs(dot(n,normalize(cameraPosition-vW)));

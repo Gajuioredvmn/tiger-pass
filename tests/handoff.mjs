@@ -1,7 +1,7 @@
 // Run from the project root with node tests/handoff.mjs
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {Cabin} from '../js/cabin.js'
+import {Cabin,DRAW} from '../js/cabin.js'
 import {trackFromPack} from '../js/track.js'
 import {fetchBuf,parsePack} from '../js/pack.js'
 import {Vector3} from '../lib/three.module.min.js'
@@ -179,16 +179,22 @@ console.log('Rim tracking and full-lock reversals passed')
 for(const fps of [30,60,120]){
  const cab=new Cabin({},pack,{})
  const car={spd:22,beta:0}
- let anchor,prev,angle=0
- for(let j=0;j<=3*fps;j++){
-  const t=j/fps,road=Math.max(0,(t-.6)*1.45)
+ let anchor,prev,angle=0,prevHand
+ for(let j=0;j<=7.4*fps;j++){
+  const t=j/fps,road=Math.max(0,t-.6)
   const steer=.72*Math.sin(1.7*t)
   cab.pose({dt:1/fps,steer,car,habit:'okami',road,driveTime:12+t,gesture:road||null,ax:0,ay:0,a:0,b:0})
   const stick=cab.props.stick
   assert.ok(stick.visible)
   const local=cab.p.handL.matrix.clone().invert().multiply(stick.matrix)
   anchor??=local
-  local.elements.forEach((x,i)=>assert.ok(Math.abs(x-anchor.elements[i])<1e-6))
+  if(road>=DRAW.lips&&road<DRAW.taken){
+   const filter=new Vector3(-.024,0,0).applyMatrix4(stick.matrix)
+   assert.ok(filter.distanceTo(new Vector3(-.012,-.054,.005))<1e-6)
+  }else local.elements.forEach((x,i)=>assert.ok(Math.abs(x-anchor.elements[i])<1e-6))
+  const hand=new Vector3().setFromMatrixPosition(cab.p.handL.matrix)
+  if(prevHand)assert.ok(hand.distanceTo(prevHand)<2.8/fps,'hand jumped at handoff')
+  prevHand=hand
   const pos=new Vector3().setFromMatrixPosition(stick.matrix)
   if(prev)assert.ok(pos.distanceTo(prev)<2.45/fps,'discontinuous hand motion')
   if(j&&t<=.6)assert.ok(cab.st>angle&&pos.distanceTo(prev)>1e-5)
@@ -200,16 +206,16 @@ console.log('Continuous smoking grip and return passed')
 for(const fps of [30,60,120]){
  const cab=new Cabin({},pack,{})
  const o={car:{spd:24,beta:0},dt:1/fps,habit:'okami',driveTime:15,ax:0,ay:0,a:0,b:0,steer:0}
- cab.pose({...o,road:1.4,gesture:1.4})
+ cab.pose({...o,road:3.32,gesture:3.32})
  for(let j=1;j<fps*.24;j++){
-  cab.pose({...o,road:1.4,gesture:1.4,exit:j/(fps*.24),steer:2,reach:1})
+  cab.pose({...o,road:3.32,gesture:3.32,exit:j/(fps*.24),steer:2,reach:1})
   assert.equal(cab.phase,0)
   assert.equal(cab.reach,0)
   assert.equal(cab.p.handR.material.uniforms.releaseGrip.value,0)
  }
  let peak=0
  for(let j=0;j<fps*.4;j++){
-  cab.pose(o)
+  cab.pose({...o,road:DRAW.wait,gesture:DRAW.wait})
   peak=Math.max(peak,cab.reach)
  }
  assert.ok(peak>.97,'missed shift after interrupted draw')

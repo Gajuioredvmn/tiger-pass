@@ -1,4 +1,4 @@
-import {loadGrips,roadsideDriver} from "./cabin.js";
+import {loadGrips,roadsideDriver,DRAW} from "./cabin.js";
 import {actor,mood,RivalCut} from './rival-cut.js';
 import {shower,waterLevel,Splash,crosswind} from './weather.js';
 import {Windshield,tyreWake,tunnelCover} from './fx.js';
@@ -32,11 +32,28 @@ export function roadHands(c,now,dt){
    }
   }
  }
- if(!calm||h.bend||c.roadExit){
+ // Once delivered, the cigarette stays at the lips through a bend.
+ // Finish releasing it, then wait for a clear stretch to take it back.
+ const t=c.roadGesture;
+ if(smoke&&t>=DRAW.lips&&t<=DRAW.wait){
+  h.quiet=calm&&!h.bend?h.quiet+dt:0;
+  if(t<DRAW.wait||h.quiet<.42){
+   // A sudden reversal needs both grips within a quarter second.
+   const hurry=(!calm||h.bend)&&t<DRAW.held;
+   c.roadGesture=hurry?Math.min(DRAW.held,t+dt*3.5):Math.min(DRAW.wait,t+dt);
+   return;
+  }
+ }
+ if((!calm||h.bend||c.roadExit)&&!(smoke&&t>=DRAW.home)){
   h.quiet=0;
   if(!active)return;
   c.roadExit=Math.min(1,c.roadExit+dt/.24);
   if(c.roadExit<1)return;
+  if(smoke&&t>DRAW.wait){
+   c.roadGesture=t<DRAW.taken?DRAW.wait:DRAW.home;
+   c.roadExit=0;
+   return;
+  }
   // The cup may be returned early after the juice has landed.
   if(c.roadGesture<=-1.29)h.ready=true;
   // If the bite already happened, never repeat it without the cup.
@@ -48,8 +65,9 @@ export function roadHands(c,now,dt){
  h.quiet+=dt;
  if(h.quiet<.42)return;
  const cup=!smoke&&!h.ready;
- c.roadGesture+=dt*(cup?-1.27:1.45);
- if(Math.abs(c.roadGesture)<(cup?2.24:3.32))return;
+ // Give the cross-console reach the same duration as at the grid.
+ c.roadGesture+=dt*(cup?-1.27:smoke||t<1.17?1:1.45);
+ if(Math.abs(c.roadGesture)<(cup?2.24:smoke?DRAW.end:3.32))return;
  c.roadGesture=0;
  h.ready=cup;
  h.quiet=0;
@@ -239,8 +257,10 @@ export class Game{
   if(!moving&&habit==='okami'&&jawTime>=1.21&&jawTime<1.5&&this.previousJaw<1.21)
    this.emit('ev',{t:'lighter',w:focus});
   this.previousJaw=jawTime;
-  if(handsFree&&habit==='rusa'&&jawTime<.88){
-   const glance=sm(0,.23,jawTime)*(1-sm(.49,.88,jawTime));
+  if(habit==='rusa'&&(handsFree||moving>0)&&jawTime<1.18){
+   // Follow the pickup at the grid. Keep the road in view at speed.
+   const glance=sm(.15,.48,jawTime)*(1-sm(.71,1.18,jawTime))*
+    (moving>0?(st==='replay'?.94:.18)*(1-(C[focus].roadExit||0)):1);
    const right=v.cars[focus].body.matrixWorld.elements;
    cam.q.x+=right[8]*5.7*glance;cam.q.z+=right[10]*5.7*glance;
    cam.q.y-=8.6*glance;

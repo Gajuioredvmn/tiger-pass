@@ -1,7 +1,7 @@
 // Serve the repository root and run await (await import('./tests/grip.js')).checkGrip()
 // in the browser console. Capture the actual vertex shader's cabin-space output.
 export async function checkGrip(){
-const {Cabin}=await import('../js/cabin.js'),{fetchBuf,parsePack}=await import('../js/pack.js')
+const {Cabin,DRAW}=await import('../js/cabin.js'),{fetchBuf,parsePack}=await import('../js/pack.js')
 const k=new Cabin({},parsePack(await fetchBuf(new URL('../data/cabin.png',import.meta.url).href)),{})
 const gl=document.createElement('canvas').getContext('webgl2')
 const p=gl.createProgram()
@@ -16,7 +16,7 @@ gl.transformFeedbackVaryings(p,['vP'],gl.INTERLEAVED_ATTRIBS)
 gl.linkProgram(p)
 if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p))
 gl.useProgram(p)
-const attrs=k.p.handL.geometry.attributes
+function bind(attrs){
 for(const [name,a] of Object.entries(attrs)){
  const loc=gl.getAttribLocation(p,name);if(loc<0)continue
  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
@@ -24,33 +24,16 @@ for(const [name,a] of Object.entries(attrs)){
  gl.enableVertexAttribArray(loc)
  gl.vertexAttribPointer(loc,a.itemSize,gl.FLOAT,false,0,0)
 }
+}
+const attrs=k.p.handL.geometry.attributes
+bind(attrs)
 const count=attrs.position.count
 const target=gl.createBuffer(),data=new Float32Array(count*3)
 gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER,target)
 gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER,data.byteLength,gl.STREAM_READ)
 gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,target)
 gl.enable(gl.RASTERIZER_DISCARD)
-let min=1,bad=0,total=0,thumbMin=1,worst,thumbBad=0,thumbTotal=0
-const ix=k.p.handL.geometry.index.array,local=new Float32Array(data.length),spread=attrs.aP3.array,sc=k.h.parts.hand.sc
-const tr={k:[],at:(_,s)=>s>=23?.03:0}
-let rested=false,caught=false,crossed=false
-let tapped=0,peak=0,seat=Infinity
-let contacts=0,filterClearance=1
-for(let i=-240;i<255;i++){
- const t=i/30
- if(i < -60){
-  const road=Math.max(0,(i+215)*1.45/60)
-  k.pose({dt:1/60,driveTime:14,habit:'okami',steer:.46*Math.sin(3*t),road,gesture:road||null,car:{spd:22,beta:0},ax:0,ay:0,a:0,b:0})
- }else if(i<0){
-  k.pose({dt:1/60,driveTime:4.9+i/60,steer:0,car:{spd:22,beta:0},ax:0,ay:0,a:0,b:0})
- }else if(i>=180){
-  const steer=i<212?0:i<232?2:-2
-  k.pose({dt:1/30,a:0,b:0,cruise:true,steer,reach:0,car:{tr,s:(i-180)*.7,beta:steer*.15,spd:21},ax:0,ay:0})
-  if(i<212&&k.lean===0) caught=true
-  if(k.phase===1)crossed=true
- }else k.pose({dt:1/30,a:-1,b:0,cruise:i>=120,steer:i>=120?0:3.75*Math.sin(5*t),reach:+(t>1.1&&t<1.3),car:{beta:i>=120?0:.32,spd:21},ax:0,ay:0})
- if(i===179)rested=k.lean===1
- for(let h of [k.p.handL,k.p.handR]){
+function capture(h,count,data){
   for(let [name,u] of Object.entries({...h.material.uniforms,modelMatrix:{value:h.matrix}})){
    let loc=gl.getUniformLocation(p,name)
    if(!loc)continue
@@ -63,6 +46,30 @@ for(let i=-240;i<255;i++){
   gl.drawArrays(gl.POINTS,0,count)
   gl.endTransformFeedback()
   gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER,0,data)
+}
+
+let min=1,bad=0,total=0,thumbMin=1,worst,thumbBad=0,thumbTotal=0
+const ix=k.p.handL.geometry.index.array,local=new Float32Array(data.length),spread=attrs.aP3.array,sc=k.h.parts.hand.sc
+const tr={k:[],at:(_,s)=>s>=23?.03:0}
+let rested=false,caught=false,crossed=false
+let tapped=0,peak=0,seat=Infinity
+let contacts=0,filterClearance=1
+for(let i=-420;i<255;i++){
+ const t=i/30
+ if(i < -60){
+  const road=Math.max(0,(i+395)/60)
+  k.pose({dt:1/60,driveTime:14,habit:'okami',steer:.46*Math.sin(3*t),road,gesture:road||null,car:{spd:22,beta:0},ax:0,ay:0,a:0,b:0})
+ }else if(i<0){
+  k.pose({dt:1/60,driveTime:4.9+i/60,steer:0,car:{spd:22,beta:0},ax:0,ay:0,a:0,b:0})
+ }else if(i>=180){
+  const steer=i<212?0:i<232?2:-2
+  k.pose({dt:1/30,a:0,b:0,cruise:true,steer,reach:0,car:{tr,s:(i-180)*.7,beta:steer*.15,spd:21},ax:0,ay:0})
+  if(i<212&&k.lean===0) caught=true
+  if(k.phase===1)crossed=true
+ }else k.pose({dt:1/30,a:-1,b:0,cruise:i>=120,steer:i>=120?0:3.75*Math.sin(5*t),reach:+(t>1.1&&t<1.3),car:{beta:i>=120?0:.32,spd:21},ax:0,ay:0})
+ if(i===179)rested=k.lean===1
+ for(let h of [k.p.handL,k.p.handR]){
+  capture(h,count,data)
   const m=k.U.rimInv.value.elements
   const tapping=i>=-60&&i<0&&h===k.p.handR
   let tip=Infinity
@@ -74,7 +81,7 @@ for(let i=-240;i<255;i++){
    if(!(d>.01749))bad++
    min=Math.min(min,d);total++
   }
-  if(i < -60&&h===k.p.handL){
+  if(i < -60&&h===k.p.handL&&((i+395)/60<DRAW.lips||(i+395)/60>=DRAW.taken)){
    const stick=k.props.stick.matrix.elements
    const gap=[1,1]
    for(let j=0;j<data.length;j+=3){
@@ -120,7 +127,42 @@ for(let i=-240;i<255;i++){
   }
  }
 }
-const report={contacts,filterClearance,tapped,peak,seat,thumbTotal,thumbMin,thumbBad,worst,min,total,bad,rested,caught,crossed,phase:k.phase,error:gl.getError()}
-if(contacts!==180||tapped!==2||!(peak>seat+.008&&peak<.085)||!thumbTotal||thumbBad||bad||report.error||!rested||!caught||!crossed||k.phase!==-2)throw Error(JSON.stringify(report))
+// Check the actual sleeve vertices through both full locks and a fast
+// reversal. A sleeve can be attached at the wrist but end in mid-air.
+// The far ring should be behind the near plane or outside the image.
+const sleeve=k.p.slL.geometry.attributes
+for(let i=0;i<gl.getParameter(gl.MAX_VERTEX_ATTRIBS);i++)gl.disableVertexAttribArray(i)
+bind(sleeve)
+const n=sleeve.position.count,points=new Float32Array(n*3)
+gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER,points.byteLength,gl.STREAM_READ)
+let rings=0
+for(const rate of [30,60,120]){
+ for(let j=0;j<rate*2;j++){
+  const steer=j<rate?3.81:-3.81
+  k.pose({dt:1/rate,resetHands:j===0,car:{spd:18,beta:0},steer,ax:0,ay:0,a:0,b:0})
+  for(const h of [k.p.slL,k.p.slR]){
+   if(!h.visible||h.material.uniforms.hiddenHand.value)throw Error('missing sleeve')
+   capture(h,n,points)
+   let cap=0
+   for(let i=0;i<n;i++){
+    if(sleeve.position.getZ(i)*k.h.parts.sleeve.sc<.299)continue
+    const x=points[3*i]-.02,y=points[3*i+1]-.05,z=.12-points[3*i+2]
+    if(!Number.isFinite(x+y+z))throw Error('invalid sleeve')
+    for(const yaw of [-.56,.055,.68]){
+     const depth=x*Math.sin(yaw)+z*Math.cos(yaw)
+     const dist=depth*.985-y*.173
+     if(dist>.12&&Math.abs(y*.985+.173*depth)<dist*.59&&
+        Math.abs(x*Math.cos(yaw)-z*Math.sin(yaw))<dist*1.36)
+       throw Error('visible elbow seam '+[j,rate,yaw,x,y,z])
+    }
+    cap++
+   }
+   if(!cap)throw Error('missing elbow ring')
+   rings++
+  }
+ }
+}
+const report={rings,contacts,filterClearance,tapped,peak,seat,thumbTotal,thumbMin,thumbBad,worst,min,total,bad,rested,caught,crossed,phase:k.phase,error:gl.getError()}
+if(contacts!==194||tapped!==2||!(peak>seat+.008&&peak<.085)||!thumbTotal||thumbBad||bad||report.error||!rested||!caught||!crossed||k.phase!==-2)throw Error(JSON.stringify(report))
 return report
 }
