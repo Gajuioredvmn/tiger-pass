@@ -28,6 +28,10 @@ const sat=x=>Math.max(0,Math.min(1,x))
 // switching camera angles cannot randomly restart a gesture.
 export function cue(g){
  const replay=g.state==='replay',pn=g.v.panels
+ // Keep the driver's gesture clear of inset art, including mirror matches.
+ if(g.rv==='okami'||g.rv==='rusa')return
+ if((g.state==='grid'||replay&&!g.rf&&g.pl.t<g.rec.start)&&
+    ['okami','rusa'].includes(g.src[0].sp?.id))return
  if(!actor(g)||!pn||pn.on<0||pn.busy||pn.seq.some(p=>!p.hidden&&p.t>=0)||pn.fx.some(p=>p.t>=0))return
  if(!replay&&pn.on<1&&g.state!=='coast')return
  if(!replay&&g.state!=='grid'&&g.state!=='coast'&&g.state!=='race')return
@@ -102,7 +106,7 @@ export class RivalCut{
   // A tight crop of the actual character art over a second, moving insert.
   c.save();c.translate(0,37);c.rotate(-.062)
   const zoom=1.02+beat*(chase?.22:.06)
-  c.translate(341+(id==='rusa'?15*swing:0),89);c.scale(zoom,zoom)
+  c.translate(341,89);c.scale(zoom,zoom)
   const blink=sat(1-Math.abs(u-(id==='tsubame'&&start?.52:.29))/(id==='tsubame'&&start?.13:.045))
   c.drawImage(this.face,-365,-133,730,256)
   if(blink){
@@ -174,13 +178,12 @@ export class RivalCut{
     fingers((id==='kitsune'?73+37*beat:118-33*beat),id==='kitsune'?12:49,-.94,id==='kitsune')
    }
   }else{
-   const jaw=id==='shihu'||id==='rusa'?chew*7:0
+   const jaw=id==='shihu'?chew*7:0
    c.translate(jaw,4+jaw*.6)
    path('M-197 -175L-157 -9Q-139 44 -25 80Q11 93 46 70L146 -5L181 -172Z',paper)
    path('M-187 -124L-137 1 2 81 -94 44 -159 -1Z',black)
    path('M-20 -105L-39 -49 -14 -39M-1 -44l12 -4',null)
    hatch(-117,-46,7,16,18);hatch(84,-48,6,13,17)
-   if(id==='okami')for(let k=-9;k<10;k++)path('M'+(k*9)+' '+(54-Math.abs(k)*3)+'l-4 8',null,black,2)
    if(id==='tsubame'&&start){
     oval(-4,7,37,8+44*beat,black);oval(-5,9+28*beat,21,6,'#a35c5b',null)
     fingers(-62,133-90*beat,-.35)
@@ -188,32 +191,7 @@ export class RivalCut{
     path('M-66 0Q-22 '+(jaw+9)+' 0 2Q29 '+(jaw-7)+' 55 -7Q-6 21 -66 0',black)
     path('M-29 26q20 7 39 -3',null,black,3)
     if(id==='shihu'&&start)oval(6,6,7+31*beat,5+30*beat,'#efacb3')
-    if(id==='rusa'){
-     path('M68 -15Q103 2 74 29',null,black,3)
-     path('M-29 5q15 16 34 -1',null,'#8c3325',6)
-    }
-    if(id==='okami'&&start){
-     const flick=sat((u-.46)*4)
-     // Exhaled smoke drifts towards the open side rather than rising with the hand.
-     if(flick>0){
-      c.save();c.globalAlpha=beat*.82
-      for(let i=0;i<6;i++)path('M16 4q-54 '+(9*i-35)+' -174 -30t-225 '+(-42*flick-i*7),null,'#97979c',3+i)
-      c.restore()
-     }
-     c.translate(24+44*flick,2+21*flick+Math.sin(flick*9)*10)
-     c.rotate(.06-.29*flick)
-     path('M0 -9H170V8H0Z',paper);path('M0 -9H40V8H0Z','#bd8756')
-
-     if(flick>.38)hatch(160,15+46*flick,3,5,9)
-     for(let i=0;i<4;i++){
-      const dx=32*Math.sin(i+5*t)
-      path('M169 0q'+dx+' -37 7 -51t110 -75',null,'rgba(255,255,249,.82)',5+i*2)
-     }
-     fingers(48,149-65*sat(u*4),.34)
-     path('M42 -8H169V8H42',paper)
-     path('M156 -9h16V8h-16Z','#ff5626')
-     oval(77,5,13,16,paper,black,3)
-    }else if(id==='tsubame')fingers(-124,89-34*beat,-.55)
+    if(id==='tsubame')fingers(-124,89-34*beat,-.55)
     else if(id==='kitsune'){
      path('M148 -173Q199 10 128 113L229 122 190 -185Z',black)
      fingers(165+47*beat,76-110*beat,.36,true)

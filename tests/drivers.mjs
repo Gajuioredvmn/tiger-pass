@@ -9,10 +9,12 @@ for(const {car:id} of RIVALS){
  const profile=actor(g)
  styles.add(profile.style)
  console.log(profile.name)
- assert.equal(cue(g)[0],'start')
+ if(id==='okami'||id==='rusa')assert.equal(cue(g),undefined)
+ else assert.equal(cue(g)[0],'start')
  assert.ok(mood(g).free)
 }
 assert.equal(styles.size,6)
+g.rv='tsubame'
 g.pl.t=8.4
 car.s=25
 assert.equal(cue(g)[0],'chase')

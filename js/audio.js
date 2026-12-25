@@ -256,6 +256,26 @@ export class Sound{
   s.rad=rad;
  }
  event(e,cs,cam,view){if(!this.ok||e.mute)return;const i=e.w||0;const own=i===0&&view!=='cine';const a=cs[i];let k=1,pan=0;const pp=a&&a.sp&&a.sp.tune?a.sp.tune.pipe||0:0;/* the straight pipe spits on every lift */if(a&&!own){const D=Math.hypot(a.x-cam.p.x,a.z-cam.p.z);k=cl(1.2/(1+D/6),0,1);}
+  if(e.t==='lighter'){
+   this.play('tok',{v:.23,r:2.06,pan:.12});
+   this.play('clink',{v:.095,r:2.2,d:.032,pan:.12});
+   return;
+  }
+  if(e.t==='chew'){
+   // Short filtered crunch with a quieter closing click.
+   const c=this.ctx,len=Math.ceil(c.sampleRate*.121),buf=c.createBuffer(1,len,c.sampleRate);
+   const data=buf.getChannelData(0);
+   let low=0;
+   for(let j=0;j<len;j++){
+    const t=j/c.sampleRate;
+    low+=.27*(Math.random()*2-1-low);
+    data[j]=low*(Math.exp(-t*46)+.58*Math.exp(-Math.abs(t-.046)*105))*(.6+.4*Math.cos(t*402));
+   }
+   const src=c.createBufferSource();src.buffer=buf;src.playbackRate.value=.95+.06*(e.cycle%3);
+   src.connect(this.G(.21,this.sfx));src.start();
+   this.play('tok',{v:.045,r:1.85,d:.092});
+   return;
+  }
   if(e.t==='gravel'){
    const level=k*cl(e.k,0,1)*sm(6,26,e.v);
    for(let j=0;j<3;j++)this.play(j?'clink':'stone',{v:level*(j?.066:.15),r:1.28+Math.random()*.84,pan:e.pan,d:j*.029+Math.random()*.012});

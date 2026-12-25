@@ -30,7 +30,7 @@ Object.assign(ui.cb,{sfx:k=>sfx[k]&&sfx[k](),
  start(){pal.vs=null;save();unlock();S.seen++;const w=[g.v.fit(),snd.pend()].filter(Boolean);if(!w.length)return g.intro();const f=Promise.race([Promise.all(w),new Promise(r=>setTimeout(r,8000))]);let ok=0;f.then(()=>{ok=1;ui.l.classList.remove('on');g.intro();});setTimeout(()=>{if(!ok){ui.prog(.5,CARS[S.car].name.split(' ')[0]+'，整理車內');ui.l.classList.add('on');}},280);},skip(){if(g.state==='intro'){g.si=99;g.sT=99;}},
  resume(){pause(false);},retry(){pause(false);begin();},quit(){pause(false);song.stop();if(g.race.net||g.duel)pal.hang();ui.cb.home();},
  call:(h,c)=>pal.call(h,c),hang:()=>pal.hang(),share:()=>pal.share(),yes:v=>pal.set(v),laid:()=>pal.laid(),mine:()=>pal.mine(),
- again(){if(g.duel){pal.set(!g.duel.me.ready);return;}if(pal.gone){pal.gone=0;song.stop();g.title();sel.open('rival');return;}pal.vs=null;song.stop();begin();},watch(){g.replay();},rexit(){g.v.fx.clear();g.src=g.race.cars;g.ts=1;g.result();},rfocus(b){g.rf=g.rf?0:1;g.dir.sh=null;b.textContent=g.rf?'看自己':'看對手';},rcam(b){g.rin=!g.rin;b.textContent=g.rin?'車外':'車內';g.v.cut=true;},rslow(b){g.ts=g.ts<.9?1:.3;b.textContent=g.ts<.9?'正常速度':'慢動作';}});
+ again(){if(g.duel){pal.set(!g.duel.me.ready);return;}if(pal.gone){pal.gone=0;song.stop();g.title();sel.open('rival');return;}pal.vs=null;song.stop();begin();},watch(){g.replay();},rexit(){g.v.fx.clear();g.src=g.race.cars;g.ts=1;g.result();},rfocus(b){autoSeat=false;g.rf=g.rf?0:1;g.dir.sh=null;b.textContent=g.rf?'看自己':'看對手';},rcam(b){autoSeat=false;g.rin=!g.rin;b.textContent=g.rin?'車外':'車內';g.v.cut=true;},rslow(b){g.ts=g.ts<.9?1:.3;b.textContent=g.ts<.9?'正常速度':'慢動作';}});
 ui.cb.save=save;
 const sel=new Select($('#ui'),g,ui,ui.cb,{coarse,rot:()=>app.classList.contains('rot'),play:(k,o)=>snd.play(k,o),swish:()=>snd.whoosh&&snd.whoosh(.045,.26),gear:d=>{snd.play('detent',{v:.55,r:d>0?.94:1.05});setTimeout(()=>snd.play('gate',{v:.36,r:d>0?1:.92}),150);buzz(9);}});
 // ---- the workshop: its page, its camera and its sounds (garage.js) ----
@@ -76,6 +76,14 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if((g.stat
 function modeSetup(){const m=S.mode,M=MODES[m];const auto=S.auto??M.auto;inp.o.autoThr=M.autoThr;inp.o.full=m!=='expert';$('#steer').classList.toggle('btn',S.opt.steer==='btn');ui.s.hud.classList.remove('m-easy','m-normal','m-expert');ui.s.hud.classList.add('m-'+(M.autoThr?'easy':auto?'normal':'expert'));const t=$('#touch');t.classList.toggle('on',coarse||inp.kind==='touch');t.classList.toggle('at',M.autoThr);t.classList.toggle('auto',auto&&!M.autoThr);inp.o.sens=S.opt.sens;inp.o.steer=S.opt.steer;if(S.opt.steer==='tilt'){inp.tilt.z=inp.tilt.raw||0;}
  // where a small panel may sit without covering a control: between the steering thumb and the pedals
  const on=t.classList.contains('on');g.v.panels.room=on?[.245,M.autoThr?.822:.742]:[.03,.97];}
+// Let the recorded driver finish the pre-start gesture before the
+// trackside cameras take over. Either camera button cancels the cut.
+let autoSeat=false
+function replaySeat(i,inside){
+ g.rf=i;g.rin=inside;g.dir.sh=null;g.v.cut=true
+ $('#replay [data-a="rfocus"]').textContent=i?'看自己':'看對手'
+ $('#replay [data-a="rcam"]').textContent=inside?'車外':'車內'
+}
 g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.classList.remove('pal');}
   // the key is out in the menus and when the film opens; it is in and turned everywhere else
   {const v=s==='title'||s==='garage'||s==='intro'?0:1;snd.engine(0,v);snd.engine(1,v);}
@@ -83,7 +91,10 @@ g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.cla
   else if(s==='grid'){ui.show('hud');ui.startHud(g.race.p,desk);modeSetup();{const kt=inp.kind==='key'||desk&&!coarse,all=(kt?KEYTIPS:TIPS)[S.mode],k=g.t.kit,own=k&&(kt?k.keytips:k.tips);tips=own?[all[0],...own[S.mode]]:all.slice();}if(S.seen>3)tips=[];sinceSay=0;g.cam.mode=S.cam||'chase';g.v.panels.on=S.opt.comic??2;if(snd.ctx)song.play({from:'intro',lead:3.6}).catch(()=>{});try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{});}catch(e){}}
   else if(s==='finish'){ui.show();song.jump('end');buzz([30,60,90]);}
   else if(s==='result'){if(g.duel&&g.duel.stage!=='room')g.duel.stage='done';const R=g.race,won=R.winner===0;const k=S.track==='tiger'?S.mode:S.track+'.'+S.mode;let nb=false;if(R.fin[0]&&!R.gapWin&&(!S.best[k]||R.fin[0]<S.best[k])){S.best[k]=+R.fin[0].toFixed(3);nb=true;}if(won&&p!=='replay'&&!pal.vs)S.wins[R.o.level]++;save();ui.result(R,S.best[k],pal.vs);ui.show('result');pal.slip();setTimeout(()=>sfx.stamp(),650);if(!g.duel)pal.free();}
-  else if(s==='replay'){ui.show('replay');song.play({from:'sabi'}).catch(()=>{});g.rf=0;g.rin=false;}},
+  else if(s==='replay'){ui.show('replay');song.play({from:'sabi'}).catch(()=>{});
+   autoSeat=g.seatIntro!=null
+   replaySeat(g.seatIntro??0,autoSeat)
+  }},
  count(n){ui.count(n);snd.blip(n?620:1240,n?.14:.42,.20,'triangle');if(n===3)say('start');if(!n){const q=g.race.launchQ;setTimeout(()=>ui.pop(['起跑慢了','起跑','起跑漂亮！'][q],q===2?'hot':q?'':'bad'),520);buzz(40);}},
  sfx(k){sfx[k]&&sfx[k]();},
  alone(why){if(pal.vs)pal.vs.alone=true;ui.tip(why==='bye'?'朋友離開了，電腦接手他的車':'朋友斷線了，電腦接手他的車',5200);},
@@ -113,7 +124,9 @@ function present(dt){const R=g.race,p=R.p;ui.hud(R,dt,{grid:g.state==='grid',t:g
 const box=new Box();window.G_BUSY=()=>!!g.duel||['grid','race','finish','coast'].includes(g.state);let last=0,odd=0,errs=0,hot_=false,need_=false,rum_=0,lamp_=0;const cvx={x:0,z:0,px:0,pz:0};
 function frame(t){requestAnimationFrame(frame);if(!running)return;const ms=t-last;last=t;if(paused||document.hidden)return;if(sel.cover){inp.poll(.03,0);inp.take();return;}const st=g.state;const calm=st==='title'&&!sel.on||st==='garage'&&!shop.busy||st==='result';if(calm&&coarse){odd^=1;if(odd)return void(last=t-ms);}
  const dt=cl(ms/1000,.001,.05);try{tick(dt);}catch(e){if(errs++<3)console.error(e);}if(st==='race')box.push(dt,g.race.p,inp,ms,AR.show);if(!calm&&st!=='garage'){const p=g.race.p;g.v.adapt(ms,p.kd>.2||p.brk>.05||p.wallT>0);}}
-function tick(dt){const st=g.state,a=g.src[0];inp.poll(dt,a.spd||0);for(const c of inp.take())act(c);const I=g.I;I.st=inp.st;I.thr=inp.thr;I.brk=inp.brk;I.hb=inp.hb;g.step(dt,I);if(g.state==='garage')shop.draw(dt);else g.draw(dt);snd.controls(g,I,dt);const s2=g.state,hall=s2==='garage'&&shop.on;if(s2==='grid'||s2==='race')present(dt);song.tick();{const H=g.v.panels&&g.v.panels.heel;snd.focus(H&&H.ph<3&&(H.hold||H.rep)&&(s2==='race'||s2==='replay'));}const c=hall?shop.cam:g.cam;cvx.x=(c.p.x-cvx.px)/dt;cvx.z=(c.p.z-cvx.pz)/dt;cvx.px=c.p.x;cvx.pz=c.p.z;const far=Math.hypot(cvx.x,cvx.z)>120;const drv=s2==='race'||s2==='grid';const cab=s2==='intro'&&g.shots&&g.shots[g.si]&&g.shots[g.si].cab;snd.frame(hall?[shop.ear||g.src[0],null]:s2==='title'||s2==='garage'?[g.src[0],null]:g.src,c,drv?c.mode:cab||g.rin&&s2==='replay'?'cockpit':'cine',dt,{near:s2==='intro'&&!cab?g.si===0?[.95,.5]:[.45,.45]:null,cvx:far?0:cvx.x,cvz:far?0:cvx.z,mute:s2==='result',by:drv?passing(g.src[0]):null,tod:S.tod,tun:g.t.kit&&g.t.kit.tun,place:g.t.kit&&g.t.kit.amb,hall:hall?.40:null,air:hall?.07:s2==='title'||s2==='garage'?.30:s2==='intro'?.13:s2==='result'?.12:.12*cl(1-(g.src[0].spd||0)/14,0,1)});}
+function tick(dt){const st=g.state,a=g.src[0];inp.poll(dt,a.spd||0);for(const c of inp.take())act(c);const I=g.I;I.st=inp.st;I.thr=inp.thr;I.brk=inp.brk;I.hb=inp.hb;g.step(dt,I);
+ if(autoSeat&&g.state==='replay'&&g.pl.t>=g.rec.start){autoSeat=false;replaySeat(0,false)}
+ if(g.state==='garage')shop.draw(dt);else g.draw(dt);snd.controls(g,I,dt);const s2=g.state,hall=s2==='garage'&&shop.on;if(s2==='grid'||s2==='race')present(dt);song.tick();{const H=g.v.panels&&g.v.panels.heel;snd.focus(H&&H.ph<3&&(H.hold||H.rep)&&(s2==='race'||s2==='replay'));}const c=hall?shop.cam:g.cam;cvx.x=(c.p.x-cvx.px)/dt;cvx.z=(c.p.z-cvx.pz)/dt;cvx.px=c.p.x;cvx.pz=c.p.z;const far=Math.hypot(cvx.x,cvx.z)>120;const drv=s2==='race'||s2==='grid';const cab=s2==='intro'&&g.shots&&g.shots[g.si]&&g.shots[g.si].cab;snd.frame(hall?[shop.ear||g.src[0],null]:s2==='title'||s2==='garage'?[g.src[0],null]:g.src,c,drv?c.mode:cab||g.rin&&s2==='replay'?'cockpit':'cine',dt,{near:s2==='intro'&&!cab?g.si===0?[.95,.5]:[.45,.45]:null,cvx:far?0:cvx.x,cvz:far?0:cvx.z,mute:s2==='result',by:drv?passing(g.src[0]):null,tod:S.tod,tun:g.t.kit&&g.t.kit.tun,place:g.t.kit&&g.t.kit.amb,hall:hall?.40:null,air:hall?.07:s2==='title'||s2==='garage'?.30:s2==='intro'?.13:s2==='result'?.12:.12*cl(1-(g.src[0].spd||0)/14,0,1)});}
 // how close the roadside is on either hand and how far apart its posts, trunks or joints stand: the ear reads speed from it
 const BY={n:[0,0],p:[4,4]},GAPS={rail:2,pipe:2.5,bridge:2.4,tunnel:9,wall:5,rock:3.4,block:3,bank:4.2,curb:4,house:3.6};
 function passing(c){const t=g.t;if(!t||!c||!(c.spd>8))return null;for(let q=0;q<2;q++){const R=q===1,ty=t.typeAt(c.s,R),d=t.lim(c.s,R)-(R?c.d:-c.d)-c.sp.W/2;BY.n[q]=Math.exp(-Math.max(0,d)/1.7)*(ty==='tunnel'?1.15:ty==='bank'||ty==='curb'?.75:1);BY.p[q]=GAPS[ty]||4;}return BY;}
