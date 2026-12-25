@@ -1,4 +1,4 @@
-import {Windshield} from './fx.js';
+import {Windshield,tyreWake} from './fx.js';
 // Game flow: title -> garage -> intro film -> battle -> finish -> result -> replay
 import {View,poseOf} from './view.js';import {Race,MODES,DT} from './race.js';import {Line,LEVELS} from './ai.js';import {Cams,Director,SHOTS,trackside,local,lerp3,FP,SEAT,EYE} from './cam.js';import {CARS,PAINTS,WHEELS,TUNE,TUNE_DEF,buildSpec,stats,AR} from './cars.js';import {Car,wrap} from './sim.js';import {Recorder,Player} from './replay.js';import {TRACKS} from './tracks.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};const ease=t=>t*t*(3-2*t);
@@ -155,24 +155,21 @@ export class Game{
   const braking=cl(Math.max(driver.brk||0,-(driver.ax||0)/11),0,1);
   U.runoff.value=wet?U.runoff.value+d*(.28-1.25*cl(speed/36,0,1)+1.65*braking):0;
   // Mist hits the windshield only when following in the other car's wake.
-  let plume=0;
-  if(wet&&lead&&v.cars[1-focus]?.g.visible){
-   const gap=lead.s-driver.s;
-   const spread=1.55+.075*gap;
-   if(gap>0&&gap<37)plume=sm(4,25,lead.spd)*(1-sm(6,37,gap))*
-    (1-sm(.3,spread,Math.abs(driver.d-lead.d)));
-  }
-  U.plume.value+=(plume-U.plume.value)*(cut?1:1-Math.exp(-d*(plume>U.plume.value?12:4)));
   const rain=wet*(1-cover);
+  const rival=v.cars[1-focus];
+  const plume=rain&&rival?.g.visible?tyreWake(driver,lead,tunnel,rival.water):0;
+  U.plume.value+=(plume-U.plume.value)*(cut||!rain?1:1-Math.exp(-d*(plume>U.plume.value?14:8)));
   U.weather.value.set(rain,v.time,speed,v.sh.uNight.value);
   const glass=this.glass??=new Windshield();
   if(wet){
    const yaw=driver.r||0;
-   glass.update(d,rain,speed,U.plume.value,-((driver.ay||yaw*speed)/11+(driver.beta||0)*1.3),braking,eye===2);
+   glass.update(d,rain,speed,U.plume.value,-((driver.ay||yaw*speed)/11+(driver.beta||0)*1.3),braking,eye===2,lead?cl((lead.d-driver.d)*.66,-1,1):0);
   }else if(glass.rate||glass.load[255]){
-   glass.beads.drops.length=0;glass.beads.pixels.fill(0);glass.beads.map.needsUpdate=true;
+   glass.beads.spray(0,0,0);glass.beads.drops.length=0;glass.beads.pixels.fill(0);glass.beads.map.needsUpdate=true;
    glass.load.fill(0);glass.age.fill(0);glass.rate=glass.cycle=glass.flow=0;
   }
+  const hit=glass.beads.hit;
+  U.sprayHit.value.set(hit?.pan||0,hit?.power||0,hit?.age??1);
   U.waterMap.value=glass.map;
   U.beadMap.value=glass.beads.map;
   // Positive local Z is toward the rear of the car.

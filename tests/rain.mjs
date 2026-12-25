@@ -171,3 +171,37 @@ for(const slot of [0,1]){
 for(const opts of [{seat:true},{rain:0},{load:0},{speed:0},{tun:[0,15]}]){
  assert.equal(wake(opts).length,0)
 }
+
+// A direct, close wake delivers more bursts than a distant or offset car.
+import {tyreWake} from '../js/fx.js'
+const follower={s:0,d:0},leader={s:7,d:0,spd:34,w:Array.from({length:4},()=>({Fz:2400}))}
+const strength=opts=>tyreWake(follower,{...leader,...opts})
+assert.ok(strength({})>strength({s:14})&&strength({s:14})>strength({s:30}))
+assert.ok(strength({d:1})<strength({}))
+assert.ok(strength({spd:15})<strength({}))
+for(const opts of [{d:3},{s:-4},{s:40},{spd:0},{w:[{Fz:0}]}])assert.equal(strength(opts),0)
+assert.equal(tyreWake(follower,leader,[4,20]),0)
+function bursts(power){
+ const drops=new RainDrops()
+ const hits=new Set()
+ for(let i=0;i<120;i++){
+  drops.spray(1/30,power,.6)
+  if(drops.hit)hits.add(drops.hit)
+ }
+ return hits.size
+}
+assert.ok(bursts(strength({}))>bursts(strength({s:19})))
+assert.equal(bursts(0),0)
+
+// Repeated control frames reuse the event and cannot retrigger its sound.
+const splat=new Sound(),attacks=[]
+splat.ctx={currentTime:1,createBufferSource:()=>({playbackRate:{},connect(){},start(t,offset){attacks.push(offset)},stop(){}})}
+splat.G=()=>({gain:{linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}}})
+splat.rainMix=[{buf:{}},null,{buf:{}}]
+const packet={age:0,power:.82,pan:.1}
+splat.glassStrike(packet)
+splat.glassStrike(packet)
+splat.glassStrike({...packet,age:.4})
+assert.equal(attacks.length,2)
+splat.glassStrike({...packet})
+assert.equal(attacks.length,4)

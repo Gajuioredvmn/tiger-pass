@@ -59,6 +59,29 @@ export class Sound{
   // barrier grinding
   const s=a.scr||0;this.scr-=dt;if(s>.15&&this.scr<=0){this.scr=.12+Math.random()*.1;this.play(['scrape1','scrape3','scrape6'][(Math.random()*3)|0],{v:.35*s,r:.8+.5*Math.random()+a.spd*.006});}}
  // Optional rain stems, decoded only on the first wet run.
+ // Short attacks in the glass recording, layered with a soft wash of spray.
+ // Trigger once per physical burst, independent of the render frame rate.
+ glassStrike(hit){
+  if(!hit||hit===this.lastHit||hit.age>.10)return;
+  const c=this.ctx,now=c.currentTime,glass=this.rainMix[0].buf;
+  if(!glass)return;
+  this.lastHit=hit;
+  const peaks=[.537,2.932,5.055,4.168,5.251,2.350,6.070];
+  const i=this.hitIndex??0;
+  this.hitIndex=(i+1)%peaks.length;
+  const pan=c.createStereoPanner?.();
+  if(pan){pan.pan.value=hit.pan*.62;pan.connect(this.car);}
+  const burst=(buf,offset,rate,level,tail)=>{
+   if(!buf)return;
+   const src=c.createBufferSource(),amp=this.G(0,pan||this.car);
+   src.buffer=buf;src.playbackRate.value=rate;src.connect(amp);
+   amp.gain.linearRampToValueAtTime(level*hit.power,now+.009);
+   amp.gain.exponentialRampToValueAtTime(.0001,now+tail);
+   src.start(now,offset);src.stop(now+tail);
+  };
+  burst(glass,peaks[i]-.016,1.08+.09*(i%4),1.35,.19);
+  burst(this.rainMix[2].buf,.39+i*.56,.92+.26*hit.power,2.1,.36);
+ }
  rainSound(game,active){
   const U=game.v.post.U,weather=U.weather.value;
   const wet=active?weather.x:0,inside=U.inside.value>.5;
@@ -86,6 +109,7 @@ export class Sound{
   const cycle=motor?.x??weather.y*.79,rate=motor?.y??.79;
   const moving=inside&&active&&rate>0&&(wet||motor);
   const wall=U.plume?.value||0;
+  if(inside&&wet&&wall>.035)this.glassStrike(game.glass?.beads.hit);
   // Rubber rush follows travel speed. Motor load peaks at reversal.
   const travel=Math.abs(Math.sin(cycle*Math.PI*2));
   // One linkage knock per actual change of direction, including parking.

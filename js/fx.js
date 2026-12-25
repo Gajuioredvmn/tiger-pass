@@ -262,6 +262,22 @@ export function makeWipers(){
 // wiper arcs. The last texel is reserved for glass outside either arc.
 // A 512 x 256 height field in glass coordinates. Mass is proportional to
 // projected area. A small spatial grid limits contact tests to neighbours.
+// Track-space separation stays continuous around bends. Only loaded tyres
+// outside the tunnel feed the wake. Intensity is independent of rainfall.
+export function tyreWake(driver,lead,tunnel,pool=0){
+ if(!lead||lead.spd<=6||(tunnel&&lead.s>=tunnel[0]&&lead.s<=tunnel[1]))return 0;
+ const gap=lead.s-driver.s;
+ if(gap<2||gap>=37)return 0;
+ const width=1.85+.057*gap;
+ const offset=Math.abs(lead.d-driver.d)/width;
+ if(offset>=1)return 0;
+ let contact=0;
+ for(const wheel of lead.w)if(wheel.Fz>150)contact+=.25;
+ const pace=Math.min(1,(lead.spd-6)/26);
+ const proximity=Math.min(1,(37-gap)/33);
+ return Math.min(1,contact*pace*proximity**1.65*(1-offset*offset)**2*(1+.42*pool));
+}
+
 export class RainDrops{
  constructor(){
   this.pixels=new Uint8Array(512*256);
@@ -270,6 +286,7 @@ export class RainDrops{
   this.head=new Int16Array(64*32);
   this.drops=[];
   this.pending=0;this.seed=473;
+  this.nextHit=0;this.hit=null;
  }
  random(){
   this.seed=Math.imul(1664525,this.seed)+1013904223>>>0;
@@ -278,9 +295,28 @@ export class RainDrops{
  add(x,y,m){
   if(this.drops.length<900)this.drops.push({x,y,m,vx:0,vy:0,next:-1});
  }
- step(dt,rain,speed,lateral,brake,age){
+ // A burst seeds persistent beads and a short-lived fan of fine spray.
+ // Use the same event for the audio transient, even at low frame rates.
+ spray(dt,pressure,bias){
+  if(this.hit)this.hit.age+=dt;
+  if(pressure<.035){this.nextHit=0;this.hit=null;return;}
+  this.nextHit-=dt;
+  if(this.nextHit>0)return;
+  this.nextHit=(.76+.46*this.random())/(1.3+7.5*pressure);
+  const pan=Math.max(-1,Math.min(1,bias+(this.random()-.5)*.84));
+  const power=pressure*(.70+.30*this.random());
+  this.hit={age:0,pan,power};
+  const cx=256+pan*173,cy=49+this.random()*68;
+  for(let i=0;i<12+power*86;i++){
+   const x=cx+(this.random()+this.random()-1)*168;
+   const y=cy+(this.random()+this.random()-1)*92;
+   if(x>=0&&x<512&&y>=0&&y<256)this.add(x,y,.42+this.random()*(1+power*2.8));
+  }
+ }
+ step(dt,rain,speed,lateral,brake,age,pressure=0,bias=0){
   const drops=this.drops,head=this.head,h=this.pixels;
   const wind=Math.min(2.6,(speed/17)**2);
+  this.spray(dt,pressure,bias);
   this.pending+=dt*rain*(560+wind*175);
   while(this.pending>=1){
    this.pending--;
@@ -359,7 +395,7 @@ export class Windshield{
   this.age=new Float32Array(256);
   this.cycle=0;this.rate=0;this.dryTime=0;this.flow=0;
  }
- update(dt,rain,speed,plume,lateral,brake=0,inside=true){
+ update(dt,rain,speed,plume,lateral,brake=0,inside=true,bias=0){
   const target=.39+.55*rain+.11*plume;
   this.dryTime=rain>0?0:this.dryTime+dt;
   const park=this.dryTime>.68;
@@ -388,8 +424,8 @@ export class Windshield{
   }
   this.elapsed+=dt;
   if(this.elapsed>=1/30){
-   if(inside)this.beads.step(Math.min(this.elapsed,.08),rain,speed,lateral,brake,this.age);
-   else this.beads.drops.length=0;
+   if(inside)this.beads.step(Math.min(this.elapsed,.08),rain,speed,lateral,brake,this.age,plume*rain,bias);
+   else {this.beads.drops.length=0;this.beads.spray(0,0,0);}
    this.elapsed=0;
   }
   this.map.needsUpdate=true;
