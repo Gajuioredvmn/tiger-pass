@@ -1,11 +1,13 @@
+import {Recorder,Player} from '../js/replay.js'
+import {cupSeat} from '../js/betel.js'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {fetchBuf,parsePack} from '../js/pack.js'
-import {Game} from '../js/game.js'
+import {Game,roadHands} from '../js/game.js'
 import {Cabin,decodeGrips,roadsideDriver} from '../js/cabin.js'
 import {Vector3,Group} from '../lib/three.module.min.js'
 const bytes=await readFile(new URL('../data/cabin.png',import.meta.url))
-decodeGrips(await readFile(new URL("../data/grips76.bin",import.meta.url)).then(b=>b.buffer.slice(b.byteOffset,b.byteOffset+b.length)))
+decodeGrips(await readFile(new URL("../data/grips77.bin",import.meta.url)).then(b=>b.buffer.slice(b.byteOffset,b.byteOffset+b.length)))
 const pk=parsePack(await fetchBuf('data:image/png;base64,'+bytes.toString('base64')))
 const pos=m=>new Vector3().setFromMatrixPosition(m.matrix)
 const smooth=(a,b,x)=>{
@@ -65,7 +67,7 @@ for(const id of ['okami','rusa'])for(const fps of [30,60,120]){
    const local=pos(props.nut).applyMatrix4(props.leaf.matrix.clone().invert())
    assert.ok(Math.abs(props.nut.matrix.getMaxScaleOnAxis()-1)<1e-6)
    assert.ok(props.leaf.matrix.elements[10]>.89,'never present the back of the hand')
-   if(g.stT<1.02)assert.ok(local.distanceTo(new Vector3(-.009,-.00053,.00264))<.001)
+   if(g.stT<1.02)assert.ok(local.distanceTo(new Vector3(-.009,-.00058,.00256))<.001)
    if(g.stT>1.32)assert.ok(local.distanceTo(new Vector3(-.063,-.024,.02614))<.001)
    const {position,spread,joint}=props.leaf.geometry.attributes
    // Left palm facing the driver, thumb uppermost. In the open pose the
@@ -241,4 +243,85 @@ for(const fps of [30,60,120]){
  assert.equal(sample(4.215,'race',{steer:-1}),0)
  assert.equal(sample(4.215,'race',{reach:1}),0)
  console.log('Index taps and driving overrides passed at',fps,'fps')
+}
+// Both drivers perform a complete moving gesture, then seek straight
+// into each step. The cup may never be in the holder and hand at once.
+{
+ const cars=['rusa','okami'].map(id=>({sp:{id},x:0,y:0,z:0,psi:0,s:0,d:0,spd:24,
+  steerA:0,beta:0,r:0,brk:0,gear:4,brkT:[0,0],w:Array.from({length:4},()=>({sf:{}}))}))
+ const rec=new Recorder(18),cabin=new Cabin({},pk,{})
+ rec.clear()
+ const g={state:'race',race:{},lev:[{h:0,a:0,b:0},{h:0,a:0,b:0}],src:cars,rv:'okami'}
+ const seen={}
+ for(let j=1;j<=16*240;j++){
+  g.race.time=j/240
+  for(const c of cars)roadHands(c,g.race.time,1/240)
+  rec.step(1/240,cars)
+  if(j%4)continue
+  for(const i of [0,1]){
+   const c=cars[i],phase=c.roadGesture
+   if(!phase)continue
+   cabin.pose({...Game.prototype.cabI.call(g,c,i),dt:1/60})
+   const props=cabin.props
+   if(!props)continue
+   const at=key=>seen[key]??=rec.len-1/60
+   const hidden=side=>cabin.p['hand'+side].material.uniforms.hiddenHand.value
+   assert.ok(!(hidden('L')&&hidden('R')))
+   if(i===1){
+    assert.ok(!props.lighter?.visible&&!props.flame.visible&&!hidden('R'))
+    if(props.stick.visible){
+     assert.ok(props.stick.material.transparent&&props.moving.value===1)
+     assert.equal(props.smoker.material.uniforms.handTone,cabin.p.handL.material.uniforms.handTone)
+    }
+    if(props.breath.visible)at('exhale')
+   }else if(phase<0){
+    assert.ok(!props.nut.visible&&!hidden('L'))
+    if(phase< -1.08&&phase> -1.13){
+     assert.ok(hidden('R')&&props.cup.visible)
+     const [,rim,wall,juice,wad,jet]=cabin.packet.children
+     for(const item of [rim,wall,juice])assert.ok(item.matrix.equals(props.cup.matrix))
+     assert.ok(wad.visible&&jet.visible)
+     assert.ok(pos(rim).y>-.18)
+     if(!seen.spit){
+      // Five pads meet the tapered cup wall, in millimetres.
+      const {position,joint}=props.cup.geometry.attributes
+      const gap=Array(6).fill(Infinity)
+      for(let k=0;k<position.count;k++){
+       const finger=joint.getZ(k)
+       const d=1000*(Math.hypot(position.getX(k),position.getZ(k))-.092*position.getY(k))-29.25
+       gap[finger]=Math.min(gap[finger],d)
+      }
+      for(const d of gap.slice(1))assert.ok(Math.abs(d)<.15,'cup grip contact '+d)
+     }
+     at('spit')
+    }
+   }else if(props.nut.visible){
+    assert.ok(seen.spit&&!hidden('R')&&!props.cup.visible)
+    assert.ok(pos(cabin.packet.children[1]).distanceTo(cupSeat)<1e-6)
+    at('bite')
+   }
+  }
+ }
+ assert.ok(seen.exhale&&seen.spit<seen.bite)
+ const player=new Player(rec,cars)
+ for(const [key,i] of [['bite',0],['spit',0],['exhale',1]]){
+  player.seek(seen[key])
+  const phase=player.c[i].roadGesture
+  assert.ok(key==='spit'?phase< -1.08:phase>0)
+ }
+ // A missed cup pass does not authorize a bite. Bends and shifts have priority.
+ const c=cars[0]
+ for(let j=1;j<1200;j++){
+  c.brk=j>555&&j<590?.6:0
+  roadHands(c,j/60,1/60)
+  if(j===590)assert.ok(!c.handRoutine.ready&&!c.roadGesture)
+  if(j>590&&c.roadGesture){assert.ok(c.roadGesture<0);break}
+ }
+ c.shT=.2
+ for(let j=0;j<30;j++)roadHands(c,20+j/60,1/60)
+ assert.equal(c.roadGesture,0)
+ c.shT=0;c.tr={k:[],at:()=>.05}
+ for(let j=0;j<300;j++)roadHands(c,21+j/60,1/60)
+ assert.equal(c.roadGesture,0)
+ console.log('Moving grip, cup before bite, exhale, interrupts and replay passed')
 }

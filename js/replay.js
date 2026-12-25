@@ -1,11 +1,12 @@
 import {separateCars} from './sim.js';
 // Records both cars at 60 Hz and plays them back as sim-shaped objects, so cameras, effects and sound work unchanged
-const F=59,HZ=60;const wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a;};
+const F=61,HZ=60;const wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a;};
 export class Recorder{
  constructor(max=330){this.cap=max*HZ;this.a=[new Float32Array(this.cap*F),new Float32Array(this.cap*F)];this.n=0;this.acc=0;this.ev=[];this.on=false;}
  clear(){this.n=0;this.acc=0;this.ev.length=0;this.on=true;}
  step(dt,cars){if(!this.on)return;this.acc+=dt;while(this.acc>=1/HZ&&this.n<this.cap){this.acc-=1/HZ;for(let i=0;i<2;i++)this.write(this.a[i],this.n*F,cars[i]);this.n++;}}
  write(A,o,c){
+  A[o+59]=c.roadGesture||0;A[o+60]=c.roadExit||0;
   A[o+50]=c.damage?.x||0;A[o+51]=c.damage?.z||0;A[o+52]=c.damage?.k||0;
   A[o+53]=c.brkT[0];A[o+54]=c.brkT[1];
   for(let i=0;i<4;i++)A[o+55+i]=c.w[i].Fz;
@@ -23,6 +24,9 @@ export class Player{
  const p=i+1<n&&A[o+44]===A[o+F+44]?o+F:o;
  c.cruise=!!A[o+45];
  const L=j=>A[o+j]+(A[p+j]-A[o+j])*u;c.damage=A[o+52]?{x:A[o+50],z:A[o+51],k:A[o+52]}:null;
+ // Never interpolate a cancellation back through pickup and delivery.
+ const cut=Math.abs(A[o+59]-A[p+59])>.1||A[o+60]>A[p+60];
+ c.roadGesture=cut?A[o+59]:L(59);c.roadExit=cut?A[o+60]:L(60);
  c.brkT[0]=L(53);c.brkT[1]=L(54);
  for(let i=0;i<4;i++)c.w[i].Fz=L(55+i);
  const nm=['x','y','z',0,'pit','rol','steerA','s','d','spd','beta','rpm'];for(let j=0;j<12;j++)if(nm[j])c[nm[j]]=L(j);c.psi=A[o+3]+wrap(A[p+3]-A[o+3])*u;c.r=wrap(A[p+3]-A[o+3])*HZ;c.gear=A[o+12];c.thr=L(13);c.brk=L(14);c.boost=L(15);c.scr=A[o+16];c.hook=Math.abs(A[o+17]);c.hookSide=Math.sign(A[o+17])||1;c.ax=L(18);c.ay=L(19);c.shT=A[o+20];c.load=L(21);c.scrP=c.scr>0?{x:A[o+22],z:A[o+23]}:null;c.vx=(A[p]-A[o])*HZ;c.vz=(A[p+2]-A[o+2])*HZ;c.vh=Math.atan2(c.vz,c.vx);if(c.spd<1)c.vh=c.psi;c.fwd=c.spd;for(let q=0;q<4;q++){const w=c.w[q];w.T=L(46+q);w.yr=L(24+q);w.spin=L(28+q);w.skid=L(32+q);w.sl=w.skid>0?1.1+w.skid*2:.3;w.om=A[o+36+q];w.vl=c.spd;const r=A[o+40+q];w.sf.gut=r>=10?1:0;w.sf.rough=r>=10?r-10:r;w.s=0;}}

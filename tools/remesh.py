@@ -1,5 +1,5 @@
 import bpy,json
-for k in ('leaf','lighter','smoker'):
+for k in ('leaf','lighter','smoker','cup'):
  d=json.load(open(k+'.json'))
  xyz=d['xyz'];f=d['indices']
  mesh=bpy.data.meshes.new(k)

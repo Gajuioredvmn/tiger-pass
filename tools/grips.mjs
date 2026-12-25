@@ -64,7 +64,25 @@ function create(kind){
    indices.push(base,base+j+1,base+j,e,e+j,e+j+1)
   }
  }
- if(kind==='lighter'){
+ if(kind==='cup'){
+  // Right hand gripping the tapered wall. Cup axis +Y, lip at 106 mm.
+  loft([[266,-153,145,.2],[218,-109,125,40,35],[165,-65,84,34,29],
+   [139,-43,63,32,27],[129,-34,56,29,23],[111,-17,45,27,20],
+   [84,10,26,33,20],[65,36,5,40,19],[54,48,-9,39,16],[43,53,-23,34,13],[30,53,-32,20,8]],0)
+  for(let i=0;i<4;i++){
+   const y=[83,63,44,27][i],r=[9.5,9.7,8.9,7.8][i],a=[2.35,2.55,2.47,2.16][i]
+   const around=(u,dy,size)=>{
+    const rad=29.3+.091*(y+dy)+size
+    return [rad*Math.cos(u),y+dy,-rad*Math.sin(u),size]
+   }
+   loft([[62,y-16,1,12],around(.49,-4,r+2),around(.85,-1,r+.6),around(1.18,0,r),
+    around(1.47,1,r-.55),around(1.73,1,r-.05),around(a-.23,1,r-.87),
+    around(a,0,r-1.2),around(a+.15,-1,r-1.5)],i+1)
+  }
+  loft([[115,-22,47,8],[83,18,36,20],[59,45,31,23],[43,65,34,16],[29,73,37,5]],0,.88)
+  loft([[91,5,39,12],[63,36,34,20],[46,61,33,15],[32,73,36,13],
+   [18,77,44,11],[6,79,47,11.2],[-5,80,46,10.4],[-15,80,44,9.7],[-23,79,41,.2]],5,.96)
+ }else if(kind==='lighter'){
   // Right hand. The first knuckles are behind the case, with the
   // pads of the curled fingers ending on its near face.
   loft([[260,-251,88,.2],[200,-198,66,43,36],[129,-130,44,36,30],[116,-117,38,35,28],
@@ -123,4 +141,4 @@ function create(kind){
  }
  return {xyz,indices,attr}
 }
-for(const k of ['leaf','smoker','lighter','open','release'])fs.writeFileSync(k+'.json',JSON.stringify(create(k)))
+for(const k of ['leaf','smoker','lighter','open','release','cup'])fs.writeFileSync(k+'.json',JSON.stringify(create(k)))

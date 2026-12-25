@@ -80,7 +80,7 @@ def bake(folder, name, output):
             values += factor*((ring@values)/degree-values)
         return values
 
-    if name != 'lighter':
+    if name in ('leaf','smoker'):
         # Soften the thenar eminence without erasing the fingertip pads.
         wrist = np.clip((-v[:,0:1]-42)/33, 0, 1)
         v = smooth(v, 10, .39*wrist)
@@ -88,6 +88,14 @@ def bake(folder, name, output):
         x,y,z = v.T
         heel = np.clip(1-((x+97)/37)**2-((y+7)/36)**2,0,1)
         v = smooth(v, 19, .56*heel[:,None])
+
+    if name == 'cup':
+        # Fit the pads against the cup after voxel smoothing. A small
+        # flattening at contact keeps the plastic wall outside the skin.
+        x,y,z = v.T
+        radius = np.hypot(x,z)
+        scale = np.maximum(1, (29.25+.092*y)/np.maximum(radius,.01))
+        v[:,[0,2]] *= scale[:,None]
 
     xyz = np.array(original['xyz']).reshape(-1,3)*1000
     attr = np.array(original['attr']).reshape(-1,4)
@@ -109,7 +117,7 @@ def bake(folder, name, output):
     output.write(np.rint(val*[16000,32000,1,32000]).astype('<i2').tobytes())
     output.write(f.tobytes())
     opened = v
-    if name != 'lighter':
+    if name in ('leaf','smoker'):
         spread = load('open' if name == 'leaf' else 'release')
         delta = np.array(spread['xyz']).reshape(-1,3)*1000-xyz
         offset = smooth((w[:,:,None]*delta[ii]).sum(1), 8)
@@ -149,6 +157,6 @@ if __name__ == '__main__':
         subprocess.run(['node',root/'tools/grips.mjs'],cwd=temp,check=True)
         subprocess.run(['blender','-b','-t','4','--factory-startup','--python-exit-code','1',
                         '--python',root/'tools/remesh.py'],cwd=temp,check=True)
-        with (root/'data/grips76.bin').open('wb') as output:
-            for key in ('leaf','lighter','smoker'):
+        with (root/'data/grips77.bin').open('wb') as output:
+            for key in ('leaf','lighter','smoker','cup'):
                 bake(Path(temp), key, output)
