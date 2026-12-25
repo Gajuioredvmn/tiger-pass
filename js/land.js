@@ -21,7 +21,8 @@ vec3 ground(vec3 P,vec3 n,float open,inout vec3 N,out float ro){vec2 p=P.xz,q=(p
  float rk=sat(gm.r*1.15+(n2-.5)*.5-.06)*step(.02,gm.r)+smoothstep(.58,.44,n.y+(n2-.5)*.2);rk=sat(rk);float gold=sat(gm.b+(n1-.5)*.7+(n4-.5)*.6);
  // the carpet of dwarf bamboo. The same picture at four sizes: leaves, clumps, patches, slopes - so it never turns into plain colour
  vec2 r1=vec2(p.x*.8-p.y*.6,p.x*.6+p.y*.8),r2=vec2(p.x*.28-p.y*.96,p.x*.96+p.y*.28);
- vec3 g=texture(uA,vec3(p/1.55,13.)).rgb,g2=texture(uA,vec3(r1/4.7,13.)).rgb;float g3=texture(uA,vec3(r2/17.,13.)).g,g4=texture(uA,vec3(r1/71.,13.)).g,g5=texture(uA,vec3(r2/290.,13.)).g;vec3 qn=texture(uN,vec3(p/1.55,13.)).rgb,q3=texture(uN,vec3(r2/17.,13.)).rgb;
+ vec2 dx_=dFdx(p),dy_=dFdy(p);float L_=.25*log2(max(dot(dx_,dx_)*dot(dy_,dy_),1e-12))+9.;/* the broad patches are only light and shade: one plain lookup at the right size does for them */
+ vec3 g=texture(uA,vec3(p/1.55,13.)).rgb,g2=texture(uA,vec3(r1/4.7,13.)).rgb;float g3=textureLod(uA,vec3(r2/17.,13.),max(L_-3.0,0.)).g,g4=textureLod(uA,vec3(r1/71.,13.),max(L_-5.0,0.)).g,g5=textureLod(uA,vec3(r2/290.,13.),max(L_-7.0,0.)).g;vec3 qn=texture(uN,vec3(p/1.55,13.)).rgb,q3=textureLod(uN,vec3(r2/17.,13.),max(L_-4.0,0.)).rgb;
  float far=smoothstep(22.,120.,z),vf=smoothstep(200.,1100.,z);float lum=mix(g.g,g2.g,.45)*8.2;lum*=mix(1.,pow(g3*8.2,1.25),.62)*mix(1.,pow(g4*8.2,1.2),.35+.35*far)*mix(1.,pow(g5*8.2,1.2),.30+.45*vf);
  gold=sat(gold+(g4*8.2-1.)*.55+(g5*8.2-1.)*.35);
  vec3 gr=mix(vec3(.036,.062,.012),vec3(.072,.092,.017),n1),au=mix(vec3(.125,.100,.030),vec3(.185,.145,.052),n2);vec3 a=mix(gr,au,smoothstep(.36,.95,gold))*(.30+.78*lum);
