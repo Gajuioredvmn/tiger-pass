@@ -337,15 +337,8 @@ export class Post{
      c+=coat*(vec3(.012,.019,.026)+spot*smoothstep(.57,.94,density)*vec3(.23,.28,.31));
     }
     if(max(roadWet,weather.x)>0.&&z>.72){
-      // Broken reflections on the wet road, using the visible lights above it.
-      if(s0.a>0.&&rd.y<-.055&&z<58.){
-       vec3 norm=surface/max(length(surface),.000001);
-       float ground=smoothstep(.89,.99,abs(norm.y))*(1.-smoothstep(1.,3.,abs(wp.y-cam.y)));
-       float ripple=sin(wp.x*32.+weather.y*8.)*sin(wp.z*48.-weather.y*6.)*weather.x;
-       vec2 tap=vec2(u.x+.007*(n-.5)+.004*ripple,u.y+min(.53,-rd.y*.78));
-       vec3 light=texture(tS,tap).rgb;
-       c+=min(vec3(1.45),max(light-.32,0.))*ground*.31*roadWet;
-      }
+      // Wet asphalt is shaded in road space. Sampling the scene above a
+      // ground pixel here also projected bodywork and UI onto the road.
       // Cool the sky and soften the far mountain behind a curtain of rain.
       float veil=weather.x*smoothstep(13.+inside*42.,104.+inside*80.,z);
       vec3 cloud=mix(vec3(.31,.36,.41),vec3(.037,.05,.078),weather.w);

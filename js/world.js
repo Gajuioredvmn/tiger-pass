@@ -110,7 +110,7 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
   // dry, coarse tarmac: it never shows a picture of what is above it. Only looking far along it, a faint broad sheen of the sky
   float level=uWeather.x>0.?waterLevel(s,uWeather.y):0.;
   float slick=level*(1.-lay)*(.55+.45*smoothstep(.18,.84,n2));
-  float pool=0.;
+  float pool=0.,glimmer=1.;
   if(s>uTk.x&&s<uTk.y)slick=0.;
   if(slick>0.){
    pool=puddle(s,d,level);
@@ -132,10 +132,11 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
    float phase=fract(uTime*1.8+h21(floor(p*2.)));
    float ripple=sin((length(rings)-phase*.42)*83.)*(1.-phase)*
      (1.-smoothstep(.015,.085,abs(length(rings)-phase*.42)));
-   N=normalize(mix(N,N0,pool*.92)+vec3(rings.x,0.,rings.y)*ripple*pool*uRain*.14);
+   glimmer=clamp(.68+.44*n3+.35*ripple*uRain,.36,1.12);
+   N=normalize(mix(N,N0,pool*.67)+vec3(rings.x,0.,rings.y)*ripple*pool*uRain*.14);
   }
   a*=1.-.32*slick-.21*pool;
-  ro=mix(mix(ro,.16+.18*aggregate,slick),.065,pool);
+  ro=mix(mix(ro,.38+.19*aggregate,slick),.21,pool);
   float cloud=smoothstep(.32,.72,vns(vW.xz*.013+vec2(.012,.006)*uTime));
   sn*=1.-.32*cloud-.46*uRain;
   float edgeShade=smoothstep(hw-.58,hw+.04,ad)*(1.-lay);
@@ -153,10 +154,11 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
     float side=abs(dot(r,vec2(-f.y,f.x))+.13*(n3-.5));
     float delta=(side-.59)/(.11+.038*back);
     float streak=exp(-delta*delta-.24*back)*smoothstep(0.,.35,back);
-    c+=vec3(.87,.025,.008)*streak*(.23+.77*n2)*uTailK[i]*(slick*.47+pool)*bl;
+    c+=vec3(.87,.025,.008)*streak*(.18+.72*n2)*uTailK[i]*(slick*.18+pool*.53)*glimmer*bl;
    }
-   c+=(slick+1.24*pool)*bl*(shI(reflected)*(.068+.43*fr)*ao+
-      l2*l2*lampK(vSD.x)*(.26+.80*fr)+.77*beams(vW,N0,V,a,.19)+tails(vW,N0,a)*.8);
+   // Broad highlights on damp aggregate, stronger only in pooled water.
+   c+=(.32*slick+.78*pool)*bl*glimmer*(shI(reflected)*(.048+.36*fr)*ao+
+      l2*l2*lampK(vSD.x)*(.24+.68*fr)+.64*beams(vW,N,V,a,.32)+tails(vW,N0,a)*.52);
   }
   c+=l2*l2*lampK(vSD.x)*(a/PI*2.2+fr*.015)*bl;c+=(beams(vW,N,V,a,ro)+tails(vW,N0,a))*smoothstep(.0,.36,bl);fin(c,vW);}`});
  const strip=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,side:T.DoubleSide,vertexShader:VS,fragmentShader:FCOM+SURF+GRD+`in vec3 vN;in vec3 vSD;flat in int vM;

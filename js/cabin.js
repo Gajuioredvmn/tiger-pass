@@ -617,9 +617,17 @@ export class Cabin{
   this.reach+=cl(reach-this.reach,-dt*5.5,dt*6.5);
   const rc=this.reach;
   const lv=new T.Matrix4().makeTranslation(...H.LP).multiply(A.makeRotationFromEuler(new T.Euler(o.a*8*R,0,-o.b*6*R,'YXZ')));this.set(p.lever,lv);
-  // Limit arm speed on snap reversals without delaying wheel rotation.
-  this.travel+=cl(cl(s,-1.22,1.22)-this.travel,-dt*8,dt*8);
-  const travel=mix(this.travel,dir*1.15,sm(0,.75,stage));
+  // Each closed grip is a material point on the wheel. In the direction
+  // of the turn the two hands regrip successively, with a different rim
+  // offset after each release. Bound the reach during a snap reversal.
+  const minGrip=.96*sm(0,.78,stage)+.66*sm(1,2,stage);
+  const maxGrip=1.36+1.10*sm(0,1,stage)+1.62*sm(1,2,stage);
+  const wanted=dir*cl(dir*s,minGrip,maxGrip);
+  this.travel+=cl(wanted-this.travel,-dt*11,dt*11);
+  const lock=dir*this.travel;
+  const homeLock=cl(lock,-1.36,1.36);
+  const crossedLock=cl(lock,.96,2.46);
+  const finalLock=cl(lock,1.62,4.08);
   const hand=(side,mesh)=>{
    const over=side===dir;
    const t=cl(stage-(over?0:1),0,1);
@@ -629,12 +637,12 @@ export class Cabin{
    mesh.material.uniforms.releaseGrip.value=leave;
    // Mirror both trajectories for left lock. The leading hand passes
    // above the other wrist; the trailing hand returns below the spokes.
-   const home=.255+(side>0?.41*rest:0)+cl(-side*travel,-.59,1.14);
-   const turn=sm(1.08,1.92,stage);
-   const across=over?2.35-1.91*turn:.94;
-   const normal=side>0?home:Math.PI-home;
-   const crossed=dir>0?across:Math.PI-across;
-   const angle=over?mix(normal,crossed,sweep):mix(mix(normal,crossed,sm(0,1,stage)),side>0?.255:Math.PI-.255,sweep);
+   const home=(over?.255:Math.PI-.255)-homeLock;
+   const crossed=(over?3.74:Math.PI-.255)-crossedLock;
+   const caught=(over?3.74:5.70)-finalLock;
+   const first=mix(home,crossed,over?sweep:sm(0,1,stage));
+   const gripAngle=mix(first,caught,over?sm(1,2,stage):sweep);
+   const angle=(dir>0?gripAngle:Math.PI-gripAngle)+(side>0?.41*rest:0);
    const radial=H.RR+(over?.036:.015)*lift;
    const x=radial*Math.cos(angle);
    const y=radial*Math.sin(angle)-(over?0:.226*lift);
@@ -643,7 +651,7 @@ export class Cabin{
   const right=hand(1,p.handR),left=hand(-1,p.handL);
   // Roll the wrists around the rim before the forearms meet. Separate the
   // elbow paths too, so the cuffs and the wider sleeves have clearance.
-  const stack=sm(.55,.94,stage)*(1-sm(1.13,1.63,stage));
+  const stack=sm(.44,.82,stage)*(1-sm(1.23,1.68,stage));
   // Relax individual digits as the rim slides. The middle fingers stay
   // hooked, and the support hand closes when its partner leaves to shift.
   const velocity=(s-prevSteer)/Math.max(.001,dt);
@@ -668,7 +676,7 @@ export class Cabin{
   const elbow=(side,ang)=>{
    const lift=Math.sin(ang.angle);
    const layer=(ang.over?1:-1)*stack;
-   return [side*(.215+.10*Math.abs(Math.cos(ang.angle))),-.35+.08*lift+.094*layer,.055-.10*lift+.095*layer];
+   return [side*(.215+.10*Math.abs(Math.cos(ang.angle))),-.35+.08*lift+.14*layer,.055-.10*lift+.165*layer];
   };
   const El={r:elbow(1,right),l:elbow(-1,left)};
   // the forearm carries straight on from the hand; the wrist may only give a little (natural range, never a hinge)

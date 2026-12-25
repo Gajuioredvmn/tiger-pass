@@ -139,3 +139,32 @@ for(const fps of [30,60,120]){
  assert.equal(pane.value,0)
 }
 console.log('Driver window timing passed')
+
+// Between transfers, measure both palms in wheel coordinates. A fixed
+// position here means the palms are turning with the leather.
+for(const fps of [20,30,60,120]){
+ const cab=new Cabin({},pack,{})
+ const pose=steer=>cab.pose({dt:1/fps,steer,car:{beta:0},a:0,b:0,reach:0,ax:0,ay:0})
+ const palms=()=>[cab.p.handL,cab.p.handR].map(h=>
+  new Vector3().setFromMatrixPosition(h.matrix).applyMatrix4(cab.p.wheel.matrix.clone().invert()))
+ for(const sign of [-1,1]){
+  for(const [start,end] of [[.2,1.15],[1.55,2.10],[2.6,3.6]]){
+   for(let j=0;j<fps;j++)pose(sign*start)
+   const base=palms()
+   for(let j=1;j<=fps;j++){
+    pose(sign*(start+(end-start)*j/fps))
+    palms().forEach((p,i)=>assert.ok(p.distanceTo(base[i])<.001,'grip slipped on a steady turn'))
+   }
+  }
+  // Reverse at full lock and check for sleeve intersections between stages.
+  for(let j=0;j<fps;j++){
+   pose(-sign*3.6)
+   const [l,r]=[cab.p.slL,cab.p.slR].map(h=>
+    Array.from({length:21},(_,i)=>new Vector3(0,0,.015*i).applyMatrix4(h.matrix)))
+   for(let a=0;a<=20;a++)for(let b=0;b<=20;b++){
+    assert.ok(l[a].distanceTo(r[b])>.069+.000945*(a+b),'sleeves collided on reversal')
+   }
+  }
+ }
+}
+console.log('Rim tracking and full-lock reversals passed')
