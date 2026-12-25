@@ -54,9 +54,51 @@ export class Sound{
   if(this.am){const l=(o.air||0)*(inside?.4:1),q=o.tod;if(this.am.day)set(this.am.day.gain,l*(q==='day'?1:q==='dusk'?.4:0),.5);if(this.am.night)set(this.am.night.gain,l*(q==='night'?1:q==='dusk'?.55:0)*(o.place==='wind'?.25:1),.5);if(o.place)this.bed(o.place);for(const k of['sea','wind']){const g=this.am[k];if(g)set(g.gain,o.place!==k?0:k==='sea'?(l*1.15+(o.mute?0:.045)*(inside?.35:1))*cl(1.28-cam.p.y/185,.42,1.2)*(1-.75*tin):l*1.25+(o.mute?0:.018)*(inside?.3:1),.5);}}
   // barrier grinding
   const s=a.scr||0;this.scr-=dt;if(s>.15&&this.scr<=0){this.scr=.12+Math.random()*.1;this.play(['scrape1','scrape3','scrape6'][(Math.random()*3)|0],{v:.35*s,r:.8+.5*Math.random()+a.spd*.006});}}
+ // Optional rain stems, decoded only on the first wet run.
+ rainSound(game,active){
+  const U=game.v.post.U,weather=U.weather.value;
+  const wet=active?weather.x:0,inside=U.inside.value>.5;
+  if(!wet&&!this.rainMix)return;
+  const c=this.ctx,now=c.currentTime;
+  if(!this.rainMix){
+   this.rainMix=['glass','roof','spray','blade'].map((name,i)=>{
+    const layer={gain:this.G(0,this.car)};
+    fetch('data/rain'+i+'.mp3').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer();})
+     .then(raw=>c.decodeAudioData(raw)).then(buf=>{layer.buf=buf;})
+     .catch(e=>console.warn('Rain '+name,e));
+    return layer;
+   });
+  }
+  const speed=cl(weather.z/38,0,1);
+  const pool=game.v.cars[game.state==='replay'?game.rf||0:0]?.water||0;
+  const levels=[inside?.82:.14,inside?.31:.24,speed*(inside?.44:.92)*(1+pool),inside?.46:0];
+  const cycle=weather.y*.79;
+  this.rainMix.forEach((layer,i)=>{
+   const level=wet*levels[i];
+   if(!layer.buf)return;
+   if(!level&&!layer.src)return;
+   layer.gain.gain.setTargetAtTime(level,now,i===2?.043:.09);
+   if(!level){
+    if(layer.src){layer.src.stop(now+.32);layer.src=null;}
+    return;
+   }
+   if(i===3&&layer.cycle===Math.floor(cycle))return;
+   if(i!==3&&layer.src){
+    if(i===2)layer.src.playbackRate.setTargetAtTime(.78+.38*speed,now,.11);
+    return;
+   }
+   if(layer.src)layer.src.stop();
+   const src=layer.src=c.createBufferSource();
+   src.buffer=layer.buf;src.loop=i!==3;src.connect(layer.gain);
+   layer.cycle=Math.floor(cycle);
+   if(i===3)src.playbackRate.value=layer.buf.duration*.79;
+   src.start(now,i===3?(cycle-layer.cycle)*layer.buf.duration:0);
+  });
+ }
  // Switch thresholds keep a held touch or a noisy axis from rattling.
  controls(game,input,dt){
   const replay=game.state==='replay',active=replay||game.state==='race'||game.state==='grid';
+  if(this.ok&&this.ctx&&game.v.post)this.rainSound(game,active);
   if(!this.ok||!active){this.pedals=null;this.swing=null;return;}
   const inside=replay?game.rin:game.cam.mode==='cockpit';
   const c=game.src[replay?game.rf||0:0];

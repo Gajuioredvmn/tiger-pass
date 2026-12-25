@@ -69,6 +69,11 @@ sh.uTime.value=this.time;const night=sh.uNight.value;
   // sun shafts
   const sd=sh.uSunDir.value,sv=this.sv.set(cam.position.x+sd.x*4000,cam.position.y+sd.y*4000,cam.position.z+sd.z*4000,1).applyMatrix4(PV);if(sv.w>0&&this.todN!=='night'){const x=sv.x/sv.w*.5+.5,y=sv.y/sv.w*.5+.5;const e=Math.max(Math.abs(x-.5),Math.abs(y-.5));U.sunS.value.set(x,y,cl((1.05-e)/.45,0,1)*(this.todN==='dusk'?.55:.14),0);const sc=sh.uSunCol.value;U.sunC.value.set(sc.x,sc.y,sc.z).multiplyScalar(.16);}else U.sunS.value.z=0;
   U.inside.value=ck?1:0;
+  if(U.weather.value.x>0){
+   U.windowDrop.value=ck?.U.uWindow.value||0;
+   U.shell0.value.copy(C[0].body.matrixWorld).invert();
+   U.shell1.value.copy((C[1]?.g.visible?C[1]:C[0]).body.matrixWorld).invert();
+  }
   if(ck)U.cabInv.value.copy(ck.U.uCab.value).invert();
   const pn=this.panels;if(pn&&o.game)pn.tiles(o.game);U.tm.value=(this.time*60)%997;post.render(null);if(pn&&o.game)pn.draw(o.game,this.pw,this.ph);this.pPV.copy(PV);}
 }

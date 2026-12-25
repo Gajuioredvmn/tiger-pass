@@ -50,6 +50,7 @@ export class FX{
  fire(x,y,z,dx,dy,dz,s){this.flame.put({aP:[x,y,z,s],aV:[dx,dy,dz,0],aT:[this.t,.07+.05*rnd(),0,rnd()]});}
  /** feed one car's state every frame. gy = road height under a wheel */
  car(i,c,cv,dt,o){const g=cv.geo,mw=cv.g.matrixWorld,v=this._v||(this._v=new T.Vector3());const cs=Math.cos(c.psi),sn=Math.sin(c.psi);
+  cv.water=0;
   for(let k=0;k<4;k++){const w=c.w[k];const wx=k<2?g.ax:-g.ax,wz=(k&1?1:-1)*g.tr/2;const x=c.x+cs*wx-sn*wz,z=c.z+sn*wx+cs*wz,y=w.yr??c.y-.45;const id=i*4+k;const S=this.skid[id];
    // smoke
    const sl=w.skid||0;
@@ -60,11 +61,15 @@ export class FX{
    const spray=rain>0&&!(tun&&c.s>tun[0]&&c.s<tun[1]);
    if(spray&&c.spd>6&&w.Fz>150){
     const load=Math.min(1,c.spd/36)*rain;
-    this.acc[id]+=dt*load*(k>1?39:16);
+    const along=c.s+wx,across=c.d+wz;
+    const basin=Math.sin(.41*along+.84*across)+.61*Math.sin(.173*along-1.74*across);
+    const pool=Math.max(0,Math.min(1,(basin-1.12)/.33));
+    cv.water=Math.max(cv.water,pool);
+    this.acc[id]+=dt*load*((k>1?39:16)+pool*56);
     while(this.acc[id]>=1){
      this.acc[id]--;
-     this.puff(x,y+.08,z,c.vx*.27+wind-sn*wz,.42+rnd()*load,c.vz*.27+cs*wz,
-       .18,2+load*3,.48+rnd()*.48,y,[.63,.72,.78],.08+.16*load);
+     this.puff(x,y+.08,z,c.vx*.27+wind-sn*wz*(1.+pool*6),.42+rnd()*load*(1+pool*3),c.vz*.27+cs*wz*(1.+pool*6),
+       .18,2+load*3,.48+rnd()*.48,y,[.63,.72,.78],.08+.16*load+pool*.12);
     }
    }
    if(!spray&&sl>.06&&w.Fz>150){const off=w.sf.rough>.4||w.sf.mu<.8;this.acc[id]+=dt*(14+44*sl)*(off?1:.76+.46*heat)*(o.smoke??1);while(this.acc[id]>1){this.acc[id]-=1;const ang=(w.om*c.sp.Rw-(w.vl||0));const bx=-cs*Math.min(5,Math.max(-1,ang*.25)),bz=-sn*Math.min(5,Math.max(-1,ang*.25));const col=off?[.42,.33,.23]:[.80,.80,.82];this.puff(x+(rnd()-.5)*.2,y+.10,z+(rnd()-.5)*.2,c.vx*.34+bx+wind+(rnd()-.5)*.9,.35+rnd()*.5,c.vz*.34+bz-.65*wind+(rnd()-.5)*.9,.24+.16*rnd(),3.2+3.6*sl+rnd()*1.6,(.83+1.7*sl+rnd()*.7)*(off?1:.92+.24*heat),y,col,Math.min(.36,.05+.34*sl)*(off?1:.74+.43*heat)*(k<2?.6:1)*(o.smokeA??1));}}

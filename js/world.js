@@ -87,8 +87,16 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
   vec3 V=normalize(cameraPosition-vW);vec3 l2=texture(uLM2,vL).rgb;float ao=texture(uLMa,vL).r,sn=dap(texture(uLMs,vL).r,vW,vZ);float cs=carShadow(vW);float bl=carAO(vW);
   // dry, coarse tarmac: it never shows a picture of what is above it. Only looking far along it, a faint broad sheen of the sky
   float slick=uRain*(1.-lay)*(.55+.45*smoothstep(.18,.84,n2));
-  a*=1.-.32*slick;
-  ro=mix(ro,.16+.18*aggregate,slick);
+  float pool=0.;
+  if(s>uTk.x&&s<uTk.y)slick=0.;
+  if(slick>0.){
+   // Match the wheel splash envelope in fx.js in track metres.
+   float basin=sin(.41*s+.84*d)+.61*sin(.173*s-1.74*d)+.17*(n2-.5);
+   pool=smoothstep(1.12,1.45,basin)*slick;
+   N=normalize(mix(N,N0,pool*.87));
+  }
+  a*=1.-.32*slick-.21*pool;
+  ro=mix(mix(ro,.16+.18*aggregate,slick),.065,pool);
   float cloud=smoothstep(.32,.72,vns(vW.xz*.013+vec2(.012,.006)*uTime));
   sn*=1.-.26*cloud-.46*uRain;
   float edgeShade=smoothstep(hw-.58,hw+.04,ad)*(1.-lay);
@@ -96,7 +104,7 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
   float fr=pow(1.-sat(dot(N0,V)),5.);c+=shI(normalize(reflect(-V,N0)+N0*.7))*fr*(.086+.043*wt+.065*inset${lm.pl?'*smoothstep(.15,.40,uSunDir.y)':''})*(1.-.5*ro)*ao*bl;
   if(slick>0.){
    vec3 reflected=reflect(-V,normalize(mix(N0,N,.24)));
-   c+=slick*bl*(shI(reflected)*(.055+.32*fr)*ao+
+   c+=(slick+.86*pool)*bl*(shI(reflected)*(.055+.32*fr)*ao+
       l2*l2*lampK(vSD.x)*(.17+.53*fr)+.62*beams(vW,N0,V,a,.19)+tails(vW,N0,a)*.8);
   }
   c+=l2*l2*lampK(vSD.x)*(a/PI*2.2+fr*.015)*bl;c+=(beams(vW,N,V,a,ro)+tails(vW,N0,a))*smoothstep(.0,.36,bl);fin(c,vW);}`});
