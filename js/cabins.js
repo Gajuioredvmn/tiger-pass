@@ -5,6 +5,8 @@ import {VCOM,FCOM} from './glsl.js';import {parsePack} from './pack.js';import {
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t;
 export const kitFiles=id=>[`data/cab/${id}.png`,`data/cab/${id}.webp`,`data/cab/${id}_t.webp`];
 export const TRIM='tex/trim.webp';
+/** corners of the windscreen: driver's side foot and head, far side foot and head */
+export const WIN={B0:[-.5678,-.225,-1.0954],B1:[-.4204,.235,-.4585],T0:[1.1073,-.225,-1.0954],T1:[.9658,.235,-.4585]};
 const crop=(buf,type,rects)=>{const b=new Blob([buf],{type});return Promise.all(rects.map(r=>createImageBitmap(b,...r,{premultiplyAlpha:'none',colorSpaceConversion:'none'})));};
 const rows=(a,n)=>Array.from({length:n},(_,i)=>[0,(a+i)*512,512,512]);
 /** grain of vinyl, leather, carbon, suede... eight layers for everybody, two that belong to the car */

@@ -55,7 +55,7 @@
 | `js/arc.js`、`js/sim.js` | 引擎與變速箱、對手的開法、車身與碰撞 |
 | `js/ai.js`、`js/race.js` | 對手與對決規則 |
 | `js/cars.js` | 車輛規格與改裝件 |
-| `js/cabin.js`、`js/cabins.js`、`data/cab/` | 第一人稱座艙：雙手與排檔在 `cabin.js`；每台車自己的內裝資料在 `data/cab/`，指針與燈號在 `cabins.js` |
+| `js/cabin.js`、`js/cabins.js`、`data/cab/` | 第一人稱座艙：雙手與排檔在 `cabin.js`；每台車自己的內裝資料在 `data/cab/`，指針與燈號在 `cabins.js`；從擋風玻璃看出去的引擎蓋就是車身本人（`carview.js` 的 `nose`），鏡頭位置在 `cam.js` 的 `FP` |
 | `js/world.js`、`veg.js`、`props.js`、`sky.js`、`glsl.js` | 道路、樹林、建築、天空與光影 |
 | `js/cam.js`、`panels.js`、`manga.js`、`replay.js` | 運鏡、漫畫小格、分鏡與重播 |
 | `js/tracks.js` | 每一條賽道的設定：長度、時段、光線、提示文字 |

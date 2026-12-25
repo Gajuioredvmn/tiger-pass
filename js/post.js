@@ -1,6 +1,6 @@
 // HDR pipeline: MSAA scene -> bloom chain -> motion blur / depth of field / grade in one final pass
 import * as T from '../lib/three.module.min.js';
-import {HEAD} from './glsl.js';
+import {HEAD} from './glsl.js';import {WIPE} from './fx.js';
 const QV=HEAD+`in vec3 position;out vec2 vU;void main(){vU=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`;
 const Q=(fs,u)=>new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:QV,fragmentShader:HEAD+`in vec2 vU;out highp vec4 o;`+fs,uniforms:u,depthTest:false,depthWrite:false});
 export class Post{
@@ -65,15 +65,15 @@ export class Post{
    vec3 pane(vec3 c,vec2 u,vec3 rd,float z){
     vec3 d=mat3(cabInv)*rd,p=(cabInv*vec4(cam,1.)).xyz;
     vec3 normal=vec3(0.,.54,-.39);
-    float k=dot(normal,vec3(0.,-.185,-1.04)-p)/max(.001,dot(normal,d));
+    float k=dot(normal,vec3(0.,-.225,-1.0954)-p)/max(.001,dot(normal,d));
     vec3 q=p+k*d;
-    float h=(q.y+.185)/.39;
-    if(k<0.||k>z+.025||abs(q.x-.27)>.82-.12*h||h<0.||h>1.){
+    float h=(q.y+.225)/.46;
+    if(k<0.||k>z+.025||abs(q.x-.27)>.8376-.1445*h||h<0.||h>1.){
      if(abs(d.x)<.01)return c;
      float side=((d.x<0.?-.545:1.085)-p.x)/d.x;
      vec3 door=p+d*side;
      float drop=d.x<0.?windowDrop*.41:0.;
-     if(side<=0.||side>z+.025||door.y<-.18||door.y>.23-drop||
+     if(side<=0.||side>z+.025||door.y<-.18||door.y>.26-drop||
         door.z<door.y-.865||door.z>.36)return c;
      vec2 glass=vec2(door.z,door.y+drop);
      // The exterior mirror is viewed through the near side glass.
@@ -82,19 +82,21 @@ export class Post{
      glass.y+=.016*sin(glass.x*9.);
      return impact(c,u,glass*vec2(21.,38.),3.,0.);
     }
-    vec2 uv=vec2(q.x,h*.666);
+    // the black enamel round the edge shows no water
+    if((.8376-.1445*h-abs(q.x-.27))*.957<.046||(1.-h)*.786<.036)return c;
+    vec2 uv=vec2(q.x,h*.786);
     float phase=fract(weather.y*.79);
     float angle=wiper.x+wiper.z;
     float bank=0.,sinceBlade=3.,wiped=0.,shadow=0.,fling=0.,trace=0.;
     for(int i=0;i<2;i++){
-     vec2 r=uv-vec2(-.264+.644*float(i),-.022);
+     vec2 r=uv-vec2(${WIPE.x}+${WIPE.gap}*float(i),${WIPE.y});
      float a=atan(r.y,r.x),len=length(r);
      float reach=step(.101,len)*step(len,.677);
-     float hit=acos(clamp(1.-2.*(a-.055)/1.90,-1.,1.))/6.283185;
+     float hit=acos(clamp(1.-2.*(a-.055)/(${WIPE.up}-.055),-1.,1.))/6.283185;
      float age=min(fract(phase-hit),fract(phase+hit));
-     if(reach>.5&&a>=.055&&a<=1.955)sinceBlade=min(sinceBlade,age/.79);
+     if(reach>.5&&a>=.055&&a<=${WIPE.up})sinceBlade=min(sinceBlade,age/.79);
      trace+=reach*pow(.5+.5*sin(419.*len+.67*sin(len*109.)),9.)*exp(-age*6.);
-     wiped=max(wiped,reach*step(.055,a)*step(a,1.955)*(1.-smoothstep(.015,.46,age)));
+     wiped=max(wiped,reach*step(.055,a)*step(a,${WIPE.up})*(1.-smoothstep(.015,.46,age)));
      float across=(a-angle)*len;
      float ahead=across*wiper.y;
      float ridge=.016+.003*sin(len*121.+weather.y*8.)+.002*sin(len*269.-weather.y*13.);
@@ -102,7 +104,7 @@ export class Post{
      shadow=max(shadow,reach*(1.-smoothstep(.005,.024,abs(across-.006))));
      // Water thrown beyond the tip at sweep reversal.
      float turn=mod(phase,.5);
-     float sprayAngle=phase<.5?.055:1.955;
+     float sprayAngle=phase<.5?.055:${WIPE.up};
      vec2 jet=vec2(len-.66-turn*.39,(a-sprayAngle)*len+sign(.5-phase)*turn*.22);
      vec2 speck=jet*139.;
      fling+=step(.73,hs(floor(speck)))*(1.-smoothstep(.12,.41,length(fract(speck)-.5)))*
@@ -123,7 +125,7 @@ export class Post{
     // Keep the steel bridge visible through the swept glass, with a
     // soft blade shadow. The rubber lip itself lies at the glass depth.
     if(z>=k-.002&&z<k+.15&&texture(tS,u).a<0.)return c*(1.-.19*shadow);
-    float edge=min(min(h,1.-h),(.82-.12*h-abs(q.x-.27))*1.6);
+    float edge=min(min(h,1.-h),(.8376-.1445*h-abs(q.x-.27))*1.6);
     float fog=(1.-smoothstep(0.,.16,edge))*weather.x;
     c=mix(c,vec3(.22,.26,.29)+texture(tB,u).rgb*.17,fog*.23);
     vec3 dry=c;

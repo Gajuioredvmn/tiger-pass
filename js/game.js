@@ -159,7 +159,7 @@ export class Game{
   U.ca.value=.0015+P.ca+dr*spk*.0012;P.flash*=Math.exp(-dt*9);U.flash.value=P.flash;U.zone.value=P.zone;P.fade=Math.min(1,P.fade+dt*1.8);U.fade.value=P.fade*(this.fadeK??1);
   // eyes adapt inside the tunnel
   const cs=this.t?cam.p:0;const tn=this.t&&this.t.kit&&this.t.kit.tun,tin=tn?sm(tn[0]+22,tn[0]+45,a.s)*(1-sm(tn[1]-34,tn[1]-12,a.s)):0;this.ad=(this.ad||0)+((st==='race'||st==='replay'?tin:0)-(this.ad||0))*Math.min(1,dt*(tin>this.ad?1.55:3.65));U.expo.value=v.tl.expo*(1-.19*wet)*(1+this.ad*(v.todN==='day'?1.1:v.todN==='dusk'?.45:.0));v.sh.uEmis.value=Math.max(v.P.emis,this.ad*.95);
-  if(d>0&&st!=='garage'&&st!=='title')C.forEach((c,i)=>{if(v.cars[i]&&v.cars[i].g.visible)v.fx.car(i,c,v.cars[i],d,{trail:!wet&&v.sh.uNight.value>.2?(c.spd>9?sm(9,24,c.spd):0)*(v.todN==='night'?.75:.2)*(drive&&i===0?0:1):0});});
+  if(d>0&&st!=='garage'&&st!=='title')C.forEach((c,i)=>{if(v.cars[i]&&v.cars[i].g.visible)v.fx.car(i,c,v.cars[i],d,{seat:eye>0&&i===focus,trail:!wet&&v.sh.uNight.value>.2?(c.spd>9?sm(9,24,c.spd):0)*(v.todN==='night'?.75:.2)*(drive&&i===0?0:1):0});});
   if(v.gauge&&(cam.mode==='cockpit'||eye))v.gauge.draw(a.rpm,a.spd*3.6*AR.show,a.sp.eng.red,cab&&!this.ng?0:a.gear,a.boost||0,drive?a.lamp:0,(a.lampT||0)/.95);
   // Keep the player's arm and window in phase through a change of camera.
   if(v.cabin&&(drive||st==='replay')&&!cab&&!(cam.mode==='cockpit'&&(drive||this.rin)))

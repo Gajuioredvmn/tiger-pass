@@ -1,7 +1,7 @@
 // First-person cabin: left-hand drive, real hands that leave the wheel for the lever, live dials, a working mirror,
 // and sunlight that crosses the dash through the windows. The eye is the origin of its space (x right, y up, -z ahead).
 import * as T from '../lib/three.module.min.js';
-import {VCOM,FCOM} from './glsl.js';import {PAINTS} from './cars.js';import {Live} from './cabins.js';
+import {VCOM,FCOM} from './glsl.js';import {PAINTS} from './cars.js';import {Live,WIN} from './cabins.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};const R=Math.PI/180;
 // Look through the approach, including both halves of an S-bend.
 // At higher speeds even a broader turn will load the front tyres.
@@ -229,6 +229,9 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
 
  }
  else if(vM==3){
+   // ribbed wool cuff, then the sleeve: parted by a clean line, whatever the mesh does there
+   float rib=sin(atan(vL.y,vL.x)*30.);
+   a=mix(vec3(.0560,.0120,.0125)*(1.+.42*rib*(.3+.7*detail)),vec3(.0302,.0356,.0528),smoothstep(.0325,.0338,vL.z));
    float ridge=sin(vL.z*162.+vL.x*42.+uFlex.x*3.);
    a*=1.+.28*ridge*smoothstep(.006,.05,vL.z);
    float weave=sin((vL.x+vL.y)*1250.)*sin((vL.x-vL.y+vL.z)*1120.);
@@ -440,7 +443,7 @@ function cabinGlass(W,uniforms){
  pane(W.B0,W.T0,W.T1,W.B1);
  // Carry each leading edge under the A-pillar, including the upper
  // corner seen obliquely when the driver leans toward the window.
- for(const x of [-.545,1.085])pane([x,-.18,-1.045],[x,-.18,.36],[x,.23,.36],[x,.23,-.63]);
+ for(const x of [-.545,1.085])pane([x,-.18,-1.045],[x,-.18,.36],[x,.26,.36],[x,.26,-.5997]);
  const geo=new T.BufferGeometry();
  for(const [key,data,size] of [['position',points,3],['normal',normals,3],['uv',uv,2]])
   geo.setAttribute(key,new T.Float32BufferAttribute(data,size));
@@ -457,7 +460,7 @@ function cabinGlass(W,uniforms){
    void main(){
     // The sloping front corner travels with the pane under the A pillar.
     float drop=point.x<-.54&&abs((uInv*n).x)>.8?uWindow:0.;
-    float top=min(.23,(point.z+1.045)*.988-.18)-.415*drop;
+    float top=min(.26,(point.z+1.045)*.988-.18)-.415*drop;
     float lipY=top-point.y;
     if(drop>0.&&lipY<0.)discard;
     vec3 V=normalize(cameraPosition-vW);
@@ -468,68 +471,56 @@ function cabinGlass(W,uniforms){
     float grazing=pow(1.-sat(abs(dot(V,N))),4.);
     vec3 ray=reflect(-V,N);
     vec3 local=uInv*ray;
-    vec2 edge=min(st,1.-st)*vec2(1.55,.60);
-    float d=min(edge.x,edge.y);
-    float seal=1.-smoothstep(.012,.048,d);
-    float lip=1.-smoothstep(.001,.005,abs(d-.037));
-    float inner=1.-smoothstep(.001,.0035,abs(d-.045));
-    float band=smoothstep(.60,.98,st.y);
-    float shoulder=smoothstep(.26,.76,abs(local.x));
+    // how far this point is from the pillars, the roof and the dash, in metres along the glass
+    float v=(point.y+.225)/.46;
+    float dx=min(point.x-mix(-.5678,-.4204,v),mix(1.1073,.9658,v)-point.x)*.957;
+    float top_=(1.-v)*.786;
     float day=1.-.85*uNight;
-    vec3 cool=vec3(.38,.76,.90);
-    // Project the demister grille and dash lip onto the tilted windscreen.
-    vec3 dash=point+local*((point.y+.205)/max(-local.y,.15));
-    float z=dash.z+1.035-.062*pow(abs(dash.x-.25),2.);
-    float vent=(1.-smoothstep(.019,.028,abs(z)))*(1.-smoothstep(.25,.27,abs(dash.x-.24)));
-    float slots=.5+.5*cos(dash.x*245.);
-    float ledge=1.-smoothstep(.003,.012,abs(z-.05));
-    float front=(1.-side)*(1.-smoothstep(.25,.56,st.y));
-    float dashLight=front*(.13*ledge+.081*vent*slots+.042*exp(-abs(z-.056)*260.));
-    // Reflections of the opposite window and passing scenery, strongest
-    // at the sides. Two separated highlights trace the laminated surface.
+    float shoulder=smoothstep(.26,.76,abs(local.x));
+    // the world mirrored in the pane: nothing to speak of straight ahead, more at a slant and in the side windows
     vec3 outside=normalize(ray+vec3(0.,.86*(1.-side),0.));
-    vec3 sky=min(textureLod(uEnv,outside,.16*uMip).rgb,vec3(1.7));
-    float angle=.61*local.x+.32*st.y+.12*local.z;
-    float strip=abs(abs(angle)-.434);
-    float gleam=exp(-strip*27.)+.47*exp(-abs(strip-.034)*175.);
-    // A second, softer image at the outer air/glass interface. Keep it
-    // faint near the centre, where the sightline passes almost straight through.
+    vec3 sky=min(textureLod(uEnv,outside,.30*uMip).rgb,vec3(1.7));
     vec3 ghost=normalize(outside+.014*(N-outside*dot(N,outside)));
-    vec3 echo=min(textureLod(uEnv,ghost,.21*uMip).rgb,vec3(1.7));
-    float reflected=.021+.091*shoulder+.062*side+.28*grazing;
-    sky+=echo*vec3(.18,.32,.29)*(.36+shoulder);
-    float bevel=1.-smoothstep(.001,.009,abs(d-.052));
-    sky+=vec3(.05,.28,.22)*bevel*day;
-    vec3 ink=sky*reflected+cool*day*(.010+.074*band+.25*lip+.10*inner
-      +dashLight+gleam*(.025+.105*shoulder+.13*side));
-    // Hairline wiper marks catch low sun, strongest near the outer glass.
+    sky=mix(sky,min(textureLod(uEnv,ghost,.38*uMip).rgb,vec3(1.7)),.35);
+    sky=mix(vec3(dot(sky,vec3(.3,.5,.2))),sky,side);// ahead only a colourless breath of it
+    float reflected=.006+.012*shoulder*(1.-side)+.050*side+.26*grazing;
+    vec3 ink=sky*reflected;
+    // the top of the dash lies in the glass as a soft pale veil, brightest where it is nearest
+    float front=(1.-side)*(1.-smoothstep(.05,.62,v));
+    ink+=vec3(.55,.66,.74)*front*front*.020*day;
+    // low sun: hairline wiper marks and dust light up
     float radius=length(point.xy-vec2(.16,-.30));
     float scratch=pow(sat(.5+.5*sin(radius*729.)),10.)*vns(point.xy*93.);
     float light=pow(sat(dot(-V,uSunDir)),6.);
     vec3 bent=refract(-V,N*sign(dot(V,N)),.667);
     float flare=pow(sat(dot(bent,uSunDir)),16.);
     ink+=min(uSunCol,vec3(3.))*day*(.11*flare+.14*scratch*light*shoulder);
-    // Ceramic frit fades from a solid gasket to dots along the perimeter.
-    vec2 dots=fract(point.xy*vec2(129.,149.)+point.z*vec2(133.,0.))-.5;
-    float frit=(1.-side)*(1.-smoothstep(.014,.047,d))*(1.-smoothstep(.18,.40,length(dots)));
-    ink*=1.-.70*frit;
-    float opacity=.071+.14*grazing+.31*band+.40*seal+.035*shoulder+front*vent*.09;
-    // Dust is only conspicuous in backlight. The pattern follows the glass.
     vec2 film=vec2(point.x+side*point.z,point.y+.415*drop);
     float speck=smoothstep(.83,.98,vns(film*245.));
     ink+=min(uSunCol,vec3(2.))*speck*light*.17*day;
+    // a green shade across the head of the screen, then the black enamel edge that breaks up into dots
+    float shade=(1.-side)*smoothstep(.150,.030,top_);
+    ink+=vec3(.010,.034,.036)*shade*day;
+    float reach=min(dx-.046,top_-.034);float dots=smoothstep(.13,.055,top_);
+    vec2 cell=vec2(point.x,point.y*1.709)*vec2(170.,170.);cell.x+=.5*mod(floor(cell.y),2.);
+    float dotR=mix(.62,.05,sat(reach/.028));
+    float grain=length(fract(cell)-.5);
+    float soft=fwidth(cell.y)+.02;
+    float enamel=(1.-side)*max(1.-smoothstep(-.001,.0012,reach),dots*(1.-smoothstep(dotR-soft,dotR+soft,grain))*(1.-step(.028,reach)));
+    ink=mix(ink,vec3(.0035)+sky*.012,enamel);
+    float opacity=max(.030+.030*side+.14*grazing+.42*shade,enamel*.985);
     float edgeWidth=max(.0006,fwidth(lipY));
     float cut=smoothstep(.005,.03,drop)*(1.-smoothstep(.003,.003+edgeWidth,lipY));
     ink=mix(ink,vec3(.06,.24,.21)+sky*.26+day*.38*exp(-lipY*850.),cut);
-    oC=vec4(ink,mix(mix(min(.96,opacity+.085*bevel+.024*side),.94,.76*frit),.76,cut));
+    oC=vec4(ink,mix(min(.985,opacity),.76,cut));
    }`});
  const mesh=new T.Mesh(geo,mat);mesh.frustumCulled=false;mesh.renderOrder=20;
  return mesh;
 }
 export class Cabin{
  constructor(sh,pk,tex){this.h=pk.h;this.g=new T.Group();this.g.matrixAutoUpdate=false;this.g.matrixWorldAutoUpdate=false;this.g.visible=false;const H=pk.h;const v=x=>({value:x});const V3=a=>new T.Vector3(...a);
-  this.U={...sh,rimInv:v(new T.Matrix4()),radius:v(H.RR),uWindow:v(0),uCab:v(new T.Matrix4()),uInv:v(new T.Matrix3()),uEnv:v(null),uMip:v(1),uFace:v(tex.face),uMir:v(tex.mirror),uSunL:v(new T.Vector3()),uB0:v(V3(H.W.B0)),uB1:v(V3(H.W.B1)),uT0:v(V3(H.W.T0)),uT1:v(V3(H.W.T1)),uRoad:v(new T.Vector3()),uPaint:v(new T.Vector3(.8,.8,.8)),uK:v(new T.Vector4(1,1,0,0)),uTrk:v(new T.Vector4()),uTrk2:v(new T.Vector4(1,0,0,0)),uTrim:v(tex.trim||null),uPat:v([new T.Vector3(.5,.5,.5),new T.Vector3(.5,.5,.5)]),uStitch:v(new T.Vector3(.5,.05,.03)),uGlow:v(new T.Vector3(1,.6,.25)),uHoodC:v(0),uAux:v(0)};
-  this.g.add(cabinGlass(H.W,this.U));
+  this.U={...sh,rimInv:v(new T.Matrix4()),radius:v(H.RR),uWindow:v(0),uCab:v(new T.Matrix4()),uInv:v(new T.Matrix3()),uEnv:v(null),uMip:v(1),uFace:v(tex.face),uMir:v(tex.mirror),uSunL:v(new T.Vector3()),uB0:v(V3(WIN.B0)),uB1:v(V3(WIN.B1)),uT0:v(V3(WIN.T0)),uT1:v(V3(WIN.T1)),uRoad:v(new T.Vector3()),uPaint:v(new T.Vector3(.8,.8,.8)),uK:v(new T.Vector4(1,1,0,0)),uTrk:v(new T.Vector4()),uTrk2:v(new T.Vector4(1,0,0,0)),uTrim:v(tex.trim||null),uPat:v([new T.Vector3(.5,.5,.5),new T.Vector3(.5,.5,.5)]),uStitch:v(new T.Vector3(.5,.05,.03)),uGlow:v(new T.Vector3(1,.6,.25)),uHoodC:v(0),uAux:v(0)};
+  this.g.add(cabinGlass(WIN,this.U));
   const geo={};const mk=(k)=>{const p=H.parts[k]||{sc:1,us:1};let g=geo[k];if(!g&&!H.parts[k])g=geo[k]=new T.BufferGeometry();if(!g){g=geo[k]=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pk.get(p.p),4));g.setAttribute('aN',new T.BufferAttribute(pk.get(p.n),4,true));g.setAttribute('aU',new T.BufferAttribute(pk.get(p.u),2));g.setAttribute('aC',new T.BufferAttribute(pk.get(p.c),4,true));if(p.p2){g.setAttribute('aP2',new T.BufferAttribute(pk.get(p.p2),4));g.setAttribute('aN2',new T.BufferAttribute(pk.get(p.n2),4,true));}if(p.p3){g.setAttribute('aP3',new T.BufferAttribute(pk.get(p.p3),4));g.setAttribute('aN3',new T.BufferAttribute(pk.get(p.n3),4,true));}g.setIndex(new T.BufferAttribute(pk.get(p.i),1));}
    const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,uniforms:{...this.U,uFlex:v(new T.Vector3()),sc:v(p.sc),us:v(p.us),mk:v(p.p2?1:0),m2:v(new T.Vector2()),fingers:v(new T.Vector4(0,0,0,0)),thumb:v(0),releaseGrip:v(0),relaxed:v(0),wrist:v(new T.Vector3())}});const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;q.renderOrder=-5;this.g.add(q);return q;};
   this.p={};for(const k of['shell','face','mir','dm','bonnet','wiper','wheel','horn','lever','charm'])this.p[k]=mk(k);this.p.handR=mk('hand');this.p.handL=mk('hand');this.p.slR=mk('sleeve');this.p.slL=mk('sleeve');
@@ -696,23 +687,24 @@ export class Cabin{
    const dz=ek.clone().sub(k0).normalize();dz.y+=.06;dz.normalize();const uy=V(.06,1,0);uy.addScaledVector(dz,-uy.dot(dz)).normalize();const k=new T.Matrix4().makeBasis(uy,dz.clone().cross(uy),dz);k.premultiply(lr);k.setPosition(kp);
    const pr=V(),qr=new T.Quaternion(),ss=V(),pk=V(),qk=new T.Quaternion();r.decompose(pr,qr,ss);k.decompose(pk,qk,ss);const e_=r.elements,f_=k.elements;const X=(e,x,z)=>V(e[0]*x+e[8]*z,e[1]*x+e[9]*z,e[2]*x+e[10]*z);
    // way points: rim, clear of the rim, above the knob, knob
-   const a1=pr.clone().add(X(e_,.085,.030)),a2=pk.clone().add(X(f_,.075,.030));const u=rc,w1=sm(0,.30,u),w2=sm(.22,.78,u),w3=sm(.72,1,u);const P=pr.clone().lerp(a1,w1);P.lerp(a2,w2);P.lerp(pk,w3);P.y+=.052*w1*(1-w3)+.030*Math.sin(Math.PI*w2)*(1-w3);
+   const a1=pr.clone().add(X(e_,.050,.052)),a2=pk.clone().add(X(f_,.052,.022));const u=rc,w1=sm(0,.34,u),w2=sm(.18,.80,u),w3=sm(.70,1,u);const P=pr.clone().lerp(a1,w1);P.lerp(a2,w2);P.lerp(pk,w3);P.y+=.008*Math.sin(Math.PI*w2);/* straight down to the lever on the driver's side of the wheel, never up over the dash */
    // Follow the knob with the heel of the hand through neutral and the detent.
    qk.multiply(new T.Quaternion().setFromEuler(new T.Euler(.09*o.a,-.08*o.b,.08*o.a)));
-   qr.slerp(qk,sm(.15,.75,u));const m=new T.Matrix4().compose(P,qr,V(1,1,1));this.set(p.handR,m);const x2=sm(.38,.94,u),y2=sm(.05,.37,u)*(1-sm(.66,.98,u));p.handR.material.uniforms.m2.value.set(x2,y2);const wl=[0,1,2].map(i=>mix(mix(this.rimWrist[i],this.shiftWrist[i],x2),this.shiftWrist[i],y2));p.handR.material.uniforms.wrist.value.fromArray(wl);arm(p.slR,m,wl,[mix(El.r[0],ek.x,rc),mix(El.r[1],ek.y,rc)+.085*Math.sin(Math.PI*Math.pow(rc,.6)),mix(El.r[2],ek.z,rc)],{i:2,s:1});}
+   qr.slerp(qk,sm(.15,.75,u));const m=new T.Matrix4().compose(P,qr,V(1,1,1));this.set(p.handR,m);const x2=sm(.38,.94,u),y2=sm(.05,.37,u)*(1-sm(.66,.98,u));p.handR.material.uniforms.m2.value.set(x2,y2);const wl=[0,1,2].map(i=>mix(mix(this.rimWrist[i],this.shiftWrist[i],x2),this.shiftWrist[i],y2));p.handR.material.uniforms.wrist.value.fromArray(wl);arm(p.slR,m,wl,[mix(El.r[0],ek.x,rc),mix(El.r[1],ek.y,rc)+.022*Math.sin(Math.PI*Math.pow(rc,.6)),mix(El.r[2],ek.z,rc)],{i:2,s:1});}
   {
    const l=grip(left,El.l,-1),u=p.handL.material.uniforms;
    if(rest>0){
-    // Left palm beside the cheek, elbow on the driver's window sill.
-    const palm=new T.Vector3(-.206,-.057,-.142);
-    const sill=new T.Vector3(-.508,-.147,-.222);
+    // Forearm along the driver's window sill, the hand lying on the top of the door below the mirror.
+    const palm=new T.Vector3(-.492,-.131,-.520);
+    const sill=new T.Vector3(-.545,-.118,-.170);
     const z=sill.clone().sub(palm).normalize();
-    const x=new T.Vector3(0,1,0).cross(z).normalize(),y=z.clone().cross(x);
+    const x=new T.Vector3(-.18,1,0);x.addScaledVector(z,-x.dot(z)).normalize();
+    const y=z.clone().cross(x);
     const rot=new T.Quaternion().setFromRotationMatrix(l);
-    rot.slerp(new T.Quaternion().setFromRotationMatrix(A.makeBasis(x,y,z)),sm(.06,.96,rest));
+    rot.slerp(new T.Quaternion().setFromRotationMatrix(A.makeBasis(x,y,z)),sm(.10,.92,rest));
     const pos=new T.Vector3().setFromMatrixPosition(l).lerp(palm,rest);
     const arc=Math.sin(Math.PI*rest);
-    pos.x-=.096*arc;pos.y+=.032*arc;
+    pos.y+=.040*arc;pos.z+=.062*arc;
     l.makeRotationFromQuaternion(rot).setPosition(pos);
     El.l=El.l.map((v,i)=>mix(v,sill.getComponent(i),rest));
     u.releaseGrip.value=sm(0,.24,rest);

@@ -3,6 +3,8 @@ import {readFile} from 'node:fs/promises'
 import {fetchBuf,parsePack} from '../js/pack.js'
 import {CARS} from '../js/cars.js'
 import {Cabin} from '../js/cabin.js'
+import {WIN} from '../js/cabins.js'
+import {EYE} from '../js/cam.js'
 
 // Every car has an inside of its own, and nothing in it stands where the wheel, the knob or the driver's eyes are.
 const root=new URL('../',import.meta.url)
@@ -39,6 +41,17 @@ for(const id in CARS){
  cab.tune({weight:0,engine:0});assert(cab.p.soft.visible&&!cab.p.race.visible&&!cab.p.cage.visible&&!cab.p.aux.visible)
  cab.tune({weight:2,engine:1});assert(!cab.p.soft.visible&&cab.p.race.visible&&cab.p.cage.visible&&cab.p.aux.visible)
  cab.pose({dt:1/60,steer:.4,car:{beta:0},reach:0,a:0,b:0,ax:2,ay:-3})
+}
+// Through the windscreen the driver sees his own car: part of the body's mesh, closed off below by the panel at the foot of the glass
+const bodies=parsePack(await fetchBuf('data/cars.png'))
+for(const id in CARS){
+ const c=bodies.h.cars[id],l=c.body[0],n=bodies.get(c.nose),v=bodies.get(l.p);let ahead=0,top=-9
+ assert(n.length%3===0&&n.length>900&&n.length<l.t*3/4,id+': bonnet from the seat')
+ for(const i of n){assert(i<v.length/4);ahead=Math.max(ahead,v[i*4]*l.sc);top=Math.max(top,v[i*4+1]*l.sc)}
+ assert(ahead>1.7&&top<EYE[id][1]-.1,id+': the bonnet ends at the bumper and stays below the eyes')
+ const h=parsePack(await fetchBuf(`data/cab/${id}.png`)),p=h.h.parts.bonnet,q=h.get(p.p);let near=-9,far=9
+ for(let i=0;i<q.length;i+=4){near=Math.max(near,q[i+2]*p.sc);far=Math.min(far,q[i+2]*p.sc)}
+ assert(near>WIN.B0[2]+.02&&far<-1.22,id+': a gap between the dash and the bonnet')
 }
 assert.equal(looks.size,Object.keys(CARS).length,'two cars share a set of dials')
 console.log('Own cabin, clear wheel and lever, tuned trim passed',Object.keys(CARS).join(' '))

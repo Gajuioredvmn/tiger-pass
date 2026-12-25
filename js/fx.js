@@ -21,7 +21,7 @@ export class FX{
    void main(){float t=(uT-aT.x)/aT.y;if(t<0.||t>=1.){gl_Position=vec4(0,0,2,1);return;}float a=t*aT.y;float dr=(1.-exp(-a*2.6))/2.6;vec3 c=aP.xyz+aV.xyz*dr+vec3(.35*sin(aT.w*9.+a*.8),.55,.35*cos(aT.w*7.+a*.7))*a*(.6+.6*t);float sz=aP.w*(1.+aV.w*(1.-exp(-a*1.9)));float ro=aT.w*6.28+a*(fract(aT.w*7.)-.5)*1.5;float cs=cos(ro),sn=sin(ro);
    vec3 X=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),Y=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);vec2 p=position*mat2(cs,-sn,sn,cs);vX=X*cs+Y*sn;vY=-X*sn+Y*cs;vec3 w=c+(X*p.x+Y*p.y)*sz;w.y=max(w.y,aT.z+.02);vQ=position;float q=floor(fract(aT.w*13.)*4.);vU=(position*.5+.5+vec2(mod(q,2.),floor(q*.5)))*.5;vC=aC;vK=smoothstep(0.,.06,t)*pow(1.-t,1.6)*smoothstep(.25,1.4,distance(c,cameraPosition))*smoothstep(-.1,.45,w.y-aT.z);place(w);}`,
    fragmentShader:FCOM+`uniform sampler2D uSm;uniform float uSmokeK;in vec2 vU,vQ;in vec4 vC;in float vK;flat in vec3 vX,vY;void main(){vec3 s=texture(uSm,vU).rgb;float al=vC.a>1.?s.b*vK*(vC.a-1.)*smoothstep(.9,3.4,vZ):s.b*vK*vC.a*uSmokeK*smoothstep(1.2,11.,vZ)*(.55+.45*smoothstep(8.,40.,vZ));if(al<.004)discard;vec3 V=normalize(cameraPosition-vW);vec2 n=s.xy*2.-1.;vec3 N=normalize(vX*n.x+vY*n.y+V*.75);float w=dot(N,uSunDir)*.5+.5;float fw=pow(max(dot(-V,uSunDir),0.),6.);vec3 a=vC.rgb;vec3 c=a*(shI(N)*1.05+uSunCol*(w*w*.30+fw*.55)*.8);
-    for(int i=0;i<2;i++){if(uHC[i].w>0.){vec4 q=uHM[i]*vec4(vW,1.);if(q.w>.3){vec2 u=q.xy/q.w;if(abs(u.x)<1.&&abs(u.y)<1.){float d2=dot(uHP[i].xyz-vW,uHP[i].xyz-vW);c+=a*uHC[i].rgb*uHC[i].w*texture(uCookie,u*.5+.5).r/(d2+30.)*(.10+.5*pow(max(dot(-V,normalize(vW-uHP[i].xyz)),0.),3.));}}}
+    for(int i=0;i<2;i++){if(uHC[i].w>0.){vec4 q=uHM[i]*vec4(vW,1.);if(q.w>.3){vec2 u=q.xy/q.w;if(abs(u.x)<1.&&abs(u.y)<1.){float d2=dot(uHP[i].xyz-vW,uHP[i].xyz-vW);/* spray right at the lamp must not blind the driver behind it */c+=a*uHC[i].rgb*uHC[i].w*texture(uCookie,u*.5+.5).r*smoothstep(1.5,42.,d2)/(d2+30.)*(.10+.5*pow(max(dot(-V,normalize(vW-uHP[i].xyz)),0.),3.));}}}
      float k=uTailK[i];if(k>0.){vec3 L=uTailP[i].xyz-vW;c+=a*vec3(1.,.05,.03)*min(k,3.)*.22/(dot(L,L)+1.6);}}
     c=fogC(c,vW);oC=vec4(min(max(c,0.),vec3(30.))*al,al);}`}));sm.blendSrc=T.OneFactor;sm.blendDst=T.OneMinusSrcAlphaFactor;this.smokeM=add(this.smoke.g,sm,46);
   // ---- sparks -----
@@ -65,7 +65,7 @@ export class FX{
     const basin=Math.sin(.41*along+.84*across)+.61*Math.sin(.173*along-1.74*across);
     const pool=Math.max(0,Math.min(1,(basin-1.12)/.33));
     cv.water=Math.max(cv.water,pool);
-    this.acc[id]+=dt*load*((k>1?39:16)+pool*56);
+    this.acc[id]+=dt*load*((k>1?39:o.seat?0:16)+pool*(o.seat?14:56));// from the seat his own front wheels throw their water past the doors, not over the bonnet
     while(this.acc[id]>=1){
      this.acc[id]--;
      this.puff(x,y+.08,z,c.vx*.27+wind-sn*wz*(1.+pool*6),.42+rnd()*load*(1+pool*3),c.vz*.27+cs*wz*(1.+pool*6),
@@ -105,11 +105,13 @@ export class FX{
 
 // Both arms share one mesh. Local x runs along the blade, z is height
 // above the glass. The lip flexes independently of the metal bridge.
+/** where the arms are pivoted on the glass (metres across and up from its foot), how far apart, and how far up they swing: just short of the pillar */
+export const WIPE={x:-.405,gap:.705,y:-.004,up:1.55};
 export function wiperMotion(t){
  const phase=t*.79%1,theta=phase*Math.PI*2;
  const turn=phase%.5,velocity=Math.sin(theta);
  const chatter=.004*Math.sin(turn*108)*Math.exp(-turn*29);
- return [.055+.95*(1-Math.cos(theta)),Math.tanh(velocity*8),chatter];
+ return [.055+(WIPE.up-.055)/2*(1-Math.cos(theta)),Math.tanh(velocity*8),chatter];
 }
 export function makeWipers(){
  const points=[],normals=[],parts=[];
@@ -157,9 +159,9 @@ export function makeWipers(){
     mat2 spin=mat2(cos(a),sin(a),-sin(a),cos(a));
     vec3 p=position;
     if(part.y>1.5)p.y-=motion.y*(.01-p.z)*.56;
-    vec2 glass=spin*p.xy+vec2(-.264+.644*float(gl_InstanceID),-.022);
+    vec2 glass=spin*p.xy+vec2(${WIPE.x}+${WIPE.gap}*float(gl_InstanceID),${WIPE.y});
     mat3 slope=mat3(1.,0.,0.,0.,.5855,.8107,0.,.8107,-.5855);
-    vec3 q=vec3(0.,-.185,-1.04)+slope*vec3(glass,p.z);
+    vec3 q=vec3(0.,-.225,-1.0954)+slope*vec3(glass,p.z);
     vec4 v=viewMatrix*cab*vec4(q,1.);
     N=slope*vec3(spin*normal.xy,normal.z);metal=part.x;depth=-v.z;
     gl_Position=projectionMatrix*v;
