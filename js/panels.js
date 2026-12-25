@@ -163,11 +163,8 @@ export class Panels{
  half(min){const[b,h]=this.beat(0);let t=b%h;while(t<min)t+=h;return[t,h];}
  // ---- places -----------------------------------------------------------------------------------------------------------------
  proj(P){const c=this.v.cam,v=this._pv||(this._pv=new T.Vector4());v.set(P.x,P.y,P.z,1).applyMatrix4(c.matrixWorldInverse).applyMatrix4(c.projectionMatrix);return v.w>.02?[v.x/v.w*.5+.5,.5-v.y/v.w*.5]:null;}
- cab(q){const e=this.v.cabin.U.uCab.value.elements;return this.proj({x:e[0]*q[0]+e[4]*q[1]+e[8]*q[2]+e[12],y:e[1]*q[0]+e[5]*q[1]+e[9]*q[2]+e[13],z:e[2]*q[0]+e[6]*q[1]+e[10]*q[2]+e[14]});}
  car(c,x,y,z){return this.proj(local(c,x,y,z));}
  cx(p){return[(p[0]+p[2]+p[4]+p[6])/4,(p[1]+p[3]+p[5]+p[7])/4];}
- /** the four corners of the mirror glass on screen: the rival's eyes look out of it */
- glass(){const w=this.v.cabin&&this.v.cabin.pane;if(w){const P=w.map(q=>this.cab(q));return P.every(q=>q&&q[0]>-.05&&q[0]<1.05)?P.flat():null;}const m=this._gm||(this._gm=[[-.110,.0245],[.110,.0245],[.110,-.0245],[-.110,-.0245]].map(([x,y])=>new T.Vector3(x,y,.002).applyEuler(new T.Euler(7*Math.PI/180,-19*Math.PI/180,0,'YXZ')).add(new T.Vector3(.300,.128,-.560))));const P=m.map(q=>this.cab([q.x,q.y,q.z]));return P.every(q=>q&&q[0]>-.05&&q[0]<1.05)?P.flat():null;}
  // Reserve the centre for the real gauges, and the bottom for speed and pedals.
  // The short inward edges keep the panel clear of the wheel even on entry.
  nook(g,part){
@@ -259,8 +256,8 @@ export class Panels{
  quit(){const H=this.heel;if(H&&H.auto&&!H.neu)this.cool=.6;if(H&&H.c){const c=H.c;c.wait=0;if(c.hs){if(c.hs.auto){c.hs.go=1;c.heel&&c.heel(false);}else c.hs.go=1;}}this.heel=null;this.pend=null;this.q.length=0;this.drop();this.busy=false;}
  /** the present rival's own eyes: calm above, rattled below (view.js, faceOf) */
  face(t,id){if(this.eyeR&&this.eyeR!==t)this.eyeR.dispose();this.eyeR=t;this.eyeId=id;}
- /** eyes: a narrow strip where the gap reading is, or, once he is behind you, in your mirror */
- eyes(g,row,sec,mirror){if(this.busy)return;this.drop();const G=mirror&&g.cam.mode==='cockpit'?this.glass():null;const p=this.add({kind:'eyes',row,poly:G||[.372,.016,.632,.010,.628,.128,.376,.134]});if(!p)return;p.thin=1;this.top=G?0:1;const[t]=this.beat(sec);this.at(t,()=>this.drop());}
+ /** eyes: a narrow strip at the top, where the gap reading is. Never on the mirror: that shows the road behind and the car on it, and nothing else */
+ eyes(g,row,sec){if(this.busy)return;this.drop();const p=this.add({kind:'eyes',row,poly:[.372,.016,.632,.010,.628,.128,.376,.134]});if(!p)return;p.thin=1;this.top=1;const[t]=this.beat(sec);this.at(t,()=>this.drop());}
  // Each cut keeps the preceding tile as a held drawing. New panels
  // enter from the bleed and peel away in reverse order.
  spread(g,action,e={}){
@@ -341,7 +338,8 @@ export class Panels{
     tyre.end=.39;
     put({kind:'steer',live:.42},cut,0,.14,.40,s);
    }else put(front,s>0?right:left,0,.14,0,s);
-   if(!shift&&this.on===2)put(eye,[.174,.012,.408,.012,.388,.134,.155,.16],0,-.20,slide?.66:.1,-1);
+   // From the seat the speed stands beside it: the strip ends before the digits.
+   if(!shift&&this.on===2)put(eye,g.cam.mode==='cockpit'?[.176,.012,.336,.012,.322,.118,.158,.140]:[.174,.012,.408,.012,.388,.134,.155,.16],0,-.20,slide?.66:.1,-1);
   }
   if(slide||pass)this.actionWord(g,action,film);
   else if(finish)this.word('win',.68,.72,.32,-.095,{delay:.31,life:life-.24});
@@ -367,7 +365,7 @@ export class Panels{
   }
   if(e.t==='pass'||e.t==='passed'){
    this.actionWord(g,e.t);
-   if(!this.seq.length)this.eyes(g,e.t==='pass'?2:1,.85,e.t==='pass');
+   if(!this.seq.length)this.eyes(g,e.t==='pass'?2:1,.85);
    return;
   }
   if(e.t==='crack'){this.eyes(g,2,.8);return;}if(e.w)return;
@@ -392,8 +390,6 @@ export class Panels{
    this.sq_=4;
    if(!this.spread(g,'slide'))this.actionWord(g,'slide');
   }
-  // he is right on your bumper: his eyes are in the mirror for a moment
-  {const r=g.src[1],gap=c.s-r.s;this.nr=gap>2.5&&gap<9?(this.nr||0)+dt:0;this.mrT=Math.max(0,(this.mrT||0)-dt);if(this.nr>1.4&&this.mrT<=0&&g.cam.mode==='cockpit'&&!this.busy&&!this.seq.length&&this.glass()){this.mrT=22;this.eyes(g,1,.7,1);}}
   if(this.pend){const P=this.pend;P.t+=dt;if(!c.hs)this.pend=null;else if(P.t>.11){this.pend=null;c.hs.go=0;c.hs.tb=0;this.hold(g,P,P.full);}}
   const H=this.heel;if(!H)return;H.t+=dt;if(H.go)H.gt=(H.gt||0)+dt;
   if(H.ph===0){if(H.hold&&!c.hs&&H.t>.12&&!(c.shT>0))this.release(g,{q:1});

@@ -532,11 +532,6 @@ function cabinGlass(W,uniforms){
  const mesh=new T.Mesh(geo,mat);mesh.frustumCulled=false;mesh.renderOrder=20;
  return mesh;
 }
-/** the four corners of this car's mirror glass, in the cabin: top left, top right, bottom right, bottom left. Taken from the glass itself, whatever its shape */
-export function pane(k){const d=k.h.parts.mir;if(!d)return null;const p=k.pk.get(d.p),u=k.pk.get(d.u),n=p.length/4,m=[0,0,0,0,0,0,0,0,0];let u0=1e9,u1=-1e9,v0=1e9,v1=-1e9;const B=[[0,0,0],[0,0,0],[0,0,0]];
- for(let i=0;i<n;i++){const a=u[i*2]*d.us,b=u[i*2+1]*d.us,q=[1,a,b];u0=Math.min(u0,a);u1=Math.max(u1,a);v0=Math.min(v0,b);v1=Math.max(v1,b);for(let r=0;r<3;r++){for(let c=0;c<3;c++)m[r*3+c]+=q[r]*q[c];for(let c=0;c<3;c++)B[r][c]+=q[r]*p[i*4+c]*d.sc;}}
- const M=new T.Matrix3().set(...m).invert().elements,X=[0,1,2].map(r=>[0,1,2].map(c=>M[r]*B[0][c]+M[r+3]*B[1][c]+M[r+6]*B[2][c]));const P=[[u0,v0],[u1,v0],[u1,v1],[u0,v1]].map(([a,b])=>X[0].map((x,c)=>x+X[1][c]*a+X[2][c]*b));
- const y=P.reduce((a,q)=>a+q[1],0)/4,t=P.filter(q=>q[1]>y).sort((a,b)=>a[0]-b[0]),b=P.filter(q=>q[1]<=y).sort((a,b)=>a[0]-b[0]);return t.length===2&&b.length===2?[t[0],t[1],b[1],b[0]]:null;}
 export class Cabin{
  constructor(sh,pk,tex){this.h=pk.h;this.g=new T.Group();this.g.matrixAutoUpdate=false;this.g.matrixWorldAutoUpdate=false;this.g.visible=false;const H=pk.h;const v=x=>({value:x});const V3=a=>new T.Vector3(...a);
   this.U={...sh,rimInv:v(new T.Matrix4()),radius:v(H.RR),uWindow:v(0),uCab:v(new T.Matrix4()),uInv:v(new T.Matrix3()),uEnv:v(null),uMip:v(1),uFace:v(tex.face),uMir:v(tex.mirror),uSunL:v(new T.Vector3()),uB0:v(V3(WIN.B0)),uB1:v(V3(WIN.B1)),uT0:v(V3(WIN.T0)),uT1:v(V3(WIN.T1)),uRoad:v(new T.Vector3()),uPaint:v(new T.Vector3(.8,.8,.8)),uK:v(new T.Vector4(1,1,0,0)),uTrk:v(new T.Vector4()),uTrk2:v(new T.Vector4(1,0,0,0)),uTrim:v(tex.trim||null),uPat:v([new T.Vector3(.5,.5,.5),new T.Vector3(.5,.5,.5)]),uStitch:v(new T.Vector3(.5,.05,.03)),uGlow:v(new T.Vector3(1,.6,.25)),uHoodC:v(0),uAux:v(0)};
@@ -559,7 +554,7 @@ export class Cabin{
   for(const n of['shell','face','mir','dm','bonnet','wiper','wheel','horn','charm','fig','soft','race','cage','aux']){let q=p[n];const d=H.parts[n];if(!d){if(q)q.visible=false;continue;}if(!q){q=p[n]=new T.Mesh(new T.BufferGeometry(),p.shell.material.clone());q.material.uniforms={...p.shell.material.uniforms,sc:{value:1},us:{value:1}};q.frustumCulled=false;q.matrixAutoUpdate=q.matrixWorldAutoUpdate=false;q.renderOrder=-5;q.layers.mask=p.shell.layers.mask;this.g.add(q);}
    const g=new T.BufferGeometry(),b=(a,n,z)=>new T.BufferAttribute(k.pk.get(a),n,z);g.setAttribute('position',b(d.p,4));g.setAttribute('aN',b(d.n,4,true));g.setAttribute('aU',b(d.u,2));g.setAttribute('aC',b(d.c,4,true));g.setIndex(b(d.i,1));if(q.geometry)q.geometry.dispose();q.geometry=g;q.visible=true;q.material.uniforms.sc.value=d.sc;q.material.uniforms.us.value=d.us;q.userData.k=0;}
   this.h={...this.h,mc:H.mc};U.uFace.value=k.face;for(const q of Object.values(p))if(q.material&&q.material.uniforms.uFace&&q!==p.lever)q.material.uniforms.uFace.value=k.face;
-  U.uPat.value[0].fromArray(y.pat?.[0]||[.5,.5,.5]);U.uPat.value[1].fromArray(y.pat?.[1]||[.5,.5,.5]);U.uStitch.value.fromArray(y.stitch||[.5,.05,.03]);U.uGlow.value.fromArray(y.glow||[1,.6,.25]);if(y.lever)paintShifter(p.lever,y.lever);this.live.dress(k);this.tune(this.tn);this.pane=pane(k);}
+  U.uPat.value[0].fromArray(y.pat?.[0]||[.5,.5,.5]);U.uPat.value[1].fromArray(y.pat?.[1]||[.5,.5,.5]);U.uStitch.value.fromArray(y.stitch||[.5,.05,.03]);U.uGlow.value.fromArray(y.glow||[1,.6,.25]);if(y.lever)paintShifter(p.lever,y.lever);this.live.dress(k);this.tune(this.tn);}
  /** what the garage did to the car shows in here too */
  tune(t){this.tn=t;const p=this.p,w=t?.weight||0;if(p.soft)p.soft.visible=!!this.kit?.h.parts.soft&&w<2;if(p.race)p.race.visible=!!this.kit?.h.parts.race&&w>=2;if(p.cage)p.cage.visible=!!this.kit?.h.parts.cage&&w>=1;this.U.uHoodC.value=w>=2?1:0;this.U.uAux.value=(t?.engine||0)>0?1:0;if(p.aux)p.aux.visible=!!this.kit?.h.parts.aux&&(t?.engine||0)>0;}
  /** o: steer (road wheel angle x ratio), a,b lever, reach 0..1 right hand on the lever, ax, ay, dt */

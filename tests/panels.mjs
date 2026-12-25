@@ -78,6 +78,25 @@ for(const room of [[.245,.742],[.03,.97]]){
 }
 console.log('Cockpit grip, pedal placement and impact lettering OK')
 
+// The mirror (y .20 to .29 on every screen shape) shows the road behind and the car on it. No drawing goes over it, least of all with him on your bumper.
+{
+ Object.assign(g,{state:'race',cam:{mode:'cockpit'}})
+ Object.assign(g.src[0],{s:100,brk:0,thr:1,ay:0,beta:0,driftT:0})
+ for(const behind of [3,5,8]){
+  panels.clear()
+  g.src[1].s=100-behind
+  for(let i=0;i<360;i++){panels.step(1/60,g);assert.equal(panels.seq.length,0,'a drawing appeared with him '+behind+' m behind')}
+ }
+ for(const t of ['pass','passed','crack']){
+  panels.clear()
+  panels.ev({t,w:t==='crack'?1:0},g)
+  const p=panels.seq.find(q=>q.kind==='eyes')
+  assert(p&&Math.max(...p.poly.filter((_,i)=>i%2))<.19,t+' covers the mirror')
+ }
+ panels.clear()
+}
+console.log('The mirror is left to the road behind')
+
 // The in-car instruments occupy the middle of the lower half. Check the
 // outer edges at full size, including the initial scale overshoot.
 for(const aspect of [1.55,16/9,2.16,2.4])for(const room of [[.245,.742],[.245,.822],[.03,.97]]){

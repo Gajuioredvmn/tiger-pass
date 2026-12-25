@@ -109,7 +109,7 @@ function present(dt){const R=g.race,p=R.p;ui.hud(R,dt,{grid:g.state==='grid',t:g
  if(p.lamp>1&&lamp_<2){snd.play('clink',{v:.13,r:1.55});buzz(12);}lamp_=p.lamp;
  // the needle is in the window: a small ring and a pulse in the hand
  {const h=p.hs,w=!!(h&&h.go&&!h.auto&&h.tg&&Math.abs(p.rpm/h.tg-1)<.05);if(w&&!hot_){snd.play('clink',{v:.09,r:2.1});buzz(14);}hot_=w;}
- const c=g.v.cam,r=R.r;const v=g.v.sv.set(r.x,r.y+1.05,r.z,1).applyMatrix4(c.matrixWorldInverse).applyMatrix4(c.projectionMatrix);let x=ui.W*.5,y=ui.H*.40;if(v.w>0&&Math.abs(v.x/v.w)<.95){x=(v.x/v.w*.5+.5)*ui.W;y=(.5-v.y/v.w*.5)*ui.H;}ui.sayAt(dt,x,y,ui.W,ui.H);}
+ const c=g.v.cam,r=R.r;const v=g.v.sv.set(r.x,r.y+1.05,r.z,1).applyMatrix4(c.matrixWorldInverse).applyMatrix4(c.projectionMatrix);let x=ui.W*.5,y=ui.H*.40;if(v.w>0&&Math.abs(v.x/v.w)<.95){x=(v.x/v.w*.5+.5)*ui.W;y=(.5-v.y/v.w*.5)*ui.H;}ui.sayAt(dt,x,y,ui.W,ui.H,g.cam.mode==='cockpit');}
 const box=new Box();window.G_BUSY=()=>!!g.duel||['grid','race','finish','coast'].includes(g.state);let last=0,odd=0,errs=0,hot_=false,need_=false,rum_=0,lamp_=0;const cvx={x:0,z:0,px:0,pz:0};
 function frame(t){requestAnimationFrame(frame);if(!running)return;const ms=t-last;last=t;if(paused||document.hidden)return;if(sel.cover){inp.poll(.03,0);inp.take();return;}const st=g.state;const calm=st==='title'&&!sel.on||st==='garage'&&!shop.busy||st==='result';if(calm&&coarse){odd^=1;if(odd)return void(last=t-ms);}
  const dt=cl(ms/1000,.001,.05);try{tick(dt);}catch(e){if(errs++<3)console.error(e);}if(st==='race')box.push(dt,g.race.p,inp,ms,AR.show);if(!calm&&st!=='garage'){const p=g.race.p;g.v.adapt(ms,p.kd>.2||p.brk>.05||p.wallT>0);}}
