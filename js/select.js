@@ -1,14 +1,11 @@
 // The three screens before a race work like a gearbox: 1 the road, 2 the car, 3 the rival, 4 go. R leads back to the title.
 import * as T from '../lib/three.module.min.js';
-import {TRACKS} from './tracks.js';import {MAPS} from './maps.js';import {CARS,TUNE_DEF,buildSpec,stats} from './cars.js';
+import {TRACKS} from './tracks.js';import {MAPS} from './maps.js';import {CARS,TUNE_DEF,buildSpec,stats,SAY} from './cars.js';import {benchSoon,bars} from './bench.js';
 import {RIVALS,TODN,MODEN} from './story.js';import {fmt} from './ui.js';import {Radio,shut} from './radio.js';
 const H=s=>{const t=document.createElement('template');t.innerHTML=s.trim();return t.content.firstElementChild;};
 const cl=(v,a,b)=>v<a?a:v>b?b:v,py0=h=>h*.285;
 const PG=['road','car','rival'],LAB=['選路','選車','選對手','上路'];
 const PLATE={tsubame:'TI-1620',kitsune:'IG-2005',okami:'ER-2634',shihu:'OH-1616',mikado:'OW-1300',rusa:'IR-2020'};
-// how a car feels, 1 to 10: pull, corners, brakes, slides
-const FEEL={tsubame:[4.5,8.6,8.8,8.0],kitsune:[7.6,7.2,7.0,9.2],okami:[9.0,6.6,6.2,5.0],shihu:[4.9,9.0,8.6,5.4],mikado:[7.9,8.5,7.2,8.4],rusa:[8.5,7.5,6.9,6.4]};
-const SAY={tsubame:'直線最慢，下坡誰都追不到',kitsune:'渦輪一醒，車尾就橫過來',okami:'四輪咬住地，出彎像被人推',shihu:'轉到九千才過癮，車頭一指就進彎',mikado:'轉子越轉越順，連續彎跳著過',rusa:'泥巴路出身，出彎放心踩到底'};
 const INK={tsubame:['#5fb4ff','#0b3fd0'],kitsune:['#ffd36b','#e07a00'],okami:['#3a3d46','#08090c'],shihu:['#ffe0a0','#dc922c'],mikado:['#4654e6','#120e46'],rusa:['#dc9650','#5a2e13']};
 // three ways to drive: what the car does for you
 const HELP={easy:'自排・幫你轉',normal:'自排・自己轉',expert:'手排・全自己'};
@@ -158,8 +155,8 @@ export class Select{
  blink(){const g=this.g,run=this.bk=(this.bk||0)+1;g.fadeK=0;const see=()=>{if(run!==this.bk)return;const f=this.ins&&g.v.fit();if(f){f.then(()=>setTimeout(see,0));return;}g.v.cut=true;g.post.fade=0;g.fadeK=1;};setTimeout(see,60);}
  card(){const S=this.S,c=CARS[S.car],t={...TUNE_DEF,...(S.tune[S.car]||{})},s=stats(buildSpec(S.car,t));this.$('.cinfo .lat').textContent=c.name.split(' ').slice(1).join(' ');this.$('.cinfo .cls').textContent=c.cls;this.$('.cinfo .blurb').textContent=SAY[S.car];
   this.$('.cinfo .nums').innerHTML=[[s.ps,'匹'],[s.kg,'公斤'],[s.pw.toFixed(1),'公斤／匹']].map(([a,b])=>`<div><b>${a}</b>${b}</div>`).join('');
-  const F=FEEL[S.car].slice();F[0]+=[0,.6,.3][t.engine]+[0,.4,-.3][t.final]+[0,.3,.6][t.weight]-[0,.1,.4][t.aero];F[1]+=[-.5,0,.4][t.susp]+[0,.8,-.5][t.tire]+[0,.2,.4][t.weight]+[0,.3,.7][t.aero];F[2]+=[-.2,.2,-.2][t.brake]+[0,.4,-.2][t.tire]+[0,.2,.4][t.weight];F[3]+=[-.4,0,.3][t.susp]+[-.6,0,.8][t.brake]+[0,-.5,1.2][t.tire]+[-.3,0,.4][t.diff]+[0,.1,.3][t.weight];
-  this.$('.bars').innerHTML=['加速','過彎','煞車','甩尾'].map((n,i)=>`<div><span>${n}</span>${Array.from({length:10},(_,k)=>`<i class="${k<Math.round(cl(F[i],1,10))?(k>7?'r':k>5?'y':'g'):''}" style="--i:${k+i*2}"></i>`).join('')}</div>`).join('');}
+  // read off the test bench, tuned as it stands
+  this.off&&this.off();this.off=benchSoon(S.car,t,o=>{const F=bars(o);this.$('.bars').innerHTML=['加速','過彎','煞車','甩尾'].map((n,i)=>`<div><span>${n}</span>${Array.from({length:10},(_,k)=>`<i class="${k<Math.round(F[i])?(k>7?'r':k>5?'y':'g'):''}" style="--i:${k+i*2}"></i>`).join('')}</div>`).join('');});}
  /** the car's name stands behind the car, as on the cover of a magazine */
  name(quiet){const S=this.S,g=this.g,U=g.v.post.U;if(!U.ttl)return;if(this.ins){U.ttl.value.y=0;return;}const n=CARS[S.car].name.split(' ')[0],w=2048,h=Math.round(cl(w*this.e.clientHeight/Math.max(1,this.e.clientWidth),700,1700));if(!this.nc||this.nc.height!==h){this.nt&&this.nt.dispose();this.nc=document.createElement('canvas');this.nc.width=w;this.nc.height=h;this.nt=new T.CanvasTexture(this.nc);this.nt.generateMipmaps=false;this.nt.minFilter=T.LinearFilter;}
   const x=this.nc.getContext('2d');x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,w,h);const[a,b]=INK[S.car];

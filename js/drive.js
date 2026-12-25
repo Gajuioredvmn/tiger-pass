@@ -24,23 +24,34 @@ export const DR={rMin:4.6,
  c0:.7,c1:1.8,c2:3,ck:1.5,cm:6.5,// what a slide costs (m/s2): any, wide, nearly sideways; for each m/s too fast for the bend, at most
  x1:1.8,x2:4,xt:1.5, // the push out of the bend after a slide, teal lamp and gold (m/s2), and how long the gold one lasts (s)
  sing:.15};
+/** What makes one car feel unlike another. All of it is measured against the lightest one, 藍鵲: she has every value as it stands here, and drives exactly as
+ *  the numbers above say. The other five write down in cars.js (hd) only what is different about them.
+ *  nose: how fast the nose takes up the wheel · turn: how hard it turns in · grip: what the tyres hold in a bend · lag: how far the mass trails the nose
+ *  kick: how hard the tail is thrown out · wide: how much further round the car goes (rad) · hold, holdT: how fast a slide dies away with the throttle shut
+ *  and open · swing: the throw from one side to the other · cost: what sliding costs · power: how much an open throttle turns the car while it slides ·
+ *  lift: how readily the tail goes when the throttle is shut in a bend · stop: brakes · out: the push out of a bend · pull: how much the wheels drag the car
+ *  along where the nose points while it slides */
+export const HD={nose:1,turn:1,grip:1,lag:1,kick:1,wide:0,hold:1,holdT:1,swing:1,cost:1,power:0,lift:0,stop:1,out:1,pull:1};
+const MIX=new WeakMap();/** a car's own list, filled up with the common values */
+export const hand=p=>{let h=MIX.get(p);if(!h){h={...HD,...p.hd};MIX.set(p,h);}return h;};
 export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  const p=C.sp,e=p.eng,t=C.tr,W=C.w,A=C.asst,S=C.loc.s,awd=p.drive==='AWD',m=p.m,s0=cl(I.st,-1,1),as=Math.abs(s0);
  const back=u<-.4&&spd>.4,hv=spd>.25&&!back?Math.atan2(C.vz,C.vx):C.psi,V=back?0:spd,sl=back?0:cl(wrap(C.psi-hv),-1.3,1.3),b=Math.abs(sl);// sl: how far the nose points to the right of the way the car moves
- const tn=p.tune||{},su=tn.susp??1,df=tn.diff??1;
+ const tn=p.tune||{},su=tn.susp??1,df=tn.diff??1,H=hand(p);
  // ---- tyres ---------------------------------------------------------------------------------------------------------
  const hT=(W[0].T+W[1].T+W[2].T+W[3].T)/4;C.hot=cl((hT-(p.heatK>1.2?152:118))*.0011*(p.heatK||1),0,.055);
- const aG=(1-.28*(C.hydro||0))*(A.gx||1)*(p.aM*G+1.14*p.cl/m*V*V*p.mu)*(1-C.hot)*(su===2?.985:1)*(df===2&&C.kd<.1?.985:1)*(1+.16*Math.min(1,C.hook))*(rough>.5?.86:1),aS=C.aS=aG*(DR.gs-(DR.gs-DR.gh)*sm(18,34,V));
+ const aG=(1-.28*(C.hydro||0))*(A.gx||1)*(p.aM*G+1.14*p.cl/m*V*V*p.mu)*(1-C.hot)*(su===2?.985:1)*(df===2&&C.kd<.1?.985:1)*(1+.16*Math.min(1,C.hook))*(rough>.5?.86:1)*H.grip,aS=C.aS=aG*(DR.gs-(DR.gs-DR.gh)*sm(18,34,V));
  // ---- the wheel turns the nose --------------------------------------------------------------------------------------
  C.sT=as>.06?0:C.sT+dt;if(as>.04)C.sS=s0<0?-1:1;const ss=C.sS,fresh=C.sT<.28;C.sv+=((as-C.s1)/dt-C.sv)*Math.min(1,dt*12);C.s1=as;
  // the bend on the side the wheel is turned to: how tight it gets within the next second, how fast that can be taken
  let kb=0;if(V>3&&(as>.04||fresh))for(let i=0;i<5;i++){const q=t.at(t.k,S+V*(.04+.20*i)+i)*ss;if(q>kb)kb=q;}
  const inB=sm(.003,.010,kb);if(C.bs!==ss){C.bs=ss;C.bm=0;}C.bm=as>.04||fresh?Math.max(inB,C.bm-dt*1.2):Math.max(0,C.bm-dt*1.2);const vb=C.vb=kb>.002?Math.sqrt(aS*.96/kb):99;
  const cap=Math.min(aG/Math.max(V,3),V/DR.rMin),kN=V*t.at(t.k,S+V*.20)*ss;// what the tyres can turn; what the road turns, that way
- let w=as*cap*(1+DR.sx*(1-(A.mag||0))*C.kd);
+ let w=as*cap*(1+DR.sx*(1-(A.mag||0))*C.kd)*H.turn;
  // in a bend the wheel is scaled to the bend: half over is about right for any of them, further over turns in hard
- if(A.mag>0&&V>6&&kN>0){const g=(A.ga||DR.ga)*(1-Math.pow(1-as,DR.gp));w=mix(w,g*kN,A.mag*sm(.06,.22,kN/cap));}
+ if(A.mag>0&&V>6&&kN>0){const g=(A.ga||DR.ga)*(1-Math.pow(1-as,DR.gp));w=mix(w,g*kN*H.turn,A.mag*sm(.06,.22,kN/cap));}
  w*=1+DR.sy*C.kd;
+ if(sl*ss<0)w*=1+(H.swing-1)*.35*sm(0,1,C.kd);// across to the other side
  // bringing the nose back to the road takes hold harder than turning it away, and softly as it comes straight
  w*=1+DR.cb*sm(.03,.17,-wrap(C.psi-t.th_(S+V*.1))*ss);
  // room between the car and the edge on the side it is steered to, and on the other; steering off an edge that is coming up bites harder
@@ -50,16 +61,18 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  // half a second ahead; sliding, against what this bend needs at this speed: a gentle one gets a small slide, a hairpin the whole car across the road
  const K=sm(0,1,C.kd);
  if(A.lim>0&&as>.04&&V>3){const r=Math.max(0,kN);if(w>r){const a=S+V*.45+2,lo=.32*(1-sm(4,13,V)),ka=Math.max(0,(t.at(t.k,a)+t.at(t.k,a+V*.25))*.5*ss),al=Math.min(DR.n0,Math.max(0,ra)/Math.max(V,6)/DR.nT+.03)+lo+DR.n1*sm(0,.055,ka)+(1-A.lim)*.25;
-  const ke=Math.max(0,t.at(t.k,S+V*.35)*ss,t.at(t.k,S+V*.6)*ss*.95),n=Math.min(1,V*V*ke/aS),a2=DR.b1*n*(.69+.31*n*n)+(A.nm||.2)+DR.n2*(1-inB)+lo;
+  const ke=Math.max(0,t.at(t.k,S+V*.35)*ss,t.at(t.k,S+V*.6)*ss*.95),n=Math.min(1,V*V*ke/aS),a2=DR.b1*n*(.69+.31*n*n)+(A.nm||.2)+DR.n2*(1-inB)+lo+H.wide*.8;
   w=mix(w,r,A.lim*mix(sm(al-.13,al+.01,wrap(C.psi-t.th_(a))*ss),sm(a2-.18,a2+.02,wrap(C.psi-t.th_(S+V*.1))*ss),ss===C.ks||inB>.4?K:0));}}
+ // an open throttle works on a car that slides: driven rear wheels push the tail further round, driven front wheels pull the car straight
+ if(H.power&&K>.2&&V>6&&C.thr>.3)w+=H.power*K*sm(.3,.8,C.thr)*sm(.10,.30,b)*(sl*ss>0?1:0);if(w<0)w=0;
  // nobody spins: near the end of the slide's reach the nose turns only as fast as the car comes round
- {const M=DR.bM+DR.bX*(1-A.lim)*2.5+(I.hb>.3?.08:0)+(tn.tire===2?.05:0),r=Math.max(0,C.rw*ss);if(w>r)w=mix(w,r,sm(M-.24,M,sl*ss));}
+ {const M=DR.bM+DR.bX*(1-A.lim)*2.5+(I.hb>.3?.08:0)+(tn.tire===2?.05:0)+H.wide,r=Math.max(0,C.rw*ss);if(w>r)w=mix(w,r,sm(M-.24,M,sl*ss));}
  // lying against a barrier with the wheel turned into it: nothing to gain there
  if(as>.04&&V>1){const rm=t.lim(S,ss>0)-(ss>0?C.loc.d:-C.loc.d)-p.W/2,hi=wrap(C.psi-t.th_(S))*ss,r=Math.max(0,kN);if(rm<.45&&hi>-.03&&w>r)w=mix(w,r,1-sm(.10,.45,rm));}
  let r=as>.03?ss*w:0;C.yk*=Math.exp(-dt/DR.kt);r+=C.yk;if(I.hold)r=0;
- const sr=su===0?.84:su===2?1.16:1;if(back)C.r*=Math.max(0,1-dt*8);else C.r+=(cl(r,-4.4,4.4)-C.r)*Math.min(1,dt*(Math.abs(r)<Math.abs(C.r)&&r*C.r>=0?DR.yr:DR.yl)*sr);
+ const sr=su===0?.84:su===2?1.16:1;if(back)C.r*=Math.max(0,1-dt*8);else C.r+=(cl(r,-4.4,4.4)-C.r)*Math.min(1,dt*(Math.abs(r)<Math.abs(C.r)&&r*C.r>=0?DR.yr:DR.yl)*sr*H.nose);
  // ---- the mass follows ------------------------------------------------------------------------------------------------
- const sg=sl<0?-1:1,x=b/DR.b1;let aL=mix(aG*Math.min(1,b/DR.b0),aS*(x<1?x*(1.45-.45*x*x):1)*(1-(1-DR.bi)*(1-sm(.08,DR.bt,C.kT))*C.bi),K)+K*.6*Math.max(0,C.fd/m)*Math.sin(b);
+ const sg=sl<0?-1:1,x=b/DR.b1;let aL=mix(aG*Math.min(1,b/(DR.b0*H.lag)),aS*(x<1?x*(1.45-.45*x*x):1)*(1-(1-DR.bi)*(1-sm(.08,DR.bt,C.kT))*C.bi),K)+K*.6*H.pull*Math.max(0,C.fd/m)*Math.sin(b);
  // too fast for this bend, wheel in and tail out: the slide itself takes the speed off and brings the car round
  const ov=C.ov=A.lim*K*C.bm*sm(DR.h0,DR.h1,V/vb)*sm(.08,.30,b)*(sl*ss>0?1:0)*mix(DR.hb,1,sm(.1,.7,C.brk));aL*=1+DR.hx*ov;
  // the edge of the road: sliding tyres dig in a little harder on the way out, and let it run a little on the way in
@@ -70,11 +83,11 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  C.rw=sg*aL/Math.max(V,3);const load=cl(aL/aG,0,1);
  // ---- letting the tail go: brake, handbrake, a lower gear, a lift with a quick hand, or simply too much of everything ----------------
  C.bc=cl(C.bc+dt*(I.brk>.3&&V>8?4:-.33),0,1);C.kT+=dt;C.bkA=I.brk>.12?0:C.bkA+dt;C.lfA=C.thr<.2&&C.thP>.45?0:C.lfA+dt;C.shA=C.shT>0&&C.shDir<0&&C.shM?0:C.shA+dt;C.pwT=as>.9&&b>DR.b0*.9&&V>13&&C.thr>.4&&inB>.3?C.pwT+dt:0;
- let k=0;if(V>DR.v0&&(as>(inB>.25?DR.tB:DR.tS)||fresh&&inB>.25&&!C.kk))k=I.hb>.3?1.25:C.bkA<.30?1:C.shA<.30&&as>.2?.85:C.lfA<.35&&as>.4&&C.sv>1.2&&V>15?.62:C.pwT>.22?.5:0;
- if(k&&!C.kk){C.kk=1;const more=C.kd>.35&&C.ks===ss;C.yk=ss*k*[.85,1,1.18][tn.brake??1]*(awd?.9:1)*(more?.45:1)*DR.kick*(.55+.45*sm(.05,.5,as))*(.5+.5*sm(.006,.035,kb))*sm(DR.v0-2,12,V);if(!more){C.kT=0;C.ks=ss;C.ev.push({t:'kick',hb:I.hb>.3?1:0,k});}}else if(!k)C.kk=0;
+ let k=0;if(V>DR.v0&&(as>(inB>.25?DR.tB:DR.tS)||fresh&&inB>.25&&!C.kk))k=I.hb>.3?1.25:C.bkA<.30?1:C.shA<.30&&as>.2?.85:C.lfA<.35&&(as>.4&&C.sv>1.2&&V>15||H.lift>0&&as>.22&&inB>.4&&V>12)?.62+.4*H.lift:C.pwT>.22?.5:0;
+ if(k&&!C.kk){C.kk=1;const more=C.kd>.35&&C.ks===ss;C.yk=ss*k*[.85,1,1.18][tn.brake??1]*(awd?.9:1)*(more?.45:1)*DR.kick*H.kick*(.55+.45*sm(.05,.5,as))*(.5+.5*sm(.006,.035,kb))*sm(DR.v0-2,12,V);if(!more){C.kT=0;C.ks=ss;C.ev.push({t:'kick',hb:I.hb>.3?1:0,k});}}else if(!k)C.kk=0;
  // across to the other side while it still slides: the tail swings over without catching
- if(C.kd>.30&&ss!==C.ks&&as>.30&&sl*C.ks<.06&&(inB>.4||as>.6)){C.ks=ss;C.kd=Math.max(C.kd,.9);C.kT=0;C.yk=ss*DR.kick*.5;C.ev.push({t:'kick',hb:0,sw:1,k:.7});}
- {const same=as>.05&&ss===C.ks,opp=as>.10&&ss!==C.ks;const q=C.kT<.16?14:same?(k?6:(C.thr>.3?[-.20,-.14,-.08]:[-.34,-.10,-.05])[df]-(b<.10&&C.kT>.5?1.6:0)):opp?(b>.16?-1.3:-7):b>.12?-1:-4.5;C.kd=cl(C.kd+dt*(q-(V<6?3:0)),0,1);}
+ if(C.kd>.30&&ss!==C.ks&&as>.30&&sl*C.ks<.06&&(inB>.4||as>.6)){C.ks=ss;C.kd=Math.max(C.kd,.9);C.kT=0;C.yk=ss*DR.kick*.5*H.swing;C.ev.push({t:'kick',hb:0,sw:1,k:.7});}
+ {const same=as>.05&&ss===C.ks,opp=as>.10&&ss!==C.ks;const q=C.kT<.16?14:same?(k?6:(C.thr>.3?[-.20,-.14,-.08]:[-.34,-.10,-.05])[df]*(C.thr>.3?H.holdT:H.hold)-(b<.10&&C.kT>.5?1.6:0)):opp?(b>.16?-1.3:-7):b>.12?-1:-4.5;C.kd=cl(C.kd+dt*(q-(V<6?3:0)),0,1);}
  // ---- the lamp: lit while it slides, gold once it has been held at a good angle; a good slide shoots out of the bend ------------------
  if(C.kd>.4&&b>.13&&V>7){C.lampT+=dt*(b>.24&&b<.78?1:.35);C.lamp=C.lampT>.95?2:1;if(C.wallT>0)C.lampT=0;}else if(C.lamp&&C.kd<.35){if(C.lampT>.45){C.exK=C.lamp;C.exT=C.lamp>1?DR.xt:.6;C.ev.push({t:'out',g:C.lamp>1?1:0});}C.lamp=0;C.lampT=0;}else if(!C.lamp)C.lampT=0;
  C.exT=C.thr>.5?Math.max(0,C.exT-dt):Math.max(0,C.exT-dt*2);
@@ -85,7 +98,7 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  // the brake knows the bends ahead: pressed late it bites as hard as they ask for; once the car is slow enough for them it only holds, so nobody is parked in front of a bend
  if(C.brk>.05&&A.bh>0&&V>6){let nd=-9,nr=0;for(let z=4;z<112;z+=4){const k=Math.abs(t.at(t.k,S+z));if(k<.007)continue;const q=aG*(DR.gs-(DR.gs-DR.gh)*sm(18,34,Math.sqrt(aG*1.25/k)))*.96/k*DR.bv*DR.bv,a=(V*V-q)/(2*Math.max(z-V*.10,3));if(a>nd)nd=a;if(k>.016&&z<V*1.1+14)nr=1;}
   C.nd=nd;if(nd>0)bg=Math.max(bg,Math.min(A.bh*DR.bh,nd/G*DR.bf));else if(nr)bg*=mix(DR.bs,1,sm(1.6,2.8,C.bkT));}
- const ab=(C.brk*bg*(.45+.55*sm(0,.26,C.bkT))+(C.hb||0)*.22)*G*Math.sqrt(1-(.50*load)**2)*(1-(1-mix(DR.brL,mix(DR.brS,DR.brO,sm(1.04,1.22,V/vb)),C.bm))*sm(.15,.6,C.kd));
- const scrub=V>3?.28*load*load*sm(12,30,V)*(1-K)+C.kd*(DR.c0*sm(.06,.20,b)+DR.c1*sm(.30,.80,b)+DR.c2*sm(.72,.95,b)+C.bm*sm(.08,.30,b)*Math.min(DR.cm,Math.max(0,V-vb)*DR.ck))+DR.hs*ov+(rough>0?rough*2.4:0)+(C.gl>0?DR.wf*C.gl*sm(5,13,V)*(A.wl||1)*sm(0,5,V-C.floorV()):0):0;
+ const ab=H.stop*(C.brk*bg*(.45+.55*sm(0,.26,C.bkT))+(C.hb||0)*.22)*G*Math.sqrt(1-(.50*load)**2)*(1-(1-mix(DR.brL,mix(DR.brS,DR.brO,sm(1.04,1.22,V/vb)),C.bm))*sm(.15,.6,C.kd));
+ const scrub=V>3?.28*load*load*sm(12,30,V)*(1-K)+C.kd*H.cost*(DR.c0*sm(.06,.20,b)+DR.c1*sm(.30,.80,b)+DR.c2*sm(.72,.95,b)+C.bm*sm(.08,.30,b)*Math.min(DR.cm,Math.max(0,V-vb)*DR.ck))+DR.hs*ov+(rough>0?rough*2.4:0)+(C.gl>0?DR.wf*C.gl*sm(5,13,V)*(A.wl||1)*sm(0,5,V-C.floorV()):0):0;
  const lowK=sm(1.5,5.5,V);C.over=0;
- return roll(C,dt,I,{V,hv,back,ob:b,thr,aF:(C.fd*Math.cos(b)-drag-eb)/m+(C.exT>0&&thr>.5?[0,DR.x1,DR.x2][C.exK]*Math.min(1,C.exT*3):0),aB:ab+scrub,ag:gx*Math.cos(hv)+gz*Math.sin(hv),lowK,sp:.26*C.kd*thr*sm(.12,.30,b)});}
+ return roll(C,dt,I,{V,hv,back,ob:b,thr,aF:(C.fd*Math.cos(b)-drag-eb)/m+(C.exT>0&&thr>.5?[0,DR.x1,DR.x2][C.exK]*H.out*Math.min(1,C.exT*3):0),aB:ab+scrub,ag:gx*Math.cos(hv)+gz*Math.sin(hv),lowK,sp:.26*C.kd*thr*sm(.12,.30,b)});}

@@ -81,6 +81,6 @@ export function roll(C,dt,I,q){const p=C.sp,m=p.m,W=C.w,awd=p.drive==='AWD';let 
   hv+=C.rw*dt*q.lowK+(1-q.lowK)*(C.r*dt-wrap(hv-C.psi)*Math.min(1,dt*9));C.vx=V*Math.cos(hv);C.vz=V*Math.sin(hv);}
  // wheels roll with the road, the driven pair spins up in a slide or off the line
  const Tb=OUT.Tb,bt=C.brk*m*G*1.42*p.Rw*p.brk;Tb[0]=Tb[1]=bt*p.bias/2;Tb[2]=Tb[3]=bt*(1-p.bias)/2;const sp_=.035*q.thr+q.sp+.55*C.ws;
- for(let i=0;i<4;i++){const w=W[i],dr=i>1||awd;let o=(w.vl||0)/p.Rw;if(dr)o=(o+(C.ws>.05?C.ws*9:0))*(1+sp_*(i>1?1:.4));if(i<2&&C.brk>.3)o*=1-.075*C.brk;if(i>1&&C.hb>.3)o=0;w.om+=(o-w.om)*Math.min(1,dt*(i>1&&C.hb>.3?60:32));w.spin+=w.om*dt;}
+ const fwd=p.drive==='FWD';for(let i=0;i<4;i++){const w=W[i],dr=fwd?i<2:i>1||awd;let o=(w.vl||0)/p.Rw;if(dr)o=(o+(C.ws>.05?C.ws*9:0))*(1+sp_*(i>1||fwd?1:.4));if(i<2&&C.brk>.3)o*=1-.075*C.brk;if(i>1&&C.hb>.3)o=0;w.om+=(o-w.om)*Math.min(1,dt*(i>1&&C.hb>.3?60:32));w.spin+=w.om*dt;}
  const ax=q.back?0:V<.05&&q.aB>Math.abs(q.aF)?0:q.aF-q.aB,ay=C.rw*V;C.ax+=(ax-C.ax)*Math.min(1,dt*16);C.ay+=(ay-C.ay)*Math.min(1,dt*16);C.Tc=C.fd*p.Rw/Math.max(1,C.ratio());
  OUT.fx=m*ax;OUT.fy=m*ay;return OUT;}
