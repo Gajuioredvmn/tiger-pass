@@ -41,6 +41,7 @@
   - **月世界 台28線**：約 4.3 公里，田寮的泥岩惡地。兩邊懸空的刀稜、四個髮夾彎、路邊的月池，終點在崇德。白天、黃昏、滿月的夜晚
 - 選路、選車、選對手做成打檔的畫面
 - 三台原創左駕車：藍鵲、雲豹、黑熊；車庫可改引擎、齒比、避震、煞車、輪胎、差速器、輕量化與空力
+- 每台車的內裝都是自己的：儀表台、儀表、方向盤、中控、布料、吊飾和儀表台上的小公仔都不同；拆內裝、裝防滾籠、加裝表，坐進車裡看得到
 - 三級對手、三種難度（新手／標準自排、高手手排）
 - 車後、遠一點、引擎蓋、第一人稱四種視角
 - 跑完可以看漫畫分鏡重播
@@ -54,6 +55,7 @@
 | `js/arc.js`、`js/sim.js` | 引擎與變速箱、對手的開法、車身與碰撞 |
 | `js/ai.js`、`js/race.js` | 對手與對決規則 |
 | `js/cars.js` | 車輛規格與改裝件 |
+| `js/cabin.js`、`js/cabins.js`、`data/cab/` | 第一人稱座艙：雙手與排檔在 `cabin.js`；每台車自己的內裝資料在 `data/cab/`，指針與燈號在 `cabins.js` |
 | `js/world.js`、`veg.js`、`props.js`、`sky.js`、`glsl.js` | 道路、樹林、建築、天空與光影 |
 | `js/cam.js`、`panels.js`、`manga.js`、`replay.js` | 運鏡、漫畫小格、分鏡與重播 |
 | `js/tracks.js` | 每一條賽道的設定：長度、時段、光線、提示文字 |
@@ -73,7 +75,8 @@ python3 -m http.server 8000   # 然後打開 http://localhost:8000/
 
 - 北宜公路的道路形狀：參考 [OpenStreetMap](https://www.openstreetmap.org/copyright)，© OpenStreetMap 貢獻者（ODbL）；地形、建築、招牌與平原是本作自己做的，龜山島畫得比實際近，手機上才看得清楚
 - 合歡山、舊蘇花、月世界是照實地的樣子重新設計的賽道，不是真實路形
-- 樹木、岩石、地面、天空：[Poly Haven](https://polyhaven.com/)、[ambientCG](https://ambientcg.com/)（CC0）
+- 樹木、岩石、地面、天空、內裝的皮革布料：[Poly Haven](https://polyhaven.com/)、[ambientCG](https://ambientcg.com/)（CC0）
+- 儀表上的字：Michroma、Kanit、Saira Condensed、Share Tech Mono、Yesteryear（SIL OFL，只有畫好的圖，沒有附字型檔）
 - 音樂：預設〈切線 160〉（Sound 生成的 96 秒原創器樂，160 BPM，起跑與漫畫分鏡對拍）、〈虎口 156〉本作原創；〈Pure Raceway〉MintoDog、〈Speedier than Photons〉Joth（OpenGameArt，CC0）
 - 聲音：發動、怠速、行車引擎聲與輪胎聲是本作用引擎與輪胎模型算出來的；蟲鳴（Wolfgang_）、鳥聲（isaiah658）、起動電磁開關（looneybits）、關門（GGBotNet）、方向燈繼電器（miastodzwiekow、morgantj，qubodup 整理）、撞擊與刮擦（qubodup 等）、海浪（Jasinski）、山風取自 OpenGameArt（CC0）
 - 分鏡裡的運動鞋：改自 Shopify「Materials Variants Shoe」（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）

@@ -5,7 +5,7 @@ export const DEF={car:'tsubame',rival:'kitsune',level:0,mode:'normal',rain:false
 const RLOOK={tsubame:{paint:3,livery:3,wheel:1,rim:1},kitsune:{paint:5,livery:0,wheel:0,rim:2},okami:{paint:1,livery:2,wheel:2,rim:2}};
 export class Game{
  constructor(cv,o={}){this.o=o;this.S=o.save||JSON.parse(JSON.stringify(DEF));this.v=new View(cv,o);this.state='load';this.ts=1;this.acc=0;this.time=0;this.rec=new Recorder();this.lev=[{a:0,b:0,h:0},{a:0,b:0,h:0}];this.I={st:0,thr:0,brk:0,hb:0};this.hooks={};this.post={lb:0,fade:0,flash:0,zone:0,rad:0,ca:0};this.pev=[];}
- async load(prog){if(!TRACKS[this.S.track])this.S.track='tiger';await this.v.load(prog,this.S.track);await this.settle();prog&&prog(.99);this.setup(this.S.tod);prog&&prog(1);}
+ async load(prog){if(!TRACKS[this.S.track])this.S.track='tiger';this.v.first=this.S.car;await this.v.load(prog,this.S.track);await this.settle();prog&&prog(.99);this.setup(this.S.tod);prog&&prog(1);}
  /** hand the loaded road to the physics, the rival's line, the cameras */
  async settle(){const K=this.v.kit;this.t=this.v.track;this.t.kit=K;const L=await(await fetch(K.dir+'line.json')).json();this.line=new Line(this.t,L);const m=this.cam&&this.cam.mode;this.cam=new Cams(this.t);if(m)this.cam.mode=m;this.dir=new Director(this.t,this.v.world);}
  /** change to another road */

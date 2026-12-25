@@ -1,7 +1,7 @@
 // First-person cabin: left-hand drive, real hands that leave the wheel for the lever, live dials, a working mirror,
 // and sunlight that crosses the dash through the windows. The eye is the origin of its space (x right, y up, -z ahead).
 import * as T from '../lib/three.module.min.js';
-import {VCOM,FCOM} from './glsl.js';import {PAINTS} from './cars.js';
+import {VCOM,FCOM} from './glsl.js';import {PAINTS} from './cars.js';import {Live} from './cabins.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};const R=Math.PI/180;
 // Look through the approach, including both halves of an S-bend.
 // At higher speeds even a broader turn will load the front tyres.
@@ -22,8 +22,8 @@ uniform vec4 fingers;uniform vec3 uFlex;
 uniform mat4 rimInv;
 uniform vec3 wrist;
 uniform float radius,releaseGrip,relaxed;
-uniform float thumb;in vec4 aP2;in vec4 aN2;in vec4 aP3;in vec4 aN3;uniform mat4 uCab;out vec3 vN,vC,vP,vL;out vec2 vU;out float vAo;flat out float vG;flat out int vM;
-void main(){float padLight=0.;vec3 p=position.xyz*sc,n=aN.xyz;if(mk>.5){p=mix(p,aP2.xyz*sc,m2.x);n=mix(n,aN2.xyz,m2.x);
+uniform float thumb;in vec4 aP2;in vec4 aN2;in vec4 aP3;in vec4 aN3;uniform mat4 uCab;out vec3 vN,vC,vP,vL;out vec2 vU;out float vAo;flat out float vG;flat out int vM,vK;
+void main(){float padLight=0.;vK=mk==0.?int(aN.w*127.+.5):0;vec3 p=position.xyz*sc,n=aN.xyz;if(mk>.5){p=mix(p,aP2.xyz*sc,m2.x);n=mix(n,aN2.xyz,m2.x);
   // The spread pose separates the digits along local Y, even where the
   // fingertips overlap in the curled pose. Blend across the webbing.
   vec3 spread=aP3.xyz*sc;
@@ -132,7 +132,8 @@ void main(){float padLight=0.;vec3 p=position.xyz*sc,n=aN.xyz;if(mk>.5){p=mix(p,
  vP=c.xyz;vL=p;vec3 nn=mat3(modelMatrix)*n;vN=mat3(uCab)*nn;vC=pow(aC.rgb,vec3(2.2));int q=int(aC.a*255.+.5);vG=mk>.5?max(0.,aN3.x):float(q>>4)/15.;vM=q&15;vU=mk>.5?aP3.yz*sc:aU*us;vAo=mix(position.w/255.,.92,padLight);place((uCab*c).xyz);}`;
 const FS=FCOM+`uniform vec3 uFlex;uniform mat4 modelMatrix;uniform samplerCube uEnv;uniform sampler2D uFace,uMir;uniform mat3 uInv;uniform vec3 uSunL,uB0,uB1,uT0,uT1,uRoad,uPaint;uniform vec4 uK;/* sun on road, sky open, lamp glow, brake glow */ uniform float uMip;uniform vec4 uTrk,uTrk2;uniform sampler2D uLMs,uLMa,uLM2;
 vec2 luv(vec3 g){float s=uTrk.w+g.x*uTrk2.x+g.z*uTrk2.y,d=uTrk2.z-g.x*uTrk2.y+g.z*uTrk2.x;float r=floor(s/512.);return vec2((s-r*512.)/512.,(r*113.+56.5+clamp(d,-13.8,13.8)*4.)*uTk.w);}
-in vec3 vN,vC,vP,vL;in vec2 vU;in float vAo;flat in float vG;flat in int vM;
+uniform highp sampler2DArray uTrim;uniform vec3 uPat[2],uStitch,uGlow;uniform float uHoodC;
+in vec3 vN,vC,vP,vL;in vec2 vU;in float vAo;flat in float vG;flat in int vM,vK;
 float box1(float x,float a,float b,float e){return smoothstep(a-e,a+e,x)*(1.-smoothstep(b-e,b+e,x));}
 // where does the sun get in? follow the ray back through the windscreen, the side windows and out
 float gate(vec3 P){vec3 L=uSunL;float g=0.;{vec3 e1=uT0-uB0,e2=uB1-uB0;vec3 n=normalize(cross(e1,e2));float d=dot(L,n);if(abs(d)>.02){float t=dot(uB0-P,n)/d;if(t>.0){vec3 q=P+L*t;float v=(q.y-uB0.y)/(uB1.y-uB0.y);float x0=mix(uB0.x,uB1.x,v)+.03,x1=mix(uT0.x,uT1.x,v)-.03;g=max(g,box1(v,.05,.93,.012)*box1(q.x,x0,x1,.008));}}}
@@ -142,6 +143,7 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
  // Cabin-space pebbling stays attached to the dashboard. On the steering
  // rim the grain follows the rotating mesh. Fade before the subpixel limit.
  vec3 localN=uInv*N;
+ float trimK=-1.,fuzz=0.;vec3 coat=N;
  float footprint=max(length(dFdx(vL)),length(dFdy(vL)));
  float detail=1.-smoothstep(.0018,.0055,footprint);
  if(vM==0||vM==2){
@@ -189,15 +191,16 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
    float fine=1.-smoothstep(.35,1.1,pitch);
    float brush=(vns(uv*vec2(11.,305.))-.5)*(1.-smoothstep(.7,1.65,pitch));
    brush+=(vns(uv*vec2(32.,815.))-.5)*fine;
+   if(vK>0)brush=0.;// polished, or satin
    mat3 basis=transpose(uInv)*mat3(modelMatrix);
    N=normalize(N+.17*brush*(basis*groove));
    vec3 T=normalize(basis*along);
    float sheen=dot(reflect(-V,N),T);
    float ribbon=exp(-13.*sheen*sheen);
    sp=(a*1.35+.085)*(1.+.78*brush);
-   a*=.19;ro=clamp(ro+.21*brush,.16,.36);
+   a*=vK==2?.55:.19;ro=clamp(ro+.21*brush,.16,vK==2?.50:.36);if(vK==2)sp*=.42;
    em+=vec3(.76,.88,1.)*ao*(.10+.90*ribbon)*(.19+.31*brush)
-       *mix(1.,.23,uNight)*(.32+min(sp.r,1.));
+       *mix(1.,.23,uNight)*(.32+min(sp.r,1.))*(vK==2?.35:1.);
  }
  else if(vM==11){
    vec4 mark=texture(uFace,vU);
@@ -243,6 +246,43 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
    float crease=exp(-abs(tip.x-15.+.042*tip.y*tip.y)*.91)+.64*exp(-abs(tip.x-33.)*.85);
    a=mix(a*(1.-.26*crease*detail),vec3(.61,.335,.239),nail);
    sp=mix(vec3(.025,.018,.014),vec3(.057),nail);ro=.67-.34*nail;}
+ else if(vM==14){
+   // Trim with a grain of its own: 1 vinyl, 2 leather, 3 punched leather, 4 quilted, 5 carbon, 6 suede, 7 knit, 8 carpet,
+   // 9-10 this car's cloths, 11 moulded plastic, 12 thread, 13 lacquer, 14 rubber.
+   ro=mix(.92,.14,g);trimK=.026;
+   if(vK<=11){
+    int L=vK==11?0:vK-1;
+    vec3 t=texture(uTrim,vec3(vU,float(L))).rgb;
+    vec2 s=(t.rb*2.-1.)*(vK==11?.34:1.);
+    vec3 p1=dFdx(vP),p2=dFdy(vP);vec2 q1=dFdx(vU),q2=dFdy(vU);
+    vec3 a1=cross(p2,localN),a2=cross(localN,p1);
+    vec3 tu=a1*q1.x+a2*q2.x,tv=a1*q1.y+a2*q2.y;
+    float iv=inversesqrt(max(max(dot(tu,tu),dot(tv,tv)),1e-24));
+    vec3 ln=normalize(localN+(tu*s.x-tv*s.y)*iv);
+    N=transpose(uInv)*ln;
+    if(vK==11)a*=.86+.28*t.g;
+    else if(vK==1){a*=.42+1.16*t.g;ro+=.16*(.5-t.g);trimK=.030;}
+    else if(vK<=3){a*=.30+1.40*t.g;ro+=.22*(.5-t.g);trimK=.052;}
+    else if(vK==4){a=mix(a,uStitch,t.g*.92);trimK=.050;}
+    else if(vK==5){
+     // Clear coat over the weave: warp and weft catch the light in turn.
+     vec3 w=env(reflect(-V,N),.52);
+     em+=w*(.030+.150*t.g*t.g)*(.35+.65*ao);a*=.35+1.3*t.g;N=normalize(coat+.10*(N-coat));ro=.16;sp=vec3(.05);trimK=.085;}
+    else{trimK=.004;sp=vec3(.012);ro=.93;
+     if(vK>=9)a=mix(a,uPat[vK-9],t.g);else a*=.34+1.32*t.g;
+     fuzz=vK==6?1.1:.55;}
+   }else if(vK==12){sp=vec3(.03);ro=.72;trimK=.01;}
+   else if(vK==13){sp=vec3(.045);ro=mix(.5,.07,g);trimK=.085;}
+   else{sp=vec3(.03);ro=.84;trimK=.012;}
+ }
+ else if(vM==6&&vK>0){
+   vec4 f=texture(uFace,vU);
+   if(vK==1){// printed dial behind glass
+    a=f.rgb*.9;em=f.rgb*(.085*(1.-uNight)+f.a*uGlow*(.07+1.05*uNight));
+    em+=env(reflect(-V,normalize(N+transpose(uInv)*vec3((fract(vU*3.)-.5)*.05,0.))),.12)*(.012+.16*pow(1.-sat(abs(dot(V,N))),4.))*(1.-.7*uNight);ro=.55;sp=vec3(.02);}
+   else if(vK==2){a=mix(a,f.rgb,f.a);em=f.rgb*f.a*uGlow*uNight*.42;ro=mix(.9,.2,g);sp=vec3(.035);trimK=.02;}
+   else{a=vec3(.006);em=f.rgb*mix(1.,.78,uNight)+env(reflect(-V,N),.10)*(.010+.12*pow(1.-sat(abs(dot(V,N))),4.));ro=.3;sp=vec3(.03);}
+ }
  else if(vM==6){vec2 u=vec2(vU.x,vU.y*.5);vec3 f=texture(uFace,u).rgb;a=f*.10;em=f*mix(.64,1.12,uNight);
    vec2 dial=fract(vU*vec2(3.,1.))-.5;
    vec3 lensN=normalize(N+transpose(uInv)*vec3(dial*.16,0.));
@@ -250,7 +290,7 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
    ro=.22;sp=vec3(.03);}
  else if(vM==9){em=a*mix(.9,.55,uNight);a*=.1;}
  else if(vM==10){a*=1.;}
- if(vM==4){a=uPaint*.7;inside=0.;}if(vM==7){vec2 u=vU;float dm=0.;if(u.x>1.5){u.x-=2.;dm=1.;}u.x=1.-u.x;vec3 c=texture(uMir,vec2(u.x,1.-u.y)).rgb;c=min(c,vec3(30.));oC=vec4(c*.92,-1./vZ);return;}
+ if(vM==4){a=uPaint*.7;inside=0.;if(vK==1&&uHoodC>.5){vec2 w=floor(vP.xz*170.);a=vec3(.010+.016*step(1.,mod(w.x+w.y,2.)));}}if(vM==7){vec2 u=vU;float dm=0.;if(u.x>1.5){u.x-=2.;dm=1.;}u.x=1.-u.x;vec3 c=texture(uMir,vec2(u.x,1.-u.y)).rgb;c=min(c,vec3(30.));oC=vec4(c*.92,-1./vZ);return;}
  vec3 g0=vW-uTrk.xyz;vec4 K=uK;K.x*=texture(uLMs,luv(g0-uSunDir*(max(g0.y,0.)/max(uSunDir.y,.12)))).r;K.y*=mix(.35,1.,texture(uLMa,luv(g0)).r);vec3 ll=texture(uLM2,luv(g0)).rgb;ll=ll*ll*lampK(uTrk.w+g0.x*uTrk2.x+g0.z*uTrk2.y);
  vec3 L=uSunDir;float sun=inside>.5?gate(vP):1.;
  // Project a soft canopy pattern through the windshield only in partial shade.
@@ -270,15 +310,15 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
  }
  c+=a*(uRoad+ll*1.6)*(.35+.65*sat(N.y*.7+.3))*(inside>.5?.55:1.6)*ao;
  // instrument light at night
- if(inside>.5){vec3 d=vec3(0.,-.20,-.60)-vP;float q=1./(1.+dot(d,d)*26.);c+=a*vec3(1.,.55,.22)*uK.z*q*.55*ao;c+=a*vec3(1.,.05,.03)*uK.w*.02;}
+ if(inside>.5){vec3 d=vec3(0.,-.20,-.60)-vP;float q=1./(1.+dot(d,d)*26.);c+=a*uGlow*uK.z*q*.55*ao;c+=a*vec3(1.,.05,.03)*uK.w*.02;}
  if(inside>.5 && vM!=6 && vM!=9){
    float rim=pow(1.-sat(nv),2.);
-   vec3 skyFill=vec3(.42,.59,.85)*mix(1.,.35,uNight);
+   vec3 skyFill=vec3(.53,.60,.71)*mix(1.,.35,uNight);
    c+=skyFill*ao*(a*(.25+.45*sat(N.y)) + rim*(vM==1?.23:.043));
    // Broad windscreen highlight, with the lower trim falling into shade.
    vec3 reflected=uInv*Rr;
    float window=1.-smoothstep(.02,.30,abs(reflected.y-.24));
-   float matte=vM==1?.136:(vM==2?.048:(vM==0?.026:.006));
+   float matte=trimK>=0.?trimK:vM==1?.136:(vM==2?.048:(vM==0?.026:.006));
    // Light through the windscreen falls off inside the footwell.
    float aperture=smoothstep(-.53,-.07,vP.y)*(.42+.58*sat(K.y));
    float facing=sat((uInv*N).y*.65+.35);
@@ -286,17 +326,18 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
    c+=skyFill*a*aperture*facing*ao*(.20+.62*K.x*sun);
    // Soft warm bounce from the instrument binnacle on nearby trim.
    vec3 gauge=vP-vec3(0.,-.19,-.63);
-   c+=vec3(1.,.31,.065)*uNight*ao*(a+.032)*(.15+.85*rim)/(1.+38.*dot(gauge,gauge));
+   c+=uGlow*vec3(1.,.72,.6)*uNight*ao*(a+.032)*(.15+.85*rim)/(1.+38.*dot(gauge,gauge));
    // Shade undersides of the instrument hood and vent slats, retaining
    // the separate emissive gauge layer and the reflected window above.
    float up=(uInv*N).y;
    float returnShade=smoothstep(-.76,.24,up);
-   float hardTrim=(vM==0||vM==1||vM==2)?1.:0.;
+   float hardTrim=(vM==0||vM==1||vM==2||vM==14)?1.:0.;
    c*=mix(1.,mix(.58,1.06,returnShade),hardTrim);
    c*=mix(.43,1.10,smoothstep(-.47,-.12,vP.y))*mix(.34,1.,ao);
-   c+=a*vec3(.48,.12,.035)*uNight*ao*sat(-vP.z);
+   c+=a*(uGlow*.12+vec3(.03,.045,.075))*uNight*ao*sat(-vP.z)*smoothstep(.12,-.25,vP.y);
  }
- c+=em;if(inside<.5){c+=beams(vW,N,V,a,.5);c=fogC(c,vW);}oC=vec4(min(max(c,0.),vec3(40.)),-1./vZ);}`;
+ if(fuzz>0.)c+=a*fuzz*pow(1.-sat(nv),2.5)*(shI(N)*K.y*open*ao*1.6+uSunCol*K.x*sun*.10);
+ if(vM==5||vM==3)c*=mix(1.,.50,uNight);c+=em;if(inside<.5){c+=beams(vW,N,V,a,.5);c=fogC(c,vW);}oC=vec4(min(max(c,0.),vec3(40.)),-1./vZ);}`;
 // One draw for the gaiter, lock rings, stitched grip and silver cap.
 // Profiles are (radius, height) in mm. The crown stays centred in the palm.
 function makeShifter(mesh,knob){
@@ -373,6 +414,16 @@ function makeShifter(mesh,knob){
  // Reuse the dial sampler slot on this mesh only.
  U.uFace={value:new T.CanvasTexture(c)};
  U.uFace.value.anisotropy=4;
+}
+// The same lever in another car's colours: grip, collar, cap, gaiter, bezel.
+function paintShifter(mesh,y){
+ const a=mesh.geometry.getAttribute('aC'),z=mesh.userData.base||(mesh.userData.base=a.array.slice());
+ for(let i=0;i<a.count;i++){
+  const m=z[i*4+3]&15,r=z[i*4],k=m===13?'grip':m===12?'boot':m===11?'cap':r<215&&r>205?'collar':'metal',c=y[k];
+  for(let j=0;j<4;j++)a.array[i*4+j]=z[i*4+j];
+  if(c){for(let j=0;j<3;j++)a.array[i*4+j]=c[j];if(c.length>3)a.array[i*4+3]=(z[i*4+3]&240)|c[3];}
+ }
+ a.needsUpdate=true;
 }
 // One transparent draw for the windscreen and both door windows. Keep the
 // opaque scene's signed depth in alpha for motion blur and the mirror.
@@ -477,51 +528,29 @@ function cabinGlass(W,uniforms){
 }
 export class Cabin{
  constructor(sh,pk,tex){this.h=pk.h;this.g=new T.Group();this.g.matrixAutoUpdate=false;this.g.matrixWorldAutoUpdate=false;this.g.visible=false;const H=pk.h;const v=x=>({value:x});const V3=a=>new T.Vector3(...a);
-  this.U={...sh,rimInv:v(new T.Matrix4()),radius:v(H.RR),uWindow:v(0),uCab:v(new T.Matrix4()),uInv:v(new T.Matrix3()),uEnv:v(null),uMip:v(1),uFace:v(tex.face),uMir:v(tex.mirror),uSunL:v(new T.Vector3()),uB0:v(V3(H.W.B0)),uB1:v(V3(H.W.B1)),uT0:v(V3(H.W.T0)),uT1:v(V3(H.W.T1)),uRoad:v(new T.Vector3()),uPaint:v(new T.Vector3(.8,.8,.8)),uK:v(new T.Vector4(1,1,0,0)),uTrk:v(new T.Vector4()),uTrk2:v(new T.Vector4(1,0,0,0))};
+  this.U={...sh,rimInv:v(new T.Matrix4()),radius:v(H.RR),uWindow:v(0),uCab:v(new T.Matrix4()),uInv:v(new T.Matrix3()),uEnv:v(null),uMip:v(1),uFace:v(tex.face),uMir:v(tex.mirror),uSunL:v(new T.Vector3()),uB0:v(V3(H.W.B0)),uB1:v(V3(H.W.B1)),uT0:v(V3(H.W.T0)),uT1:v(V3(H.W.T1)),uRoad:v(new T.Vector3()),uPaint:v(new T.Vector3(.8,.8,.8)),uK:v(new T.Vector4(1,1,0,0)),uTrk:v(new T.Vector4()),uTrk2:v(new T.Vector4(1,0,0,0)),uTrim:v(tex.trim||null),uPat:v([new T.Vector3(.5,.5,.5),new T.Vector3(.5,.5,.5)]),uStitch:v(new T.Vector3(.5,.05,.03)),uGlow:v(new T.Vector3(1,.6,.25)),uHoodC:v(0),uAux:v(0)};
   this.g.add(cabinGlass(H.W,this.U));
-  const geo={};const mk=(k)=>{const p=H.parts[k];let g=geo[k];if(!g){g=geo[k]=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pk.get(p.p),4));g.setAttribute('aN',new T.BufferAttribute(pk.get(p.n),4,true));g.setAttribute('aU',new T.BufferAttribute(pk.get(p.u),2));g.setAttribute('aC',new T.BufferAttribute(pk.get(p.c),4,true));if(p.p2){g.setAttribute('aP2',new T.BufferAttribute(pk.get(p.p2),4));g.setAttribute('aN2',new T.BufferAttribute(pk.get(p.n2),4,true));}if(p.p3){g.setAttribute('aP3',new T.BufferAttribute(pk.get(p.p3),4));g.setAttribute('aN3',new T.BufferAttribute(pk.get(p.n3),4,true));}g.setIndex(new T.BufferAttribute(pk.get(p.i),1));}
+  const geo={};const mk=(k)=>{const p=H.parts[k]||{sc:1,us:1};let g=geo[k];if(!g&&!H.parts[k])g=geo[k]=new T.BufferGeometry();if(!g){g=geo[k]=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pk.get(p.p),4));g.setAttribute('aN',new T.BufferAttribute(pk.get(p.n),4,true));g.setAttribute('aU',new T.BufferAttribute(pk.get(p.u),2));g.setAttribute('aC',new T.BufferAttribute(pk.get(p.c),4,true));if(p.p2){g.setAttribute('aP2',new T.BufferAttribute(pk.get(p.p2),4));g.setAttribute('aN2',new T.BufferAttribute(pk.get(p.n2),4,true));}if(p.p3){g.setAttribute('aP3',new T.BufferAttribute(pk.get(p.p3),4));g.setAttribute('aN3',new T.BufferAttribute(pk.get(p.n3),4,true));}g.setIndex(new T.BufferAttribute(pk.get(p.i),1));}
    const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,uniforms:{...this.U,uFlex:v(new T.Vector3()),sc:v(p.sc),us:v(p.us),mk:v(p.p2?1:0),m2:v(new T.Vector2()),fingers:v(new T.Vector4(0,0,0,0)),thumb:v(0),releaseGrip:v(0),relaxed:v(0),wrist:v(new T.Vector3())}});const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;q.renderOrder=-5;this.g.add(q);return q;};
-  this.p={};for(const k of['shell','face','pod','mir','dm','bonnet','wiper','wheel','horn','lever','charm'])this.p[k]=mk(k);this.p.handR=mk('hand');this.p.handL=mk('hand');this.p.slR=mk('sleeve');this.p.slL=mk('sleeve');
+  this.p={};for(const k of['shell','face','mir','dm','bonnet','wiper','wheel','horn','lever','charm'])this.p[k]=mk(k);this.p.handR=mk('hand');this.p.handL=mk('hand');this.p.slR=mk('sleeve');this.p.slL=mk('sleeve');
   // Dogleg toward the driver to clear the touch brake at landscape aspect.
   this.knob=new T.Vector3(-.078,H.KH+.146,-.092);
   makeShifter(this.p.lever,this.knob);
-  // Louver tabs, centre divider and hazard rocker in front of the original
-  // vent bank. Merge into one static draw and share the cabin lighting.
-  const trim=new T.BufferGeometry(),xyz=[],nn=[],cc=[],ii=[];
-  const piece=(x,y,z,w,h,d,rgb,mat=0)=>{
-   const b=new T.BoxGeometry(w,h,d),off=xyz.length/4;
-   const {position:P,normal:N}=b.attributes;
-   for(let i=0;i<P.count;i++){
-    xyz.push(x+P.getX(i),y+P.getY(i),z+P.getZ(i),229);
-    nn.push(N.getX(i),N.getY(i),N.getZ(i),0);
-    cc.push(...rgb,96+mat);
-   }
-   for(const i of b.index.array)ii.push(i+off);
-   b.dispose();
-  };
-  const abs=[32,34,37],steel=[133,138,146];
-  for(const x of [.285,.417]){
-   piece(x,-.257,-.579,.029,.012,.012,abs);
-   piece(x,-.255,-.572,.024,.002,.002,steel,1);
-  }
-  piece(.351,-.253,-.579,.027,.068,.011,abs);
-  piece(.351,-.254,-.571,.021,.019,.008,[134,30,22]);
-  for(const t of [-1,1])for(let i=0;i<5;i++)piece(.351+t*i*.0013,-.25-i*.0018,-.566,.002,.002,.001,[236,185,151],9);
-  piece(.351,-.258,-.566,.012,.0015,.001,[236,185,151],9);
-  trim.setAttribute('position',new T.Float32BufferAttribute(xyz,4));
-  trim.setAttribute('aN',new T.Float32BufferAttribute(nn,4));
-  trim.setAttribute('aC',new T.Uint8BufferAttribute(cc,4,true));
-  trim.setAttribute('aU',new T.Float32BufferAttribute(new Float32Array(xyz.length/2),2));
-  trim.setIndex(ii);
-  const switches=new T.Mesh(trim,this.p.shell.material.clone());
-  switches.material.uniforms={...this.p.shell.material.uniforms,sc:v(1)};
-  switches.frustumCulled=false;this.g.add(switches);
+  this.live=new Live(sh,this);
   this.rimWrist=H.wa.map((x,i)=>(x+GRIP_OFFSET[i])*1.095);
   this.shiftWrist=H.wb.map(x=>x*1.095);
   this.windowTravel=0;this.windowHold=0;this.restTime=0;this.lean=0;this.plannedReturn=false;this.catchTime=0;this.wrists=[null,null];this.phase=0;this.target=0;this.pendingShift=false;this.travel=0;
   this.WR=new T.Matrix4().makeRotationX(H.WT*R);this.pen={x:0,z:0,vx:0,vz:0};this.reach=0;this.st=0;this.la=0;this.lb=0;this.jolt=0;
   this.mcam=new T.PerspectiveCamera(17,4.4,.3,260);this.mcam.layers.set(3);}
  set(q,m){q.matrix.copy(m);q.matrixWorld.copy(m);}
+ /** put this car's own dashboard, wheel, seats and trim round the driver. The hands, the glass and the lever stay */
+ dress(k){if(this.kit===k)return;this.kit=k;const H=k.h,p=this.p,U=this.U,y=H.sty;const lin=a=>a.map(v=>v);
+  for(const n of['shell','face','mir','dm','bonnet','wiper','wheel','horn','charm','fig','soft','race','cage','aux']){let q=p[n];const d=H.parts[n];if(!d){if(q)q.visible=false;continue;}if(!q){q=p[n]=new T.Mesh(new T.BufferGeometry(),p.shell.material.clone());q.material.uniforms={...p.shell.material.uniforms,sc:{value:1},us:{value:1}};q.frustumCulled=false;q.matrixAutoUpdate=q.matrixWorldAutoUpdate=false;q.renderOrder=-5;q.layers.mask=p.shell.layers.mask;this.g.add(q);}
+   const g=new T.BufferGeometry(),b=(a,n,z)=>new T.BufferAttribute(k.pk.get(a),n,z);g.setAttribute('position',b(d.p,4));g.setAttribute('aN',b(d.n,4,true));g.setAttribute('aU',b(d.u,2));g.setAttribute('aC',b(d.c,4,true));g.setIndex(b(d.i,1));if(q.geometry)q.geometry.dispose();q.geometry=g;q.visible=true;q.material.uniforms.sc.value=d.sc;q.material.uniforms.us.value=d.us;q.userData.k=0;}
+  this.h={...this.h,mc:H.mc};U.uFace.value=k.face;for(const q of Object.values(p))if(q.material&&q.material.uniforms.uFace&&q!==p.lever)q.material.uniforms.uFace.value=k.face;
+  U.uPat.value[0].fromArray(y.pat?.[0]||[.5,.5,.5]);U.uPat.value[1].fromArray(y.pat?.[1]||[.5,.5,.5]);U.uStitch.value.fromArray(y.stitch||[.5,.05,.03]);U.uGlow.value.fromArray(y.glow||[1,.6,.25]);if(y.lever)paintShifter(p.lever,y.lever);this.live.dress(k);this.tune(this.tn);}
+ /** what the garage did to the car shows in here too */
+ tune(t){this.tn=t;const p=this.p,w=t?.weight||0;if(p.soft)p.soft.visible=!!this.kit?.h.parts.soft&&w<2;if(p.race)p.race.visible=!!this.kit?.h.parts.race&&w>=2;if(p.cage)p.cage.visible=!!this.kit?.h.parts.cage&&w>=1;this.U.uHoodC.value=w>=2?1:0;this.U.uAux.value=(t?.engine||0)>0?1:0;if(p.aux)p.aux.visible=!!this.kit?.h.parts.aux&&(t?.engine||0)>0;}
  /** o: steer (road wheel angle x ratio), a,b lever, reach 0..1 right hand on the lever, ax, ay, dt */
  pose(o){const H=this.h,p=this.p,dt=o.dt;const M=(...a)=>new T.Matrix4(...a),A=new T.Matrix4(),B=new T.Matrix4(),C=new T.Matrix4(),v=new T.Vector3(),w=new T.Vector3();const W=new T.Matrix4().makeTranslation(H.WC[0],H.WC[1]+.044,H.WC[2]).multiply(this.WR);
   this.U.rimInv.value.copy(W).invert();
@@ -693,24 +722,8 @@ export class Cabin{
    arm(p.slL,l,this.rimWrist,El.l,{i:2,s:1});
   }
   // the charm swings with the car
-  const q=this.pen,k=o.dt>0?Math.min(o.dt,.03):0;q.vx+=(wind*(3+2*Math.sin((this.U.uTime?.value||0)*11))-o.ay*.9-q.x*78-q.vx*1.3)*k;q.vz+=(o.ax*.9-q.z*78-q.vz*1.3)*k;q.x=cl(q.x+q.vx*k,-1,1);q.z=cl(q.z+q.vz*k,-1,1);this.set(p.charm,new T.Matrix4().makeTranslation(...H.mc).multiply(A.makeRotationFromEuler(new T.Euler(q.z,q.x*.6,q.x,'YXZ'))));for(const n of['shell','face','pod','mir','dm','bonnet','wiper'])if(!p[n].userData.k){p[n].userData.k=1;this.set(p[n],new T.Matrix4());}}
+  const q=this.pen,k=o.dt>0?Math.min(o.dt,.03):0;q.vx+=(wind*(3+2*Math.sin((this.U.uTime?.value||0)*11))-o.ay*.9-q.x*78-q.vx*1.3)*k;q.vz+=(o.ax*.9-q.z*78-q.vz*1.3)*k;q.x=cl(q.x+q.vx*k,-1,1);q.z=cl(q.z+q.vz*k,-1,1);if(p.fig&&this.kit?.h.sty.fig){const f=this.nod||(this.nod={x:0,z:0,vx:0,vz:0});f.vx+=(o.ay*2.1-f.x*310-f.vx*3.4)*k;f.vz+=(-o.ax*2.1-f.z*310-f.vz*3.4)*k;f.x=cl(f.x+f.vx*k,-.34,.34);f.z=cl(f.z+f.vz*k,-.34,.34);this.set(p.fig,new T.Matrix4().makeTranslation(...this.kit.h.sty.fig).multiply(new T.Matrix4().makeRotationFromEuler(new T.Euler(f.z,0,-f.x,'YXZ'))));}
+  this.set(p.charm,new T.Matrix4().makeTranslation(...H.mc).multiply(A.makeRotationFromEuler(new T.Euler(q.z,q.x*.6,q.x,'YXZ'))));for(const n of['shell','face','mir','dm','bonnet','wiper','soft','race','cage','aux'])if(p[n]&&!p[n].userData.k){p[n].userData.k=1;this.set(p[n],new T.Matrix4());}}
  /** place the cabin: m = matrix of its origin in the world */
  place(m){this.U.uCab.value.copy(m);const i=new T.Matrix3().setFromMatrix4(m).transpose();this.U.uInv.value.copy(i);this.U.uSunL.value.copy(this.U.uSunDir.value).applyMatrix3(i).normalize();}
 }
-/** three big dials and three small ones, drawn live */
-export class Dials{constructor(){const c=this.c=document.createElement('canvas');c.width=768;c.height=512;this.x=c.getContext('2d');this.t=new T.CanvasTexture(c);this.t.flipY=false;this.t.colorSpace=T.SRGBColorSpace;this.t.generateMipmaps=true;this.t.minFilter=T.LinearMipmapLinearFilter;this.t.anisotropy=4;this.n=0;this.key='';}
- back(sp){const k=sp.id+sp.eng.red;if(this.key===k)return;this.key=k;const b=this.b=document.createElement('canvas');b.width=768;b.height=512;const x=b.getContext('2d');x.fillStyle='#060607';x.fillRect(0,0,768,512);const e=sp.eng;this.mx=Math.ceil((e.lim+400)/1000)*1000;const D=(cx,cy,r,a,maj,min,f,red,lab,un)=>{const A=v=>(222-264*v)*-R;x.save();x.translate(cx,cy);const g=x.createRadialGradient(0,0,r*.2,0,0,r);g.addColorStop(0,'#172535');g.addColorStop(1,'#05080e');x.fillStyle=g;x.beginPath();x.arc(0,0,r,0,7);x.fill();
-   x.lineWidth=3;x.strokeStyle='#526371';x.stroke();
-   x.strokeStyle='#64dfed';x.lineWidth=2;x.beginPath();x.arc(0,0,r*.73,A(0),A(red));x.stroke();
-   if(red<1){x.strokeStyle='#e0301c';x.lineWidth=r*.075;x.beginPath();x.arc(0,0,r*.90,A(red),A(1));x.stroke();}for(let i=0;i<=maj*min;i++){const M=i%min===0;x.save();x.rotate(A(i/(maj*min)));x.fillStyle=M?'#fff3df':'#b9ad98';x.fillRect(r*(M?.76:.86),-r*(M?.013:.006),r*(M?.19:.09),r*(M?.026:.012));x.restore();}x.fillStyle='#fff3df';x.textAlign='center';x.textBaseline='middle';x.font=`700 ${r*(a>9?.17:.20)}px Num,sans-serif`;for(let i=0;i<=maj;i++){const q=A(i/maj);x.fillText(f(i),Math.cos(q)*r*.60,Math.sin(q)*r*.60+2);}x.font=`600 ${r*.10}px Num,sans-serif`;x.fillStyle='#c9bfa9';x.fillText(un,0,r*.44);x.restore();};
-  D(384,128,122,1,this.mx/1000,5,i=>i,e.red/this.mx,'','x1000 r/min');D(128,128,122,12,7,4,i=>i*40,1,'','km/h');D(640,128,122,1,4,2,i=>['E','','1/2','','F'][i],1,'','FUEL');for(const[i,u,F]of[[0,'BOOST',i=>['-1','0','1','2'][i]],[1,'OIL \u00b0C',i=>50+i*33|0],[2,'OIL P',i=>i*3]])D(128+i*256,384,122,1,3,4,F,i===1?.86:1,'',u);}
- draw(c,time){if(this.n++%2&&!c.hs)return;this.back(c.sp);const x=this.x;x.drawImage(this.b,0,0);const N=(cx,cy,r,v,w=.05)=>{const q=(222-264*cl(v,0,1.03))*-R;x.save();x.translate(cx,cy);x.rotate(q);x.fillStyle='#ff4319';x.shadowColor='#030407';x.shadowOffsetX=3;x.shadowOffsetY=5;x.shadowBlur=4;x.beginPath();x.moveTo(r*.92,0);x.lineTo(-r*.16,-r*w);x.lineTo(-r*.16,r*w);x.fill();x.shadowOffsetX=x.shadowOffsetY=0;x.shadowColor='#ff390d';x.shadowBlur=6;x.fill();x.restore();x.fillStyle='#18181b';x.beginPath();x.arc(cx,cy,r*.13,0,7);x.fill();};
-  const e=c.sp.eng;if(c.hs&&c.hs.tg){const A=v=>(222-264*v)*-R;const t=c.hs.tg/this.mx;x.strokeStyle='#ffffff';x.lineWidth=20;x.beginPath();x.arc(384,128,104,A(t*.952),A(t*1.048));x.stroke();}
-  if(c.rpm>e.red*.95){x.fillStyle=(time*12%1<.5)?'#ff2a14':'#5a0d06';x.beginPath();x.arc(384,62,9,0,7);x.fill();}
-  N(384,128,122,c.rpm/this.mx);N(128,128,122,c.spd*3.6*1.2/280);N(640,128,122,.62-.00004*c.s);N(128,384,122,(1+(c.boost||0)*1.1)/3);N(384,384,122,.40+.05*Math.min(1,c.time/160));N(640,384,122,.25+.5*c.rpm/this.mx);
-  // Shift lights follow each engine's redline.
-  for(let i=0;i<7;i++){
-    x.fillStyle=c.rpm/e.red>.68+.05*i?(i<4?'#53f9ec':i<6?'#ffbc32':'#ff2913'):'#23303a';
-    x.fillRect(380+12*(i-3),86,9,7);
-  }
-  x.fillStyle='#ccf9ff';x.font='800 46px Num,sans-serif';x.textAlign='center';x.fillText(c.hs?'N':c.gear,384,214);this.t.needsUpdate=true;}}
