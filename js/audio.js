@@ -74,16 +74,30 @@ export class Sound{
    });
   }
   const speed=cl(weather.z/38,0,1);
-  const pool=game.v.cars[game.state==='replay'?game.rf||0:0]?.water||0;
+  const car=game.v.cars[game.state==='replay'?game.rf||0:0];
+  const pool=car?.water||0;
+  const rolling=wet*Math.sqrt(speed)*(car?.contact??1);
+  // A fast attack and slower release distinguish puddles from continuous hiss.
+  const hit=rolling*pool;
+  const decay=Math.exp(-Math.max(0,now-(this.sprayTime??now))/.13);
+  this.splash=rolling?Math.max(hit,(this.splash||0)*decay):0;
+  this.sprayTime=now;
   const motor=U.motor?.value;
   const cycle=motor?.x??weather.y*.79,rate=motor?.y??.79;
   const moving=inside&&active&&rate>0&&(wet||motor);
   const wall=U.plume?.value||0;
   // Rubber rush follows travel speed. Motor load peaks at reversal.
   const travel=Math.abs(Math.sin(cycle*Math.PI*2));
-  const levels=[wet*(inside?1.04+.33*wall+.19*speed:.16),wet*(inside?.56:.24),
-    wet*speed*(inside?.50:.92)*(1+pool),moving?.32+.62*travel:0,
-    wet*(inside?.85:.08),moving?.29+.21*(1-travel):0];
+  // One linkage knock per actual change of direction, including parking.
+  const stroke=Math.floor(cycle*2);
+  if(inside&&active&&this.lastStroke!=null&&stroke===this.lastStroke+1){
+   const top=stroke%2;
+   this.play('detent',{v:top?.29:.37,r:top?1.53:1.27,pan:top?-.21:.12,bus:this.car});
+  }
+  this.lastStroke=moving?stroke:null;
+  const levels=[wet*(inside?.88+.22*wall+.16*speed:.16),wet*(inside?.43:.24),
+    (rolling+1.25*this.splash)*(inside?.96:1.27),moving?1.18+2.75*travel:0,
+    wet*(inside?.60:.08),moving?.77+.39*(1-travel):0];
   this.rainMix.forEach((layer,i)=>{
    const sweep=i===3||i===5;
    if(i===6){
@@ -101,20 +115,21 @@ export class Sound{
    const level=levels[i];
    if(!layer.buf)return;
    if(!level&&!layer.src)return;
-   layer.gain.gain.setTargetAtTime(level,now,sweep?.025:i===2?.043:.09);
+   layer.gain.gain.setTargetAtTime(level,now,sweep?.025:i===2?.017:.09);
    if(!level){
     if(layer.src){layer.src.stop(now+.32);layer.src=null;}
     return;
    }
    if(sweep&&layer.src&&layer.cycle===Math.floor(cycle))return;
    if(!sweep&&layer.src){
-    if(i===2)layer.src.playbackRate.setTargetAtTime(.78+.38*speed,now,.11);
+    if(i===2)layer.src.playbackRate.setTargetAtTime(.66+.61*speed+.34*this.splash,now,.055);
     return;
    }
    if(layer.src)layer.src.stop();
    const src=layer.src=c.createBufferSource();
    src.buffer=layer.buf;src.loop=!sweep;src.connect(layer.gain);
    layer.cycle=Math.floor(cycle);
+   if(i===2)src.playbackRate.value=.66+.61*speed+.34*this.splash;
    if(sweep)src.playbackRate.value=layer.buf.duration*rate;
    src.start(now,sweep?(cycle-layer.cycle)*layer.buf.duration:0);
   });

@@ -46,7 +46,9 @@ makeWipers()({render(mesh){
  assert.ok(mesh.material.uniforms.motion.value.equals(motion))
  mesh.geometry.computeBoundingBox()
  assert.ok(mesh.geometry.boundingBox.max.z>.05)
- assert.ok(mesh.geometry.boundingBox.max.x<.68)
+ assert.ok(Math.abs(mesh.geometry.boundingBox.max.x-WIPE.tip)<.001)
+ assert.ok(WIPE.tip-WIPE.heel<WIPE.gap)
+ assert.ok(WIPE.tip>.73 && WIPE.up>Math.PI/2)
 }},null,new T.Matrix4(),motion,1)
 
 // The once-per-frame wipe must clear the entire swept interval, including
@@ -104,3 +106,43 @@ const reversal=mix.slice()
 U.motor.value.x=2.25
 wetSound.rainSound(game,true)
 assert.ok(mix[3]>reversal[3] && mix[5]<reversal[5])
+
+// Repeated frames at the same reversal cannot double-trigger the linkage.
+const knocks=[]
+wetSound.play=(key,opt)=>knocks.push([key,opt.pan])
+for(const phase of [2.49,2.51,2.52,2.97,3,3.02]){
+ U.motor.value.x=phase
+ wetSound.rainSound(game,true)
+}
+assert.deepEqual(knocks,[['detent',-.21],['detent',.12]])
+inside.value=0
+U.motor.value.x=3.51
+wetSound.rainSound(game,true)
+assert.equal(knocks.length,2)
+
+// Two contacting caps become one; mass remains pinned until drag wins.
+import {RainDrops} from '../js/fx.js'
+const caps=new RainDrops(),age=new Float32Array(256).fill(1)
+caps.add(126,110,3)
+caps.add(128,110,3)
+caps.step(.04,1,0,0,0,age)
+const merged=caps.drops[0]
+assert.ok(merged.m>6 && merged.y<110)
+assert.ok(caps.pixels.some(v=>v>0))
+caps.step(.04,1,35,1,0,age)
+caps.step(.04,1,35,1,0,age)
+assert.ok(merged.vx>0 && merged.vy>0)
+caps.step(.04,1,35,-1,0,age.fill(0))
+assert.ok(!caps.drops.includes(merged))
+
+// The footprint of each tyre controls the wet-road layer, not the motor.
+inside.value=1;weather.x=1;weather.z=24
+cars[1].contact=1
+sound.rainSound(game,true)
+assert.ok(levels[2]>0)
+cars[1].contact=0
+sound.rainSound(game,true)
+assert.equal(levels[2],0)
+cars[1].contact=1;weather.z=0
+sound.rainSound(game,true)
+assert.equal(levels[2],0)

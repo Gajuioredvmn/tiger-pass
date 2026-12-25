@@ -168,11 +168,15 @@ export class Game{
   const glass=this.glass??=new Windshield();
   if(wet){
    const yaw=driver.r||0;
-   glass.update(d,rain,speed,U.plume.value,-((driver.ay||yaw*speed)/11+(driver.beta||0)*1.3));
+   glass.update(d,rain,speed,U.plume.value,-((driver.ay||yaw*speed)/11+(driver.beta||0)*1.3),braking,eye===2);
   }else if(glass.rate||glass.load[255]){
+   glass.beads.drops.length=0;glass.beads.pixels.fill(0);glass.beads.map.needsUpdate=true;
    glass.load.fill(0);glass.age.fill(0);glass.rate=glass.cycle=glass.flow=0;
   }
   U.waterMap.value=glass.map;
+  U.beadMap.value=glass.beads.map;
+  // Positive local Z is toward the rear of the car.
+  U.sideFlow.value=wet?U.sideFlow.value+d*cl(speed/36,0,1)*.22:0;
   U.motor.value.set(glass.cycle,glass.rate,glass.flow,wet?Math.min(1,glass.load[255]+rain):0);
   const strike=storm-12;
   U.lightning.value=rain&&strike>=0?Math.exp(-strike*8)*(1-cover):0;
@@ -184,6 +188,12 @@ export class Game{
   // eyes adapt inside the tunnel
   const cs=this.t?cam.p:0;const tn=this.t&&this.t.kit&&this.t.kit.tun,tin=tn?sm(tn[0]+22,tn[0]+45,a.s)*(1-sm(tn[1]-34,tn[1]-12,a.s)):0;this.ad=(this.ad||0)+((st==='race'||st==='replay'?tin:0)-(this.ad||0))*Math.min(1,dt*(tin>this.ad?1.55:3.65));U.expo.value=v.tl.expo*(1-.19*wet)*(1+this.ad*(v.todN==='day'?1.1:v.todN==='dusk'?.45:.0));v.sh.uEmis.value=Math.max(v.P.emis,this.ad*.95);
   if(d>0&&st!=='garage'&&st!=='title')C.forEach((c,i)=>{if(v.cars[i]&&v.cars[i].g.visible)v.fx.car(i,c,v.cars[i],d,{seat:eye>0&&i===focus,trail:!wet&&v.sh.uNight.value>.2?(c.spd>9?sm(9,24,c.spd):0)*(v.todN==='night'?.75:.2)*(drive&&i===0?0:1):0});});
+  if(wet&&d>0)C.forEach((car,i)=>{
+   const flow=U.runoffCars.value,j=2*i;
+   const air=cl(car.spd/36,0,1);
+   flow.setComponent(j,flow.getComponent(j)-d*(.42*air*air+.014*(car.ax||0)));
+   flow.setComponent(j+1,flow.getComponent(j+1)+d*.07*v.fx.side[i]);
+  });
   if(v.gauge&&(cam.mode==='cockpit'||eye))v.gauge.draw(a.rpm,a.spd*3.6*AR.show,a.sp.eng.red,cab&&!this.ng?0:a.gear,a.boost||0,drive?a.lamp:0,(a.lampT||0)/.95);
   // Keep the player's arm and window in phase through a change of camera.
   if(v.cabin&&(drive||st==='replay')&&!cab&&!(cam.mode==='cockpit'&&(drive||this.rin)))

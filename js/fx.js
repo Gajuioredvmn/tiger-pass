@@ -24,6 +24,30 @@ export class FX{
     for(int i=0;i<2;i++){if(uHC[i].w>0.){vec4 q=uHM[i]*vec4(vW,1.);if(q.w>.3){vec2 u=q.xy/q.w;if(abs(u.x)<1.&&abs(u.y)<1.){float d2=dot(uHP[i].xyz-vW,uHP[i].xyz-vW);/* spray right at the lamp must not blind the driver behind it */c+=a*uHC[i].rgb*uHC[i].w*texture(uCookie,u*.5+.5).r*smoothstep(1.5,42.,d2)/(d2+30.)*(.10+.5*pow(max(dot(-V,normalize(vW-uHP[i].xyz)),0.),3.));}}}
      float k=uTailK[i];if(k>0.){vec3 L=uTailP[i].xyz-vW;c+=a*vec3(1.,.05,.03)*min(k,3.)*.22/(dot(L,L)+1.6);}}
     c=fogC(c,vW);oC=vec4(min(max(c,0.),vec3(30.))*al,al);}`}));sm.blendSrc=T.OneFactor;sm.blendDst=T.OneMinusSrcAlphaFactor;this.smokeM=add(this.smoke.g,sm,46);
+  // World-space spray inherits the velocity of the panel at release.
+  this.shed=new Ring(320,{aP:4,aV:4,aT:4},QD);
+  this.run=[0,0];this.side=[0,0];
+  const drops=P2(new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,
+   vertexShader:VCOM+`in vec2 position;in vec4 aP,aV,aT;uniform float uT;
+    out vec2 uv;out float fade;
+    void main(){
+     float age=uT-aT.x,t=age/aT.y;
+     if(t<0.||t>=1.){gl_Position=vec4(0,0,2,1);return;}
+     float drag=(1.-exp(-age*aV.w))/aV.w;
+     vec3 center=aP.xyz+aV.xyz*drag-vec3(0.,4.9*age*age,0.);
+     vec3 offset=transpose(mat3(viewMatrix))*vec3(position*vec2(1.,1.34)*aP.w,0.);
+     uv=position;
+     fade=(1.-t)*smoothstep(.8,2.5,distance(center,cameraPosition))*smoothstep(aT.z,aT.z+.10,center.y);
+     place(center+offset);
+    }`,
+   fragmentShader:FCOM+`in vec2 uv;in float fade;
+    void main(){
+     float a=(1.-smoothstep(.35,1.,dot(uv,uv)))*fade*.8;
+     vec3 col=vec3(.59,.76,.88)*(.80+.58*uv.y)*(1.-.6*uNight);
+     oC=vec4(col*a,a);
+    }`}));
+  drops.blendSrc=T.OneFactor;drops.blendDst=T.OneMinusSrcAlphaFactor;
+  this.dropMesh=add(this.shed.g,drops,47);
   // ---- sparks -----
   this.spark=new Ring(170,{aP:4,aV:4,aT:4},QD);const sp=P2(new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:VCOM+`in vec2 position;in vec4 aP,aV,aT;uniform float uT;out vec2 vQ;out float vK;
    vec3 at(float a){float dr=(1.-exp(-a*1.1))/1.1;vec3 p=aP.xyz+aV.xyz*dr+vec3(0,-4.9*a*a,0);float g=aT.z+.015;if(p.y<g)p.y=g+(g-p.y)*.32;return p;}
@@ -43,14 +67,35 @@ export class FX{
   const TN=this.TN=26;this.trail=[];this.trU={...U,uTK:{value:0}};const tm=P2(new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:this.trU,side:T.DoubleSide,vertexShader:VCOM+`in vec3 position;in vec3 aD;in vec2 aK;out vec2 vK;void main(){vec3 V=normalize(cameraPosition-position);vec3 S=normalize(cross(aD+vec3(1e-5),V));vK=aK;place(position+S*aK.y*(.026*aK.x+.007));}`,fragmentShader:FCOM+`uniform float uTK;in vec2 vK;void main(){float e=1.-vK.y*vK.y;vec3 c=vec3(1.,.035,.018)*e*vK.x*vK.x*uTK*2.6;oC=vec4(fogC(c,vW)-fogC(vec3(0.),vW),0.);}`}));tm.blendSrc=T.OneFactor;tm.blendDst=T.OneFactor;
   for(let i=0;i<4;i++){const g=new T.BufferGeometry();const mkA=n=>{const b=new T.BufferAttribute(new Float32Array(TN*2*n),n);b.setUsage(T.DynamicDrawUsage);return b;};const p=mkA(3),d=mkA(3),k=mkA(2);g.setAttribute('position',p);g.setAttribute('aD',d);g.setAttribute('aK',k);const ix=[];for(let j=0;j<TN-1;j++)ix.push(j*2,j*2+1,j*2+2,j*2+1,j*2+3,j*2+2);g.setIndex(ix);this.trail.push({p,d,k,h:[],m:add(g,tm,45)});}
   this.acc=[0,0,0,0,0,0,0,0];this.la=[0,0];this.LC=[[.11,.19,.035],[.22,.25,.05],[.36,.32,.10],[.08,.14,.03],[.62,.16,.27]];}
- clear(){for(const r of[this.smoke,this.spark,this.leaf,this.flame]){r.a.aT.array.fill(-99);r.lo=0;r.hi=r.n-1;}for(const s of this.skid){s.k.array.fill(0);s.k.needsUpdate=true;s.on=false;}for(const t of this.trail)t.h.length=0;}
+ clear(){this.run.fill(0);this.side.fill(0);for(const r of[this.shed,this.smoke,this.spark,this.leaf,this.flame]){r.a.aT.array.fill(-99);r.lo=0;r.hi=r.n-1;}for(const s of this.skid){s.k.array.fill(0);s.k.needsUpdate=true;s.on=false;}for(const t of this.trail)t.h.length=0;}
  puff(x,y,z,vx,vy,vz,size,grow,life,gy,col,al){this.smoke.put({aP:[x,y,z,size],aV:[vx,vy,vz,grow],aT:[this.t,life,gy,rnd()],aC:[...col,al]});}
  sparks(x,y,z,vx,vy,vz,n,gy,spr=2.4){for(let i=0;i<n;i++)this.spark.put({aP:[x+(rnd()-.5)*.1,y+(rnd()-.5)*.1,z+(rnd()-.5)*.1,.006+.006*rnd()],aV:[vx*(.35+.6*rnd())+(rnd()-.5)*spr,vy+rnd()*spr*.9,vz*(.35+.6*rnd())+(rnd()-.5)*spr,0],aT:[this.t+rnd()*.02,.25+.5*rnd()*rnd()+.1,gy,rnd()]});}
  leaves(x,y,z,vx,vy,vz,n,gy){for(let i=0;i<n;i++){const c=this.LC[(rnd()*5)|0];this.leaf.put({aP:[x+(rnd()-.5)*1.4,y,z+(rnd()-.5)*1.4,.035+.03*rnd()],aV:[vx+(rnd()-.5)*2.4,vy*(.4+rnd()),vz+(rnd()-.5)*2.4,0],aT:[this.t,1.6+1.8*rnd(),gy,rnd()],aC:[...c,1]});}}
  fire(x,y,z,dx,dy,dz,s){this.flame.put({aP:[x,y,z,s],aV:[dx,dy,dz,0],aT:[this.t,.07+.05*rnd(),0,rnd()]});}
  /** feed one car's state every frame. gy = road height under a wheel */
  car(i,c,cv,dt,o){const g=cv.geo,mw=cv.g.matrixWorld,v=this._v||(this._v=new T.Vector3());const cs=Math.cos(c.psi),sn=Math.sin(c.psi);
-  cv.water=0;
+  cv.water=0;cv.contact=0;
+  const tunRange=c.tr?.kit?.tun,wet=tunRange&&c.s>tunRange[0]&&c.s<tunRange[1]?0:this.sh.uRain.value;
+  const yaw=c.r||0;
+  const force=-(c.ay||yaw*c.spd)*.32-(c.beta||0)*5;
+  this.side[i]+=(Math.max(-6,Math.min(6,force))-this.side[i])*(1-Math.exp(-dt*6));
+  const side=this.side[i],rush=Math.min(1,Math.max(0,(c.spd-6)/25));
+  if(wet&&rush&&!o.seat){
+   this.run[i]+=Math.min(dt,.09)*wet*rush*(128+32*Math.abs(side));
+   while(this.run[i]>=1){
+    this.run[i]--;
+    const roof=rnd()<.56,sg=rnd()<.5+.077*side?1:-1;
+    const along=roof?-.65-rnd()*.30:g.tail[0]-.04;
+    const across=sg*g.tr*(roof?.32:.45)*(.35+.65*rnd());
+    const y=c.y-c.zcg+(roof?g.cab[2]+.035:g.tail[1]+.14)+along*(c.pit||0);
+    const lateral=side+sg*(.7+rnd()*2.2)+yaw*along;
+    const back=1+rnd()*3+yaw*across;
+    this.shed.put({aP:[c.x+cs*along-sn*across,y,c.z+sn*along+cs*across,.011+.022*rnd()],
+     aV:[c.vx-cs*back-sn*lateral,.28+1.7*rnd(),c.vz-sn*back+cs*lateral,1.2+2.1*rnd()],
+     aT:[this.t,.24+.26*rnd(),c.y-c.zcg,0]});
+   }
+  }
+
   for(let k=0;k<4;k++){const w=c.w[k];const wx=k<2?g.ax:-g.ax,wz=(k&1?1:-1)*g.tr/2;const x=c.x+cs*wx-sn*wz,z=c.z+sn*wx+cs*wz,y=w.yr??c.y-.45;const id=i*4+k;const S=this.skid[id];
    // smoke
    const sl=w.skid||0;
@@ -59,6 +104,7 @@ export class FX{
    const wind=.8+.47*Math.sin(this.t*.54+z*.014);
    const rain=this.sh.uRain?.value||0,tun=c.tr?.kit?.tun;
    const spray=rain>0&&!(tun&&c.s>tun[0]&&c.s<tun[1]);
+   if(spray&&w.Fz>150)cv.contact+=.25;
    if(spray&&c.spd>6&&w.Fz>150){
     const load=Math.min(1,c.spd/36)*rain;
     const along=c.s+wx,across=c.d+wz;
@@ -100,13 +146,13 @@ export class FX{
   if(c.spd>14&&o.leaves!==0){this.la[i]+=dt*(c.spd-12)*.55*(.4+(o.leafK??1));while(this.la[i]>1){this.la[i]-=1;const s=rnd()<.5?-1:1;const wx=-g.ax-1.0,wz=s*(.5+rnd()*.9);this.leaves(c.x+cs*wx-sn*wz,c.y-c.zcg+.05,c.z+sn*wx+cs*wz,c.vx*.30-sn*s*1.2,1.2+c.spd*.05,c.vz*.30+cs*s*1.2,1,c.y-c.zcg-.02);}}
   // light streaks
   const K=o.trail||0;for(let s=0;s<2;s++){const tr=this.trail[i*2+s];v.set(g.tail[0]-.02,g.tail[1],(s?1:-1)*g.tail[2]).applyMatrix4(cv.body.matrixWorld);tr.h.unshift([v.x,v.y,v.z,this.t]);const keep=.10+.16*Math.min(1,c.spd/30);while(tr.h.length>this.TN||(tr.h.length>2&&this.t-tr.h[tr.h.length-1][3]>keep))tr.h.pop();const n=tr.h.length,P=tr.p.array,D=tr.d.array,Q=tr.k.array;for(let j=0;j<this.TN;j++){const a=tr.h[Math.min(j,n-1)],b=tr.h[Math.min(j+1,n-1)],f=tr.h[Math.max(0,Math.min(j-1,n-1))];const kk=j<n&&K>0?Math.max(0,1-(this.t-a[3])/keep):0;for(let u=0;u<2;u++){const q=(j*2+u);P[q*3]=a[0];P[q*3+1]=a[1];P[q*3+2]=a[2];D[q*3]=f[0]-b[0];D[q*3+1]=f[1]-b[1];D[q*3+2]=f[2]-b[2];Q[q*2]=kk;Q[q*2+1]=u?1:-1;}}tr.p.needsUpdate=tr.d.needsUpdate=tr.k.needsUpdate=true;tr.m.visible=K>0&&n>2;}this.trU.uTK.value=K;}
- update(dt){this.t+=dt;this.U.uT.value=this.t;this.trU.uT.value=this.t;this.smoke.flush();this.spark.flush();this.leaf.flush();this.flame.flush();}
+ update(dt){this.t+=dt;this.U.uT.value=this.t;this.trU.uT.value=this.t;this.dropMesh.visible=this.sh.uRain.value>0;this.shed.flush();this.smoke.flush();this.spark.flush();this.leaf.flush();this.flame.flush();}
 }
 
 // Both arms share one mesh. Local x runs along the blade, z is height
 // above the glass. The lip flexes independently of the metal bridge.
 /** where the arms are pivoted on the glass (metres across and up from its foot), how far apart, and how far up they swing: just short of the pillar */
-export const WIPE={x:-.405,gap:.705,y:-.004,up:1.55};
+export const WIPE={x:-.395,gap:.705,y:-.004,up:1.61,tip:.746,heel:.112};
 export function wiperMotion(t){
  const phase=t*.79%1,theta=phase*Math.PI*2;
  const turn=phase%.5,velocity=Math.sin(theta);
@@ -157,6 +203,7 @@ export function makeWipers(){
  const geo=new T.BufferGeometry();
  for(const [key,arr,n] of [['position',points,3],['normal',normals,3],['part',parts,2]])
   geo.setAttribute(key,new T.Float32BufferAttribute(arr,n));
+ geo.scale(WIPE.tip/.6765,1,1);
  const uniforms={cab:{value:new T.Matrix4()},motion:{value:new T.Vector3()},night:{value:0}};
  const mat=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms,side:T.DoubleSide,
   vertexShader:`precision highp float;
@@ -198,8 +245,97 @@ export function makeWipers(){
 
 // One persistent water history per angular strip, shared by the identical
 // wiper arcs. The last texel is reserved for glass outside either arc.
+// A 512 x 256 height field in glass coordinates. Mass is proportional to
+// projected area. A small spatial grid limits contact tests to neighbours.
+export class RainDrops{
+ constructor(){
+  this.pixels=new Uint8Array(512*256);
+  this.map=new T.DataTexture(this.pixels,512,256,T.RedFormat);
+  this.map.magFilter=this.map.minFilter=T.LinearFilter;
+  this.head=new Int16Array(64*32);
+  this.drops=[];
+  this.pending=0;this.seed=473;
+ }
+ random(){
+  this.seed=Math.imul(1664525,this.seed)+1013904223>>>0;
+  return this.seed/4294967296;
+ }
+ add(x,y,m){
+  if(this.drops.length<900)this.drops.push({x,y,m,vx:0,vy:0,next:-1});
+ }
+ step(dt,rain,speed,lateral,brake,age){
+  const drops=this.drops,head=this.head,h=this.pixels;
+  const wind=Math.min(2.6,(speed/17)**2);
+  this.pending+=dt*rain*(560+wind*175);
+  while(this.pending>=1){
+   this.pending--;
+   const x=this.random()*512,y=this.random()*256;
+   this.add(x,y,.55+this.random()*1.4);
+   if(this.random()<.38)this.add(x+2.7,y+1.2,.6);
+  }
+  head.fill(-1);h.fill(0);
+  let count=0;
+  for(const p of drops){
+   const x=p.x/320-.53,y=p.y/320-WIPE.y;
+   if(p.x<0||p.y<0||p.x>=512||p.y>=256)continue;
+   let cleared=false;
+   for(let j=0;j<2;j++){
+    const dx=x-WIPE.x-j*WIPE.gap,r2=dx*dx+y*y;
+    if(r2<WIPE.heel**2||r2>WIPE.tip**2)continue;
+    const arc=(Math.atan2(y,dx)-.055)/(WIPE.up-.055);
+    if(arc>=0&&arc<=1&&age[Math.round(254*arc)]<=dt){cleared=true;break;}
+   }
+   if(cleared)continue;
+   p.m=Math.min(23,p.m+dt*(rain?rain*5.8:-11));
+   if(p.m<=0)continue;
+   const col=p.x>>3,row=p.y>>3;
+   let near=null;
+   for(let j=Math.max(0,row-1);j<=Math.min(31,row+1)&&!near;j++){
+    for(let i=Math.max(0,col-1);i<=Math.min(63,col+1)&&!near;i++){
+     for(let k=head[j*64+i];k>=0;k=drops[k].next){
+      const q=drops[k];
+      if((q.x-p.x)**2+(q.y-p.y)**2<=(Math.sqrt(p.m)+Math.sqrt(q.m))**2){near=q;break;}
+     }
+    }
+   }
+   if(near){
+    const total=near.m+p.m;
+    near.x+=(p.x-near.x)*p.m/total;
+    near.y+=(p.y-near.y)*p.m/total;
+    near.m=Math.min(23,total);
+    continue;
+   }
+   p.next=head[row*64+col];head[row*64+col]=count;
+   drops[count++]=p;
+  }
+  drops.length=count;
+  for(const p of drops){
+   // Contact line pins small beads. Wind pressure rises with speed squared.
+   const slip=Math.min(1,Math.max(0,(p.m+wind-4)*.27));
+   const response=1-Math.exp(-dt*9);
+   p.vy+=((wind-1-.85*brake)*65*slip-p.vy)*response;
+   p.vx+=((Math.max(-1,Math.min(1,lateral))*29+(p.x-256)*.058*wind+6*Math.sin(p.y*.18))*slip-p.vx)*response;
+   p.x+=p.vx*dt;p.y+=p.vy*dt;
+   const r=Math.sqrt(p.m),tail=p.vy*.075;
+   const extent=r+Math.abs(tail);
+   for(let j=Math.max(0,Math.floor(p.y-extent));j<=Math.min(255,p.y+extent);j++){
+    const dy=j-p.y,trail=tail*dy<0&&Math.abs(dy)<Math.abs(tail);
+    for(let i=Math.max(0,Math.floor(p.x-r));i<=Math.min(511,p.x+r);i++){
+     const dx=i-p.x;
+     const cap=1-(dx*dx+dy*dy)/p.m;
+     const line=trail?.36*(1-Math.abs(dy/tail))-.4*dx*dx:0;
+     const k=j*512+i;
+     h[k]=Math.max(h[k],Math.max(cap,line)*255);
+    }
+   }
+  }
+  this.map.needsUpdate=true;
+ }
+}
+
 export class Windshield{
  constructor(){
+  this.beads=new RainDrops();this.elapsed=0;
   this.data=new Uint8Array(256*4);
   this.map=new T.DataTexture(this.data,256,1);
   this.map.magFilter=this.map.minFilter=T.LinearFilter;
@@ -208,7 +344,7 @@ export class Windshield{
   this.age=new Float32Array(256);
   this.cycle=0;this.rate=0;this.dryTime=0;this.flow=0;
  }
- update(dt,rain,speed,plume,lateral){
+ update(dt,rain,speed,plume,lateral,brake=0,inside=true){
   const target=.39+.55*rain+.11*plume;
   this.dryTime=rain>0?0:this.dryTime+dt;
   const park=this.dryTime>.68;
@@ -234,6 +370,12 @@ export class Windshield{
    }
    this.data[4*i]=Math.round(Math.min(1,this.load[i])*255);
    this.data[4*i+1]=Math.min(255,Math.round(this.age[i]*128));
+  }
+  this.elapsed+=dt;
+  if(this.elapsed>=1/30){
+   if(inside)this.beads.step(Math.min(this.elapsed,.08),rain,speed,lateral,brake,this.age);
+   else this.beads.drops.length=0;
+   this.elapsed=0;
   }
   this.map.needsUpdate=true;
  }
