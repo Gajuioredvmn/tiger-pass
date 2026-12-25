@@ -20,12 +20,12 @@ class Exchange{
  constructor(name,h){this.name=name;this.key=rnd(12);this.h=h;this.n=0;this.open();}
  open(){if(this.dead)return;clearTimeout(this.tm);let ws;const u=(TEST?'ws://'+TEST:'wss://0.peerjs.com')+`/peerjs?key=peerjs&id=${this.name}&token=${this.key}&version=1.5.4`;
   try{ws=this.ws=new WebSocket(u);}catch(e){this.later();return;}
-  ws.onmessage=e=>{if(this.ws!==ws)return;let m;try{m=JSON.parse(e.data);}catch(_){return;}
+  ws.onmessage=e=>{if(this.ws!==ws)return;let m;try{m=JSON.parse(e.data);}catch(_){return;}this.h.tap&&this.h.tap('收到 '+m.type+(m.src?' '+String(m.src).slice(-8):'')+(m.payload&&m.payload.k?' '+m.payload.k:m.payload&&m.payload.msg?' '+m.payload.msg:''));
    if(m.type==='OPEN'){this.up=true;this.n=0;this.h.up(this);}else if(m.type==='ID-TAKEN')this.h.taken(this);else if(m.type==='EXPIRE')this.h.none(this);else if(m.type==='ERROR')ws.close();else if(m.payload&&m.src)this.h.got(m.payload,this,m.src);};
-  ws.onclose=()=>{if(this.ws===ws){this.up=false;this.later();}};
+  ws.onclose=e=>{if(this.ws===ws){this.up=false;this.h.tap&&this.h.tap('配對站關線 '+e.code+(e.reason?' '+e.reason:''));this.later();}};
   clearInterval(this.hb);this.hb=setInterval(()=>{if(ws.readyState===1)ws.send('{"type":"HEARTBEAT"}');},5000);}
  later(){if(!this.dead){clearTimeout(this.tm);this.tm=setTimeout(()=>this.open(),Math.min(9000,600*2**this.n++));}}
- send(o,to){if(this.up&&this.ws.readyState===1)this.ws.send(JSON.stringify({type:'OFFER',payload:o,dst:to}));}
+ send(o,to){if(this.up&&this.ws.readyState===1){this.ws.send(JSON.stringify({type:'OFFER',payload:o,dst:to}));this.h.tap&&this.h.tap('送出 '+o.k+' 給 '+String(to).slice(-8));}}
  wake(){if(!this.dead&&(!this.ws||this.ws.readyState>1)){this.n=0;this.open();}}
  close(){this.dead=true;clearInterval(this.hb);clearTimeout(this.tm);const w=this.ws;this.ws=null;if(w)try{w.close();}catch(e){}}
 }
@@ -44,7 +44,7 @@ class Board{
     if(t===2){if(b[1]){ws.close();return;}ws.send(pkt(0x82,[0,1,...str(topic),0]));}
     else if(t===9){this.up=true;this.n=0;this.h.up(this);}
     else if(t===3){const k=(b[0]<<8|b[1])+2+(q?2:0);this.seal.open(b.slice(k)).then(o=>o&&this.h.got(o,this),()=>{});}}};
-  ws.onclose=()=>{if(this.ws===ws){this.up=false;this.later();}};
+  ws.onclose=e=>{if(this.ws===ws){this.up=false;this.h.tap&&this.h.tap('備用站關線 '+this.url.split('/')[2]+' '+e.code);this.later();}};
   clearInterval(this.hb);this.hb=setInterval(()=>{if(ws.readyState===1)ws.send(new Uint8Array([0xC0,0]));},25000);}
  later(){if(!this.dead){clearTimeout(this.tm);this.tm=setTimeout(()=>this.open(),Math.min(15000,1500*2**this.n++));}}
  send(o){const ws=this.ws;if(this.up)this.seal.shut(o).then(b=>{if(ws.readyState===1)ws.send(pkt(0x30,[...str(this.seal.topic+(this.host?'/g':'/h')),...b]));},()=>{});}
@@ -62,7 +62,7 @@ export class Link{
   this.meet();this.tm=setInterval(()=>this.beat(),250);this.wk=()=>{if(!document.hidden)for(const r of this.roads)r.wake();};if(typeof document!=='undefined')document.addEventListener('visibilitychange',this.wk);}
  note(t){this.log.push(`${(clock()-this.t0).toFixed(1)}s ${t}`);if(this.log.length>40)this.log.shift();this.on.step&&this.on.step(t);}
  /** go to the meeting places */
- meet(){for(const r of this.roads)r.close();this.roads=[];const code=this.code,h={up:r=>{this.note((r instanceof Exchange?'配對站':'備用站')+'連上了');if(this.host&&!this.told){this.told=1;this.on.ready(this.code);}if(!this.host){if(!this.pc)this.dial();else this.knock(r);}},
+ meet(){for(const r of this.roads)r.close();this.roads=[];const code=this.code,h={tap:this.o.tap,up:r=>{this.note((r instanceof Exchange?'配對站':'備用站')+'連上了');if(this.host&&!this.told){this.told=1;this.on.ready(this.code);}if(!this.host){if(!this.pc)this.dial();else this.knock(r);}},
    taken:()=>{if(this.host&&!this.live&&!this.o.code){this.note('號碼有人用，換一個');this.code=newCode();this.told=0;this.meet();}},none:()=>{this.seen.none=clock();},got:(m,r,src)=>this.got(m,r,src)};
   const via=this.o.via;/* the check page tries one kind at a time */if(via!=='board')this.roads.push(new Exchange(this.host?VOICE+code:VOICE+'g-'+this.id,h));
   if(via!=='exchange'&&BOARDS.length&&typeof crypto!=='undefined'&&crypto.subtle)makeSeal(code).then(s=>{if(!this.dead&&this.code===code)for(const u of BOARDS)this.roads.push(new Board(u,s,this.host,h));},()=>{});}
