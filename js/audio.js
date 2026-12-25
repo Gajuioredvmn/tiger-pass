@@ -51,7 +51,7 @@ export class Sound{
    // behind the car you hear the exhaust, ahead of it the intake
    const cs_=Math.cos(a.psi),sn=Math.sin(a.psi);const fr=cl(-(dx*cs_+dz*sn)/D*.5+.5,0,1);const mx=own?(inside?.72:hood?.62:.16):.05+.6*fr;let vol=own?(inside?.72:hood?.78:.92):cl(1.25/(1+D/6.5),0,.95);if(!own&&i===1&&view!=='cine')vol*=.92;if(o.near)vol=Math.max(vol,o.near[i]);const air=own||o.near&&o.near[i]?1:cl(1.05-D/170,.10,1);
    const w=a.w;const sf=Math.max(w[0].skid,w[1].skid),sr=Math.max(w[2].skid,w[3].skid);const onr=1-Math.max(w[0].sf.rough,w[2].sf.rough)*.85;let sv=0;for(let k=0;k<4;k++){const q=w[k];sv=Math.max(sv,Math.abs((q.om||0)*.3-(q.vl||0))*.5+Math.abs(Math.sin(a.beta||0))*a.spd);}
-   const lo=o.dead?0:cl((a.load??(a.thr*1.1))*1.05,0,1)*(a.shT>0?.25:1);P.push({rpm:a.rpm,lo,vol:vol*(o.mute?0:1),pan,mx,boost:a.boost||0,thr:a.thr,spd:a.spd,wr:(a.fwd||a.spd)/a.sp.Rw,skf:sf*onr,skr:sr*onr*(1+.6*Math.exp(-(a.kT??9)*6)),sv:Math.min(16,sv),dop,air,whine:(inside?1:.35)*(1+(a.sp.tune?.weight||0)*.6),hook:a.hook||0,road:Math.max(w[0].sf.rough,w[2].sf.rough),wind:inside?.50:1});}
+   const lo=o.dead?0:cl((a.load??(a.thr*1.1))*1.05,0,1)*(a.shT>0?.25:1);P.push({rpm:a.rpm,lo,vol:vol*(o.mute?0:1),pan,mx,boost:a.boost||0,thr:a.thr,spd:a.spd,wr:(a.fwd||a.spd)/a.sp.Rw,skf:sf*onr,skr:sr*onr*(1+.6*Math.exp(-(a.kT??9)*6)),sv:Math.min(16,sv),dop,air,whine:(inside?1:.35)*(1+(a.sp.tune?.weight||0)*.6),hook:a.hook||0,road:Math.max(w[0].sf.rough,w[2].sf.rough),wind:inside?.50:1,pipe:a.sp.tune?.pipe||0});}
   this.n.port.postMessage({t:'p',c:P,by:o.by&&!o.mute?{n:o.by.n.map(v=>v*(inside?.55:1)),p:o.by.p}:null});
   const a=cs[0];const set=(p,v,k=.06)=>p.setTargetAtTime(v,now,k);set(this.f0.frequency,inside?3600:hood?9000:17000);set(this.f1.frequency,inside?2600:16000);set(this.f2.frequency,inside?2400:14000);
   const T=cam.p;const cs0=o.camS??a.s;const tk=o.tun,tin=tk?sm(tk[0]+2,tk[0]+26,cs0)*(1-sm(tk[1]-22,tk[1]+6,cs0)):0;const cut=o.cliff??.35;set(this.tun.gain,tin*(inside?.23:.36),tin>.5?.105:.24);set(this.val.gain,(1-tin)*(.10+.22*cut)*(inside?.25:1),.2);
@@ -188,7 +188,7 @@ export class Sound{
   }
   s.rad=rad;
  }
- event(e,cs,cam,view){if(!this.ok||e.mute)return;const i=e.w||0;const own=i===0&&view!=='cine';const a=cs[i];let k=1,pan=0;if(a&&!own){const D=Math.hypot(a.x-cam.p.x,a.z-cam.p.z);k=cl(1.2/(1+D/6),0,1);}
+ event(e,cs,cam,view){if(!this.ok||e.mute)return;const i=e.w||0;const own=i===0&&view!=='cine';const a=cs[i];let k=1,pan=0;const pp=a&&a.sp&&a.sp.tune?a.sp.tune.pipe||0:0;/* the straight pipe spits on every lift */if(a&&!own){const D=Math.hypot(a.x-cam.p.x,a.z-cam.p.z);k=cl(1.2/(1+D/6),0,1);}
   if(e.t==='surface'){
    const strength=k*cl(e.v/32,.25,1),side=own?e.pan:0;
    const tap=(name,level,rate,delay=0)=>this.play(name,{v:level*strength,r:rate,pan:side,d:delay,bus:this.car});
@@ -198,12 +198,12 @@ export class Sound{
    return;
   }
   if(e.t==='detent'){this.play('detent',{v:.85*k,r:e.dir>0?.94:1.05,pan:.18});return;}
-  if(e.t==='shift'){this.play('gate',{v:.46*k,r:e.dir>0?1:.92,pan:.16});this.send({t:'clack',i,a:(e.heel?.62:.42)*k,k:e.dir>0?1:.86});if(e.heel){this.play('thud',{v:.24*k,r:1.7});if(e.q===2)this.play('clink',{v:.10*k,r:1.5});}if(e.dir>0&&e.rpm>5000)this.send({t:'pop',i,n:e.q===2?1:2,a:(e.q===2?.55:.42)*k,w:.02});}
+  if(e.t==='shift'){this.play('gate',{v:.46*k,r:e.dir>0?1:.92,pan:.16});this.send({t:'clack',i,a:(e.heel?.62:.42)*k,k:e.dir>0?1:.86});if(e.heel){this.play('thud',{v:.24*k,r:1.7});if(e.q===2)this.play('clink',{v:.10*k,r:1.5});}if(e.dir>0&&e.rpm>5000)this.send({t:'pop',i,n:(e.q===2?1:2)+(pp>1?1:0),a:(e.q===2?.55:.42)*k*(1+.25*pp),w:.02});}
   else if(e.t==='hold'){this.play('thud',{v:.20*k,r:2.1});this.send({t:'clack',i,a:.36*k,k:.95});}
   else if(e.t==='engage')this.send({t:'clack',i,a:.5*k,k:.7});
   else if(e.t==='bov')this.send({t:'bov',i,a:.75*k*cl(e.k,0,1),fl:e.k<.75?1:0});
   else if(e.t==='limit'){if(Math.random()<.5)this.send({t:'pop',i,n:1,a:.35*k});}
-  else if(e.t==='lift')this.send({t:'pop',i,n:2+(Math.random()*3|0),a:.4*k,w:.12});
+  else if(e.t==='lift')this.send({t:'pop',i,n:2+(Math.random()*3|0)+pp*2,a:.4*k*(1+.28*pp),w:.12});
   else if(e.t==='wall'){const v=cl(e.v/7,.12,1.2)*k;const st=e.ty==='rail'||e.ty==='pipe'||e.ty==='bridge';if(st){this.play('bong',{v:.75*v,r:.62+.2*Math.random()});this.play('metal',{v:.8*v,r:.8});}else{this.play('stone',{v:1*v,r:.7});this.play('thud',{v:.9*v,r:.8});}if(e.v>2.5)this.play('crash',{v:.9*v,r:.85+.2*Math.random()});}
   else if(e.t==='hit'){const v=cl(e.v/5,.15,1.1);this.play('thud',{v:.8*v});this.play('metal',{v:.6*v,r:1.1});if(e.v>2)this.play('crash',{v:.7*v});}
   else if(e.t==='gutin'){this.play('thud',{v:.6*k,r:.75});this.play('stone',{v:.35*k,r:.6});}

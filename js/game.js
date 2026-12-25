@@ -112,7 +112,7 @@ export class Game{
   if(!e.w&&e.t==='gutin')this.cam.hit(.13);
   if(e.t==='wall'&&!e.w)this.cam.hit(cl(e.v*.13,.1,1));if(e.t==='wall'&&c){v.fx.sparks(e.x,c.y+.05,e.z,c.vx*.7,.8,c.vz*.7,Math.min(26,6+e.v*3|0),c.y-c.zcg);}
   if(e.t==='hit'){this.cam.hit(cl(e.v*.10,.1,.8));v.fx.sparks(e.x,this.src[0].y,e.z,this.src[0].vx*.8,.5,this.src[0].vz*.8,Math.min(16,4+e.v*2|0),this.src[0].y-this.src[0].zcg);}
-  if((e.t==='shift'&&(e.dir>0&&e.rpm>5200||e.dir<0&&c?.rpm>4700))||e.t==='bov'){if(c&&(e.dir<0||Math.random()<.75)){const cv=v.cars[e.w??0];if(cv&&cv.g.visible){const g=cv.geo.ex;const p=local(c,g[0],g[1],g[2]);for(let q=0;q<3;q++)v.fx.fire(p.x,p.y,p.z,-Math.cos(c.psi),.05,-Math.sin(c.psi),.30+.35*Math.random());this.popL=.09;}}}
+  const st8=e.t==='lift'&&c?.sp.tune?.pipe===2;/* a straight pipe burns off what is left when the foot comes off */if((e.t==='shift'&&(e.dir>0&&e.rpm>5200||e.dir<0&&c?.rpm>4700))||e.t==='bov'||st8){if(c&&(st8||e.dir<0||Math.random()<.75)){const cv=v.cars[e.w??0];if(cv&&cv.g.visible){const g=cv.geo.ex;const p=local(c,g[0],g[1],g[2]);for(let q=0;q<3;q++)v.fx.fire(p.x,p.y,p.z,-Math.cos(c.psi),.05,-Math.sin(c.psi),.30+.35*Math.random());this.popL=.09;}}}
   if(e.t==='finish'){this.state==='race'&&(this.go('finish'),v.panels.finish(this));this.fT=0;this.fshot=this.finishShots();this.rec.end=this.rec.len+4;}
   v.panels&&v.panels.ev(e,this);this.emit('ev',e);}
  /** choosing a car, seen from its own seat: the hands are off the wheel and a finger turns the head; left alone, the eyes wander */

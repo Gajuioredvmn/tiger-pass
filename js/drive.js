@@ -30,8 +30,9 @@ export const DR={rMin:4.6,
  *  kick: how hard the tail is thrown out · wide: how much further round the car goes (rad) · hold, holdT: how fast a slide dies away with the throttle shut
  *  and open · swing: the throw from one side to the other · cost: what sliding costs · power: how much an open throttle turns the car while it slides ·
  *  lift: how readily the tail goes when the throttle is shut in a bend · stop: brakes · out: the push out of a bend · pull: how much the wheels drag the car
- *  along where the nose points while it slides */
-export const HD={nose:1,turn:1,grip:1,lag:1,kick:1,wide:0,hold:1,holdT:1,swing:1,cost:1,power:0,lift:0,stop:1,out:1,pull:1};
+ *  along where the nose points while it slides · bump: how much of the grip bad ground shakes off · low, high: the push out of slow bends, and
+ *  on the straights */
+export const HD={nose:1,turn:1,grip:1,lag:1,kick:1,wide:0,hold:1,holdT:1,swing:1,cost:1,power:0,lift:0,stop:1,out:1,pull:1,bump:1,low:1,high:1};
 const MIX=new WeakMap();/** a car's own list, filled up with the common values */
 export const hand=p=>{let h=MIX.get(p);if(!h){h={...HD,...p.hd};MIX.set(p,h);}return h;};
 export function drive(C,dt,I,u,v,spd,gx,gz,rough){
@@ -40,7 +41,7 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  const tn=p.tune||{},su=tn.susp??1,df=tn.diff??1,H=hand(p);
  // ---- tyres ---------------------------------------------------------------------------------------------------------
  const hT=(W[0].T+W[1].T+W[2].T+W[3].T)/4;C.hot=cl((hT-(p.heatK>1.2?152:118))*.0011*(p.heatK||1),0,.055);
- const aG=(1-.28*(C.hydro||0))*(A.gx||1)*(p.aM*G+1.14*p.cl/m*V*V*p.mu)*(1-C.hot)*(su===2?.985:1)*(df===2&&C.kd<.1?.985:1)*(1+.16*Math.min(1,C.hook))*(rough>.5?.86:1)*H.grip,aS=C.aS=aG*(DR.gs-(DR.gs-DR.gh)*sm(18,34,V));
+ const aG=(1-.28*(C.hydro||0))*(A.gx||1)*(p.aM*G+1.14*p.cl/m*V*V*p.mu)*(1-C.hot)*(su===2?.985:1)*(df===2&&C.kd<.1?.985:1)*(1+.16*Math.min(1,C.hook))*(rough>.5?H.bump===1?.86:1-.14*H.bump:1)*H.grip,aS=C.aS=aG*(DR.gs-(DR.gs-DR.gh)*sm(18,34,V));
  // ---- the wheel turns the nose --------------------------------------------------------------------------------------
  C.sT=as>.06?0:C.sT+dt;if(as>.04)C.sS=s0<0?-1:1;const ss=C.sS,fresh=C.sT<.28;C.sv+=((as-C.s1)/dt-C.sv)*Math.min(1,dt*12);C.s1=as;
  // the bend on the side the wheel is turned to: how tight it gets within the next second, how fast that can be taken
@@ -99,6 +100,6 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  if(C.brk>.05&&A.bh>0&&V>6){let nd=-9,nr=0;for(let z=4;z<112;z+=4){const k=Math.abs(t.at(t.k,S+z));if(k<.007)continue;const q=aG*(DR.gs-(DR.gs-DR.gh)*sm(18,34,Math.sqrt(aG*1.25/k)))*.96/k*DR.bv*DR.bv,a=(V*V-q)/(2*Math.max(z-V*.10,3));if(a>nd)nd=a;if(k>.016&&z<V*1.1+14)nr=1;}
   C.nd=nd;if(nd>0)bg=Math.max(bg,Math.min(A.bh*DR.bh,nd/G*DR.bf));else if(nr)bg*=mix(DR.bs,1,sm(1.6,2.8,C.bkT));}
  const ab=H.stop*(C.brk*bg*(.45+.55*sm(0,.26,C.bkT))+(C.hb||0)*.22)*G*Math.sqrt(1-(.50*load)**2)*(1-(1-mix(DR.brL,mix(DR.brS,DR.brO,sm(1.04,1.22,V/vb)),C.bm))*sm(.15,.6,C.kd));
- const scrub=V>3?.28*load*load*sm(12,30,V)*(1-K)+C.kd*H.cost*(DR.c0*sm(.06,.20,b)+DR.c1*sm(.30,.80,b)+DR.c2*sm(.72,.95,b)+C.bm*sm(.08,.30,b)*Math.min(DR.cm,Math.max(0,V-vb)*DR.ck))+DR.hs*ov+(rough>0?rough*2.4:0)+(C.gl>0?DR.wf*C.gl*sm(5,13,V)*(A.wl||1)*sm(0,5,V-C.floorV()):0):0;
+ const scrub=V>3?.28*load*load*sm(12,30,V)*(1-K)+C.kd*H.cost*(DR.c0*sm(.06,.20,b)+DR.c1*sm(.30,.80,b)+DR.c2*sm(.72,.95,b)+C.bm*sm(.08,.30,b)*Math.min(DR.cm,Math.max(0,V-vb)*DR.ck))+DR.hs*ov+(rough>0?rough*2.4*H.bump:0)+(C.gl>0?DR.wf*C.gl*sm(5,13,V)*(A.wl||1)*sm(0,5,V-C.floorV()):0):0;
  const lowK=sm(1.5,5.5,V);C.over=0;
- return roll(C,dt,I,{V,hv,back,ob:b,thr,aF:(C.fd*Math.cos(b)-drag-eb)/m+(C.exT>0&&thr>.5?[0,DR.x1,DR.x2][C.exK]*H.out*Math.min(1,C.exT*3):0),aB:ab+scrub,ag:gx*Math.cos(hv)+gz*Math.sin(hv),lowK,sp:.26*C.kd*thr*sm(.12,.30,b)});}
+ return roll(C,dt,I,{V,hv,back,ob:b,thr,aF:(C.fd*(H.low+(H.high-H.low)*sm(18,42,V))*Math.cos(b)-drag-eb)/m+(C.exT>0&&thr>.5?[0,DR.x1,DR.x2][C.exK]*H.out*Math.min(1,C.exT*3):0),aB:ab+scrub,ag:gx*Math.cos(hv)+gz*Math.sin(hv),lowK,sp:.26*C.kd*thr*sm(.12,.30,b)});}

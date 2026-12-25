@@ -33,32 +33,54 @@ export const CARS={
 };
 /** each car in one line, for the selection page. The bars beside it are measured (bench.js); what makes the cars differ is hd above, explained in drive.js */
 export const SAY={tsubame:'最聽話，煞車最短，下坡誰都追不到',kitsune:'車尾最野，油門一開就往外掃',okami:'車頭重、要早點煞，出彎像被人推',shihu:'踩油門拉直，放油門車尾就跑',mikado:'左右換邊最快，連續彎跳著過',rusa:'四輪一起滑，滑著也不太掉速'};
-// ---- mountain-road tuning: every part is a trade-off, not a straight upgrade -----------------------------------------
+// ---- mountain-road tuning: every part is a trade-off, not a straight upgrade. What a part does to the spec is in buildSpec, what it does to the
+// ---- feel (the numbers of drive.js) in FEEL; tests/parts.mjs drives every one of them and checks that it does what is written here ----------------------
 export const TUNE={
- engine:{n:'引擎',o:[['標準','轉速與扭力平均'],['高角凸輪','高轉馬力 +9%，低轉變空，紅線 +300'],['低扭晶片','低中轉扭力 +10%，高轉早衰']]},
- final:{n:'終傳比',o:[['標準','原廠齒比'],['加速型','出彎加速快，尾速低、換檔更忙'],['極速型','檔位拉長，直線尾速高、出彎較鈍']]},
- susp:{n:'避震器',o:[['街道','柔軟，方向慢半拍'],['山路','車高降低，反應快'],['硬派','反應最快，但路面不平時抓地少一點']]},
- brake:{n:'煞車平衡',o:[['偏前','穩，不易甩尾'],['均衡','標準'],['偏後','一點煞車車尾就出去，角度更大']]},
- tire:{n:'輪胎',o:[['街胎','滑得早、好控制、不怕熱'],['半熱熔','抓地 +5%，甩太久過熱會掉'],['甩尾胎','角度深、煙大，彎裡慢一點']]},
- diff:{n:'LSD 限滑',o:[['1 Way','收油就回正'],['1.5 Way','標準'],['2 Way','甩尾角度穩，但進彎推頭']]},
- weight:{n:'輕量化',o:[['保留內裝','舒適，重'],['拆後座','-35 kg'],['碳纖引擎蓋＋拆內裝','-70 kg，尾部變輕、更會甩']]},
- aero:{n:'空力',o:[['無','尾速最好'],['山路小尾翼','高速彎穩一點'],['GT 大尾翼','高速彎很穩，直線變慢']]},
+ engine:{n:'引擎',o:[['標準','原廠設定，哪個轉速都有一點力'],['高角凸輪','轉速拉高才有力，馬力多一成五，紅線多 400 轉。低轉變空'],['低扭晶片','一踩就有力，出彎快。拉到高轉先沒氣']]},
+ pipe:{n:'排氣管',o:[['原廠尾管','安靜'],['砲管尾段','高轉多一點馬力，聲音變厚'],['全段直通','馬力多最多，收油會噴火。低轉沒力，整座山都聽得到']]},
+ final:{n:'終傳比',o:[['標準','原廠齒比'],['加速型','出彎衝得快，換檔變忙，長直線先到頂'],['極速型','檔位拉長，長直線最快，出彎慢半拍']]},
+ susp:{n:'避震器',o:[['街道','軟。車身慢半拍才跟上，路爛也不怕'],['山路','車高降一點，反應剛好'],['硬派','方向一打車就到。水溝蓋和爛路會跳，抓地少一點']]},
+ brake:{n:'煞車平衡',o:[['偏前','煞得最短，車尾很穩，要甩比較難'],['均衡','標準'],['偏後','點一下車尾就飛出去，角度大。煞車變長']]},
+ tire:{n:'輪胎',o:[['街胎','什麼都還可以，不怕熱'],['半熱熔','抓地最好，煞車也短。一甩就吃速度，甩太久會過熱'],['甩尾胎','滑得又久又遠，也不太掉速。抓地最差']]},
+ diff:{n:'LSD 限滑',o:[['1 Way','入彎最順，油門一收車尾就回來'],['1.5 Way','標準'],['2 Way','滑起來停不下來，出彎推得猛。入彎會推頭']]},
+ weight:{n:'輕量化',o:[['保留內裝','舒服，重'],['拆後座','輕 35 公斤'],['碳纖蓋＋拆光','輕 70 公斤，換邊快。車尾變輕，比較會跑']]},
+ aero:{n:'空力',o:[['無','長直線最快'],['小尾翼','高速彎穩一點'],['GT 尾翼','高速彎抓得很緊，車尾也穩。長直線變慢']]},
+ kit:{n:'車身套件',o:[['原廠','窄，好閃'],['側裙下巴包','底下的風變順，長直線快一點'],['寬體','輪子外推，彎裡抓得更牢。車寬了八公分，窄路會擠，換邊也慢']]},
 };
-export const TUNE_DEF={engine:0,final:0,susp:1,brake:1,tire:0,diff:1,weight:0,aero:0};
+export const TUNE_DEF={engine:0,pipe:0,final:0,susp:1,brake:1,tire:0,diff:1,weight:0,aero:0,kit:0};
+/** what each choice does to the feel of the car, on top of its own character. Factors multiply; wide, power and lift add up. The standard part has none */
+export const FEEL={
+ engine:[0,{low:.93,high:1.03,out:.9},{low:1.05,high:.97,out:1.12,pull:1.1}],
+ pipe:[0,0,{low:.94}],
+ final:[0,{low:1.10,high:.96,out:1.15},{low:.93,high:1.06,out:.85}],
+ susp:[{nose:.78,lag:1.22,swing:.80,bump:.4},0,{nose:1.25,lag:.80,swing:1.22,bump:1.7}],
+ brake:[{kick:.72,wide:-.05,hold:1.35,stop:1.06},0,{kick:1.20,wide:.07,lift:.18,stop:.93}],
+ tire:[0,{wide:-.06,hold:1.4,holdT:1.35,cost:1.45,stop:1.05},{wide:.09,hold:.7,holdT:.55,cost:.70,grip:.975,stop:.95}],
+ diff:[{turn:1.05,hold:1.5,holdT:1.45,out:.9},0,{turn:.94,hold:.55,holdT:.55,out:1.15,pull:1.25}],
+ weight:[0,{nose:1.03,swing:1.07,stop:1.015},{nose:1.07,swing:1.16,stop:1.03,kick:1.08,hold:.86}],
+ aero:[0,{high:.985,hold:1.1},{high:.93,wide:-.03,hold:1.2,swing:.94}],
+ kit:[0,{high:1.035},{high:.98,grip:1.035,nose:.94,swing:.88,stop:1.01}],
+};
+const PLUS={wide:1,power:1,lift:1};
 export const PAINTS=[['珍珠白','#eef0ee',.28,.0],['消光槍灰','#4c5157',.55,.25],['朱紅','#b3170f',.24,.0],['山吹黃','#e39a0c',.26,.0],['夜藍','#10275e',.22,.35],['墨黑','#0b0c0e',.18,.1],['抹茶','#5b7a3a',.30,.05],['紫電','#4a1f6e',.22,.4],['帝雉藍','#0e1046',.17,.55],['拉力藍','#0e45bd',.22,.25]];
 export const WHEELS=['八爪','網狀','五幅深唇','六幅','條碼盤'];
 export const AR={mu:1.32,turn:1.16,push:1.42,brake:1.34,stiff:1.45,show:1.2};// show = what the speedometer adds, as arcade cabinets do
 export function buildSpec(id,tune={}){const b=CARS[id],t={...TUNE_DEF,...tune};const c=JSON.parse(JSON.stringify(b));c.tune=t;const e=c.eng;
- if(t.engine===1){e.nm=e.nm.map((v,i)=>{const r=e.rpm[i]/e.red;return v*(r<.45?.93:r<.7?1.0:1.09);});e.red+=300;e.lim+=300;e.rpm=e.rpm.map((r,i)=>i>=e.rpm.length-2?r+300:r);if(e.turbo)e.lag*=1.18;}
- if(t.engine===2){e.nm=e.nm.map((v,i)=>{const r=e.rpm[i]/e.red;return v*(r<.62?1.10:r<.8?1.02:.92);});if(e.turbo)e.spool-=350;}
- c.fd*=[1,1.075,.93][t.final];
+ const push=f=>{e.nm=e.nm.map((v,i)=>v*f(e.rpm[i]/e.red));};
+ if(t.pipe===1){push(r=>r<.45?.98:r<.62?1:1.035);c.m-=6;}
+ if(t.pipe===2){push(r=>r<.45?.90:r<.62?.98:1.08);c.m-=14;if(e.turbo)e.lag*=.85;}
+ if(t.engine===1){push(r=>r<.50?.80:r<.70?.90:r<.80?1.03:1.13);e.red+=400;e.lim+=400;e.rpm=e.rpm.map((r,i)=>i>=e.rpm.length-2?r+400:r);if(e.turbo)e.lag*=1.25;}
+ if(t.engine===2){push(r=>r<.70?1.15:r<.84?1.03:.90);if(e.turbo){e.spool-=400;e.lag*=.82;}}
+ c.fd*=[1,1.13,.88][t.final];
  const s=[[.82,.8,.0],[1.12,1.15,-.018],[1.55,1.6,-.034]][t.susp];c.kf*=s[0];c.kr*=s[0];c.arbf*=s[1];c.arbr*=s[1];c.drop=s[2];c.hcg+=s[2]*.8;
  c.bias+=[.035,0,-.045][t.brake];
  c.muF=c.mu*[.985,1.035,.985][t.tire];c.muR=c.mu*[1,1.05,.955][t.tire];c.heatK=[.7,1.45,1.0][t.tire];
  c.lsd=[c.lsd*.75,c.lsd,c.lsd*1.35][t.diff];c.lsdC=[.05,.55,1.0][t.diff];
  const w=[0,35,70][t.weight];c.m-=w;c.front+=[0,.008,.012][t.weight];
- c.cda+=[0,.02,.055][t.aero];c.cl+=[0,.12,.32][t.aero];c.clR=[.5,.62,.72][t.aero];
+ c.cda+=[0,.03,.13][t.aero]+[0,-.045,.06][t.kit];c.cl+=[0,.24,.52][t.aero]+[0,.04,.05][t.kit];c.clR=[.5,.62,.72][t.aero];
+ if(t.kit===1)c.m+=5;if(t.kit===2){c.m+=16;c.W+=.08;c.tf+=.09;c.tr+=.09;c.tw+=.02;}
  // the mountain is driven at arcade pace: more push, more grip, stronger brakes for everybody. The differences between the cars stay as they are
- c.mu*=AR.mu;c.muF*=AR.mu;c.muR*=AR.mu;c.aM=(c.muF+c.muR)/2*AR.turn;e.nm=e.nm.map(v=>v*AR.push);c.nm*=AR.push;c.brk*=AR.brake;for(const k of['kf','kr','arbf','arbr'])c[k]*=AR.stiff;c.cda*=.9;return c;}
+ c.mu*=AR.mu;c.muF*=AR.mu;c.muR*=AR.mu;c.aM=(c.muF+c.muR)/2*AR.turn;e.nm=e.nm.map(v=>v*AR.push);c.nm*=AR.push;c.brk*=AR.brake;for(const k of['kf','kr','arbf','arbr'])c[k]*=AR.stiff;c.cda*=.9;
+ for(const k in FEEL){const f=FEEL[k][t[k]];if(!f)continue;const h=c.hd||(c.hd={});for(const q in f)h[q]=PLUS[q]?(h[q]||0)+f[q]:(h[q]??1)*f[q];}return c;}
 export function stats(sp){let pk=0;const e=sp.eng;for(let r=2000;r<=e.lim;r+=100){const q=curve(e,r)*(1+(e.turbo||0))*r*2*Math.PI/60;if(q>pk)pk=q;}pk/=AR.push;return{ps:Math.round(pk/735.5),kg:Math.round(sp.m-65),pw:(sp.m-65)/(pk/735.5)};}
 export function curve(e,r){const x=e.rpm,y=e.nm;if(r<=x[0])return y[0];for(let i=1;i<x.length;i++)if(r<x[i]){const t=(r-x[i-1])/(x[i]-x[i-1]);return y[i-1]+(y[i]-y[i-1])*t;}return Math.max(0,y[y.length-1]*(1-(r-x[x.length-1])/900));}
