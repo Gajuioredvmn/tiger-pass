@@ -8,11 +8,11 @@ for k in ('leaf','lighter','smoker'):
  bpy.context.collection.objects.link(ob)
  bpy.context.view_layer.objects.active=ob
  ob.select_set(True)
- mesh.remesh_voxel_size=1.1
+ mesh.remesh_voxel_size=.89
  bpy.ops.object.voxel_remesh()
  s=ob.modifiers.new(name="Smooth",type='SMOOTH');s.factor=.85;s.iterations=12
  bpy.ops.object.modifier_apply(modifier=s.name)
- de=ob.modifiers.new(name="Detail",type='DECIMATE');de.ratio=min(1,6500/len(ob.data.vertices));de.use_collapse_triangulate=True
+ de=ob.modifiers.new(name="Detail",type='DECIMATE');de.ratio=min(1,9550/len(ob.data.vertices));de.use_collapse_triangulate=True
  bpy.ops.object.modifier_apply(modifier=de.name)
  mesh=ob.data
  mesh.calc_loop_triangles()

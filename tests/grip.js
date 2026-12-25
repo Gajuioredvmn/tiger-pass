@@ -34,9 +34,12 @@ let min=1,bad=0,total=0,thumbMin=1,worst,thumbBad=0,thumbTotal=0
 const ix=k.p.handL.geometry.index.array,local=new Float32Array(data.length),spread=attrs.aP3.array,sc=k.h.parts.hand.sc
 const tr={k:[],at:(_,s)=>s>=23?.03:0}
 let rested=false,caught=false,crossed=false
-for(let i=0;i<255;i++){
+let tapped=0,peak=0,seat=Infinity
+for(let i=-60;i<255;i++){
  const t=i/30
- if(i>=180){
+ if(i<0){
+  k.pose({dt:1/60,driveTime:4.9+i/60,steer:0,car:{spd:22,beta:0},ax:0,ay:0,a:0,b:0})
+ }else if(i>=180){
   const steer=i<212?0:i<232?2:-2
   k.pose({dt:1/30,a:0,b:0,cruise:true,steer,reach:0,car:{tr,s:(i-180)*.7,beta:steer*.15,spd:21},ax:0,ay:0})
   if(i<212&&k.lean===0) caught=true
@@ -57,11 +60,23 @@ for(let i=0;i<255;i++){
   gl.endTransformFeedback()
   gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER,0,data)
   const m=k.U.rimInv.value.elements
+  const tapping=i<0&&h===k.p.handR
+  let tip=Infinity
   for(let j=0;j<data.length;j+=3){
    let q=n=>m[n]*data[j]+m[n+4]*data[j+1]+m[n+8]*data[j+2]+m[n+12]
    local[j]=q(0);local[j+1]=q(1);local[j+2]=q(2);let d=Math.hypot(Math.hypot(q(0),q(1))-k.h.RR,q(2))
+   const v=j/3
+   if(tapping&&spread[4*v+1]*sc>.015&&spread[4*v+2]*sc<-.076)tip=Math.min(tip,d)
    if(!(d>.01749))bad++
    min=Math.min(min,d);total++
+  }
+  if(tapping){
+   if(h.material.uniforms.uFlex.value.z>.65)peak=Math.max(peak,tip)
+   if(i===-35||i===-13){
+    tapped++
+    seat=Math.min(seat,tip)
+    if(tip>.019)throw Error('index did not return to the rim: '+tip)
+   }
   }
   // A clear vertex can still belong to a triangle crossing the leather.
   // Sample the interiors of the thumb and web triangles too.
@@ -78,7 +93,7 @@ for(let i=0;i<255;i++){
   }
  }
 }
-const report={thumbTotal,thumbMin,thumbBad,worst,min,total,bad,rested,caught,crossed,phase:k.phase,error:gl.getError()}
-if(!thumbTotal||thumbBad||bad||report.error||!rested||!caught||!crossed||k.phase!==-2)throw Error(JSON.stringify(report))
+const report={tapped,peak,seat,thumbTotal,thumbMin,thumbBad,worst,min,total,bad,rested,caught,crossed,phase:k.phase,error:gl.getError()}
+if(tapped!==2||!(peak>seat+.008&&peak<.085)||!thumbTotal||thumbBad||bad||report.error||!rested||!caught||!crossed||k.phase!==-2)throw Error(JSON.stringify(report))
 return report
 }

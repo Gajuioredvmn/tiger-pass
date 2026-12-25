@@ -83,22 +83,30 @@ def bake(folder, name, output):
     if name != 'lighter':
         # Soften the thenar eminence without erasing the fingertip pads.
         wrist = np.clip((-v[:,0:1]-42)/33, 0, 1)
-        v = smooth(v, 6, .35*wrist)
+        v = smooth(v, 10, .39*wrist)
+        # Blend the thumb saddle into the heel, leaving its distal pad intact.
+        x,y,z = v.T
+        heel = np.clip(1-((x+97)/37)**2-((y+7)/36)**2,0,1)
+        v = smooth(v, 19, .56*heel[:,None])
 
     xyz = np.array(original['xyz']).reshape(-1,3)*1000
-    attr = np.array(original['attr']).reshape(-1,3)
+    attr = np.array(original['attr']).reshape(-1,4)
     ds, ii = cKDTree(xyz).query(v, 8)
     w = 1/(ds+.2)**2
     w /= w.sum(1)[:,None]
-    val = (w[:,:,None]*attr[ii]).sum(1)
+    # Keep local crease/nail coordinates on their own side of a web.
+    local = w * (attr[ii,2] == attr[ii[:,0],2,None])
+    local /= local.sum(1)[:,None]
+    val = (local[:,:,None]*attr[ii]).sum(1)
     val[:,2] = attr[ii[:,0],2]
     # The palm has its own folds. Do not interpolate a knuckle crease
     # between the palm loft's length coordinate and the finger bases.
     val[val[:,2] == 0,:2] = 0
     val[:,:2] = smooth(val[:,:2], 2, .3)
+    val[:,3] = smooth(val[:,3].copy()[:,None], 2, .3).ravel()
     output.write(struct.pack('<HH', len(v), f.size))
     output.write(np.rint(v*120).astype('<i2').tobytes())
-    output.write(np.rint(val*[16000,32000,1]).astype('<i2').tobytes())
+    output.write(np.rint(val*[16000,32000,1,32000]).astype('<i2').tobytes())
     output.write(f.tobytes())
     opened = v
     if name != 'lighter':
@@ -137,6 +145,6 @@ if __name__ == '__main__':
         subprocess.run(['node',root/'tools/grips.mjs'],cwd=temp,check=True)
         subprocess.run(['blender','-b','-t','4','--factory-startup','--python-exit-code','1',
                         '--python',root/'tools/remesh.py'],cwd=temp,check=True)
-        with (root/'data/grips73.bin').open('wb') as output:
+        with (root/'data/grips74.bin').open('wb') as output:
             for key in ('leaf','lighter','smoker'):
                 bake(Path(temp), key, output)

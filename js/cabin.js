@@ -17,6 +17,19 @@ function bendAhead(car){
   if(Math.abs(tr.at(tr.k,s+distance*i/steps))>=limit)return true;
  return false;
 }
+// Short double or single taps on the right. Use the race clock so a replay
+// seek samples the same beat without starting another animation.
+function indexTap(o,style){
+ const c=o.car,t=o.driveTime;
+ if(!(t>0&&c?.spd>8)||c.brk>.025||c.scr||c.shT||Math.abs(c.r||0)>.16||
+    Math.abs(c.beta||0)>.045||Math.abs(o.steer)>.21||o.pressure>.34||Number.isFinite(o.gesture))return 0;
+ const beat=(t*(o.actor?.tempo||1)+style*.63)%15.7;
+ // Lift gently, close faster against the leather, pause between strokes.
+ const stroke=x=>sm(0,.164,x)*(1-sm(.17,.26,x));
+ const lift=stroke(beat-4.05)+.76*stroke(beat-4.39)+.9*stroke(beat-10.25);
+ if(!lift||bendAhead(c))return 0;
+ return lift*(1-sm(.07,.21,Math.abs(o.steer)))*(1-sm(.012,.045,Math.abs(c.beta||0)));
+}
 // Translation from the authored hand pivot to the centre of the wheel grip.
 const GRIP_OFFSET=[-.019,0,.023];
 const VS=VCOM+`in vec4 position;in vec4 aN;in vec2 aU;in vec4 aC;uniform float sc,us,mk;uniform vec2 m2;
@@ -49,6 +62,8 @@ void main(){float padLight=0.;vK=mk==0.?int(aN.w*127.+.5):0;vec3 p=position.xyz*
   float lag=.13-.06*index+.065*outer+.08*little-.06*isThumb+.10*distal;
   float unfold=smoothstep(lag,lag+.62,releaseGrip);
   openHand=mix(openHand,uncurl*weight,unfold);
+  float tapping=uFlex.z*smoothstep(.010,.015,y)*(1.-smoothstep(.036,.041,y));
+  openHand=mix(openHand,.59*weight,tapping);
   p=mix(p,spread,openHand);
   n=normalize(mix(n,aN3.xyz,openHand));
   // Centre the closed palm on the leather and oppose the thumb across the rim.
@@ -56,7 +71,7 @@ void main(){float padLight=0.;vK=mk==0.?int(aN.w*127.+.5):0;vec3 p=position.xyz*
   p+=vec3(${GRIP_OFFSET.join(",")})*onRim;
   // Rotate the extended thumb from the web. Preserve its cross section
   // and rotate the normals with it instead of stretching the curled tip.
-  float oppose=smoothstep(.032,.041,y)*(1.-smoothstep(.006,.041,spread.z))*onRim*(1.-releaseGrip);
+  float oppose=smoothstep(.036,.043,y)*(1.-smoothstep(.006,.041,spread.z))*onRim*(1.-releaseGrip);
   mat2 bend=mat2(.54,.842,-.842,.54);
   vec3 rest=vec3(spread.x-.014,bend*spread.yz+vec2(.012,-.009));
   rest.z+=.010*smoothstep(-.015,.016,spread.z);
@@ -66,6 +81,21 @@ void main(){float padLight=0.;vK=mk==0.?int(aN.w*127.+.5):0;vec3 p=position.xyz*
   p.z-=.014*(1.-isThumb)*weight*onRim;
   float split=1.-smoothstep(-.044,-.005,spread.z);
   p.y+=fan*(.0021+.0024*unfold)*split*(1.-isThumb);
+  // On a hand uFlex.z lifts just the index. Pivot out from the rim,
+  // then fan toward the thumb. The existing rim projection handles contact.
+  if(tapping>0.){
+   float lift=tapping*(1.-smoothstep(-.036,.003,spread.z));
+   vec3 hinge=vec3(.025,.028,.018);
+   vec3 d=p-hinge;
+   float a=.315*lift,b=.43*lift;
+   mat2 raise=mat2(cos(a),sin(a),-sin(a),cos(a));
+   mat2 fanOut=mat2(cos(b),sin(b),-sin(b),cos(b));
+   d.xz=raise*d.xz;
+   d.yz=fanOut*d.yz;
+   n.xz=raise*n.xz;
+   n.yz=fanOut*n.yz;
+   p=hinge+d;
+  }
   p*=1.095;
   // Taper the buried wrist cap inside the cuff, including the shift pose.
   vec3 delta=p-wrist;
@@ -574,11 +604,12 @@ export function decodeGrips(buffer){
  for(const name of ['leaf','lighter','smoker']){
   const [count,n]=new Uint16Array(buffer,offset,2);offset+=4;
   const pos=new Int16Array(buffer,offset,count*3);offset+=count*6;
-  const joints=new Int16Array(buffer,offset,count*3);offset+=count*6;
+  const joints=new Int16Array(buffer,offset,count*4);offset+=count*8;
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(Float32Array.from(pos,x=>x/120000),3));
-  const scales=[16000,32000,1];
-  geo.setAttribute('joint',new T.Float32BufferAttribute(Float32Array.from(joints,(x,i)=>x/scales[i%3]),3));
+  // Along the digit, volar axis, digit ID, transverse axis.
+  const scales=[16000,32000,1,32000];
+  geo.setAttribute('joint',new T.Float32BufferAttribute(Float32Array.from(joints,(x,i)=>x/scales[i%4]),4));
   geo.setIndex(new T.BufferAttribute(new Uint16Array(buffer,offset,n),1));offset+=n*2;
   geo.computeVertexNormals();
   if(name!=='lighter'){
@@ -599,89 +630,127 @@ export function decodeGrips(buffer){
 }
 export async function loadGrips(){
  try{
-  const r=await fetch('data/grips73.bin');
+  const r=await fetch('data/grips74.bin');
   if(r.ok)decodeGrips(await r.arrayBuffer());
  }catch{grips.clear();}
 }
 function heldHand(cab,kind){
  const geo=grips.get(kind);
  const material=new T.RawShaderMaterial({glslVersion:T.GLSL3,side:T.DoubleSide,
-  uniforms:{uCab:cab.U.uCab,night:cab.U.uNight||{value:0},cloth:{value:new T.Vector3()},press:{value:0},digits:{value:new T.Vector4()},opposition:{value:0},warm:{value:0},skin:{value:new T.Vector3()}},
+  uniforms:{uCab:cab.U.uCab,night:cab.U.uNight||{value:0},cloth:{value:new T.Vector3()},press:{value:0},digits:{value:new T.Vector4()},opposition:{value:0},warm:{value:0},skin:{value:new T.Vector3()},nutCenter:{value:new T.Vector3()}},
   vertexShader:VCOM+`
    uniform mat4 uCab;uniform float press;
    ${kind==='lighter'?'':'in vec3 spread,openNormal;uniform vec4 digits;uniform float opposition;'}
-   in vec3 position,normal,joint;in vec2 cavity;
-   out vec3 N,J,P;out float shade;
+   in vec3 position,normal;in vec4 joint;in vec2 cavity;
+   out vec3 N,P;out vec4 J;out float shade;
    void main(){
     vec3 p=position,n=normal;
     float flexion=press;
     ${kind==='lighter'?`
     if(joint.z>4.5){
-     float roll=smoothstep(.02,.83,press);
-     p+=smoothstep(.24,.79,joint.x)*vec3(.007*roll,-.009*press,.002*sin(3.14159*press));
+     // Flex around the thumb's IP joint, following the striker's rim.
+     float theta=.23*smoothstep(.51,.76,joint.x)*press;
+     mat2 curl=mat2(cos(theta),sin(theta),-sin(theta),cos(theta));
+     vec2 ip=vec2(.020,.008);
+     p.xy=ip+curl*(p.xy-ip);
+     n.xy=curl*n.xy;
+     float arc=sin(3.14159*press);
+     p+=smoothstep(.24,.75,joint.x)*vec3(.008*press,-.0044*press+.00136*arc,.001*arc);
     }`:`
     // Keep the common palm stationary at each digit's root.
     int id=int(joint.z+.5);
     float tip=id==5?opposition:digits[clamp(id-1,0,3)];
     flexion=mix(press,tip,smoothstep(.13,.43,joint.x));
     p+=flexion*spread;
+    ${kind==='leaf'?`
+    // Chord-to-arc correction at mid flexion, in metres, from the
+    // fixed-length proximal and distal segments in indexPose.
+    if(id==1){
+     vec3 arc=smoothstep(.125,.375,joint.x)*vec3(.00134,-.00021,-.00001)
+             +smoothstep(.625,.93,joint.x)*vec3(.00031,.00003,.00037);
+     p+=4.*flexion*(1.-flexion)*arc;
+    }`:''}
     n=mix(normal,openNormal,flexion);`}
     J=joint;P=p;N=mat3(modelMatrix)*n;
     shade=mix(cavity.x,cavity.y,flexion);
     place((uCab*modelMatrix*vec4(p,1.)).xyz);
    }`,
   fragmentShader:FCOM+`
-   in vec3 N,J,P;in float shade;
-   uniform vec3 skin,cloth;uniform float night,warm,press;
+   in vec3 N,P;in vec4 J;in float shade;
+   uniform vec3 skin,cloth,nutCenter;uniform float night,warm,press;
    float fold(float d,float w){
     float width=w+min(fwidth(d)*.28,w);
     return (1.-smoothstep(.05*width,width,abs(d)))*w/width;
    }
    void main(){
     vec3 n=normalize(N);
-    float key=max(0.,dot(n,normalize(vec3(-.27,.82,.49))));
-    float diffuse=.25+.48*key+.12*max(0.,n.z);
-    vec2 mm=P.xy*1000.;
-    float grain=vns((P.xy+P.z*vec2(.23,.71))*820.);
-    float pad=smoothstep(.34,.81,J.x)*step(.5,J.z);
-    vec3 a=skin*mix(vec3(.94,.91,.87),vec3(1.09,.93,.91),pad);
-    a*=.94+.12*grain;
-    // Transverse creases curve around each joint, leaving the sides soft.
     float front=max(n.z,0.);
-    float detail=front*smoothstep(.10,.46,abs(J.y));
-    if(J.z>.5&&J.x>.25){
-     float u=J.x+.025*(1.-J.y*J.y);
-     float pip=fold(u-.366,.020)+.57*fold(u-.406,.013);
-     float dip=fold(u-.61,.016)+.42*fold(u-.644,.012);
-     a*=1.-.32*detail*(dip+(J.z>4.5?.36:1.)*pip);
-     ${kind==='lighter'?`
-     float nail=length(vec2((J.x-.777)*10.,(1.-J.y)*4.));
-     a=mix(a,skin*vec3(1.24,1.29,1.46),.8*(1.-smoothstep(.74,.99,nail)));
-     a*=1.-.19*fold(nail-1.,.2);`:`
-     // The backs of curled distal joints face the eye as the fist closes.
-     float nail=length(vec2((J.x-.789)*9.,(1.+J.y)*3.9));
-     float bed=front*smoothstep(1.5,2.5,J.z)*(1.-smoothstep(.78,1.,nail));
-     a=mix(a,skin*vec3(1.16,1.17,1.27),.69*bed);
-     a*=1.-.14*front*fold(nail-1.,.18);`}
+    float key=dot(n,normalize(vec3(-.32,.76,.56)));
+    float diffuse=.19+.62*smoothstep(-.46,1.,key)+.11*front;
+    vec2 mm=P.xy*1000.;
+    vec2 skinUV=mm+P.z*vec2(.31,.62)*1000.;
+    float grain=vns(skinUV*.93)-.5,blush=vns(skinUV*.092)-.5;
+    float pad=smoothstep(.33,.8,J.x)*step(.5,J.z);
+    vec3 a=skin*mix(vec3(1.,1.,1.),vec3(1.11,.94,.965),pad);
+    a*=1.+.115*grain+.075*blush;
+    float nail=0.,crease=0.;
+    if(J.z>.5&&J.x>.21){
+     // The striking thumb opposes the other four fingers.
+     float back=-J.y,across=J.w;
+     ${kind==='lighter'?'if(J.z>4.5)back=J.y;':kind==='leaf'?`
+     if(J.z>4.5){
+      // Opposing the index rolls the thumbnail into view.
+      float roll=.86+1.62*press;
+      vec2 axis=vec2(cos(roll),sin(roll));
+      back=dot(J.yw,axis);
+      across=dot(J.wy,axis*vec2(1.,-1.));
+     }`:''}
+     float palm=smoothstep(-.72,.14,-back);
+     float u=J.x+.018*J.w*J.w;
+     float pip=fold(u-.377,.023)+.58*fold(u-.411,.012);
+     float dip=fold(u-.625,.018)+.49*fold(u-.652,.011);
+     crease=.36*(.58+.42*palm)*(dip+(J.z>4.5?.48:1.)*pip);
+     // Rounded cuticle, flatter free edge and a narrow side wall.
+     vec2 uv=vec2(across/(.66+.055*step(4.5,J.z)),(J.x-.801)*7.9);
+     float outline=length(max(abs(uv)-vec2(.44,uv.y>0.?.6:.35),0.))-.55;
+     float dorsal=smoothstep(.39,.69,back);
+     nail=dorsal*(1.-smoothstep(-.13,.045,outline));
+     vec3 plate=skin*vec3(1.38,1.49,1.83);
+     float edge=smoothstep(.72,.99,uv.y+.19*uv.x*uv.x);
+     plate+=vec3(.19,.16,.115)*edge;
+     a=mix(a,plate,nail*.75);
+     crease+=.31*dorsal*fold(outline-.095,.18);
     }
-    ${kind==='lighter'?'':`
-    // Thenar and palmar creases in millimetres, before wrist motion.
+    ${kind==='lighter'?`
+    // Contact with the case and the spark wheel.
+    float d=length(P.xz/vec2(.0132,.0081));
+    float contact=(1.-smoothstep(1.,1.87,d))*(1.-smoothstep(-.016,-.009,P.y));
+    contact+=1.-smoothstep(.005,.014,length(P.xy-vec2(.006,-.002)));
+    a*=1.-.49*contact;`:`
     vec2 p=mm+vec2(80.,26.);
     float palm=front*smoothstep(.002,.012,P.z);
-    float life=fold(p.x+4.+.030*(p.y-7.)*(p.y-7.),1.15)*smoothstep(-29.,-12.,p.y);
-    float head=fold(p.x-13.+.48*p.y+.005*p.y*p.y,.92);
-    float heart=fold(p.x-25.+.24*p.y+.006*p.y*p.y,1.03)*smoothstep(-46.,-17.,p.y);
-    float wrist=fold(p.x+49.-.008*p.y*p.y,.98)+.48*fold(p.x+54.-.006*p.y*p.y,.78);
-    a*=1.-palm*(1.-smoothstep(15.,31.,abs(p.y)))*(.26*life+.18*head+.22*heart+.22*wrist);
+    float life=fold(p.x+4.+.030*(p.y-7.)*(p.y-7.),1.35)*smoothstep(-29.,-12.,p.y);
+    float head=fold(p.x-13.+.48*p.y+.005*p.y*p.y,1.04);
+    float heart=fold(p.x-25.+.24*p.y+.006*p.y*p.y,1.2)*smoothstep(-46.,-17.,p.y);
+    float wrist=fold(p.x+49.-.008*p.y*p.y,1.04)+.48*fold(p.x+54.-.006*p.y*p.y,.78);
+    crease+=palm*(1.-smoothstep(15.,31.,abs(p.y)))*(.33*life+.24*head+.27*heart+.25*wrist);
+    ${kind==='leaf'?`
+    float contact=1.-smoothstep(.012,.024,length(P-nutCenter));
+    a*=1.-.55*contact;`:`
+    float contact=1.-smoothstep(.004,.012,length(vec2(P.y,P.z+.72*P.x)));
+    a*=1.-.54*contact*(1.-smoothstep(.0,.32,press));`}
     `}
-    a*=1.-vec3(.61,.73,.77)*shade;
+    a*=1.-vec3(.76,.96,1.)*min(.72,crease);
+    a*=1.-vec3(.71,.85,.93)*shade;
     float sleeve=${kind==='lighter'?'-P.y-.114':'-P.x-.148'};
     if(sleeve>0.){
      float rib=sin((P.z+P.y*.3)*780.);
      a=mix(cloth*.56+vec3(.026,.002,.002),cloth,smoothstep(.026,.029,sleeve))*(1.+.22*rib)*(.83+.32*vns(P.xy*780.));
     }
     float shine=pow(max(dot(n,normalize(vec3(-.21,.47,.86))),0.),22.);
-    vec3 col=(a*diffuse+vec3(.027,.021,.018)*shine*(1.-shade))*(1.-.66*night);
+    float rim=pow(1.-front,3.)*max(0.,key);
+    vec3 sheen=vec3(.053,.042,.038)*shine*(1.+grain*.36+2.2*nail);
+    vec3 col=(a*diffuse+(sheen+vec3(.094,.054,.029)*rim)*(1.-.66*shade))*(1.-.66*night);
     col+=vec3(.18,.054,.012)*warm*smoothstep(-.05,.01,P.y);
     oC=vec4(col,-1./vZ);
    }`});
@@ -819,8 +888,8 @@ function ignite(cab,o,m,el,u){
 // Millimetres from the pinch point. Fit to the moving finger pads, so
 // the nut travels over the skin rather than cutting across the index.
 const palmPath=new T.CatmullRomCurve3([
- [-9,-.18,0],[-9.12,1.29,10.09],[-15.41,-1.96,18.12],[-26.66,-8.08,20.73],
- [-39.96,-14.83,24.26],[-53.54,-21.32,25.61],[-63,-24,29]
+ [-9,-.53,2.64],[-11.02,.37,8.97],[-17.43,-.4,14.57],[-28.32,-5.65,19.59],
+ [-40.95,-12.38,23.52],[-53.48,-18.26,25.39],[-63,-24,28.06]
 ].map(v=>new T.Vector3(...v).multiplyScalar(.001)),false,'catmullrom');
 
 function smokingPose(t){
@@ -894,15 +963,18 @@ function idleLeft(cab,o,l,u,elbow){
   const spread=release*(1-.84*ease(1.72,2.31));
   const hand=M().makeRotationZ(.22+.18*sip)
     .multiply(M().makeRotationX(.23-.16*sip))
-    .multiply(M().makeRotationY(-.16+.15*sip))
+    .multiply(M().makeRotationY(-.045+.035*sip))
     .setPosition(at);
   const travel=palmPath.getPoint(release);
-  hand.multiply(M().makeTranslation(.063*release,.024*release,-.029*release));
+  hand.multiply(M().makeTranslation(.063*release,.024*release,-.02806*release));
   const item=hand.clone().multiply(M().makeTranslation(...travel.toArray()))
     .multiply(M().makeRotationY(.51+.94*release));
   nut.visible=t<1.62;
   cab.set(nut,item);
   hold(cab,'leaf',hand,spread,0,o);
+  const center=cab.props.leaf.material.uniforms.nutCenter.value;
+  if(nut.visible)center.copy(travel);
+  else center.set(0,0,1);
   return;
  }
  const {hand,item,tip,spread}=smokingPose(t);
@@ -1095,15 +1167,13 @@ export class Cabin{
    const slide=sm(.28,1.18,Math.abs(s))*sm(.2,5,Math.abs(velocity));
    const release=slide*mix(.28,1,pull);
    const settle=(1-sm(.04,.78,Math.abs(s)))*(1-.83*(o.pressure||0));
-   // Short finger flourishes only while supported by the other hand.
-   const idle=actor&&o.quiet&&!stage&&!shifting&&rc<.01&&!rest&&side>0?settle:0;
-   const beat=(o.clock||0)*9;
-   const tap=idle*(style===4?.57:style===2?.32:0)*Math.max(0,Math.sin(beat))**4;
+   u.uFlex.value.z=side>0&&!stage&&!shifting&&rc<.01&&!this.catchTime&&
+     (!rest||rest===1)&&Math.abs(s)<.22?indexTap(o,style):0;
    const support=side<0?1-rc:1;
    const approach=(old,target,rate)=>mix(Number.isFinite(old)?old:0,target*support,1-Math.exp(-rate*dt));
    const f=u.fingers.value;
-   f.x=approach(f.x,tap+(.06+loosen)*settle+.32*release,27);
-   f.y=approach(f.y,.42*tap+.025*settle+.095*release,20);
+   f.x=approach(f.x,(.06+loosen)*settle+.32*release,27);
+   f.y=approach(f.y,.025*settle+.095*release,20);
    f.z=approach(f.z,.045*settle+.16*release,17);
    f.w=approach(f.w,(.10+loosen)*settle+.43*release,34);
    u.thumb.value=approach(u.thumb.value,.06*settle+.27*release,24);

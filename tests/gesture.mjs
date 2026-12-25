@@ -5,9 +5,35 @@ import {Game} from '../js/game.js'
 import {Cabin,decodeGrips,roadsideDriver} from '../js/cabin.js'
 import {Vector3,Group} from '../lib/three.module.min.js'
 const bytes=await readFile(new URL('../data/cabin.png',import.meta.url))
-decodeGrips(await readFile(new URL("../data/grips73.bin",import.meta.url)).then(b=>b.buffer.slice(b.byteOffset,b.byteOffset+b.length)))
+decodeGrips(await readFile(new URL("../data/grips74.bin",import.meta.url)).then(b=>b.buffer.slice(b.byteOffset,b.byteOffset+b.length)))
 const pk=parsePack(await fetchBuf('data:image/png;base64,'+bytes.toString('base64')))
 const pos=m=>new Vector3().setFromMatrixPosition(m.matrix)
+const smooth=(a,b,x)=>{
+ const t=Math.min(1,Math.max(0,(x-a)/(b-a)))
+ return t*t*(3-2*t)
+}
+function checkLighter(mesh){
+ const {position,joint}=mesh.geometry.attributes
+ const press=mesh.material.uniforms.press.value
+ const gaps=Array(6).fill(Infinity)
+ for(let j=0;j<position.count;j++){
+  const id=joint.getZ(j)
+  if(!id)continue
+  const {x,y,z}=new Vector3().fromBufferAttribute(position,j).multiplyScalar(1000)
+  if(id!==5){
+   if(y< -16&&y> -78)gaps[id]=Math.min(gaps[id],(Math.hypot(x/13.2,z/8.1)-1)*8.1)
+   continue
+  }
+  // Follow the rolling thumb pad in the striker's frame, in mm.
+  const along=joint.getX(j),w=smooth(.24,.75,along),arc=Math.sin(Math.PI*press)
+  const angle=.23*smooth(.51,.76,along)*press,c=Math.cos(angle),s=Math.sin(angle)
+  const dx=c*(x-20)-s*(y-8)+14+8*w*press
+  const dy=s*(x-20)+c*(y-8)+10+w*(-4.4*press+1.36*arc)
+  gaps[id]=Math.min(gaps[id],Math.max(Math.hypot(dx,dy)-5,Math.abs(z+w*arc)-8.5))
+ }
+ for(const d of gaps.slice(1,5))assert.ok(Math.abs(d)<.45,'lighter case contact '+d)
+ assert.ok(Math.abs(gaps[5])<.85,'thumb on striker '+gaps[5])
+}
 for(const id of ['okami','rusa'])for(const fps of [30,60,120]){
  const cabin=new Cabin({},pk,{})
  const c={sp:{id},s:10,spd:0,gear:1,brk:0,beta:0,steerA:0,ax:0,ay:0}
@@ -39,8 +65,8 @@ for(const id of ['okami','rusa'])for(const fps of [30,60,120]){
    const local=pos(props.nut).applyMatrix4(props.leaf.matrix.clone().invert())
    assert.ok(Math.abs(props.nut.matrix.getMaxScaleOnAxis()-1)<1e-6)
    assert.ok(props.leaf.matrix.elements[10]>.89,'never present the back of the hand')
-   if(g.stT<1.02)assert.ok(local.distanceTo(new Vector3(-.009,-.00018,0))<.001)
-   if(g.stT>1.32)assert.ok(local.distanceTo(new Vector3(-.063,-.024,.029))<.001)
+   if(g.stT<1.02)assert.ok(local.distanceTo(new Vector3(-.009,-.00053,.00264))<.001)
+   if(g.stT>1.32)assert.ok(local.distanceTo(new Vector3(-.063,-.024,.02806))<.001)
    const {position,spread,joint}=props.leaf.geometry.attributes
    // Left palm facing the driver, thumb uppermost. In the open pose the
    // thumb tip ends near the index base, well short of the index tip.
@@ -56,24 +82,46 @@ for(const id of ['okami','rusa'])for(const fps of [30,60,120]){
      assert.ok(count>0)
      return sum.divideScalar(count)
     }
-    const thumb=point(5,1),root=point(1,.18)
+    const thumb=point(5,1),root=point(1,.095)
     assert.ok(Math.abs(thumb.x-root.x)<.012&&thumb.y-root.y>.03)
     assert.ok(point(1,1).x-thumb.x>.055&&point(4,1).y<root.y)
    }
    const weight=props.leaf.material.uniforms.press.value
    const relative=props.nut.matrix.clone().invert().multiply(props.leaf.matrix)
    const v=new Vector3(),delta=new Vector3()
+   const sections=[.095,.375,.625,1.065].map(u=>({u,sum:new Vector3(),n:0}))
+   const pads=[Infinity,Infinity]
    let gap=Infinity
    for(let j=0;j<position.count;j++){
     const id=joint.getZ(j)
     const tip=id===5?props.leaf.material.uniforms.opposition.value:props.leaf.material.uniforms.digits.value.getComponent(Math.max(0,id-1))
     const f=Math.max(0,Math.min(1,(joint.getX(j)-.13)/.30))
     const flexion=weight+(tip-weight)*f*f*(3-2*f)
-    v.fromBufferAttribute(position,j).addScaledVector(delta.fromBufferAttribute(spread,j),flexion).applyMatrix4(relative)
+    v.fromBufferAttribute(position,j).addScaledVector(delta.fromBufferAttribute(spread,j),flexion)
+    if(id===1){
+     const along=joint.getX(j),arc=4*flexion*(1-flexion)
+     v.addScaledVector(new Vector3(.00134,-.00021,-.00001),arc*smooth(.125,.375,along))
+     v.addScaledVector(new Vector3(.00031,.00003,.00037),arc*smooth(.625,.93,along))
+     for(const section of sections)if(Math.abs(along-section.u)<.055){
+      section.sum.add(v)
+      section.n++
+     }
+    }
+    v.applyMatrix4(relative)
     const d=Math.hypot(v.x/.013,v.y/.011,v.z/.018)
     gap=Math.min(gap,(d-1)*13)
+    if(id===1||id===5){
+     const k=id===1?0:1
+     pads[k]=Math.min(pads[k],(d-1)*13)
+    }
    }
-   assert.ok(gap>-1.5&&gap<.8,'finger or palm contact '+g.stT+' '+gap+' mm')
+   // Measure the bent index along the joints, never a foreshortened
+   // straight line from knuckle to tip. Check both pads independently.
+   const points=sections.map(({sum,n})=>sum.divideScalar(n))
+   const length=points.slice(1).reduce((d,p,i)=>d+p.distanceTo(points[i])*1000,0)
+   assert.ok(length>71&&length<75,'index length '+length+' mm')
+   if(g.stT<=1.02)for(const d of pads)assert.ok(Math.abs(d)<.5,'pinch contact '+d)
+   assert.ok(gap>-.85&&gap<.6,'finger or palm contact '+g.stT+' '+gap+' mm')
    pinched++
   }
   if(props.stick.visible){
@@ -109,6 +157,7 @@ for(const id of ['okami','rusa'])for(const fps of [30,60,120]){
     retaken=true
    }
   }
+  if(props.lighter?.visible)checkLighter(props.lighter)
   if(props.flame.visible){
    assert.equal(id,'okami')
    assert.ok(props.lighter.visible&&props.smoker.visible&&props.stick.visible)
@@ -153,3 +202,34 @@ assert.ok(!rig.stick.visible&&!rig.fingers.visible&&rig.left.fist.visible)
 advance(130)
 assert.ok(cv.u.uWindow.value<.01&&rig.wind.value<.01)
 console.log('Sill clearance, one set of hands, wind and pre-bend return passed')
+
+// The right index is sampled from the same race-relative clock when
+// playing, seeking in replay or switching to the rival.
+for(const fps of [30,60,120]){
+ const cab=new Cabin({},pk,{})
+ const car={sp:{id:'rusa'},spd:30,s:100,brk:0,beta:0,steerA:0,ax:0,ay:0}
+ const game={lev:[{h:0,a:0,b:0}],race:{time:0},rec:{start:3.6},pl:{},src:[car]}
+ const sample=(t,state='race',extra={})=>{
+  game.state=state
+  game.race.time=t
+  game.pl.t=t+game.rec.start
+  cab.pose({...Game.prototype.cabI.call(game,car,0),dt:1/fps,...extra})
+  assert.equal(cab.p.handL.material.uniforms.uFlex.value.z,0)
+  return cab.p.handR.material.uniforms.uFlex.value.z
+ }
+ let taps=0,previous=0
+ for(let j=0;j<fps*15;j++){
+  const t=j/fps
+  const lift=sample(t)
+  if(lift>0&&previous===0)taps++
+  assert.ok(Math.abs(sample(t,'replay')-lift)<1e-6)
+  previous=lift
+ }
+ assert.equal(taps,3)
+ assert.ok(sample(4.215,'replay')>.98)
+ for(const override of [{brk:.15},{scr:1},{shT:.4},{beta:.12},{r:.5},{spd:1},{tr:{k:[],at:()=>.03}}])
+  assert.equal(sample(4.215,'race',{car:{...car,...override}}),0)
+ assert.equal(sample(4.215,'race',{steer:-1}),0)
+ assert.equal(sample(4.215,'race',{reach:1}),0)
+ console.log('Index taps and driving overrides passed at',fps,'fps')
+}
