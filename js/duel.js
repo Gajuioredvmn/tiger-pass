@@ -33,7 +33,7 @@ export class Duel{
  begin(n){this.n=n;this.me.ready=false;if(this.him)this.him.ready=false;this.fin=this.his=0;this.far=null;this.goAt=0;this.hisLine=0;this.late=0;this.ev_=[];this.bp=[];this.felt=this.sent=-9;this.v0=null;this.stage='film';this.tell('start');}
  msg(o){switch(o.k){
   case'me':{const p=person(o);if(!p)return;const was=this.him;this.him=p;if(this.stage==='call')this.stage='room';this.tell(was&&was.car===p.car&&JSON.stringify([was.look,was.tune])===JSON.stringify([p.look,p.tune])?'mood':'him');this.check();break;}
-  case'room':if(!this.host&&TRACKS[o.road]&&!TRACKS[o.road].soon){const tod=['day','dusk','night'].includes(o.tod)?o.tod:'day';this.room={road:o.road,tod,rain:!!o.rain};this.tell('room');}break;
+  case'room':if(!this.host&&TRACKS[o.road]&&!TRACKS[o.road].soon){const tod=(TRACKS[o.road].hours||['day','dusk','night']).includes(o.tod)?o.tod:'day';this.room={road:o.road,tod,rain:!!o.rain};this.tell('room');}break;
   case'go':if(!this.host&&this.him&&Number.isInteger(o.n)&&o.n>0)this.begin(o.n);break;
   case'line':if(o.n===this.n){this.hisLine=o.n;this.line();}break;
   case'count':if(!this.host&&o.n===this.n&&Number.isFinite(o.at)&&Math.abs(o.at-this.now())<20)this.goAt=o.at;break;

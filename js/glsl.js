@@ -58,7 +58,17 @@ bool beyondRange(vec3 p,float limit){
  float threshold=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
  return smoothstep(.64,1.,range2/(limit*limit))>=threshold;
 }
-vec3 fogC(vec3 c,vec3 P){vec3 v=P-cameraPosition;float d=length(v);vec3 r=v/d;if(uSea.z>0.&&P.y<uSea.x+uSea.y){vec4 w=sea(r,d,P.y);c=mix(c,w.rgb,w.a);}
+// a belt of cloud that lies against the mountain; the road dives into it and comes out below. uLay: lower edge, upper edge, how soft they are, how dense it is (0: no belt); uLayC: its colour, and how far the eye is in it or under it (view.js)
+uniform vec4 uLay,uLayC;
+vec4 belt(vec3 r,float d){float c=cameraPosition.y,y1=c+r.y*d,mid=(uLay.x+uLay.y)*.5;
+ // density = the difference of two soft steps; its sum along the line of sight has a closed form
+ vec4 q=(vec4(c,y1,c,y1)-uLay.xxyy)/uLay.z,g=max(q,0.)+log(1.+exp(-abs(q)));vec2 G=uLay.z*(g.xy-g.zw);float dy=y1-c;
+ float tau=abs(dy)>.4?d*(G.y-G.x)/dy:d*(1./(1.+exp(-q.x))-1./(1.+exp(-q.z)));if(tau<.02)return vec4(0.);
+ // drifting banks: near the eye they hang between the trees, from below they are the ragged ceiling
+ float lw=smoothstep(uLay.x+6.,uLay.x-14.,c),L=clamp(mix(34.,(mid-c)/max(r.y,.015),lw),0.,min(d,3200.));float n=textureLod(uSeaT,(cameraPosition.xz+r.xz*L+uTime*vec2(2.1,.9))/mix(520.,1100.,lw),log2(max(L*.0011,1.))).r;if(lw>.02&&L>150.){/* seen from below: torn edges, grey bellies */vec2 q=(cameraPosition.xz+r.xz*L+uTime*vec2(3.1,1.7))/310.;n=n*.72+textureLod(uSeaT,q,log2(max(L*.0034,1.))).r*.28;/* at the horizon the ceiling is too far away to have a shape */n=mix(n,.5,smoothstep(900.,2600.,L)*lw);}tau*=mix(mix(.55,1.45,n),2.2*smoothstep(.34,.86,n),lw);
+ float u=sat((uLay.y-c)/(uLay.y-uLay.x)),k=max(dot(r,uSunDir),0.);vec3 a=uLayC.rgb*(mix(1.10,.84,u)+.26*r.y+(n-.5)*mix(.16,.42,lw))+uSeaS*(pow(k,4.)*.13+pow(k,24.)*.30)*(1.-.62*u);
+ return vec4(max(a,vec3(0.)),1.-exp(-tau*uLay.w));}
+vec3 fogC(vec3 c,vec3 P){vec3 v=P-cameraPosition;float d=length(v);vec3 r=v/d;if(uSea.z>0.&&P.y<uSea.x+uSea.y&&uLayC.w<1.){vec4 w=sea(r,d,P.y);c=mix(c,w.rgb,w.a*(1.-uLayC.w));}
  float y0=cameraPosition.y-uFog.z,dy=v.y;float k=dy/uFog.y;float f=abs(k)>.001?(1.-exp(-k))/k:1.;float t=uFog.x*exp(-max(y0,-60.)/uFog.y)*f*d;t+=d*(uFog.w+.0014*uRain);
  // Aerial perspective rises gradually beyond the next corner.
  t+=smoothstep(48.,590.,d)*(.30-.18*uNight)*uTs.w;
@@ -72,7 +82,7 @@ vec3 fogC(vec3 c,vec3 P){vec3 v=P-cameraPosition;float d=length(v);vec3 r=v/d;if
  float ray=pow(s,14.)*(1.-uNight)*smoothstep(8.,56.,d)*(1.-smoothstep(70.,240.,d));
  if(ray>.001)a+=uFogS*ray*.36*smoothstep(.37,.74,texture(uDap,r.xy*2.7+uTime*.002).r);
  c=mix(c,vec3(dot(c,vec3(.21,.72,.07))),.17*layers);
- return mix(c,a,t);}
+ c=mix(c,a,t);if(uLayC.w>0.){vec4 b=belt(r,d);c=mix(c,b.rgb,b.a*uLayC.w);}return c;}
 void fin(vec3 c,vec3 P){
  // Moving cloud cover on the whole valley, including the road shoulders.
  float shade=sin(dot(P.xz,vec2(.017,.011))+.17*uTime)+.42*sin(P.z*.035-.12*uTime);

@@ -31,7 +31,7 @@ vec3 ground(vec3 P,vec3 n,float open,inout vec3 N,out float ro){vec2 p=P.xz;floa
 `;
 export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
  const g={road:new T.Group(),strip:new T.Group(),terrain:new T.Group()};
- const U=Object.assign({},sh,{uA:{value:arrA},uN:{value:arrN},uLMs:lm.s,uLMa:lm.a,uLM2:lm.l,uFx:{value:fx},uTea:{value:lm.tea},uSg:lm.sg},lm.pl?{uPl:{value:lm.pl.map},uGl:{value:lm.pl.glow},uSkyT:lm.pl.sky.uSkyT,uSkyR:lm.pl.sky.uSkyR,uSkyK:lm.pl.sky.uSkyK,uShift:lm.pl.sky.uShift,uF0:{value:new T.Vector4(...lm.pl.f0)}}:{},lm.ld?{uNd:{value:lm.ld.nd},uGm:{value:lm.ld.gm},uNr:{value:new T.Vector4(...lm.ld.nr,0)}}:{},lm.ld?floodU(lm.ld.flood):{});const ld=lm.ld,GRD=ld?LAND[ld.kind]:GROUND,MUD=ld&&ld.kind==='mn';
+ const U=Object.assign({},sh,{uA:{value:arrA},uN:{value:arrN},uLMs:lm.s,uLMa:lm.a,uLM2:lm.l,uFx:{value:fx},uTea:{value:lm.tea},uSg:lm.sg},lm.pl?{uPl:{value:lm.pl.map},uGl:{value:lm.pl.glow},uSkyT:lm.pl.sky.uSkyT,uSkyR:lm.pl.sky.uSkyR,uSkyK:lm.pl.sky.uSkyK,uShift:lm.pl.sky.uShift,uF0:{value:new T.Vector4(...lm.pl.f0)}}:{},lm.ld?{uNd:{value:lm.ld.nd},uGm:{value:lm.ld.gm},uNr:{value:new T.Vector4(...lm.ld.nr,0)}}:{},lm.ld?floodU(lm.ld.flood):{});const ld=lm.ld,GRD=ld?LAND[ld.kind]:GROUND,MUD=ld&&ld.kind==='mn',DAMP=ld&&ld.kind==='al';
  const VS=VCOM+`in vec4 position;in vec4 aN;in vec2 aS;out vec3 vN;out vec3 vSD;flat out int vM;
  void main(){vec3 w=(modelMatrix*vec4(position.xyz,1.)).xyz;float s0=modelMatrix[0][3];vN=aN.xyz;vM=int(aN.w*127.+.5);vSD=vec3(s0+aS.x*.004,aS.y*.004,position.w*.004);place(w);}`;
  const spans=(lm.bridges||[]).map(([a,b])=>`if(s>=${a}.&&s<${b}.)deck=s-${a}.;`).join('');
@@ -108,7 +108,7 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
    }
   }
   // dirt and leaves gathered at the edge
-  float eg=smoothstep(hw-.75,hw+.25,ad+(n2-.5)*.7)*(1.-.80*lay*step(4.9,hw));vec3 lf=texture(uA,vec3(p/1.9,1.)).rgb*vec3(.62,.62,.44);a=mix(a,lf,eg*smoothstep(.50,.78,n3*.5+n2*.6)*.72);a=mix(a,a*vec3(.8,.74,.62),eg*.6);${ld?"if(uSnow>.01){/* ploughed: bare wheel tracks, a grey film between them, a white rim */float f1=vns(p*vec2(.8,.16)+3.),f2=vns(p*vec2(2.1,.62)+9.),f3=vns(p*vec2(6.,3.1));float rim=smoothstep(hw-1.0,hw-.15,ad+(f2-.5)*1.1+(f1-.5)*.8+(f3-.5)*.25),sl=smoothstep(.50,.86,f1*.55+f2*.33+f3*.16)*(1.-.92*wt)*.42;vec3 sw=mix(vec3(.46,.47,.49),vec3(.74,.77,.82),rim)*(.86+.2*f3);float k=sat(max(rim,sl))*uSnow;a=mix(a*mix(1.,.70,uSnow),sw,k);ro=mix(ro*.88,.72,k);}":''}
+  float eg=smoothstep(hw-.75,hw+.25,ad+(n2-.5)*.7)*(1.-.80*lay*step(4.9,hw));vec3 lf=texture(uA,vec3(p/1.9,${DAMP?'12.':'1.'})).rgb*${DAMP?'vec3(.98,.80,.62)':'vec3(.62,.62,.44)'};a=mix(a,lf,eg*smoothstep(.50,.78,n3*.5+n2*.6)*.72);a=mix(a,a*vec3(.8,.74,.62),eg*.6);${ld?"if(uSnow>.01){/* ploughed: bare wheel tracks, a grey film between them, a white rim */float f1=vns(p*vec2(.8,.16)+3.),f2=vns(p*vec2(2.1,.62)+9.),f3=vns(p*vec2(6.,3.1));float rim=smoothstep(hw-1.0,hw-.15,ad+(f2-.5)*1.1+(f1-.5)*.8+(f3-.5)*.25),sl=smoothstep(.50,.86,f1*.55+f2*.33+f3*.16)*(1.-.92*wt)*.42;vec3 sw=mix(vec3(.46,.47,.49),vec3(.74,.77,.82),rim)*(.86+.2*f3);float k=sat(max(rim,sl))*uSnow;a=mix(a*mix(1.,.70,uSnow),sw,k);ro=mix(ro*.88,.72,k);}":''}
   vec3 N0=normalize(vN);// Recover the road's local frame, including camber, from its UV gradients.
   vec3 wx=dFdx(vW),wy=dFdy(vW);
   vec3 tx=cross(wy,N0),ty=cross(N0,wx);
@@ -191,11 +191,11 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
    u/=sc;a=texture(uA,vec3(u,L)).rgb;vec3 q=texture(uN,vec3(u,L)).rgb;ro=q.z*.9+.05;vec2 g=q.xy*2.-1.;
    vec3 up=abs(n.y)>.9?normalize(cross(n,vec3(1,0,0))):normalize(vec3(0,1,0)-n*n.y);vec3 tt=cross(up,n);N=normalize(n+(tt*g.x+up*g.y)*ns);
    if(vM==1||vM==3){ // rain streaks, moss, dirt at the foot
-     float st=smoothstep(.45,.9,vns(vec2(s*2.1,h*.22+3.))*.7+n1*.45);a*=1.-.42*st*step(.3,abs(h)+.5*float(vM==3));a=mix(a,vec3(.032,.045,.016)*(.6+n2),sat(smoothstep(.52,.85,n1*.7+n2*.45-.12*abs(h)))*.72);a=mix(a,a*vec3(.62,.53,.42),smoothstep(.7,.0,h)*.55*float(vM==3));
+     float st=smoothstep(.45,.9,vns(vec2(s*2.1,h*.22+3.))*.7+n1*.45);a*=1.-.42*st*step(.3,abs(h)+.5*float(vM==3));a=mix(a,vec3(.032,.045,.016)*(.6+n2),sat(smoothstep(${DAMP?'.36,.70':'.52,.85'},n1*.7+n2*.45-${DAMP?'.07':'.12'}*abs(h)))*${DAMP?'.86':'.72'});a=mix(a,a*vec3(.62,.53,.42),smoothstep(.7,.0,h)*.55*float(vM==3));
      if(vM==3){float jt=min(abs(fract(s/8.)-.5)*8.,99.);a*=1.-.5*smoothstep(.03,.012,abs(jt-4.)*1.);}}
    if(vM==1&&abs(n.y)>.6&&h<0.6){float e=smoothstep(.35,.75,n2*.6+vns(vec2(s*6.,d*8.))*.5);a=mix(a,texture(uA,vec3(uv/1.9,1.)).rgb*vec3(.58,.62,.46),e*.6);}
    ${ld?"if(vM==4)a*=ROCKC;":""}if(vM==4){a=mix(a,a*vec3(.45,.6,.3),smoothstep(.45,.8,n1*.6+n.y*.6)*.75);float w=smoothstep(.6,.85,vns(vec2(s*.8,h*.13+9.)));a*=1.-.35*w;ro-=.25*w;}
-   if(vM==6){a*=.55+.45*smoothstep(.2,2.6,h);a=mix(a,vec3(.5,.5,.47),smoothstep(1.32,1.30,h)*smoothstep(.45,.47,h)*0.);a*=1.-.35*smoothstep(.5,.9,n1);}
+   ${DAMP?"if(vM==5||vM==4){/* a wall in the clouds never dries: cushions of moss in every joint, more toward the top and wherever it lies back */float mo=smoothstep(.34,.66,vns(vec2(s*.9,h*1.3))*.45+vns(vec2(s*3.1,h*3.7)+7.)*.30+n1*.35+.16*n.y);a=mix(a,mix(vec3(.026,.046,.012),vec3(.072,.104,.026),n2)*(.5+.9*vns(vec2(s*13.,h*15.))),mo*.80);}":''}if(vM==6){a*=.55+.45*smoothstep(.2,2.6,h);a=mix(a,vec3(.5,.5,.47),smoothstep(1.32,1.30,h)*smoothstep(.45,.47,h)*0.);a*=1.-.35*smoothstep(.5,.9,n1);}
   }
   ${ld?'if(vM!=2)snowOn(a,ro,N,n,vW,.45,step(.6,n.y));':''}float sn=dap(texture(uLMs,vL).r,vW,vZ);vec3 c=a*shI(N)*ao*mix(.82,1.,sat(n.y*.5+.6))*carAO(vW);c+=uSunCol*sn*carShadow(vW)*lit(uSunDir,N,V,a,ro,.035);
   c+=l2*l2*lampK(vSD.x)*a/PI*2.2;c+=beams(vW,N,V,a,ro)+tails(vW,N,a);${MUD?'if(vM==2||vM==4)c+=a*flood(vW,N);':''}fin(c,vW);}`});

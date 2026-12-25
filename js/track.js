@@ -24,6 +24,8 @@ export class Track{
    else if(t==='plaza'){o.mu=1;}
    else{o.mu=over>.35?.78:.95;o.rough=over>.35?.6:.1;y-=.02;}}
   o.y=y;return o;}
+ /** cars stand in the bays beside the road there: nobody drives further than their noses. [right side?, from, to] */
+ fence(list,m=3.95){for(const[r,a,b]of list||[]){const A=r?this.lr:this.ll;for(let i=a;i<=b;i++)A[i]=Math.min(A[i],m);}return this;}
  // lateral position of the solid barrier face
  lim(s,right){const a=right?this.lr:this.ll,h=right?this.hr:this.hl;return this.at(h,s)+this.at(a,s);}
  // where a tyre really has to stop: an earth bank already begins at its toe, before the drawn face

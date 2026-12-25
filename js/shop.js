@@ -34,7 +34,7 @@ export class Shop{
  /** drive in: the hour decides what comes through the door */
  enter(tod){const v=this.v,sh=v.sh,h=HOURS[tod]||HOURS.night,U=this.U,H=this.h;this.on=true;this.hour=tod;this.h0=h;U.uDay.value.set(...h.sky);U.uYd.value=this.yard[tod]||this.yard.night;U.uYk.value=h.street;
   const L=LAMP;sh.uSH.value.forEach((q,i)=>q.set(...[0,1,2].map(c=>(H.sh0[i][c]+H.sht[i][c])*L[c]+H.sh1[i]*h.sky[c])));
-  sh.uSunDir.value.set(.30,.90,.32).normalize();sh.uSunCol.value.set(1,.97,.90).multiplyScalar(h.key);sh.uLmSel.value.set(0,0,0,0);sh.uLampK.value.set(0,0,0);sh.uNight.value=.84;sh.uEmis.value=1;sh.uFog.value.set(0,1e6,0,0);sh.uSea.value.set(-999,1,0,0);sh.uSnow.value=0;sh.uRain.value=0;sh.uWeather.value.set(0,0);sh.uTs.value.w=0;
+  sh.uSunDir.value.set(.30,.90,.32).normalize();sh.uSunCol.value.set(1,.97,.90).multiplyScalar(h.key);sh.uLmSel.value.set(0,0,0,0);sh.uLampK.value.set(0,0,0);sh.uNight.value=.84;sh.uEmis.value=1;sh.uFog.value.set(0,1e6,0,0);sh.uSea.value.set(-999,1,0,0);sh.uLayC.value.w=0;sh.uSnow.value=0;sh.uRain.value=0;sh.uWeather.value.set(0,0);sh.uTs.value.w=0;
   const P=v.post.U;P.sat.value=1.08;P.con.value=1.06;P.lift.value.set(.002,.003,.004);P.tint.value.set(1.0,1.0,.99);P.bl.value=.085;P.expo.value=h.exp;this.place(false);this.shoot();v.cut=true;}
  leave(){this.on=false;for(const c of this.v.cars)if(c)c.u.uOpt.value.w=0;const v=this.v;v.sh.uTs.value.w=1;v.tod(v.todN);v._cl=null;v.cut=true;}
  /** set the machine to this car: the axles slide to hers, the rollers up to her tyres. blow: the fan stands in front of the grille */

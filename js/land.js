@@ -101,6 +101,34 @@ vec3 ground(vec3 P,vec3 n,float open,inout vec3 N,out float ro){vec3 X=dFdx(P),Y
 // bamboo beyond the last billboard: feathery heads, yellow-green, close together
 void woods(inout vec3 a,inout vec3 N,vec3 n,vec3 P,float cv,float f){if(f<.02)return;vec2 q=P.xz;float a1=vns(q/7.5),a2=vns(q/19.+5.),a4=vns(q/2.7),a3=vns(q/80.);vec3 c=mix(vec3(.026,.044,.014),vec3(.090,.112,.030),a1*.55+a2*.25+a3*.2)*(.45+.75*a4*a1+.45*a4)*(.7+.5*cv);vec3 b=vec3(vns((q-vec2(1.,0.))/5.)-vns((q+vec2(1.,0.))/5.),0.,vns((q-vec2(0.,1.))/5.)-vns((q+vec2(0.,1.))/5.));a=mix(a,c,f);N=normalize(mix(N,normalize(n+b*2.6),f));}
 `,
+ // 阿里山公路: needles and moss under old cedars, ferns, rows of tea along the contour
+ al:`
+#define ROCKC vec3(1.05,1.08,1.0)
+#define DAMP
+void snowOn(inout vec3 a,inout float ro,vec3 N,vec3 n,vec3 P,float cv,float open){}
+`+COM+`
+vec3 ground(vec3 P,vec3 n,float open,inout vec3 N,out float ro){vec2 p=P.xz,q=(p-uNr.xy)*uNr.z;float cv,in_;vec3 m=ndN(q,cv,in_);n=normalize(mix(n,m,in_*max(open,0.)*.92));vec3 gm=texture(uGm,q).rgb;
+ float n1=vns(p*.07),n2=vns(p*.31+7.),n3=vns(p*1.7),n4=vns(p*.021+3.),z=vZ,far=smoothstep(22.,130.,z),vf=smoothstep(200.,1100.,z);
+ float rk=sat(gm.r*1.2+(n2-.5)*.55*step(.02,gm.r)-.10);rk=max(rk,smoothstep(.50,.36,n.y+(n2-.5)*.2));float wood=smoothstep(.22,.62,gm.g+(n2-.5)*.34);
+ vec2 r1=vec2(p.x*.8-p.y*.6,p.x*.6+p.y*.8),r2=vec2(p.x*.28-p.y*.96,p.x*.96+p.y*.28);
+ // open ground: rough grass
+ vec3 g=texture(uA,vec3(p/1.7,15.)).rgb,g2=texture(uA,vec3(r1/6.1,15.)).rgb;float g3=texture(uA,vec3(r2/23.,15.)).g*8.2;vec3 qn=texture(uN,vec3(p/1.7,15.)).rgb;float lum=mix(g.g,g2.g,.45)*8.2*mix(1.,pow(g3,1.2),.6);
+ vec3 a=mix(vec3(.030,.058,.013),vec3(.074,.094,.022),n1*.6+n4*.4)*(.28+.76*lum);a=mix(a,vec3(.135,.118,.052)*(.4+.6*lum),smoothstep(.60,.86,n4*.5+n2*.5)*.40);vec2 w=qn.xy*2.-1.;
+ // under the trees: rust-brown needles and twigs, cushions of moss, a green film of ferns
+ if(wood>.01){vec3 l1=texture(uA,vec3(p/2.3,12.)).rgb,l2=texture(uA,vec3(r1/5.9,12.)).rgb,ms=texture(uA,vec3(r1/3.1,2.)).rgb;vec3 ln=texture(uN,vec3(p/2.3,12.)).rgb;float mk=smoothstep(.40,.66,n1*.5+n2*.5+(n3-.5)*.22+(1.-cv)*.10);
+  vec3 f=mix(l1,l2,.42)*mix(vec3(1.02,.82,.66),vec3(.80,.74,.62),n2);f=mix(f,ms*mix(vec3(.62,.92,.40),vec3(.95,1.12,.44),n3)*1.05,mk*.88);float fe=smoothstep(.46,.74,vns(p*.62+4.)*.6+n1*.45);f=mix(f,mix(vec3(.022,.046,.012),vec3(.060,.098,.022),n3)*(.45+.85*vns(p*5.)),fe*.62);
+  a=mix(a,f*(.62+.50*n4+.2*n1),wood);w=mix(w,ln.xy*2.-1.,wood*(1.-.4*mk));}
+ a*=.62+.60*cv;ro=.94;N=normalize(n+vec3(w.x,0.,-w.y)*mix(.95,.25,far)+vec3(vns(p*.5)-vns(p*.5+vec2(1.3,0.)),0.,vns(p*.5)-vns(p*.5+vec2(0.,1.3)))*.7);
+ // tea: one row for every 34 cm of height, so the rows run along the slope as they are planted
+ float te=smoothstep(.38,.62,gm.b);if(te>.01){float sl=clamp(length(n.xz)/max(n.y,.2),.07,.9),t=P.y/.34,aa=fwidth(t),f=abs(fract(t)-.5),half_=min(.60*sl/.34,.46);float b=mix(smoothstep(half_+aa*.5+.02,half_-aa*.5-.02,f),clamp(half_*2.,0.,1.),smoothstep(.35,.9,aa));
+  vec3 lf=mix(texture(uA,vec3(p/1.6,13.)).rgb,texture(uA,vec3(r1/5.3,13.)).rgb,.35+.4*far);lf=lf*mix(vec3(.62,.80,.40),vec3(1.05,1.02,.52),n4*.6+n1*.4)*1.05;vec3 so=mix(vec3(.105,.062,.036),vec3(.062,.050,.026),n2)*(.55+.7*n3);
+  float rd=clamp((fract(t)-.5)/max(half_,.05),-1.,1.);vec3 up=vec3(n.x,0.,n.z)/max(length(n.xz),.02);a=mix(a,mix(so*.62,lf*(.55+.55*(1.-rd*rd)),b),te);N=normalize(mix(N,normalize(n+up*-rd*.85*b*(1.-smoothstep(.3,.8,aa))+vec3(w.x,0.,-w.y)*.4),te));}
+ if(rk>.01){vec3 b=abs(n);vec3 r=onWall(uA,P,b,6.5,14.),r2_=onWall(uA,P,b,27.,14.);float r3=onWall(uA,P,b,120.,14.).g*8.;vec3 t=onWall(uN,P,b,6.5,14.),t2=onWall(uN,P,b,27.,14.);r=mix(r,r2_,mix(.42,.78,far))*mix(1.,r3,.45)*mix(vec3(1.15,1.12,1.05),vec3(1.75,1.62,1.42),n1);
+  float led=smoothstep(.50,.76,n.y+(n3-.5)*.25+(n4-.5)*.2)*(1.-smoothstep(.72,1.,gm.r));r=mix(r,a,led*.85);r*=1.-.40*smoothstep(.55,.85,vns(vec2(dot(p,vec2(.8,.6))*.22,P.y*.02)));a=mix(a,r*(.50+.72*cv),rk);N=normalize(mix(N,normalize(wallN(n,b,t,mix(1.05,.35,far))+(wallN(n,b,t2,1.)-n)*far*.9),rk));ro=mix(ro,.80,rk);}
+ return a;}
+// the wood beyond the last billboard: pointed cedar tops, here and there the rounder, lighter crowns of broadleaf trees
+void woods(inout vec3 a,inout vec3 N,vec3 n,vec3 P,float cv,float f){if(f<.02)return;vec2 q=P.xz;float a1=vns(q/6.),a2=vns(q/23.+5.),a4=vns(q/2.9),a3=vns(q/130.+2.),br=smoothstep(.52,.70,a3*.7+a2*.35);vec3 c=mix(vec3(.013,.029,.015),vec3(.036,.060,.024),a1*.6+a2*.4)*(.50+.80*a4*a1+.35*a4);c=mix(c,mix(vec3(.030,.052,.015),vec3(.082,.108,.030),a1*.6+a2*.4)*(.55+.6*a4),br*.8);c*=.68+.55*cv;vec3 b=vec3(vns((q-vec2(1.,0.))/4.4)-vns((q+vec2(1.,0.))/4.4),0.,vns((q-vec2(0.,1.))/4.4)-vns((q+vec2(0.,1.))/4.4));a=mix(a,c,f);N=normalize(mix(N,normalize(n+b*2.5),f));}
+`,
 };
 /** the terrain tiles and the far mesh use the same words */
 export const TERR=`in vec3 vN;in vec4 vLt;in float vFw;void main(){

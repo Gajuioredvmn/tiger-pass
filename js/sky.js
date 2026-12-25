@@ -34,6 +34,7 @@ export function makeSky(sh){
  }
  // below the horizon the panorama blends into the haze colour
  float b=smoothstep(2.5,-1.5,d.y*57.3);if(uHaze>0.)b=max(b,smoothstep(uHaze,-.5,d.y*57.3)*1.05);vec3 fg=uFogA+uFogS*(pow(max(s,0.),5.)*.35+pow(max(s,0.),40.)*.8);c=mix(c,fg,b*.85+.0);
- if(uSea.z>0.&&d.y<-.0015){vec4 w=sea(d,60000.,-3000.);c=mix(fg,w.rgb,w.a);}
+ if(uSea.z>0.&&d.y<-.0015&&uLayC.w<1.){vec4 w=sea(d,60000.,-3000.);c=mix(c,mix(fg,w.rgb,w.a),1.-uLayC.w);}
+ if(uLayC.w>0.){vec4 b=belt(d,9000.);c=mix(c,b.rgb,b.a*uLayC.w);}
  oC=vec4(min(max(c,0.),vec3(60.)),1./6000.);}`});
  const k=new T.Mesh(g,m);k.frustumCulled=false;k.renderOrder=50;k.matrixAutoUpdate=false;return{mesh:k,U};}
