@@ -854,11 +854,30 @@ function cabinGlass(W,uniforms){
     vec3 ghost=normalize(outside+.014*(N-outside*dot(N,outside)));
     sky=mix(sky,min(textureLod(uEnv,ghost,.38*uMip).rgb,vec3(1.7)),.35);
     sky=mix(vec3(dot(sky,vec3(.3,.5,.2))),sky,side);// ahead only a colourless breath of it
-    float reflected=.006+.012*shoulder*(1.-side)+.050*side+.26*grazing;
+    // Laminated windshield. Let the shoulders and the side panes reflect
+    // passing treetops without veiling the road centre or brightening tunnels.
+    float rim=1.-smoothstep(.04,.20,dx);
+    float reflected=.017+.031*shoulder*(1.-side)+.062*side+.29*grazing+.018*rim*(1.-side);
     vec3 ink=sky*reflected;
     // the top of the dash lies in the glass as a soft pale veil, brightest where it is nearest
     float front=(1.-side)*(1.-smoothstep(.05,.62,v));
-    ink+=vec3(.55,.66,.74)*front*front*.020*day;
+    // Project the reflected cabin ray onto the dash. The rail, vent and
+    // instrument hood move across the pane as the driver leans and turns.
+    vec2 deck=point.xz+local.xz*((point.y+.246)/max(.08,-local.y));
+    float rail=deck.y+.818-.055*deck.x*deck.x;
+    float binnacle=exp(-16.*deck.x*deck.x);
+    float leather=1.-smoothstep(.008,.028,abs(rail-.16-.087*binnacle));
+    float stitch=1.-smoothstep(.001,.007,abs(rail-.13-.083*binnacle));
+    float vent=(1.-smoothstep(.020,.038,abs(rail)))*smoothstep(.11,.17,abs(deck.x));
+    float sheen=front*day*smoothstep(.02,.22,-local.y);
+    ink+=vec3(.53,.65,.73)*sheen*(.048*front+.022*leather+.026*stitch);
+    ink+=vec3(.032,.053,.054)*day*(.17+.45*side+.16*rim);
+    float edge=(1.-side)*(.21*rim+.29*(1.-smoothstep(.03,.13,top_)));
+    ink+=vec3(.042,.089,.085)*day*edge;
+    // The two surfaces of the laminate split bright slant reflections.
+    float glancing=dot(outside,normalize(vec3(.32,.68,.57)));
+    float reflectionBand=smoothstep(.65,.95,glancing);
+    ink+=sky*(.034*reflectionBand+.016*shoulder)*day;
     // low sun: hairline wiper marks and dust light up
     float radius=length(point.xy-vec2(.16,-.30));
     float scratch=pow(sat(.5+.5*sin(radius*729.)),10.)*vns(point.xy*93.);
@@ -872,16 +891,17 @@ function cabinGlass(W,uniforms){
     float speck=smoothstep(.83,.98,vns(film*245.));
     ink+=min(uSunCol,vec3(2.))*speck*light*.09*day*lit;
     // a green shade across the head of the screen, then the black enamel edge that breaks up into dots
-    float shade=(1.-side)*smoothstep(.150,.030,top_);
+    float shade=(1.-side)*(1.-smoothstep(.030,.174,top_));
     ink+=vec3(.010,.034,.036)*shade*day;
-    float reach=min(dx-.046,top_-.034);float dots=smoothstep(.13,.055,top_);
+    float reach=min(dx-.046,top_-.034);float dots=1.-smoothstep(.055,.13,top_);
     vec2 cell=vec2(point.x,point.y*1.709)*vec2(170.,170.);cell.x+=.5*mod(floor(cell.y),2.);
     float dotR=mix(.62,.05,sat(reach/.028));
     float grain=length(fract(cell)-.5);
     float soft=fwidth(cell.y)+.02;
     float enamel=(1.-side)*max(1.-smoothstep(-.001,.0012,reach),dots*(1.-smoothstep(dotR-soft,dotR+soft,grain))*(1.-step(.028,reach)));
     ink=mix(ink,vec3(.0035)+sky*.012,enamel);
-    float opacity=max(.030+.030*side+.14*grazing+.42*shade,enamel*.985);
+    float opacity=max(.064+.039*side+.18*grazing+.44*shade+edge*.37+
+       sheen*(.082*vent+.032*leather+.034*front),enamel*.985);
     float edgeWidth=max(.0006,fwidth(lipY));
     float cut=smoothstep(.005,.03,drop)*(1.-smoothstep(.003,.003+edgeWidth,lipY));
     ink=mix(ink,vec3(.06,.24,.21)+sky*.26+day*.38*exp(-lipY*850.),cut);

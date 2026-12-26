@@ -22,7 +22,7 @@ export class Bends{
  // A connected sheet folds over the parapet. Its leading edge lands
  // on the same clock as the tyre impulse, with smaller jets above it.
  breaker(p,U){
-  const g=new T.BufferGeometry(),P=[],A=[],idx=[],n=168,m=12;
+  const g=new T.BufferGeometry(),P=[],A=[],idx=[],n=244,m=20;
   for(let i=0;i<=n;i++){
    const f=i/n,s=p.a+(p.b-p.a)*f,t=this.t,a=t.th_(s);
    const q=t.pos(s,t.at(t.hr,s)+1.1);
@@ -45,44 +45,61 @@ export class Bends{
      float ripple=sin(x*1.45)+.44*sin(x*3.8+u*2.);
      float a=max(0.,uWv.x-.18*(f-.5)-.04*ripple);
      float t=a/${SEA.land};
-     float reach=smoothstep(.06,1.03,t);
-     float crest=sin(3.14159*min(1.,t))*(3.2+.78*sin(x*.52)+.36*ripple)*uWv.y;
-     float lip=u*u*reach*(.86+.11*sin(x*.86+a*3.)+.08*sin(x*3.21));
-     float tongue=.23*sin(x*2.87)+.14*sin(x*5.7-a*4.);
-     float y=-1.6+u*(1.6+crest)+sin(3.14159*u)*(1.+1.24*reach)+u*u*tongue-max(0.,t-1.)*12.;
-     float z=lip*(6.9+1.4*sin(x*.36)+.65*ripple)*(.44+.56*uWv.y)-.31;
-     strip=vec2(x,u); wet=smoothstep(0.,.08,min(f,1.-f))*smoothstep(.07,.28,t)
-      *(1.-smoothstep(.94,1.21,t))*smoothstep(.02,.44,y);
+     // Advect the crest farther than the foot. It curls over, then
+     // falls back into the lane in the window of the surface impulse.
+     float reach=smoothstep(.12,1.08,t);
+     float tongue=sin(2.1*x-3.*a)+.54*sin(4.7*x+6.*a);
+     float roll=smoothstep(.23,.78,t);
+     float breaker=sin(3.14159*min(1.,t))*(3.78+.84*sin(x*.52)+.39*ripple)*uWv.y;
+     float curl=smoothstep(.64,.99,u);
+     float lip=sin(3.14159*u)*roll;
+     float fall=max(0.,t-1.);
+     float y=-1.28+u*(1.28+breaker)+sin(3.14159*u)*(.97+2.42*reach)
+       +(.16+.23*smoothstep(.56,1.,u))*tongue+.77*lip-15.*fall;
+     float inland=7.68+1.23*sin(x*.36)+.84*ripple;
+     float z=-.29+(u*u*.79+.19*curl+.21*lip)*reach*inland*(.51+.49*uWv.y)
+       +.37*roll*sin(5.*u+.65*x)+.33*curl*tongue;
+     strip=vec2(x,u);
+     wet=smoothstep(.0,.035,min(f,1.-f))*smoothstep(.06,.27,t)
+       *(1.-smoothstep(1.,1.24,t))*smoothstep(.01,.27,y);
      place(position+vec3(edge.x*z,y,edge.y*z));
     }`,
    fragmentShader:FCOM+`
     in vec2 strip;in float wet;uniform vec4 uWv;
     void main(){
-     vec2 st=vec2(strip.x,strip.y*4.-uWv.x*5.);
-     float lace=.62*vns(st*vec2(2.4,1.3))+.38*vns(st*vec2(7.,4.));
-     float curl=smoothstep(.67,1.,strip.y+.13*(lace-.5));
-     vec3 V=normalize(cameraPosition-vW),N=normalize(cross(dFdx(vW),dFdy(vW)));
+     if(wet<.005)discard;
+     vec2 st=vec2(strip.x,strip.y*5.-uWv.x*4.1);
+     vec2 warp=vec2(vns(st*vec2(1.1,.67)),vns(st*1.7+11.))-.5;
+     st+=.38*warp;
+     float lace=.57*vns(st*vec2(2.7,1.6))+.43*vns(st*vec2(9.,3.7));
+     float curl=smoothstep(.54,.92,strip.y+.23*warp.y);
+     vec3 V=normalize(cameraPosition-vW);
+     vec3 N=normalize(cross(dFdx(vW),dFdy(vW))+.0000001);
+     if(N.y<0.)N=-N;
+     N=normalize(N+vec3(warp.x,.17,warp.y));
      float glint=pow(max(0.,1.-abs(dot(N,V))),3.);
-     float bubbles=vns(st*vec2(19.,13.));
-     float foam=smoothstep(.52,.9,lace+.31*curl+.12*glint+.10*(bubbles-.5));
-     // Break up the leading edge in both directions, including the
-     // near end when driving almost parallel to the sheet.
-     float edgeFade=1.-smoothstep(.68+.17*lace,.99,strip.y+.07*(.5-bubbles));
-     float a=wet*edgeFade*(.33+.39*foam)*smoothstep(.24,.63,lace+.21*(1.-curl))
-       *smoothstep(1.4,4.4,length(cameraPosition-vW));
-     if(a<.01)discard;
-     vec3 base=mix(vec3(.048,.15,.186),vec3(.72,.83,.86),foam);
-     vec3 light=shI(normalize(N+vec3(0.,1.3,0.)))+.27*uSunCol*(1.-uCast);
-     vec3 c=fogC(base*light*(.61+.39*bubbles),vW);
+     float bubbles=vns(st*vec2(23.,18.));
+     float threads=vns(st*vec2(14.,1.55));
+     float froth=lace+.28*curl+.16*glint+.23*(bubbles-.5)+.16*(threads-.5);
+     float foam=smoothstep(.56,.94,froth);
+     float torn=strip.y+.19*(.54-lace)+.079*(.5-bubbles);
+     float cut=(1.-smoothstep(.74,.99,torn))*(1.-smoothstep(.9,1.,strip.y));
+     float holes=smoothstep(.32,.60,lace+.18*(1.-curl)+.19*(threads-.5));
+     float a=wet*cut*(.34+.40*foam)*holes*smoothstep(1.35,4.2,length(cameraPosition-vW));
+     if(a<.008)discard;
+     vec3 sea=mix(vec3(.025,.107,.14),vec3(.117,.34,.355),.25+.72*lace);
+     vec3 base=mix(sea,vec3(.76,.85,.87),foam);
+     vec3 light=shI(normalize(N+vec3(0.,1.3,0.)))+.22*uSunCol*(1.-uCast);
+     vec3 c=fogC((base*(.66+.36*bubbles)+vec3(.07,.093,.096)*glint)*light,vW);
      oC=vec4(c*a,a);
     }`
   })),46);
  }
  /** one wave: sheets and rags of water thrown up through the clefts under the road, over the parapet and down on the tarmac. The graphics chip works out where each of them is from its age */
  surf(p){const t=this.t,R=seeded(4711),L=p.b-p.a,P=[],V=[],S=[];this.sp=SPOUTS.map(([q,late,k])=>{const s=p.a+L*q,h=t.at(t.hr,s),o=t.pos(s,h+1.7),th=t.th_(s);return{s,h,late,k,x:o.x,y:t.pos(s,0).y,z:o.z,ix:Math.sin(th),iz:-Math.cos(th),ax:Math.cos(th),az:Math.sin(th)};});
-  for(const o of this.sp)for(let i=0;i<55;i++){const c=(R()+R()+R()-1.5)*1.3,k=R(),e=Math.max(0,1-c*c*.62);// the middle of a spout goes highest
-    const up=(5.5+5.1*e*(.35+.65*Math.sqrt(k)))*Math.sqrt(o.k),along=c*2.6+(R()-.5)*1.8,inl=1.5+5.6*R()*(.4+.6*k),a0=o.late+.02+.42*R()*R();
-    P.push(o.x+o.ax*c*2.5+o.ix*(R()-.5)*1.2,o.y-2.6+1.0*R(),o.z+o.az*c*2.5+o.iz*(R()-.5)*1.2,.15+.23*R());V.push(o.ix*inl+o.ax*along,up,o.iz*inl+o.az*along,.88+1.18*R());S.push(a0,1.56+.55*R(),R(),o.y);}
+  for(const o of this.sp)for(let i=0;i<65;i++){const c=(R()+R()+R()-1.5)*1.3,k=R(),e=Math.max(0,1-c*c*.62);// the middle of a spout goes highest
+    const up=(5.5+5.1*e*(.35+.65*Math.sqrt(k)))*Math.sqrt(o.k),along=c*2.6+(R()-.5)*1.8,inl=2.1+6.8*R()*(.4+.6*k),a0=o.late+.02+.42*R()*R();
+    P.push(o.x+o.ax*c*2.5+o.ix*(R()-.5)*1.2,o.y-2.6+1.0*R(),o.z+o.az*c*2.5+o.iz*(R()-.5)*1.2,.11+.215*R());V.push(o.ix*inl+o.ax*along,up,o.iz*inl+o.az*along,.88+1.18*R());S.push(a0,1.56+.55*R(),R(),o.y);}
   const g=new T.InstancedBufferGeometry();g.setAttribute('position',new T.BufferAttribute(QD,2));g.setIndex(QI);for(const[n,a]of[['aP',P],['aV',V],['aS',S]])g.setAttribute(n,new T.InstancedBufferAttribute(new Float32Array(a),4));g.instanceCount=P.length/4;
   const U=this.wu={...this.fx.U,uWv:{value:new T.Vector4(9,0,0,0)}};
   this.breaker(p,U);
@@ -94,15 +111,79 @@ export class Bends{
     vQ=position;vK=vec4(smoothstep(0.,.05,a)*(1.-smoothstep(.45,1.,t))*smoothstep(-3.6,-.9,low)*smoothstep(1.2,4.5,r),t,aS.z,step(0.,w.y));vec3 g=c+X*position.x*sz*.80+D*position.y*len;vY=g.y-aS.w;place(g);}`,
    fragmentShader:FCOM+`in vec2 vQ;in vec4 vK;in float vY;void main(){float q=vK.z,t=vK.y;vec2 p=vQ;p.x+=.22*(vns(vec2(p.y*1.7+q*9.,q*31.))-.5);float e=1.-smoothstep(.30,1.,length(p*vec2(1.,.86)));if(e<=.002)discard;
     float n1=vns(vec2(p.x*3.4+q*41.,p.y*1.15-t*2.+q*7.)),n2=vns(vec2(p.x*9.7+q*17.,p.y*2.9-t*4.2)),n3=vns(vec2(p.x*27.+q*63.,p.y*9.-t*9.)),k=(n1*.44+n2*.33+n3*.23)*(.45+.75*e);
-    float th=.16+.34*t,al=smoothstep(th,th+.20,k)*sat(e*2.6)*vK.x*(.46-.27*t)*smoothstep(-.02,.75,vY+.35*(n2-.5));/* solid where it leaves the rock, torn to threads and drops on the way */if(al<.012)discard;
+    float th=.16+.34*t,al=smoothstep(th,th+.20,k)*sat(e*2.6)*vK.x*(.32-.18*t)*smoothstep(-.02,.75,vY+.35*(n2-.5));/* solid where it leaves the rock, torn to threads and drops on the way */if(al<.012)discard;
     vec3 V=normalize(cameraPosition-vW),N=normalize(V*.8+vec3(uSunDir.x*.3,.7,uSunDir.z*.3)+vec3(n2-.5,0.,n1-.5));float bk=pow(max(dot(-V,uSunDir),0.),4.),w=dot(N,uSunDir)*.5+.5,d=smoothstep(th,th+.42,k);
     vec3 a=mix(vec3(.16,.30,.34),vec3(.62,.75,.79),d*.8+.2*n3);vec3 c=a*(shI(N)*.92+uSunCol*(w*w*.20+bk*.40)*(1.-.7*uCast));c+=beams(vW,N,V,a,.5)+tails(vW,V,a*.5);c=fogC(c,vW);oC=vec4(min(c,vec3(40.))*al,al);}`})),47);
-  // drops: short bright streaks along the way they fly
-  const P2=[],V2=[],S2=[];for(const o of this.sp)for(let i=0;i<90;i++){const c=(R()+R()-1)*1.6,up=(8+9.5*(1-c*c*.36)*(.35+.65*R()))*Math.sqrt(o.k),inl=.8+7.4*R(),al=c*3.6+(R()-.5)*2.8;P2.push(o.x+o.ax*c*2.6,o.y-1.8,o.z+o.az*c*2.6,.007+.015*R()*R());V2.push(o.ix*inl+o.ax*al,up,o.iz*inl+o.az*al,0);S2.push(o.late+.03+.46*R()*R(),2.6,R(),o.y);}
-  const g2=new T.InstancedBufferGeometry();g2.setAttribute('position',new T.BufferAttribute(QD,2));g2.setIndex(QI);for(const[n,a]of[['aP',P2],['aV',V2],['aS',S2]])g2.setAttribute(n,new T.InstancedBufferAttribute(new Float32Array(a),4));g2.instanceCount=P2.length/4;
-  this.beads=this.add(g2,over(new T.RawShaderMaterial({glslVersion:T.GLSL3,side:T.DoubleSide,uniforms:U,vertexShader:VCOM+`in vec2 position;in vec4 aP,aV,aS;uniform vec4 uWv;out vec2 vQ;out float vK;vec3 at(float a){float pw=mix(.80,1.,uWv.y);return aP.xyz+vec3(aV.x*a,aV.y*pw*a-4.9*a*a,aV.z*a);}
-   void main(){float a=uWv.x-aS.x;if(a<0.||a>aS.y||uWv.y<=0.){gl_Position=vec4(0,0,2,1);return;}vec3 p=at(a),q=at(a-.034);if(p.y<aS.w+.02&&a>.35){gl_Position=vec4(0,0,2,1);return;}vec3 d=p-q;float l=length(d);d/=max(l,1e-4);vec3 S=normalize(cross(d,normalize(cameraPosition-p))+1e-5);vQ=position;vK=smoothstep(0.,.08,a)*smoothstep(2.,6.,distance(p,cameraPosition));place(mix(q,p,position.x*.5+.5)+S*position.y*aP.w*(1.+.03*distance(p,cameraPosition)));}`,
-   fragmentShader:FCOM+`in vec2 vQ;in float vK;void main(){float e=(1.-vQ.y*vQ.y)*(1.-vQ.x*vQ.x*vQ.x*vQ.x),al=e*.70*vK;vec3 c=vec3(.78,.85,.88)*(shI(vec3(0.,1.,0.))+uSunCol*.24*(1.-.7*uCast));c=fogC(c,vW);oC=vec4(min(c,vec3(40.))*al,al);}`})),48);}
+  // A fan shares an origin and launch vector. The fine spray separates
+  // from the lip first. Low secondary fans bounce off the wet lane.
+  // Only the race clock changes per frame, including when seeking a replay.
+  const P2=[],V2=[],S2=[];
+  for(let j=0;j<320;j++){
+   const f=(j+R())/320,s=p.a+L*f,th=t.th_(s),ix=Math.sin(th),iz=-Math.cos(th);
+   const low=j%5===0,foot=t.pos(s,t.at(t.hr,s)+(low?-R()*7:1.05));
+   const start=low?SEA.land-.1+.38*R():.14+.27*f+.32*R();
+   const up=low?2+3*R():4.9+3.4*R()+.88*Math.sin(f*41);
+   const inshore=low?1+R()*3:4.7+R()*5,along=(R()-.5)*5;
+   for(let i=0;i<28;i++){
+    const spread=.18+R()*R(),r=R()-.5,drift=along+spread*(R()-.5)*5;
+    const cross=inshore+spread*(R()-.5)*5,dy=up+(R()-.5)*spread*5;
+    const radius=.005+.024*Math.pow(R(),4);
+    P2.push(foot.x-iz*r,foot.y+(low?.06:.81)+.24*R(),foot.z+ix*r,radius);
+    V2.push(ix*cross-iz*drift,dy,iz*cross+ix*drift,.004+.005*R());
+    S2.push(start+.121*R(),low?1.32:2.34,R(),foot.y);
+   }
+  }
+  const g2=new T.InstancedBufferGeometry();
+  g2.setAttribute('position',new T.BufferAttribute(QD,2));g2.setIndex(QI);
+  for(const[n,a]of[['aP',P2],['aV',V2],['aS',S2]])g2.setAttribute(n,new T.InstancedBufferAttribute(new Float32Array(a),4));
+  g2.instanceCount=P2.length/4;
+  this.beads=this.add(g2,over(new T.RawShaderMaterial({
+   glslVersion:T.GLSL3,side:T.DoubleSide,uniforms:U,vertexShader:VCOM+`
+   in vec2 position;in vec4 aP,aV,aS;uniform vec4 uWv;
+   uniform float uBoxK;uniform mat4 uBox;
+   out vec2 vQ;out vec2 vK;
+   void main(){
+    float a=uWv.x-aS.x;
+    if(a<0.||a>aS.y||uWv.y<=0.){gl_Position=vec4(0,0,2,1);return;}
+    vec3 v=aV.xyz*vec3(1.,mix(.8,1.,uWv.y),1.);
+    float drag=exp(-.48*a);
+    vec3 p=aP.xyz+vec3(v.x*(1.-drag)/.48,(v.y-4.9*a)*a,v.z*(1.-drag)/.48);
+    float h=p.y-aS.w;
+    if(h<=0.){gl_Position=vec4(0,0,2,1);return;}
+    // As for wheel spray, cut the exterior spray off at the cabin.
+    // The glass pass owns the drops that have already landed.
+    if(uBoxK>.5){
+     vec3 seat=(uBox*vec4(p,1.)).xyz;
+     if(abs(seat.x-.27)<.95&&abs(seat.y+.36)<.72&&seat.z>-1.2&&seat.z<1.7){
+      gl_Position=vec4(0,0,2,1);return;
+     }
+    }
+    vec3 toEye=cameraPosition-p;
+    float dist=max(.01,length(toEye));
+    vec3 E=toEye/dist;
+    vec3 velocity=vec3(v.x*drag,v.y-9.8*a,v.z*drag);
+    vec3 tangent=velocity-E*dot(velocity,E);
+    float speed=length(tangent);
+    vec3 D=tangent/max(.0001,speed),S=cross(D,E);
+    float rad=aP.w+.00125*min(dist,34.);
+    float len=rad+.5*speed*aV.w;
+    vQ=position;
+    vK=vec2(smoothstep(0.,.06,a)*smoothstep(.0,.25,h)*smoothstep(.65,2.4,dist)
+       *(1.-smoothstep(22.,78.,dist))*(1.-smoothstep(aS.y-.24,aS.y,a)),aS.z);
+    place(p+D*len*position.x+S*rad*position.y);
+   }`,fragmentShader:FCOM+`
+   in vec2 vQ;in vec2 vK;
+   void main(){
+    float r=dot(vQ,vQ);
+    if(r>1.)discard;
+    float al=(1.-smoothstep(.23,1.,r))*(.48+.44*vK.y)*vK.x;
+    float highlight=1.-smoothstep(.06,.63,length(vQ-vec2(.22,-.23)));
+    vec3 c=vec3(.81,.92,.99)*(shI(vec3(0.,1.,0.))+uSunCol*.31*(1.-.7*uCast));
+    c*=.62+1.1*highlight+.32*r;
+    oC=vec4(fogC(c,vW)*al,al);
+   }`
+  })),48);
+ }
  /** the gap in the ridge: grass and drizzle that fly past level with the road, and the sock on its pole */
  wind(W){const t=this.t,R=seeded(99),n=210,P=[];for(let i=0;i<n;i++)P.push(R(),R(),R(),R());const g=new T.InstancedBufferGeometry();g.setAttribute('position',new T.BufferAttribute(QD,2));g.setIndex(QI);g.setAttribute('aP',new T.InstancedBufferAttribute(new Float32Array(P),4));g.instanceCount=n;
   const s=(W[0]+W[1])/2,th=t.th_(s),dir=new T.Vector3(-Math.sin(th)*W[2],-.05,Math.cos(th)*W[2]);this.blowTo=dir;
@@ -120,7 +201,8 @@ export class Bends{
     fragmentShader:FCOM+`in vec3 vN;in float vA;void main(){vec3 V=normalize(cameraPosition-vW),N=normalize(vN);if(dot(N,V)<0.)N=-N;float b=mod(floor(vA*4.999),2.);vec3 a=mix(vec3(.72,.055,.030),vec3(.78,.77,.74),b);float th=pow(max(dot(-N,uSunDir),0.),1.)*.45;vec3 c=a*(shI(N)+uSunCol*(max(dot(N,uSunDir),0.)+th)*.32)+beams(vW,N,V,a,.6)+tails(vW,N,a);fin(c,vW);}`}),12);}}
  /** every frame. o: {clock seconds of the race, car the one you follow, other, at the picture: covered, wet, snow} */
  update(cam,dt,o){const t=this.t,fx=this.fx,sh=this.sh,p=cam.position,c=o.car,s=c?c.s:-999,q=Math.min(dt,.05),now=o.clock||0,go=dt>0;
-  if(this.sea){const P=this.sea,w=swell(now,this.W),near=Math.hypot(this.sp[1].x-p.x,this.sp[1].z-p.z)<460;this.crest.visible=this.wave.visible=this.beads.visible=near&&w.size>0;this.wu.uWv.value.set(w.age,w.size,0,0);sh.uTide.value.set(tideAt(now),Math.max(0,w.age-SEA.land));fx.tide=tideAt(now);if(w.n!==this.nw){if(this.nw!==undefined&&w.age<.3&&w.size>0)this.out.push({k:'wave',x:this.sp[1].x,z:this.sp[1].z,r:52,size:w.size});this.nw=w.n;}
+  if(this.sea){const P=this.sea,w=swell(now,this.W),near=Math.hypot(this.sp[1].x-p.x,this.sp[1].z-p.z)<460;this.crest.visible=this.wave.visible=near&&w.size>0&&w.age<2.7;
+   this.beads.visible=near&&w.size>0&&w.age<3.25;this.wu.uWv.value.set(w.age,w.size,0,0);sh.uTide.value.set(tideAt(now),Math.max(0,w.age-SEA.land));fx.tide=tideAt(now);if(w.n!==this.nw){if(this.nw!==undefined&&w.age<.3&&w.size>0)this.out.push({k:'wave',x:this.sp[1].x,z:this.sp[1].z,r:52,size:w.size});this.nw=w.n;}
    // where it comes down the air stays white for a while
    if(go&&near&&w.size>0&&w.age>SEA.land-.15&&w.age<SEA.land+.75){this.a.m=(this.a.m||0)+q*32;while(this.a.m>1){this.a.m-=1;const o1=this.sp[rnd()*this.sp.length|0],r=(rnd()-.5)*9,d=1.5+rnd()*(o1.h+1.5);fx.puff(o1.x+o1.ax*r+o1.ix*d,o1.y+.25,o1.z+o1.az*r+o1.iz*d,o1.ix*(1+2.5*rnd())+o1.ax*(rnd()-.5)*3,.5+1.4*rnd(),o1.iz*(1+2.5*rnd())+o1.az*(rnd()-.5)*3,.31+.14*rnd(),1.43+.92*rnd(),.46+.47*rnd(),o1.y,[.71,.83,.88],1+.18);}}}
   if(this.gale){const W=this.gale,e=sm(W[0]-110,W[0]-10,s)*sm(W[1]+70,W[1],s),f=gust(now);this.gu.uGo.value+=dt*(7+17*f);this.gu.uGd.value.w=Math.max(.05,e*f);this.streak.visible=e>.01;this.gusty=e*f;

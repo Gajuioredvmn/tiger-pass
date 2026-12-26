@@ -134,7 +134,7 @@ export class View{
   cv.u.uEnv.value=S.cube.texture;cv.u.uMip.value=S.mips;cv.u.uOpt.value.w=2;this.fx.update(dt);this.fx.U.uBoxK.value=0;if(this.cabin)this.cabin.g.visible=false;
   const par=[cv.g.parent,this.fx.g.parent];D.children=[S.g,cv.g,this.fx.g];this.r.setRenderTarget(post.rt);this.r.setClearColor(0,1/300);this.r.clear(true,true,false);this.r.render(D,cam);D.children=[];[cv.g.parent,this.fx.g.parent]=par;
   const PV=this._pv||(this._pv=new T.Matrix4());PV.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);if(this.cut){this.pPV.copy(PV);this.cut=false;}U.iPV.value.copy(PV).invert();U.pPV.value.copy(this.pPV);U.cam.value.copy(cam.position);cam.getWorldDirection(U.camF.value);
-  U.mb.value=.18;U.sunS.value.z=0;U.inside.value=0;U.weather.value.set(0,0,0,0);U.motor.value.set(0,0,0,0);U.surge.value.set(0,0,9,0);U.sprayHit.value.set(0,0,9);U.plume.value=U.roadWet.value=U.exposure.value=U.lightning.value=0;U.tm.value=(this.time*60)%997;post.render(null);this.pPV.copy(PV);}
+  U.mb.value=.18;U.sunS.value.z=0;U.inside.value=0;U.weather.value.set(0,0,0,0);U.motor.value.set(0,0,0,0);U.surge.value.set(0,0,9,0);U.brine.value.set(0,0);U.sprayHit.value.set(0,0,9);U.plume.value=U.roadWet.value=U.exposure.value=U.lightning.value=0;U.tm.value=(this.time*60)%997;post.render(null);this.pPV.copy(PV);}
  /** cs: [{car state for CarView.pose, vis, headOn, tailK, ...}] */
  frame(cs,dt,o={}){this.r.info.reset();const sh=this.sh,rig=this.rig,C=this.cars,cam=this.cam,post=this.post,U=post.U;this.time+=dt;
   // a comic page covers the whole screen: nothing behind it needs drawing

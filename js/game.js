@@ -507,7 +507,10 @@ export class Game{
   }else if(glass.rate||glass.load[255]||glass.impact)glass.reset();
   const splash=this.splash??=new Splash();
   splash.step(d,seconds,driver,lead,wet&&cover<.01&&rival?.g.visible&&(drive||st==='replay'),tunnel);
-  const flood=wash&&wash.age<.95?wash:splash.hit;
+  // The side window is outside the wiper arc. Track the sea impact
+  // separately so a fresh tyre plume cannot restart or erase it.
+  U.brine.value.set(wash?.age??0,wash?.sea?wash.power:0);
+  const flood=wash&&wash.age<1.04?wash:splash.hit;
   U.surge.value.set(flood?.pan||0,flood?.power||0,flood?.age??2,flood&&flood===wash?(wash.sea?1:-1):0);
   if(flood&&flood!==wash&&flood.age===0){
    glass.dryTime=0;

@@ -123,6 +123,17 @@ export class FX{
    if(k===5){
     // Wheels throw fans outwards. The breaker carries its spray inland.
     this.wade=this.t;
+    // First contact at the seaward A pillar and wing. Spray shears
+    // backwards over the roof and scatters off the near edge of the hood.
+    if(n0&&j%3!==0){
+     const dx=g.ax+.28-1.72*rnd(),dz=g.tr*(.37+.17*rnd());
+     const X=c.x+cs*dx-sn*dz,Z=c.z+sn*dx+cs*dz,Y=y+.78+.51*rnd();
+     const inward=-3.2-6.3*rnd(),vx=c.vx*.80-inward*sn,vz=c.vz*.80+inward*cs;
+     this.drop(X,Y,Z,vx,.5+3.7*rnd(),vz,y);
+     this.drop(X,Y,Z,vx*.91,.35+2.6*rnd(),vz*.91,y);
+     if(j%4===0)this.mist.put({aP:[X,Y,Z,.11+.18*rnd()],aV:[vx,.22+2.3*rnd(),vz,.71+.62*rnd()],aT:[this.t,.24+.19*rnd(),rnd()*4|0,0]});
+     continue;
+    }
     const side=n0?-2.5-5*rnd():o*1.32;
     const up=(1.4+4.6*rnd())*q;
     this.drop(px,y+.10,pz,c.vx*.78-sn*side,up,c.vz*.78+cs*side,y);
