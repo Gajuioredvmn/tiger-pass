@@ -86,7 +86,7 @@
   - **茶園老陳**（黑熊）：晚煞、跑溝、關門樣樣都會，三十年沒輸過
 - 三種難度（新手／標準自排、高手手排）
 - 車後、遠一點、引擎蓋、第一人稱四種視角
-- 跑完可以看漫畫分鏡重播
+- **看漫畫**：跑完一場，成績單上按「看漫畫」，剛剛那一趟會當場畫成一話漫畫（封面、十頁上下、二三十格），翻頁跟著音樂，可以把喜歡的一頁存成圖片。同一話裡沒有重複的鏡頭、台詞和狀聲詞，下一話又換一種說法。「看重播」是乾淨的影片
 
 ## 檔案
 
@@ -105,7 +105,12 @@
 | `js/carview.js`、`data/cars/` | 車身：每台車一個檔，選到才下載。車名、車牌與貼花在 `tex/decals.webp` |
 | `js/cabin.js`、`js/cabins.js`、`data/cab/` | 第一人稱座艙：雙手與排檔在 `cabin.js`；每台車自己的內裝資料在 `data/cab/`，指針、數位儀表與燈號在 `cabins.js`；從擋風玻璃看出去的引擎蓋就是車身本人（`carview.js` 的 `nose`），鏡頭位置在 `cam.js` 的 `FP` |
 | `js/world.js`、`veg.js`、`props.js`、`sky.js`、`glsl.js` | 道路、樹林、建築、天空與光影 |
-| `js/cam.js`、`panels.js`、`manga.js`、`replay.js` | 運鏡、漫畫小格、分鏡與重播 |
+| `js/cam.js`、`panels.js`、`manga.js`、`replay.js` | 運鏡、開車時的狀聲詞、起跑與終點的漫畫格、踏板和排檔桿的特寫、重播。重播裡已經不插漫畫頁，那些都搬到「看漫畫」 |
+| `js/comic.js` | **看漫畫**：開書、翻頁、每一格活多久、字寫在哪裡、存圖 |
+| `js/storyboard.js` | 分鏡腳本：從紀錄裡找出值得講的事（超車、甩尾、關卡彎、擦牆、跟趾退檔…），決定幾頁、怎麼切格、哪一格用哪個鏡頭。每一種事有三到六種講法（`TELL`），照著話數輪流用 |
+| `js/lines.js` | 漫畫裡的台詞：你心裡想的、六位對手說的、路邊兩個人的對話。加一句就多一句 |
+| `js/shots.js` | 五十幾個鏡頭，一個鏡頭一行：站在哪裡、看哪裡、多廣 |
+| `js/inkpass.js`、`js/lettering.js` | 把 3D 畫面重畫成墨線、網點和速度線；直排文字、對白框、狀聲詞、標題字 |
 | `js/tracks.js` | 每一條賽道的設定：長度、時段、光線、提示文字 |
 | `js/gates.js` | **關卡彎**：每個彎的位置、路面、窄掉的地方、側風、過法和攻克秒數，一個彎一行，改這裡就好。`node tests/gates.mjs` 會讓一個手很穩的人真的去跑一遍，看過不過得去 |
 | `js/surface.js`、`js/paving.js`、`js/kick.js`、`js/earth.js` | 二十三種路面：抓地與顛簸的表、長什麼樣子、輪胎帶起什麼灰和碎屑、壓過去的聲音。海浪和側風也在 `surface.js` |
@@ -137,7 +142,7 @@ python3 -m http.server 8000   # 然後打開 http://localhost:8000/
 - 分鏡裡的運動鞋：改自 Shopify「Materials Variants Shoe」（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）
 - 手部模型：WebXR Input Profiles（MIT）
 - 3D 引擎：[three.js](https://threejs.org/)（MIT）
-- 字型：Dela Gothic One、LXGW WenKai TC、Noto Sans TC、Saira Extra Condensed（SIL OFL 1.1，見 `licenses/`）
+- 字型：Dela Gothic One、LXGW WenKai TC、Noto Sans TC、Saira Extra Condensed、莫大毛筆字體 Bakudai（漫畫的狀聲詞）（SIL OFL 1.1，見 `licenses/`）
 
 雙人對戰的配對借用 [PeerJS](https://peerjs.com/) 的公用伺服器，備用 EMQX、HiveMQ、Mosquitto 的公用 MQTT 站（內容先用頻道號碼加密）。它們只負責介紹兩支手機認識，比賽資料由手機直接互傳；直接傳等於對方的手機看得到你的 IP 位址。
 

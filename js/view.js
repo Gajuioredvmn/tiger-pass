@@ -75,9 +75,9 @@ export class View{
  cull(){const p=this.cam.position,G=this.world.g,a=this._cl||(this._cl=[...G.road.children.map(m=>[m,m.userData.o,m.userData.r,this.kit.rf||950,215]),...G.strip.children.map(m=>[m,m.userData.o,m.userData.r,this.kit.sf||950,150]),...G.terrain.children.map(m=>[m,m.userData.o,m.userData.r,9e3,95]),...this.props.group.children.filter(m=>m.userData.r).map(m=>[m,m.userData.o,m.userData.r,this.q.prop,0])]);for(const[m,o,r,f,l]of a){const x=o[0]-p.x,y=o[1]-p.y,z=o[2]-p.z,q=f+r,d=x*x+y*y+z*z;m.visible=d<q*q;if(l){const levels=m.userData.g;
    const threshold=l+r+(m.geometry===levels[0]?12:0);
    m.geometry=levels[d>threshold*threshold?1:0];}}}
- look(p,t,fov,roll=0,span=1){
+ look(p,t,fov,roll=0,span=1,up=null){
   const c=this.cam;
-  c.position.set(p.x,p.y,p.z);c.up.set(0,1,0);c.lookAt(t.x,t.y,t.z);
+  c.position.set(p.x,p.y,p.z);if(up)c.up.set(up.x,up.y,up.z);else c.up.set(0,1,0);c.lookAt(t.x,t.y,t.z);
   if(roll)c.rotateZ(roll);
   c.fov=fov;c.updateProjectionMatrix();c.updateMatrixWorld();
   this.seatCam=c;
@@ -136,7 +136,8 @@ export class View{
   const PV=this._pv||(this._pv=new T.Matrix4());PV.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);if(this.cut){this.pPV.copy(PV);this.cut=false;}U.iPV.value.copy(PV).invert();U.pPV.value.copy(this.pPV);U.cam.value.copy(cam.position);cam.getWorldDirection(U.camF.value);
   U.mb.value=.18;U.sunS.value.z=0;U.inside.value=0;U.weather.value.set(0,0,0,0);U.motor.value.set(0,0,0,0);U.surge.value.set(0,0,9,0);U.brine.value.set(0,0);U.sprayHit.value.set(0,0,9);U.plume.value=U.roadWet.value=U.exposure.value=U.lightning.value=0;U.tm.value=(this.time*60)%997;post.render(null);this.pPV.copy(PV);}
  /** cs: [{car state for CarView.pose, vis, headOn, tailK, ...}] */
- frame(cs,dt,o={}){this.r.info.reset();const sh=this.sh,rig=this.rig,C=this.cars,cam=this.cam,post=this.post,U=post.U;this.time+=dt;
+ frame(cs,dt,o={}){if(this.quiet){/* the comic runs up to a moment unseen: cars, smoke and hands move, nothing is drawn */cs.forEach((q,i)=>{const cv=this.cars[i];if(cv&&q)cv.pose(q,dt);});this.time+=dt;this.fx.update(dt);if(o.cabin&&this.cabin){const i=o.focus||0;if(this.worn!==i)this.wear(i);this.cabin.pose({...o.cabin,eye:this.cam,dt});}this.pPV.multiplyMatrices(this.cam.projectionMatrix,this.cam.matrixWorldInverse);return;}
+  this.r.info.reset();const sh=this.sh,rig=this.rig,C=this.cars,cam=this.cam,post=this.post,U=post.U;this.time+=dt;
   // a comic page covers the whole screen: nothing behind it needs drawing
   if(o.game&&this.panels&&this.panels.covers()){cs.forEach((s,i)=>{if(C[i]&&s)C[i].pose(s,dt);});this.fx.update(dt);this.panels.tiles(o.game);this.r.setRenderTarget(null);this.r.setClearColor(0,1);this.r.clear(true,true,false);this.panels.draw(o.game,this.pw,this.ph);this.cut=true;return;}
 sh.uTime.value=this.time;const night=sh.uNight.value;if(this.belt.step(cam.position.y))this.skyDirty=true;
@@ -155,7 +156,7 @@ sh.uTime.value=this.time;const night=sh.uNight.value;if(this.belt.step(cam.posit
    this.drawWipers??=makeWipers();
    this.drawWipers(this.r,this.seatCam??cam,ck.U.uCab.value,U.wiper.value,night);
   }
-  const PV=this._pv||(this._pv=new T.Matrix4());PV.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);const cutNow=this.cut||o.cut;if(cutNow){this.pPV.copy(PV);this.cut=false;}U.iPV.value.copy(PV).invert();U.pPV.value.copy(this.pPV);U.cam.value.copy(cam.position);cam.getWorldDirection(U.camF.value);this.props.wire.uniforms.uPx.value=2*Math.tan(cam.fov*Math.PI/360)/post.h;U.mb.value=(o.mb??.55)*cl(.0167/Math.max(dt,.004),.3,1.6);
+  const PV=this._pv||(this._pv=new T.Matrix4());PV.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);const cutNow=this.cut||o.cut;if(cutNow){if(!o.ink)this.pPV.copy(PV);this.cut=false;}U.iPV.value.copy(PV).invert();U.pPV.value.copy(this.pPV);U.cam.value.copy(cam.position);cam.getWorldDirection(U.camF.value);this.props.wire.uniforms.uPx.value=2*Math.tan(cam.fov*Math.PI/360)/post.h;U.mb.value=(o.mb??.55)*cl(.0167/Math.max(dt,.004),.3,1.6);
   // sun shafts
   const sd=sh.uSunDir.value,sv=this.sv.set(cam.position.x+sd.x*4000,cam.position.y+sd.y*4000,cam.position.z+sd.z*4000,1).applyMatrix4(PV);if(sv.w>0&&this.todN!=='night'){const x=sv.x/sv.w*.5+.5,y=sv.y/sv.w*.5+.5;const e=Math.max(Math.abs(x-.5),Math.abs(y-.5));U.sunS.value.set(x,y,cl((1.05-e)/.45,0,1)*(this.P.shaft??(this.todN==='dusk'?.55:.14)),0);const sc=sh.uSunCol.value;U.sunC.value.set(sc.x,sc.y,sc.z).multiplyScalar(.16);}else U.sunS.value.z=0;
   U.inside.value=ck?1:0;
@@ -170,6 +171,7 @@ sh.uTime.value=this.time;const night=sh.uNight.value;if(this.belt.step(cam.posit
    if(cutNow||w.p.distanceToSquared(cam.position)>25)w.v.set(0,0,0);else if(dt>.002)w.v.lerp(w.q.copy(cam.position).sub(w.p).divideScalar(dt),.3);w.p.copy(cam.position);
    const g=Math.sin(this.time*.7)+.5*Math.sin(this.time*1.9),q=w.q.set(1.3+.8*g,snow?-1.7:-8.8,.7-.5*g).sub(w.v),n=q.length();U.fall.value.set(q.x/n,q.y/n,q.z/n,n);
    U.fell.value.set((U.fell.value.x+n*dt)%4096,U.weather.value.x*(snow?.62:.56)+(U.weather.value.x>0?.09:0),snow);}
+  if(o.ink){o.ink.drawn(this);this.pPV.copy(PV);return;}
   const pn=this.panels;if(pn&&o.game)pn.tiles(o.game);U.tm.value=(this.time*60)%997;post.render(null);if(pn&&o.game)pn.draw(o.game,this.pw,this.ph);this.pPV.copy(PV);}
 }
 // the little instrument cluster inside the cars

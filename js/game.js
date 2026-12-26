@@ -283,7 +283,7 @@ export class Game{
  /** seconds since the start, negative before it: the forest train keeps to this clock */
  sinceGo(){const st=this.state,R=this.race;if(st==='intro'&&this.shots){let r=this.sT;for(let i=this.si;i<this.shots.length;i++)r-=this.shots[i].t;return r-3.6;}if(st==='grid')return(R.net?R.net.count():this.stT-.6)-3;return st==='replay'?this.pl.t-(this.rec.start||0):R.time;}
  /** advance the simulation by real time dt; I = player input */
- step(dt,I){const st=this.state,R=this.race;this.stT+=dt;if(st==='intro'&&this.ig)this.ignition(dt);const N=R.net,live=N&&(st==='grid'||st==='race');/* two phones, one clock: nothing here may stretch time */const pn=this.v.panels,tk=pn&&!live?pn.time(this):1;this.bt=this.bt===undefined?1:this.bt+(tk-this.bt)*Math.min(1,dt*(tk<this.bt?26:8));if(pn&&(st==='race'||st==='finish'||st==='replay'||st==='intro'))pn.step(dt,this);if(live){this.ts=this.bt=1;if(N.watch())this.alone();}const d=live&&R.net&&st==='race'?N.pace(dt,R.time,this.acc):dt*this.ts*this.bt;this.time+=d;
+ step(dt,I){if(this.book&&this.state==='replay'){this.book.step(dt);return;}/* the comic keeps its own time (comic.js) */const st=this.state,R=this.race;this.stT+=dt;if(st==='intro'&&this.ig)this.ignition(dt);const N=R.net,live=N&&(st==='grid'||st==='race');/* two phones, one clock: nothing here may stretch time */const pn=this.v.panels,tk=pn&&!live?pn.time(this):1;this.bt=this.bt===undefined?1:this.bt+(tk-this.bt)*Math.min(1,dt*(tk<this.bt?26:8));if(pn&&(st==='race'||st==='finish'||st==='replay'||st==='intro'))pn.step(dt,this);if(live){this.ts=this.bt=1;if(N.watch())this.alone();}const d=live&&R.net&&st==='race'?N.pace(dt,R.time,this.acc):dt*this.ts*this.bt;this.time+=d;
   if(st==='grid'||st==='race'||st==='finish'||st==='coast'){if(live&&R.net&&st==='grid')R.time=N.T();this.acc=Math.min(this.acc+d,live?.2:.10+DT);while(this.acc>=DT){this.acc-=DT;R.step(DT,I);
    if(!N)for(const car of R.cars){
     if(st==='race')roadHands(car,R.time,DT,!this.S.rain);
@@ -333,7 +333,8 @@ export class Game{
   const e=cv.body.matrixWorld.elements,E=EYE[cv.id],lx=E[0]+FP.x+.02-.05*(1-Math.cos(L.y)),ly=E[1]+FP.y-.004+.02*L.p,lz=SEAT+FP.z+.055*Math.sin(L.y),w=(x,y_,z,o)=>({x:e[0]*x+e[4]*y_+e[8]*z+o*e[12],y:e[1]*x+e[5]*y_+e[9]*z+o*e[13],z:e[2]*x+e[6]*y_+e[10]*z+o*e[14]});
   const cam=this.cam,P=cam.p=w(lx,ly,lz,1),f=w(Math.cos(L.p)*Math.cos(L.y),Math.sin(L.p),Math.cos(L.p)*Math.sin(L.y),0);cam.q={x:P.x+f.x*10,y:P.y+f.y*10,z:P.z+f.z*10};cam.fov=58;cam.roll=0;cam.dof=[0,10];return{car:c,cruise:false,steer:0,a:0,b:0,reach:0,ax:0,ay:0};}
  /** choose the camera and draw */
- draw(dt){if(this.state==='title')this.stage();const v=this.v,st=this.state,C=this.src,a=C[0],b=C[1];const cam=this.cam;let mb=.34,cut=v.cut,eye=0,dof=null,focus=0,hideDrv=false,lb=0,cab=null;const P=this.post;const d=dt*this.ts;
+ draw(dt){const book=this.state==='replay'?this.book:null;if(book){if(!book.live()&&!this.v.quiet){book.still(dt);return;}dt=book.dt||1e-4;}
+  if(this.state==='title')this.stage();const v=this.v,st=this.state,C=this.src,a=C[0],b=C[1];const cam=this.cam;let mb=.34,cut=v.cut,eye=0,dof=null,focus=0,hideDrv=false,lb=0,cab=null;const P=this.post;const d=dt*this.ts;
   // Same simulation seconds for the lever, shoulders, eye and fingers
   // when either the replay controls or a comic inset slows the race.
   const handDt=this.handDt=st==='replay'||st==='race'?d*(this.bt??1):d;
@@ -360,7 +361,7 @@ export class Game{
     cam.q.x+=z*.24;cam.q.z-=x*.24;
    }
    lb=.10*(st==='coast'?1:0);mb=.35;}
-  else if(st==='replay'){focus=this.rf||0;if(this.rin){cam.mode='cockpit';v.cars[focus].pose(poses[focus],0);cam.drive(C[focus],v.cars[focus],handDt,{other:C[1-focus],lean:focus?0:v.cabin.lean});eye=2;}else{const c2=this.dir.step({a:C[focus],b:C[1-focus]},d,cam);cut=cut||c2;}lb=.105;mb=.6;}
+  else if(st==='replay'){focus=this.rf||0;if(this.rin){cam.mode='cockpit';v.cars[focus].pose(poses[focus],0);cam.drive(C[focus],v.cars[focus],handDt,{other:C[1-focus],lean:focus?0:v.cabin.lean});eye=2;if(book)book.aim(cam,v.cars[focus],C[focus]);}else if(book)book.film(cam);else{const c2=this.dir.step({a:C[focus],b:C[1-focus]},d,cam);cut=cut||c2;}lb=.105;mb=.6;}
   else if(drive){cam.drive(a,v.cars[0],cam.mode==='cockpit'?handDt:dt,{other:C[1],ex:this.ex||0,lookBack:this.lookBack,lean:v.cabin.lean});eye=cam.mode==='cockpit'?2:0;if(eye)mb=.23+.56*sm(6,34,a.spd)+.09*sm(34,53,a.spd);hideDrv=cam.mode==='hood';}
   v.cars.forEach((cv,i)=>{if(!cv)return;const on=eye&&i===(st==='replay'?focus:0);cv.u.uEye.value=on?(eye===2?-.20:-.35):-99;cv.parts.driver.visible=!(hideDrv&&i===0);});
   // Jaw motion is felt at the eyes, with the sound locked to each bite.
@@ -435,7 +436,7 @@ export class Game{
   }else this.bite=-1;
   this.lastBiter=action;this.lastChew=chew;
   const seated=eye===2&&(drive||st==='replay'&&this.rin);
-  v.look(cam.p,cam.q,cam.fov,cam.roll,seated?roadSpan(cam.vs??0):1);
+  v.look(cam.p,cam.q,cam.fov,cam.roll,seated&&!book?roadSpan(cam.vs??0):1,book&&!this.rin?book.up:null);
   {const film=(st==='replay'&&!this.rin)||st==='finish'||st==='coast'||st==='result';const c=C[focus]||a;v.veg.sight(film?cam.p:null,film?{x:c.x,y:c.y+.25,z:c.z}:null);}v.fx.U.uSmokeK.value=drive?.42:1;// while driving, his smoke must not hide the road
   const U=v.post.U;
   const clock=st==='replay'?this.pl.t-(this.rec.start||0):this.race.time;
@@ -560,7 +561,8 @@ export class Game{
      !this.S.rain&&!this.race.net&&!C[i]?.roadGesture&&!C[i]?.activity&&(cruising||!!C[i]?.flick),clock,handDt,this.lev[i]?.h||0,!!this.S.rain);
   }
   if(v.train){const c=C[focus]||a;v.train.step(d,{st,t:this.sinceGo(),s:c.s,v:c.spd||0});}
-  v.frame(poses,Math.max(d,1e-4),{hands:!si,cut,mb:this.o.mb===0?0:mb,focus,lod:st==='title'?0:undefined,fullReflect:cut&&!this.o.fast,cabin:cab||cam.mode==='cockpit'&&(drive||(st==='replay'&&this.rin))?cab||this.cabI(C[st==='replay'?focus:0],st==='replay'?focus:0):null,game:st==='race'||st==='finish'||st==='coast'||st==='replay'||st==='intro'?this:null});
+  v.frame(book?book.hide(poses):poses,Math.max(d,1e-4),{ink:book,hands:!si,cut,mb:this.o.mb===0?0:mb,focus,lod:st==='title'?0:undefined,fullReflect:cut&&!this.o.fast,cabin:cab||cam.mode==='cockpit'&&(drive||(st==='replay'&&this.rin))?cab||this.cabI(C[st==='replay'?focus:0],st==='replay'?focus:0):null,game:!book&&(st==='race'||st==='finish'||st==='coast'||st==='replay'||st==='intro')?this:null});
+  if(book){if(!v.quiet&&!book.probing)book.show();return;}
   if(!this.dr)this.rivalCut?.frame(this);
   if(eye===2&&(drive||st==='replay')&&v.cabin){
    const time=st==='grid'?this.stT-3.6:st==='replay'?this.pl.t-this.rec.start:this.race.time;

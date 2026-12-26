@@ -167,9 +167,9 @@ for(const state of ['race','replay'])for(const fps of [30,60,120]){
   if(foot)seen.add('foot')
   if(hand)seen.add('hand')
  }
- assert.deepEqual([...seen],state==='race'?[]:['foot','hand'])
+ assert.deepEqual([...seen],[])// neither the race nor its replay cuts pages in: they are a book of their own (tests/comic.mjs)
 }
-console.log('Live captions and replay cuts at 30/60/120 fps OK')
+console.log('Live captions at 30/60/120 fps, clean replay OK')
 for(const on of [-1,0,1,2]){
  panels.clear()
  panels.on=on
@@ -273,22 +273,16 @@ for(const action of ['pass','passed','slide','finish']){
 }
 console.log('Replay drawings sample the current scene and track the visible car')
 
-// Grip turns use the replay's lateral load and steering without inventing
-// a skid sound. Short corrections and upcoming passes leave the frame free.
-for(const [ay,steer,ev,expected] of [
- [-6,-.13,[], -1],[7,.12,[],1],[1,.12,[],0],[8,0,[],0],
- [6,.12,[{t:'pass',f:70}],0],[6,.12,[{t:'passed',f:65}],0]
-]){
+// The replay is a film from start to end, whatever happens on the road.
+for(const [ay,steer,ev] of [[-6,-.13,[]],[7,.12,[]],[6,.12,[{t:'pass',f:70}]]]){
  panels.clear()
  g.pl={ei:0,t:0,R:{ev}}
- Object.assign(g.src[0],{spd:24,beta:.05,ay,steerA:steer})
- for(let i=0;i<15;i++)panels.step(1/60,g)
- assert.equal(panels.seq.length,0)
- for(let i=0;i<9;i++)panels.step(1/60,g)
- assert.equal(panels.seq.some(p=>p.frame&&!p.detail),!!expected)
- assert(!panels.fx.some(w=>w.travel==='skid'))
+ Object.assign(g.src[0],{spd:24,beta:.31,ay,steerA:steer})
+ for(const e of ev)panels.ev(e,g)
+ for(let i=0;i<90;i++)panels.step(1/60,g)
+ assert.equal(panels.seq.length+panels.fx.length,0)
 }
-console.log('Sustained corner sketches respect pass priority')
+console.log('No pages are cut into the replay')
 
 // A finish is inked once. Later finish-camera motion must not overwrite it.
 panels.clear()

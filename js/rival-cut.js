@@ -45,12 +45,8 @@ export function cue(g){
   const u=(replay?2.6+g.pl.t-g.rec.end:g.stT)/2.4
   return u>=0&&u<1?['end',u]:null
  }
- if(t<5)return
- const {pressure,free,quiet,pullingAway}=mood(g)
- const u=((t-5)%(replay?12:24))/(replay?1.65:1.12)
- if(u>=1)return
- if(pressure>.08)return ['chase',u]
- if(free||pullingAway||replay&&quiet)return ['calm',u]
+ // The drive itself is a clean film. Drawings of the road belong to the comic (comic.js),
+ // where none of them comes twice.
 }
 const paper='#fffdf3',black='#100f15'
 // Three-quarter portrait. The hair and temple shadow crop the face, with

@@ -388,8 +388,8 @@ export class Panels{
   this.at(.82,()=>this.drop());
  }
  /** on: 2 all captions, 1 drift and pass, 0 films only, -1 off */
- ev(e,g){this.g=g;if(g.state==='race'){if(this.on>0)this.evPlay(e,g);}else if(g.state==='replay'&&this.on>=0)this.evFilm(e,g);}
- step(dt,g){this.g=g;this.passInk=Math.max(0,(this.passInk||0)-dt);this.t+=dt;this.cool-=dt;if(!g.src[0])return;if(g.state==='race'){if(this.on>0)this.stepPlay(dt,g);}else if(g.state==='replay'&&this.on>=0)this.stepFilm(dt,g);
+ ev(e,g){this.g=g;if(g.state==='race'){if(this.on>0)this.evPlay(e,g);}/* the replay is a film again: what used to be cut into it is a book of its own now, js/comic.js */}
+ step(dt,g){this.g=g;this.passInk=Math.max(0,(this.passInk||0)-dt);this.t+=dt;this.cool-=dt;if(!g.src[0])return;if(g.state==='race'){if(this.on>0)this.stepPlay(dt,g);}
   if(this.seq.length===1&&(this.seq[0].fn==='brake'||this.seq[0].leadFoot)&&this.seq[0].t>=this.seq[0].end)this.drop();
   while(this.q.length&&this.q[0][0]<=this.t){const w=this.q.shift();w[1]();}
   for(const p of this.seq){p.t+=dt;p.lt=(p.lt??(-(p.delay||0)))+dt;p.flash*=Math.exp(-dt*26);}for(const w of this.fx)w.t+=dt;this.fx=this.fx.filter(w=>w.t<w.life+.1);this.burst=Math.max(0,this.burst-dt);if(!this.seq.length&&!this.q.length&&!this.heel)this.busy=false;}

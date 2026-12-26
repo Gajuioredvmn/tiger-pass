@@ -1,7 +1,7 @@
 import {activities,BETEL} from './routine.js';
 import {separateCars} from './sim.js';
 // Records both cars at 60 Hz and plays them back as sim-shaped objects, so cameras, effects and sound work unchanged
-const F=73,HZ=60;const wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a;};
+export const STRIDE=73;const F=STRIDE,HZ=60;const wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a;};
 export class Recorder{
  constructor(max=330){this.cap=max*HZ;this.a=[new Float32Array(this.cap*F),new Float32Array(this.cap*F)];this.n=0;this.acc=0;this.ev=[];this.on=false;}
  clear(){this.n=0;this.acc=0;this.ev.length=0;this.on=true;}

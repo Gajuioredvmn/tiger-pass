@@ -17,7 +17,7 @@ assert.equal(styles.size,6)
 g.rv='tsubame'
 g.pl.t=8.4
 car.s=25
-assert.equal(cue(g)[0],'chase')
+assert.equal(cue(g),undefined)// on the road the replay stays a film: the drawings are in the comic
 g.v.panels.busy=true
 assert.equal(cue(g),undefined)
 g.v.panels.busy=false
