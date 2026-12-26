@@ -1,6 +1,6 @@
 // Rival driver: follows a solved racing line with the same physics, pedals and gearbox the player has. Pure logic.
 import {shower,waterLevel,puddle} from './weather.js';
-import {wrap} from './sim.js';import {ARC} from './arc.js';
+import {wrap} from './sim.js';import {ARC} from './arc.js';import {gripAt,span,trail,RUT,follow} from './surface.js';
 const G=9.81,cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};
 export class Line{
  constructor(track,data){this.t=track;const n=this.n=track.n;const D=this.d=new Float32Array(n);for(let s=0;s<n;s++){const q=s/data.h,i=Math.min(data.d.length-2,q|0),f=Math.min(1,q-i);D[s]=data.d[i]*(1-f)+data.d[i+1]*f;}
@@ -16,15 +16,24 @@ export class Line{
   const wt=new Float32Array(n);for(const[p,q]of seg){const sg=t.k[(p+q)>>1]>0?1:-1;for(let s=p+4;s<q-4;s++){const h=(sg<0?t.hl[s]:t.hr[s]);if(sg*this.d[s]>h-1.45)wt[s]=sg;}}
   for(let s=0;s<n;s++){let w=0,c=0;for(let j=-15;j<=15;j++){const q=s+j;if(q<0||q>=n)continue;w+=wt[q];c++;}w/=c;const aw=Math.abs(w);if(aw<.02)continue;const sg=Math.sign(w),ws=aw*aw*(3-2*aw);const h=(sg<0?t.hl[s]:t.hr[s]);const tr=(car.sp.tf+car.sp.tr)/4;D[s]=D[s]*(1-ws)+sg*Math.max(sg*D[s],h+.30-tr)*ws;H[s]=aw>.9?.10:0;}
   const o=Object.create(this);o.d=D;o.k=this.curv(D);o.h=H;return o;}
+ /** the same line, kept off whatever is slippery on one side of the road, in the pressed tracks where there are any, and inside a road that is narrowed. q: how well he reads the ground, 0..1 */
+ dodge(car,q=1){const t=this.t,n=this.n,P=(t.pcs||[]).filter(p=>p.q.g<.97&&(p.part||p.off||p.q.rut));if(!P.length&&!t.tight)return this;const D0=this.d,hw=car.sp.W/2,w=new Float32Array(n),room=(s,d,m=.38)=>cl(d,-(t.hl[s]-hw-m),t.hr[s]-hw-m);
+  for(const p of P){const a=Math.max(0,Math.floor(p.a)),b=Math.min(n-1,Math.ceil(p.b));let m=0;for(let s=a;s<=b;s++)m+=D0[s];const lane=(m>=0?1:-1)*RUT.m;
+   for(let s=a;s<=b;s++){const d=D0[s];let g=d;if(p.off)g=trail(p.off,s);else if(p.q.rut&&!p.part)g=lane;else{const[lo,hi]=span(p,s);if(hi<=lo||d+hw+.15<lo||d-hw-.15>hi)continue;const l=lo-hw-.22,r=hi+hw+.22,L=l>=-(t.hl[s]-hw-.38),R=r<=t.hr[s]-hw-.38;g=!L&&!R?(lo+t.hl[s]>t.hr[s]-hi?l:r):L&&(!R||d-l<r-d)?l:r;}
+    const v=(room(s,g)-d)*q;if(Math.abs(v)>Math.abs(w[s]))w[s]=v;}}
+  if(t.tight)for(const[a,b]of t.tight)for(let s=a;s<=b;s++){const v=room(s,D0[s]+w[s],.30)-D0[s];w[s]=v;}
+  let u=new Float32Array(n);for(let s=0;s<n;s++){let v=0;for(let j=-11;j<=11;j++){const x=w[Math.max(0,Math.min(n-1,s+j))];if(Math.abs(x)>Math.abs(v))v=x;}u[s]=v;}
+  for(let r=0;r<2;r++){const o=new Float32Array(n),R=11;let c=0;for(let j=-R;j<=R;j++)c+=u[Math.max(0,Math.min(n-1,j))];for(let s=0;s<n;s++){o[s]=c/(2*R+1);c+=u[Math.min(n-1,s+R+1)]-u[Math.max(0,s-R)];}u=o;}
+  const D=Float32Array.from(D0,(v,i)=>Math.abs(u[i])<.004?v:room(i,v+u[i],.30)),o=Object.create(this);o.d=D;o.k=this.curv(D);if(this.h)o.h=Float32Array.from(this.h,(v,i)=>Math.abs(u[i])>.12?0:v);return o;}
  /** the same road with the door shut: over to the inside in good time before a bend, and there until the fast line comes in by itself. g: how firmly */
  shut(car,g){const t=this.t,n=this.n,w=new Float32Array(n),seg=[];let a=-1,sg=0;for(let s=0;s<=n;s++){const k=s<n?t.k[s]:0,q=Math.abs(k)>.009?Math.sign(k):0;if(a>=0&&q!==sg){if(s-a>14)seg.push([a,s-1,sg]);a=-1;}if(a<0&&q){a=s;sg=q;}}
-  let last=30;for(const[p,q,sg]of seg){for(let s=Math.max(last,p-95);s<(p+q)/2;s++){const h=((sg<0?t.hl[s]:t.hr[s])-car.sp.W/2-1.15)*(1.25*g-.33);const m=sg*h-this.d[s];if(m*sg<=0){if(s>=p-12)break;continue;}w[s]=m;}last=q;}
+  let last=30;for(const[p,q,sg]of seg){/* where only one line is swept there is nothing to shut */if((t.pcs||[]).some(c=>c.off&&c.a<q+20&&c.b>p-20)){last=q;continue;}for(let s=Math.max(last,p-95);s<(p+q)/2;s++){const h=((sg<0?t.hl[s]:t.hr[s])-car.sp.W/2-1.15)*(1.25*g-.33);const m=sg*h-this.d[s];if(m*sg<=0){if(s>=p-12)break;continue;}w[s]=m;}last=q;}
   let u=w;for(let r=0;r<2;r++){const o=new Float32Array(n),R=19;let c=0;for(let j=-R;j<=R;j++)c+=u[Math.max(0,Math.min(n-1,j))];for(let s=0;s<n;s++){o[s]=c/(2*R+1);c+=u[Math.min(n-1,s+R+1)]-u[Math.max(0,s-R)];}u=o;}
   const D=Float32Array.from(this.d,(v,i)=>v+u[i]),o=Object.create(this);o.d=D;o.k=this.curv(D);if(this.h)o.h=Float32Array.from(this.h,(v,i)=>Math.abs(u[i])>.12?0:v);return o;}
  // fastest speed at every metre for a given car and commitment (1 = everything the tyres have)
- profile(sp,c,kk){const t=this.t,n=this.n,k=kk||this.k,V=new Float32Array(n);const mu=(sp.muR??sp.mu)*.5+(sp.muF??sp.mu)*.5,mL=sp.aM||mu,ae=.5*1.2*sp.cl*1.9/sp.m;
-  for(let s=0;s<n;s++){const K=Math.abs(k[s]);const bank=t.e[s]*(k[s]>0?1:-1)*(Math.abs(t.k[s])>1e-4?1:0);const m=(mL*c*.955+Math.max(-.03,Math.min(.07,bank))+(this.h?this.h[s]:0));const den=K-ae*mu*c;V[s]=den>1e-5?Math.min(95,Math.sqrt(m*G/den)):95;}
-  for(let s=n-2;s>=0;s--){const v=V[s+1];const lat=v*v*Math.abs(k[s]);const cap=mu*c*(sp.brkA??.90)*G;const lo=sp.aM?Math.sqrt(Math.max(.22,1-Math.min(1,(lat/(mL*c*G))**2))):Math.sqrt(Math.max(.05,1-Math.min(1,(lat/cap)**2)));const a=cap*lo+t.g[s]*G+.35;V[s]=Math.min(V[s],Math.sqrt(v*v+2*Math.max(1.2,a)));}
+ profile(sp,c,kk,rain){const t=this.t,di=sp.dirt||1,lane=(t.pcs||[]).filter(p=>p.off),gr=t.pa?s=>{let g=gripAt(t,s,rain,this.d[s]);/* on a line one car wide nobody drives at the very limit */for(const p of lane)if(s>p.a-30&&s<p.b)g*=.88;return di===1?g:g*(1+(di-1)*Math.min(1,Math.max(0,1-g)*2.4));}:()=>1,n=this.n,k=kk||this.k,V=new Float32Array(n);const mu=(sp.muR??sp.mu)*.5+(sp.muF??sp.mu)*.5,mL=sp.aM||mu,ae=.5*1.2*sp.cl*1.9/sp.m;
+  for(let s=0;s<n;s++){const K=Math.abs(k[s]);const bank=t.e[s]*(k[s]>0?1:-1)*(Math.abs(t.k[s])>1e-4?1:0);const m=(mL*c*.955+Math.max(-.03,Math.min(.07,bank))+(this.h?this.h[s]:0))*gr(s);const den=K-ae*mu*c;V[s]=den>1e-5?Math.min(95,Math.sqrt(m*G/den)):95;}
+  for(let s=n-2;s>=0;s--){const v=V[s+1];const lat=v*v*Math.abs(k[s]);const cap=mu*c*(sp.brkA??.90)*G*gr(s);const lo=sp.aM?Math.sqrt(Math.max(.22,1-Math.min(1,(lat/(mL*c*G))**2))):Math.sqrt(Math.max(.05,1-Math.min(1,(lat/cap)**2)));const a=cap*lo+t.g[s]*G+.35;V[s]=Math.min(V[s],Math.sqrt(v*v+2*Math.max(1.2,a)));}
   return V;}
 }
 /** automatic gearbox logic shared by the rival and the player's AT mode */
@@ -41,18 +50,18 @@ export class Auto{
 /** 六位對手各自的開法。想調難度，改這張表就好；跑一次 node tests/rivals.mjs 就看得到每個人在每條路的成績。
  *  c 敢用掉幾成抓地　pw 油門踩多深　react 反應慢多少　look 提早多遠看下一個煞車點
  *  late 追你的時候多敢晚煞　nerve 被貼著多不怕（1 就是完全不怕）　calm 失手之後幾秒才會再失手　slip 沒人逼也會自己失手，每分鐘幾次　guard 內線關得多緊
- *  shift 換檔漂亮的機會　drift、ang 甩尾的次數和角度　sl 車尾滑出去多開（1 是一般）　tw 滑著走的時候多留住多少抓地　hook 會不會跑水溝　wet 下雨時多留住幾成抓地
+ *  shift 換檔漂亮的機會　drift、ang 甩尾的次數和角度　sl 車尾滑出去多開（1 是一般）　tw 滑著走的時候多留住多少抓地　hook 會不會跑水溝　wet 下雨時多留住幾成抓地　read 看得懂路面多少：會不會避開滑的那一側（1 是全避開）
  *  dig 落後時多跑幾成　wait 領先超過幾秒才放慢，在 span 秒內慢慢放到 slow（過彎）和 rest（油門） */
 export const LEVELS=[
- {id:0,n:'在地快手',c:.78,pw:.85,react:.16,look:.26,late:.0,nerve:.55,guard:0,slip:0,shift:.25,drift:.6,ang:.46,hook:0,wet:1,dig:.08,wait:.30,span:1.3,slow:.13,rest:.12,tune:{}},
- {id:1,n:'夜市快腳',c:.862,pw:.90,react:.098,look:.24,late:.9,nerve:.65,guard:.95,slip:1.3,shift:.50,drift:.9,ang:.40,sl:.88,tw:.286,hook:0,wet:1,dig:.06,wait:.38,span:1.6,slow:.09,rest:.08,tune:{engine:1,kit:1,pipe:1}},
- {id:2,n:'山路老手',c:.94,pw:.95,react:.12,look:.19,late:.35,nerve:.75,guard:.55,slip:0,shift:.65,drift:.8,ang:.42,sl:1.2,tw:.32,hook:0,wet:1,dig:.045,wait:.45,span:1.9,slow:.06,rest:.05,tune:{weight:1,kit:1,pipe:1}},
- {id:3,n:'順線高手',c:.972,pw:.93,react:.15,look:.30,late:.2,nerve:.42,calm:4,guard:0,slip:0,shift:.85,drift:.03,ang:.26,sl:.5,tw:.458,hook:0,wet:1,dig:.03,wait:.52,span:2.1,slow:.045,rest:.035,tune:{pipe:1,aero:1,weight:1}},
- {id:4,n:'林道行家',c:.981,pw:.98,react:.103,look:.167,late:.5,nerve:1,guard:.2,slip:0,shift:.85,drift:.6,ang:.34,sl:1,tw:.60,hook:1,wet:1.10,dig:.02,wait:.58,span:2.4,slow:.025,rest:.02,tune:{tire:1,weight:1,kit:1}},
- {id:5,n:'虎口山主',c:.99,pw:.99,react:.08,look:.12,late:.7,nerve:.92,guard:.7,slip:0,shift:.95,drift:.75,ang:.30,tw:.56,hook:1,wet:1,dig:.01,wait:.65,span:2.6,slow:0,rest:0,tune:{tire:1,engine:1,weight:1,aero:1,kit:2,pipe:1}},
+ {id:0,n:'在地快手',c:.78,pw:.85,react:.16,look:.26,late:.0,nerve:.55,guard:0,slip:0,shift:.25,drift:.6,ang:.46,hook:0,wet:1,read:0.35,dig:.08,wait:.30,span:1.3,slow:.13,rest:.12,tune:{}},
+ {id:1,n:'夜市快腳',c:.862,pw:.90,react:.098,look:.24,late:.9,nerve:.65,guard:.95,slip:1.3,shift:.50,drift:.9,ang:.40,sl:.88,tw:.286,hook:0,wet:1,read:0.55,dig:.06,wait:.38,span:1.6,slow:.09,rest:.08,tune:{engine:1,kit:1,pipe:1}},
+ {id:2,n:'山路老手',c:.94,pw:.95,react:.12,look:.19,late:.35,nerve:.75,guard:.55,slip:0,shift:.65,drift:.8,ang:.42,sl:1.2,tw:.32,hook:0,wet:1,read:0.85,dig:.045,wait:.45,span:1.9,slow:.06,rest:.05,tune:{weight:1,kit:1,pipe:1}},
+ {id:3,n:'順線高手',c:.972,pw:.928,react:.15,look:.30,late:.2,nerve:.42,calm:4,guard:0,slip:0,shift:.85,drift:.03,ang:.26,sl:.5,tw:.458,hook:0,wet:1,read:1,dig:.03,wait:.52,span:2.1,slow:.045,rest:.035,tune:{pipe:1,aero:1,weight:1}},
+ {id:4,n:'林道行家',c:.981,pw:.98,react:.103,look:.167,late:.5,nerve:1,guard:.2,slip:0,shift:.85,drift:.6,ang:.34,sl:1,tw:.60,hook:1,wet:1.10,read:1,dig:.02,wait:.58,span:2.4,slow:.025,rest:.02,tune:{tire:1,weight:1,kit:1}},
+ {id:5,n:'虎口山主',c:.99,pw:.99,react:.08,look:.12,late:.7,nerve:.92,guard:.7,slip:0,shift:.95,drift:.75,ang:.30,tw:.56,hook:1,wet:1,read:1,dig:.01,wait:.65,span:2.6,slow:0,rest:0,tune:{tire:1,engine:1,weight:1,aero:1,kit:2,pipe:1}},
 ];
 export class Driver{
- constructor(car,line,lv,seed=7){this.c=car;this.line=line;this.lv=lv;this.sd=seed;this.auto=new Auto();if(lv.hook)line=line.hooked(car);this.line=line;this.V=line.profile(car.sp,1);if(lv.guard>0){this.B=line.shut(car,lv.guard);this.VB=this.B.profile(car.sp,1);}this.m=0;this.mw=0;this.I={st:0,thr:0,brk:0,hb:0};this.off=0;this.offT=0;this.nerve=1;this.press=0;this.mist=null;this.mistT=0;this.block=0;this.cool=6;this.gain=1;this.t=0;this.state='line';this.side=0;this.say=[];this.thrF=0;this.brkF=0;this.stF=0;this.dr=null;car.asst={abs:1,steer:.95,spin:.9,line:0,tc:0,auto:1,al:1,arc:1,mag:0,grd:0,tw:lv.tw||0,sl:lv.sl||1};
+ constructor(car,line,lv,seed=7){this.c=car;this.line=line;this.lv=lv;this.sd=seed;this.auto=new Auto();if(lv.hook)line=line.hooked(car);line=line.dodge(car,lv.read??1);this.line=line;this.V=line.profile(car.sp,1,null,car.rain);if(lv.guard>0){this.B=line.shut(car,lv.guard).dodge(car,lv.read??1);this.VB=this.B.profile(car.sp,1,null,car.rain);}this.m=0;this.mw=0;this.I={st:0,thr:0,brk:0,hb:0};this.off=0;this.offT=0;this.nerve=1;this.press=0;this.mist=null;this.mistT=0;this.block=0;this.cool=6;this.gain=1;this.t=0;this.state='line';this.side=0;this.say=[];this.thrF=0;this.brkF=0;this.stF=0;this.dr=null;car.asst={abs:1,steer:.95,spin:.9,line:0,tc:0,auto:1,al:1,arc:1,mag:0,grd:0,tw:lv.tw||0,sl:lv.sl||1};
   // tight bends where a slide is worth showing
   this.bends=[];const t=car.tr;let a=-1;for(let s=80;s<t.finish-40;s++){const h=Math.abs(t.k[s])>1/30;if(h&&a<0)a=s;else if(!h&&a>=0){if(s-a>18)this.bends.push([a,s,Math.sign(t.k[(a+s)>>1]),Math.abs(t.k[(a+s)>>1])]);a=-1;}}this.bi=-1;this.sl=0;this.slT=0;}
  rnd(){this.sd=(this.sd*16807)%2147483647;return this.sd/2147483647;}
@@ -69,6 +78,8 @@ export class Driver{
   // ---- mistakes ----
   let wob=0,mo=0;if(this.mist){if(!this.mist0)this.mist0=this.mistT;this.mistT-=dt;const el=this.mist0-this.mistT;if(this.mist==='late'){com*=el<.55?1.20:.70;mo=el<.35?0:1.5;}else if(this.mist==='wobble'){wob=Math.sin(this.t*6.5)*.42;com*=.78;}else if(this.mist==='wide'){com*=.80;mo=1.8;}if(this.mistT<=0){this.mist=null;this.mist0=0;this.cool=(lv.calm||8)*(1+this.rnd()*.875);}}
   this.miO=(this.miO||0)+((mo?-Math.sign(t.at(t.k,c.s+8))*mo:0)-(this.miO||0))*Math.min(1,dt*(mo?3.2:1.6));
+  // in the other one's dust he sees no more than anybody else: he lifts, the good ones a little less
+  if(t.dusty&&o&&c.rainTime==null)com*=1-(.13-.05*(lv.read??1))*follow(t,c,o,this.trail||(this.trail=[]),c.clock||0);
   // ---- lateral target -----
   const look=.16+.0;const sp=c.s+Math.max(2.5,v*look);this.off+=cl(this.offT-this.off,-dt*2.2,dt*2.2);
   const margin=.35+.98*sm(39,46,v);const hx=L.h&&Math.abs(this.off)<.4?.75:0;const xw=c.asst.arc>0?Math.abs(Math.sin(c.beta))*.95:0;const hl=t.at(t.hl,sp)-c.sp.W/2-margin-(c.beta>0?xw:0)+(hx&&t.at(t.gl,sp)?hx:0),hr=t.at(t.hr,sp)-c.sp.W/2-margin-(c.beta<0?xw:0)+(hx&&t.at(t.gr,sp)?hx:0);let dT=cl(this.lat(sp)+this.off+this.miO,-hl,hr);
@@ -85,7 +96,7 @@ export class Driver{
   // ---- showmanship: throw the tail out in tight bends and hold it on the throttle
   let hb=0,sl=0;for(let b=0;b<this.bends.length;b++){const B=this.bends[b];if(c.s>B[0]-9&&c.s<B[1]-3){if(this.bi!==b){this.bi=b;this.do=this.rnd()<lv.drift*(B[3]>1/22?1:.35)&&this.side===0&&Math.abs(this.off)<1.2;this.slT=0;}if(this.do)sl=B;break;}}
   this.sl=sl?1:0;if(sl&&v>7){const sg=sl[2],bt=-sg*(sl[3]>1/22?lv.ang:.26);this.slT+=dt;const early=c.s<sl[1]-14;if(early&&this.slT<.75&&Math.abs(c.beta)<.24&&v>9&&c.s>sl[0]-6){hb=1;st=sg*Math.max(.75,Math.abs(st));}else if(Math.abs(c.beta)>.10){const kb=early?1.5:.5;st=cl(st*.72+(c.beta-(early?bt:0))*kb*(early?1:.4)-cl((c.r-rd)*.10,-.2,.2),-1,1);}}
-  if(c.asst.arc>0){const qv=Math.min(c.sp.aM*G/Math.max(v,3),Math.max(v,3)/ARC.rMin);st=cl((alat/vv)/qv,-1,1);hb=sl&&v>9&&this.slT<.14&&c.s>sl[0]-5?1:0;}this.hbF=hb;this.stF+=(st-this.stF)*Math.min(1,dt/.035);I.st=cl(this.stF,-1,1);
+  if(c.asst.arc>0){const qv=Math.min(c.sp.aM*c.sg*G/Math.max(v,3),Math.max(v,3)/ARC.rMin);st=cl((alat/vv)/qv,-1,1);hb=sl&&v>9&&this.slT<.14&&c.s>sl[0]-5?1:0;}this.hbF=hb;this.stF+=(st-this.stF)*Math.min(1,dt/.035);I.st=cl(this.stF,-1,1);
   // ---- speed -----
   // Read the line ahead, giving the brakes extra lead before a wet bend.
   let early=0;

@@ -1,10 +1,11 @@
-// The mountain roads. Everything that differs from one road to the next is written down here once.
+// The mountain roads. Everything that differs from one road to the next is written down here once; the bends that have to be conquered are in gates.js.
+import {GATES,ground} from './gates.js';
 const HT={fA:[.36,.46,.62],fB:[.26,.38,.60]};
 export const TRACKS={
  tiger:{id:'tiger',n:'虎口山道',sh:['c','209'],ac:'#4fd07f',tag:'茶山老路，雲海就在腳邊',turns:5,route:'虎口山道下坡',km:4.3,drop:282,say:'茶山老路。五個髮夾彎、一座拱橋、一條隧道，跑到老街收尾。',
-  dir:'data/',signs:'tex/signs.webp',files:['data/outpost.bin','data/tea.png'],tun:[1690,1996],fxL:4500,lmH:1024,pace:[131.3,126.2,121.4,118.7,118.2,117.5],sec:[1000,1800,2700,3480],tod:{},climax:3930,rise:2700},
+  dir:'data/',signs:'tex/signs.webp',files:['data/outpost.bin','data/tea.png'],tun:[1690,1996],fxL:4500,lmH:1024,pace:[131.8,126.4,121.6,118.9,118.4,117.7],sec:[1000,1800,2700,3480],tod:{},climax:3930,rise:2700},
  beiyi:{id:'beiyi',n:'北宜公路',sh:['p','9'],ac:'#8fa0ff',tag:'九彎十八拐，一路甩到海邊',turns:10,route:'北宜公路 九彎十八拐',km:5.3,drop:352,say:'台九線宜蘭段。照真實路形做的十個大迴轉彎，每個前面都有一個反向小彎，一路甩到蘭陽平原。',
-  dir:'data/by/',signs:'data/by/signs.webp',files:[],tun:null,fxL:5584,lmH:1248,pace:[160.1,150.8,142.3,141.5,138.8,136.7],sec:[1180,2320,3560,4720],climax:4990,rise:3600,plain:true,sf:620,tree:.86,
+  dir:'data/by/',signs:'data/by/signs.webp',files:[],tun:null,fxL:5584,lmH:1248,pace:[162.6,152.5,143.5,142.6,139.9,137.9],sec:[1180,2320,3560,4720],climax:4990,rise:3600,plain:true,sf:620,tree:.86,
   title:{s:4480,az:3.29,sw:.10,R:9.4,h:1.9,ay:.30,tx:2.0,fov:36},
   todn:{day:['白天','看得到整片平原和海'],dusk:['清晨','龜山島日出，逆光'],night:['夜晚','腳下是蘭陽平原的燈海']},
   hp:'十個大',ln:'先別發動，平原還沒天亮',
@@ -22,7 +23,7 @@ export const TRACKS={
    night:{az:40,el:36,fog:[.000060,220,0,.000010],fA:[.044,.041,.050],fB:[.012,.018,.036],sea:[-900,60,0,.03]}}},
  // on the way: shown on the course screen behind a road-works board until the road is finished
  hehuan:{id:'hehuan',n:'合歡山',sh:['p','14甲'],ac:'#9fdcff',tag:'公路最高點，開在雲上面',turns:13,route:'台14甲 合歡山',km:4.4,drop:269,say:'從 3,275 公尺的武嶺出發，貼著箭竹草坡一路下到小風口，腳下就是雲海。',
-  dir:'data/hh/',park:[[0,0,122],[0,1100,1214],[1,4236,4400]],signs:'data/hh/signs.webp',files:[],tun:null,fxL:4582,lmH:1024,pace:[126.5,119.7,113.6,111.8,110.4,109.6],sec:[1010,1900,2700,3560],climax:4130,rise:2760,land:'hh',leaf:true,amb:'wind',skies:['night'],sf:950,
+  dir:'data/hh/',park:[[0,0,122],[0,1100,1214],[1,4236,4400]],signs:'data/hh/signs.webp',files:[],tun:null,fxL:4582,lmH:1024,pace:[128.7,121.9,115.6,114.3,112.5,111.6],sec:[1010,1900,2700,3560],climax:4130,rise:2760,land:'hh',leaf:true,amb:'wind',skies:['night'],sf:950,
   title:{s:2950,az:3.6,sw:.10,R:9.4,h:1.6,ay:.42,tx:2.0,fov:38},
   tips:{
    easy:[['s112','前面左彎：點一下煞車，方向往左打，車尾就滑出去'],['s440','右彎接左彎：車還橫著，方向就打到另一邊，車尾會盪過去'],['s1130','松雪樓左大彎：先往右擺，再踩住煞車、方向往左打'],['s1800','草坡很開，先看下一個彎往哪邊，再決定擺哪一側'],['s2690','髮夾彎來了：踩住煞車、方向往右打到底'],['s2800','夠慢了就兩腳放開，車頭對到出口再踩油門'],['s3650','右上角相機可以換成第一人稱']],
@@ -40,7 +41,7 @@ export const TRACKS={
    night:{az:205,el:36,air:.4,sunI:.30,fog:[.000014,360,150,.0000060],fA:[.026,.030,.046],fB:[.010,.015,.032],sea:[160,66,.97,.030],exp:2.35},
    snow:{base:'day',az:150,el:52,air:.8,haze:9,snow:1,sun:[1.0,.96,.90],sunI:7.2,shK:2.9,skyK:.98,exp:.86,fog:[.000060,420,150,.0000120],fA:[.62,.70,.80],fB:[.46,.56,.72],fS:[.30,.28,.24],sea:[168,70,.985,.030],sA:[.62,.70,.82],sS:[1.05,1.02,.98]}}},
  suhua:{id:'suhua',n:'舊蘇花',sh:['p','9丁'],ac:'#2fd6c8',tag:'一邊山壁，一邊太平洋',turns:19,route:'台9丁 舊蘇花 清水斷崖',km:4.6,drop:149,say:'清水斷崖下的舊公路，已經封掉了。左邊是大理石山壁，右邊底下就是太平洋，彎都很快，幾乎不用收到底。',
-  dir:'data/sh/',park:[[1,0,122]],signs:'data/sh/signs.webp',files:[],tun:[1021,1183],fxL:4784,lmH:1136,pace:[119.8,113.3,107.1,105.8,104.9,104.0],sec:[1010,2060,2940,3860],climax:4300,rise:2900,land:'sh',sf:2600,rf:2600,tree:.62,amb:'sea',
+  dir:'data/sh/',park:[[1,0,122]],signs:'data/sh/signs.webp',files:[],tun:[1021,1183],fxL:4784,lmH:1136,pace:[124.5,117.5,110,109.4,108.4,107.3],sec:[1010,2060,2940,3860],climax:4300,rise:2900,land:'sh',sf:2600,rf:2600,tree:.62,amb:'sea',
   sea:[[620,560,-.5,1.2,.4],[1500,-260,2.5,1.0,1.3],[2350,-420,-.62,1.4,2.1],[3050,-1250,-.7,.9,3.2],[3900,-1500,2.4,1.1,3.9],[2700,500,-.4,1.3,4.3],[5200,2600,-.9,3.2,5.1],[7600,-900,2.2,2.6,5.7]],
   title:{s:4310,az:2.46,sw:.10,R:9.4,h:1.9,ay:.42,tx:2.0,fov:44},
   tips:{
@@ -58,7 +59,7 @@ export const TRACKS={
    dusk:{az:-4,el:8.5,air:.6,haze:3,sun:[1.0,.56,.27],sunI:9.0,shK:1.12,exp:.96,fog:[.000034,150,0,.0000095],fA:[.56,.36,.30],fB:[.25,.30,.42],fS:[1.10,.52,.20],sea:[-900,60,0,.03],shift:6.5},
    night:{az:18,el:31,air:.6,sunI:.34,fog:[.000036,150,0,.0000085],fA:[.030,.034,.050],fB:[.011,.017,.035],sea:[-900,60,0,.03]}}},
  moon:{id:'moon',n:'月世界',sh:['p','28'],ac:'#f1dc9a',tag:'灰白惡地，像開在月球',turns:20,route:'台28線 月世界',km:4.3,drop:167,say:'田寮的泥岩惡地，寸草不生，滿月的晚上像開在月球上。先是兩邊懸空的刀稜，再來四個髮夾彎，最後從月池旁邊一路全油門到崇德。',
-  dir:'data/mn/',park:[[1,0,118],[0,3380,3442],[1,4222,4318]],signs:'data/mn/signs.webp',files:[],tun:null,fxL:4508,lmH:1024,pace:[123.2,116.4,109.7,109.2,107.4,105.7],sec:[1060,1960,2690,3560],climax:4120,rise:2690,land:'mn',sf:1500,rf:1500,tree:.8,dry:1,amb:'wind',
+  dir:'data/mn/',park:[[1,0,118],[0,3380,3442],[1,4222,4318]],signs:'data/mn/signs.webp',files:[],tun:null,fxL:4508,lmH:1024,pace:[124.6,117.5,110.6,110.2,108.3,106.5],sec:[1060,1960,2690,3560],climax:4120,rise:2690,land:'mn',sf:1500,rf:1500,tree:.8,dry:1,amb:'wind',
   title:{s:905,az:6.02,fl:-1,sw:.07,R:7.6,h:.85,ay:1.35,tx:2.0,fov:48},
   tips:{
    easy:[['s112','前面左彎：點一下煞車，方向往左打，車尾就滑出去'],['s380','從兩道灰牆中間穿過去，左彎接右彎：方向打到另一邊，車尾會盪過去'],['s636','又急又長的右彎：踩住煞車、方向往右打'],['s1050','刀稜左大彎，兩邊都是空的：先往右擺，再踩住煞車、方向往左打到底'],['s1520','髮夾彎來了，連著兩個：先左後右'],['s1640','夠慢了就兩腳放開，車頭對到出口再踩油門'],['s2900','又是兩個髮夾彎：先右後左'],['s3400','右上角相機可以換成第一人稱']],
@@ -75,7 +76,7 @@ export const TRACKS={
    dusk:{az:203,el:9,air:.7,haze:4,sun:[1.0,.55,.26],sunI:8.8,shK:1.12,exp:.98,fog:[.000040,140,0,.0000100],fA:[.58,.38,.30],fB:[.27,.30,.42],fS:[1.15,.52,.20],sea:[-900,60,0,.03],shift:6.5},
    night:{az:161,el:22,air:.5,moon:3.0,sunI:.72,shK:2.75,fog:[.000034,140,0,.0000080],fA:[.034,.038,.054],fB:[.012,.018,.036],sea:[-900,60,0,.03],exp:2.2}}},
  alishan:{id:'alishan',n:'阿里山公路',sh:['p','18'],ac:'#ff9ec4',tag:'柳杉、山霧、小火車',turns:20,route:'台18線 阿里山公路',km:4.3,drop:250,say:'從森林遊樂區的大門出發，穿過柳杉林，三個疊在一起的髮夾彎鑽進霧裡，從小火車的鐵橋底下過兩次，最後在石棹的茶園出太陽。',
-  dir:'data/al/',park:[[0,0,124],[0,712,814],[1,4180,4384],[0,4234,4400]],signs:'data/al/signs.webp',files:[],tun:null,fxL:4480,lmH:1024,pace:[122.9,116.3,110.5,109.1,107.6,106.5],sec:[1120,2140,2960,3640],climax:4070,rise:2770,land:'al',leaf:true,moss:.92,tree:.82,train:true,litter:[[.17,.095,.040],[.23,.135,.06],[.10,.13,.04],[.31,.21,.09],[.07,.10,.03]],sf:1100,rf:1100,amb:'wood',
+  dir:'data/al/',park:[[0,0,124],[0,712,814],[1,4180,4384],[0,4234,4400]],signs:'data/al/signs.webp',files:[],tun:null,fxL:4480,lmH:1024,pace:[125.1,118,111.4,109.7,108.2,107.2],sec:[1120,2140,2960,3640],climax:4070,rise:2770,land:'al',leaf:true,moss:.92,tree:.82,train:true,litter:[[.17,.095,.040],[.23,.135,.06],[.10,.13,.04],[.31,.21,.09],[.07,.10,.03]],sf:1100,rf:1100,amb:'wood',
   title:{s:86,az:.66,sw:.08,R:9.2,h:1.35,ay:.95,tx:2.0,fov:44},
   tips:{
    easy:[['s118','前面先右彎：點一下煞車，方向往右打，車尾就滑出去'],['s205','馬上接左彎：方向打到另一邊，車尾會盪過去'],['s950','第一個髮夾彎，往右：踩住煞車、方向往右打到底'],['s1062','夠慢了就兩腳放開，車頭對到出口再踩油門'],['s1440','第二個髮夾彎，這次往左'],['s1965','第三個髮夾彎，往右，已經在霧裡了'],['s2270','小火車要過鐵橋了，跟它比誰先到'],['s3320','出霧了！又急又長的右彎：踩住煞車、方向往右打'],['s3700','右上角相機可以換成第一人稱']],
@@ -92,4 +93,15 @@ export const TRACKS={
    dusk:{az:13,el:10,air:.5,haze:3,sun:[1.0,.58,.30],sunI:9.4,shK:1.25,exp:1.04,fog:[.00005,200,180,.000012],fA:[.56,.36,.30],fB:[.25,.32,.48],fS:[1.15,.55,.22],sea:[312,18,.985,.012],lay:[262,328,9,.0125],layC:[.50,.36,.34],shift:4.5,shaft:.70},
    night:{az:204,el:38,air:.5,sunI:.34,fog:[.00005,200,180,.000010],fA:[.026,.030,.046],fB:[.010,.015,.032],sea:[312,16,.97,.012],lay:[262,328,9,.0125],layC:[.030,.036,.052],exp:2.3},
    fog:{base:'day',az:104,el:50,air:1,haze:20,sunI:9.0,skyK:.93,exp:1.0,fog:[.00006,300,180,.00002],fA:[.50,.56,.62],fB:[.44,.52,.60],fS:[.20,.18,.14],sea:[3000,60,0,.01],lay:[-400,1400,30,.0165],layC:[.60,.65,.69],shaft:0}}},
+ beiheng:{id:'beiheng',n:'北橫公路',sh:['p','7'],ac:'#ff6a3d',tag:'紅葉、大橋、瀑布，路面一直變',turns:19,route:'台7線 北橫公路',km:4.2,drop:246,say:'從上巴陵的果園出發，四個止滑圈水泥髮夾彎，全油門衝過巴陵大橋。後面是鑿在山壁裡的彎、崩塌的碎石便道、鋼便橋、瀑布底下的過水路面，最後在紅葉裡一路衝到羅浮。',
+  dir:'data/bh/',park:[[0,0,122],[1,1670,1700],[1,3378,3404],[1,4148,4382]],signs:'data/bh/signs.webp',files:[],tun:null,fxL:4408,lmH:1024,pace:[130.8,122.8,115.6,115.1,112.9,111.2],sec:[1120,1700,2480,3010],climax:4060,rise:2860,land:'bh',gorge:true,leaf:true,moss:.35,tree:.84,litter:[[.44,.045,.016],[.56,.17,.022],[.50,.30,.040],[.34,.030,.014],[.13,.17,.034]],sf:1100,rf:1100,amb:'wood',
+  title:{s:86,az:.66,sw:.08,R:9.2,h:1.35,ay:.95,tx:2.0,fov:44},
+  tips:{easy:[],normal:[],expert:[]},keytips:{easy:[],normal:[],expert:[]},
+  todn:{day:['白天','紅葉和碧綠的溪水'],dusk:['黃昏','太陽就在峽谷的出口'],night:['夜晚','只聽得到水聲']},
+  hp:'四個止滑圈',ln:'先別發動，霧還在溪谷裡',
+  tod:{
+   day:{az:118,el:44,air:.45,haze:5,sunI:9.0,skyK:.95,exp:1.0,fog:[.00004,320,260,.000011],fA:[.44,.55,.70],fB:[.24,.37,.60],fS:[.34,.30,.22],sea:[-900,60,0,.03],shaft:.30},
+   dusk:{az:86,el:11,air:.6,haze:4,sun:[1.0,.56,.27],sunI:9.4,shK:1.25,exp:1.04,fog:[.00006,320,260,.000014],fA:[.58,.38,.28],fB:[.27,.31,.44],fS:[1.15,.54,.20],sea:[-900,60,0,.03],shift:5.5,shaft:.62},
+   night:{az:150,el:40,air:.5,sunI:.36,fog:[.00006,320,260,.000011],fA:[.026,.032,.048],fB:[.010,.016,.034],sea:[-900,60,0,.03],exp:2.3}}},
 };
+for(const k in TRACKS){const K=TRACKS[k],G=ground(k);K.gates=GATES[k]||[];K.surf=G.surf.length?G.surf:null;K.tight=G.tight;K.gale=G.gale;}

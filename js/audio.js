@@ -1,8 +1,10 @@
 import {point,place,localSound,project,direction} from './space.js';
 import {driverSample} from './foley.js';
 // Sound direction: loads the engine bank, drives the synth, places both cars around the camera, tunnel and valley acoustics, music
-import {fetchBuf,parsePack} from './pack.js';import {CARS} from './cars.js';
+import {fetchBuf,parsePack} from './pack.js';import {Earth} from './earth.js';import {patchAt} from './surface.js';import {KICK,WATER} from './kick.js';import {CARS} from './cars.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};
+/** rubber only cries on something hard: how much of it is left on what lies under these two wheels */
+function squeal(a,p,q){const t=a.tr;if(!t||!t.pa)return 1;let h=0;for(const w of[p,q]){const o=patchAt(t,w.s||a.s,w.d??a.d),k=o?o.k:0;h+=KICK[k]?.cover?.12:WATER[k]?.45:1;}return h/2;}
 export class Sound{
  constructor(){this.ok=false;this.vol={master:.9,car:1,sfx:1,music:.55};this.buf={};this.wet=0;this.muffle=0;this.t=0;this.scr=0;this.on=[0,0];this.eng=new Map();}
  /** crashes, clicks and scrapes for everybody, and the engines of the cars about to race; any other engine is fetched when its car is chosen */
@@ -137,7 +139,7 @@ export class Sound{
    const cs_=Math.cos(a.psi),sn=Math.sin(a.psi);const fr=cl(-(dx*cs_+dz*sn)/D*.5+.5,0,1);const mx=own?(inside?.72:hood?.62:.16):.05+.6*fr;let vol=own?(inside?.94:hood?.78:.92):cl(1.25/(1+D/6.5),0,.95);if(!own&&i!==focus&&view!=='cine')vol*=.92;if(o.near)vol=Math.max(vol,o.near[i]);const air=own||o.near&&o.near[i]?1:cl(1.05-D/170,.10,1);
    const gear=direction(source(.31,.34,-.42));
    const windPan=direction(source(2,cl((a.beta||0)*2,-1,1),.15));
-   const w=a.w;const sf=Math.max(w[0].skid,w[1].skid),sr=Math.max(w[2].skid,w[3].skid);const onr=1-Math.max(w[0].sf.rough,w[2].sf.rough)*.85;let sv=0;for(let k=0;k<4;k++){const q=w[k];sv=Math.max(sv,Math.abs((q.om||0)*.3-(q.vl||0))*.5+Math.abs(Math.sin(a.beta||0))*a.spd);}
+   const w=a.w;const sf=Math.max(w[0].skid,w[1].skid),sr=Math.max(w[2].skid,w[3].skid);const onr=1-Math.max(w[0].sf.rough,w[2].sf.rough)*.85,hf=onr*squeal(a,w[0],w[1]),hr=onr*squeal(a,w[2],w[3]);let sv=0;for(let k=0;k<4;k++){const q=w[k];sv=Math.max(sv,Math.abs((q.om||0)*.3-(q.vl||0))*.5+Math.abs(Math.sin(a.beta||0))*a.spd);}
    // Normal loads shift the contact sound, independently from engine pan.
    const left=w[0].Fz+w[2].Fz,right=w[1].Fz+w[3].Fz;
    const bias=cl((right-left)/Math.max(1,left+right),-.65,.65)||0;
@@ -146,7 +148,7 @@ export class Sound{
    const slip=Math.abs(a.beta||0);
    const warning=.115*sm(5,13,Math.abs(a.ay||0))*sm(7,18,a.spd);
    const howl=sm(.07,.56,slip)*sm(6,19,a.spd);
-   const lo=o.dead?0:cl((a.load??(a.thr*1.1))*1.05,0,1)*(a.shT>0?.25:1);P.push({rpm:a.rpm,lo,vol:vol*(o.mute?0:1),pan,tail,gear,windPan,rear,mx,boost:a.boost||0,thr:a.thr,spd:a.spd,wr:(a.fwd||a.spd)/a.sp.Rw,tyrePan,skf:Math.max(sf,warning)*onr,skr:Math.max(sr*(.84+.23*howl),howl*.87)*onr*(1+.6*Math.exp(-(a.kT??9)*6)),sv:Math.min(16,sv),dop,air,whine:(inside?1:.35)*(1+(a.sp.tune?.weight||0)*.6),hook:a.hook||0,road:Math.max(w[0].sf.rough,w[2].sf.rough),wind:o.hall!=null?.22:(inside?.82:1)*(1+.32*cl((a.spd-22)/36,0,1)),pipe:a.sp.tune?.pipe||0});}
+   const lo=o.dead?0:cl((a.load??(a.thr*1.1))*1.05,0,1)*(a.shT>0?.25:1);P.push({rpm:a.rpm,lo,vol:vol*(o.mute?0:1),pan,tail,gear,windPan,rear,mx,boost:a.boost||0,thr:a.thr,spd:a.spd,wr:(a.fwd||a.spd)/a.sp.Rw,tyrePan,skf:Math.max(sf,warning)*hf,skr:Math.max(sr*(.84+.23*howl),howl*.87)*hr*(1+.6*Math.exp(-(a.kT??9)*6)),sv:Math.min(16,sv),dop,air,whine:(inside?1:.35)*(1+(a.sp.tune?.weight||0)*.6),hook:a.hook||0,road:Math.max(w[0].sf.rough,w[2].sf.rough),wind:o.hall!=null?.22:(inside?.82:1)*(1+.32*cl((a.spd-22)/36,0,1)),pipe:a.sp.tune?.pipe||0});}
   this.n.port.postMessage({t:'p',c:P,ear:focus,by:o.by&&!o.mute?{n:o.by.n.map(v=>v*(inside?.84:1)),p:o.by.p}:null});
   const a=cs[focus]||cs[0];const set=(p,v,k=.06)=>p.setTargetAtTime(v,now,k);set(this.f0.frequency,inside?(focus?2800:5800):hood?9000:17000);
   set(this.f1.frequency,inside?(focus?5800:2800):16000);set(this.f2.frequency,inside?3800:14000);
@@ -162,6 +164,9 @@ export class Sound{
    set(e.gain.gain,(1-tin)*(inside?.46:1)*(building?.145:rock?.12:rail?.062:.038)/(1+.066*range),.095);
   }
   if(this.am){const l=(o.air||0)*(inside?.62:1),q=o.tod,dry=o.wet?.16:1;/* birds and crickets sit out the rain */if(this.am.day)set(this.am.day.gain,l*dry*(q==='day'?1:q==='dusk'?.4:0),.5);if(this.am.night)set(this.am.night.gain,l*dry*(q==='night'?1:q==='dusk'?.55:0)*(o.place==='wind'?.25:1),.5);const wood=o.place==='wood',bd=wood?'wind':o.place,hu=(1-.65*(o.hush||0))*dry;if(wood){/* birds in the forest; the cloud swallows them */if(this.am.day)set(this.am.day.gain,l*1.2*hu*(q==='day'||q==='fog'?1:q==='dusk'?1.15:0),.5);}if(bd)this.bed(bd);for(const k of['sea','wind']){const g=this.am[k];if(g)set(g.gain,bd!==k?0:wood?(l*.55+(o.mute?0:.010)*(inside?.3:1)):k==='sea'?(l*1.15+(o.mute?0:.045)*(inside?.35:1))*cl(1.28-cam.p.y/185,.42,1.2)*(1-.75*tin):l*1.25+(o.mute?0:.018)*(inside?.3:1),.5);}}
+  const vx=cam.q.x-cam.p.x,vz=cam.q.z-cam.p.z,vl=Math.hypot(vx,vz)||1,rx=-vz/vl,rz=vx/vl;// what lies to the right of the lens
+  const told=o.bends?o.bends.say(cam.p,{rx,rz}):null;// waves and stones since the last frame
+  if(o.sk||this.earth){const E=o.ear;(this.earth??=new Earth(this)).frame(a,{go:!!o.sk&&!!o.ride,mute:!!o.mute,inside,own:inside||hood||view==='chase'||view==='far',dist:Math.hypot(a.x-T.x,a.y-T.y,a.z-T.z),ear:o.sk?E:null,said:o.mute?null:told,pan:E&&E.x!=null?((E.x-T.x)*rx+(E.z-T.z)*rz)/Math.max(9,Math.hypot(E.x-T.x,E.z-T.z)):0},set);}
   if(o.train||this.rl)this.rail(o.train,cam,inside,!!o.mute||!o.train,o.horn,set);
   // barrier grinding
   const scraping=a;
@@ -388,6 +393,7 @@ export class Sound{
    if(air)this.breathSource=source;
    return;
   }
+  if(e.t==='plate'||e.t==='onto'||e.t==='surf'){if(this.earth&&this.earth.L)this.earth.blow(e,k*(own?1:.8),own);return;}
   if(e.t==='lighter'){
    this.play('tok',{v:.23,r:2.06,pan:.12,at:[.08,-.06,-.19]});
    this.play('clink',{v:.095,r:2.2,d:.032,pan:.12,at:[.08,-.06,-.19]});

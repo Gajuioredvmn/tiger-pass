@@ -2,7 +2,7 @@
 import * as T from '../lib/three.module.min.js';
 import {VCOM,FCOM} from './glsl.js';
 /** how everything built by hand is painted: posts, houses, stone, and the little train (train.js) */
-export const PROPF=`uniform sampler2D uSg,uSkyT;uniform sampler2DArray uA,uN;uniform float uSkyR,uSkyK,uShift;in vec4 vN;in vec3 vC;in vec2 vU;in vec4 vL;in vec3 vE;flat in int vM;
+export const PROPF=`uniform sampler2D uSg,uSkyT;uniform sampler2DArray uA,uN;uniform float uSkyR,uSkyK,uShift,uScr;in vec4 vN;in vec3 vC;in vec2 vU;in vec4 vL;in vec3 vE;flat in int vM;
   vec3 skyR(vec3 d){float el=asin(clamp(d.y,-1.,1.))*57.29578-uShift;float az=atan(d.z,d.x)/(2.*PI);vec3 e=textureLod(uSkyT,vec2(fract(az+uSkyR),1.-clamp(el,.5,89.)/90.),2.).rgb;vec3 c=e/max(1.-e,vec3(.03))*uSkyK;return mix(uFogA*.35,c,smoothstep(-.06,.04,d.y));}
   float retro(vec3 P,vec3 V){float s=0.;if(uNight<.01)return s;for(int i=0;i<2;i++){if(uHC[i].w<=0.)continue;vec4 q=uHM[i]*vec4(P,1.);if(q.w<.25)continue;vec2 u=q.xy/q.w;if(abs(u.x)>1.||abs(u.y)>1.)continue;vec3 L=uHP[i].xyz-P;float d2=dot(L,L);s+=uHC[i].w*(texture(uCookie,u*.5+.5).r+.02)/(d2+30.)*smoothstep(.90,.992,dot(L*inversesqrt(d2),V));}return s;}
   void main(){if(beyondRange(vW,uRange.x))discard;vec3 n=normalize(vN.xyz);vec3 V=normalize(cameraPosition-vW);if(!gl_FrontFacing&&vM!=2&&vM!=8)n=-n;if(dot(n,V)<0.&&(vM==1||vM==0||vM==5||vM==6))n=-n;vec3 N=n;float ro=vN.w;vec3 a=pow(vC,vec3(2.2));float f0=.04;vec3 em=vec3(0.);float sn=dot(vL,uLmSel),ao=mix(.10,1.,vL.b);
@@ -17,6 +17,11 @@ export const PROPF=`uniform sampler2D uSg,uSkyT;uniform sampler2DArray uA,uN;uni
      vec2 u=vU/vec2(1.25,2.3);vec3 t=mix(texture(uA,vec3(u,10.)).rgb,texture(uA,vec3(u*.37+.4,10.)).rgb,.4),q=texture(uN,vec3(u,10.)).rgb;a*=mix(t,vec3(dot(t,vec3(.33))),.42)*4.7;N=normalize(N+(tu*(q.x*2.-1.)+tv*(q.y*2.-1.))*1.15);float k=vns(vec2(vW.x*1.3+vW.z*1.7,vW.y*.7));a*=.62+.75*vns(vec2(vU.x*9.,vU.y*.8));float mo=smoothstep(.50,.80,k*.55+n2*.18+.62*max(n.y,0.)+.20*n1);a=mix(a,mix(vec3(.028,.048,.013),vec3(.080,.110,.028),n2)*(.55+.8*vns(vW.xz*19.+vW.y*17.)),mo*.92);ro=.92;}
     else if(vM==16){// stone that stands in the clouds all year: lichen, moss in the joints
      vec2 u=vU/2.1;vec3 t=texture(uA,vec3(u,14.)).rgb,q=texture(uN,vec3(u,14.)).rgb;a*=mix(vec3(t.g),t,.6)*7.4;N=normalize(N+(tu*(q.x*2.-1.)+tv*(q.y*2.-1.))*.9);float mo=smoothstep(.52,.82,n1*.55+n2*.22+.55*max(n.y,0.));a=mix(a,mix(vec3(.028,.048,.013),vec3(.076,.104,.028),n2)*(.55+.8*vns(vW.xz*21.+vW.y*19.)),mo*.80);a*=1.-.30*smoothstep(.5,.9,vns(vec2((vW.x+vW.z)*1.9,vW.y*.25)));ro=.9;}
+    else if(vM==17){// living rock where a road was hewn into it. vC: tint; a small vN.w: water runs over it and it shines
+     float wt=1.-smoothstep(.45,.80,vN.w);vec2 u=vU/6.2;vec3 t=mix(texture(uA,vec3(u,14.)).rgb,texture(uA,vec3(u*.37+.31,14.)).rgb,.38),q=texture(uN,vec3(u,14.)).rgb;float w2=vns(vec2((vW.x+vW.z)*.9,vW.y*.20)),b2=vns(vec2(vW.y*2.6+(vW.x-vW.z)*.35,(vW.x+vW.z)*.12));
+     a*=t*vec3(1.42,1.40,1.33)*(.80+.30*b2);N=normalize(N+(tu*(q.x*2.-1.)+tv*(q.y*2.-1.))*1.25);float mo=smoothstep(.55,.86,n1*.45+n2*.20+.50*max(n.y,0.)+.12*wt)*step(vN.w,.985)/* 1: it broke off yesterday, nothing grows on it yet */;a=mix(a,mix(vec3(.026,.046,.012),vec3(.072,.104,.026),n2)*(.55+.8*vns(vW.xz*17.+vW.y*15.)),mo*.72);a*=1.-.38*smoothstep(.52,.86,w2)*step(n.y,.6);ro=mix(q.z*.9+.05,.40+.22*n2,wt);a*=1.-.34*wt;f0=.04;}
+    else if(vM==18){// what came down the slope last night: broken stone in its own dust
+     vec2 u=vU/2.4;vec3 t=mix(texture(uA,vec3(u,uScr)).rgb,texture(uA,vec3(u*.41+.3,uScr)).rgb,.30),q=texture(uN,vec3(u,uScr)).rgb;a*=mix(vec3(dot(t,vec3(.33))),t,.75)*1.72*(.66+.44*n1+.22*n2);N=normalize(N+(tu*(q.x*2.-1.)+tv*(q.y*2.-1.))*1.35);ro=.93;}
     else if(vM==10){// small glazed wall tiles, every second course shifted; soot under the sills
      vec2 g=vU/vec2(.24,.075);g.x+=.5*mod(floor(g.y),2.);vec2 f=abs(fract(g)-.5),w=fw/vec2(.24,.075);float k=1.-sat(max(w.x,w.y)*1.5-.35);float ln=max(smoothstep(.5-.035-w.x,.5-.01,f.x),smoothstep(.5-.09-w.y,.5-.03,f.y));a*=1.+(h21(floor(g))-.5)*.22*k;a=mix(a,a*.60,ln*k);float st=vns(vec2(vU.x*2.6,vU.y*.22+3.));a*=1.-.34*smoothstep(.52,.88,st*.7+n1*.4);a*=.90+.16*n1;ro=.34+.4*ln*k;}
     else if(vM==11){// corrugated steel, sun-bleached, rust creeping from the edges
@@ -33,7 +38,7 @@ export const PROPF=`uniform sampler2D uSg,uSkyT;uniform sampler2DArray uA,uN;uni
    vec3 c=a*shI(N)*ao*mix(.85,1.,sat(n.y*.5+.6));c+=uSunCol*sn*lit(uSunDir,N,V,a,max(ro,.2),f0);float fr=f0+(1.-f0)*pow(1.-sat(dot(N,V)),5.);if(ro<.6)c+=skyR(reflect(-V,N))*fr*ao*(1.-ro)*.8;
    c+=vE*vE*uLampK*a/PI*2.2;c+=beams(vW,N,V,a,max(ro,.25))+tails(vW,N,a);fin(c+em,vW);}`;
 export function buildProps(pk,sh,tex){
- const U=Object.assign({},sh,{uSg:tex.sg,uA:{value:tex.arrA},uN:{value:tex.arrN},uSkyT:tex.sky.uSkyT,uSkyR:tex.sky.uSkyR,uSkyK:tex.sky.uSkyK,uShift:tex.sky.uShift});
+ const U=Object.assign({},sh,{uSg:tex.sg,uA:{value:tex.arrA},uN:{value:tex.arrN},uSkyT:tex.sky.uSkyT,uSkyR:tex.sky.uSkyR,uSkyK:tex.sky.uSkyK,uShift:tex.sky.uShift,uScr:{value:tex.scr??13}});
  const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,side:T.DoubleSide,vertexShader:VCOM+`in vec4 position;in vec4 aN;in vec4 aC;in vec2 aU;in vec4 aL;in vec4 aE;out vec4 vN;out vec3 vC;out vec2 vU;out vec4 vL;out vec3 vE;flat out int vM;
   void main(){vM=int(position.w+.5);vN=aN;vC=aC.rgb;vU=vM==5||vM>=10?aU/200.:aU/32000.;vL=aL;vE=aE.rgb;place((modelMatrix*vec4(position.xyz,1.)).xyz);}`,
  fragmentShader:FCOM+PROPF});

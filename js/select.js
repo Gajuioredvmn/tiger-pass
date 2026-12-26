@@ -1,7 +1,7 @@
 // The three screens before a race work like a gearbox: 1 the road, 2 the car, 3 the rival, 4 go. R leads back to the title.
 import * as T from '../lib/three.module.min.js';
 import {TRACKS} from './tracks.js';import {MAPS} from './maps.js';import {CARS,TUNE_DEF,buildSpec,stats,SAY} from './cars.js';import {benchSoon,bars} from './bench.js';
-import {RIVALS,TODN,MODEN} from './story.js';import {fmt} from './ui.js';import {Radio,shut} from './radio.js';
+import {RIVALS,TODN,MODEN} from './story.js';import {GATES,best,tally as done} from './gates.js';import {Book,seal,SIGN} from './roadbook.js';import {fmt} from './ui.js';import {Radio,shut} from './radio.js';
 const H=s=>{const t=document.createElement('template');t.innerHTML=s.trim();return t.content.firstElementChild;};
 const cl=(v,a,b)=>v<a?a:v>b?b:v,py0=h=>h*.285;
 const PG=['road','car','rival'],LAB=['選路','選車','選對手','上路'];
@@ -20,9 +20,10 @@ export function shield([k,n]){
 
 /** the road as a strip in the air, turning slowly, with a car running down it */
 class Ribbon{
- constructor(c){this.c=c;this.x=c.getContext('2d');this.a=.7;this.k=0;this.u=0;}
- set(id,ac){
-  const M=MAPS[id];this.id=id;this.ac=ac;this.k=0;this.u=0;this.M=M;if(!M)return;
+ constructor(c){this.c=c;this.top=42;/* signs stay below the buttons for the hour */this.x=c.getContext('2d');this.a=.7;this.k=0;this.u=0;}
+ /** G: the bends that have to be conquered: {s metres, q stamp} */
+ set(id,ac,G=[]){
+  const M=MAPS[id];this.id=id;this.ac=ac;this.k=0;this.u=0;this.M=M;if(!M)return;const[a_,b_]=M.s||[0,1];this.G=G.map(g=>({...g,i:Math.round(cl((g.s-a_)/(b_-a_),0,1)*(M.p.length-1))}));
   const P=M.p,n=P.length;let R=0,top=1;for(const q of P){R=Math.max(R,Math.hypot(q[0],q[1]));top=Math.max(top,q[2]);}
   this.P=P.map(q=>[q[0]/R,q[2]/top*.44-.22,q[1]/R]);
   // slower through the bends: a small clock for the running car
@@ -46,8 +47,11 @@ class Ribbon{
    x.lineCap='butt';x.strokeStyle='#fff';x.lineWidth=10*f;x.stroke();x.lineCap='round';x.strokeStyle='#17191f';x.lineWidth=7*f;x.stroke();
    if(i<=ui&&i>ui-16&&this.k>.98){x.globalAlpha=1-(ui-i)/16;x.strokeStyle=this.ac;x.lineWidth=5.2*f;x.stroke();x.globalAlpha=1;}
    else if(i%4<2){x.lineCap='butt';x.strokeStyle='#ffcf22';x.lineWidth=1.5*f;x.stroke();}}
-  // bend signs, numbered from the top of the mountain
-  const put=[];this.M.h.map((i,j)=>[i,j+1]).filter(q=>q[0]<m).sort((a,b)=>Q[a[0]][2]-Q[b[0]][2]).forEach(([i,j])=>{const q=Q[i],f=q[3],e=cl((m-i)/14,0,1),r=9.5*f*e*(1+.5*Math.sin(e*3.14));let y=q[1]-20*f;for(let k=0;k<6&&put.some(p=>Math.abs(p[0]-q[0])+Math.abs(p[1]-y)<21*f);k++)y-=11*f;put.push([q[0],y]);x.strokeStyle='#e9e6dd';x.lineWidth=2;x.beginPath();x.moveTo(q[0],q[1]);x.lineTo(q[0],y);x.stroke();x.save();x.translate(q[0],y-r*.4);x.rotate(Math.PI/4);x.fillStyle='#ffc61a';x.strokeStyle='#15171d';x.lineWidth=2.4;x.beginPath();x.roundRect?x.roundRect(-r*.86,-r*.86,r*1.72,r*1.72,2.5):x.rect(-r*.86,-r*.86,r*1.72,r*1.72);x.fill();x.stroke();x.restore();if(e>.6){x.fillStyle='#15171d';x.font=`${15*f}px Num`;x.textAlign='center';x.textBaseline='middle';x.fillText(j,q[0],y-r*.4+.8);}});
+  // the bends that have to be conquered stand up as signs, numbered from the top of the mountain; one that has been conquered carries its stamp
+  const put=[],G=this.G||[];G.map((g,j)=>[g.i,j+1,g.q]).filter(q=>q[0]<m).sort((a,b)=>Q[a[0]][2]-Q[b[0]][2]).forEach(([i,j,st])=>{const q=Q[i],f=q[3],e=cl((m-i)/14,0,1),r=11*f*e*(1+.5*Math.sin(e*3.14));let y=Math.max(this.top,q[1]-22*f);for(let k=0;k<6&&y-12*f>this.top&&put.some(p=>Math.abs(p[0]-q[0])+Math.abs(p[1]-y)<25*f);k++)y-=12*f;put.push([q[0],y]);x.strokeStyle='#e9e6dd';x.lineWidth=2;x.beginPath();x.moveTo(q[0],q[1]);x.lineTo(q[0],y);x.stroke();x.save();x.translate(q[0],y-r*.4);
+   if(st>1){x.rotate(-.1);x.fillStyle=st>2?'#ffc61a':'#dc2a1a';x.strokeStyle='#14161c';x.lineWidth=2.2;x.beginPath();x.roundRect?x.roundRect(-r,-r,r*2,r*2,2):x.rect(-r,-r,r*2,r*2);x.fill();x.stroke();}
+   else{x.rotate(Math.PI/4);x.fillStyle='#ffc61a';x.strokeStyle='#15171d';x.lineWidth=2.4;x.beginPath();x.roundRect?x.roundRect(-r*.9,-r*.9,r*1.8,r*1.8,2.5):x.rect(-r*.9,-r*.9,r*1.8,r*1.8);x.fill();x.stroke();}
+   x.restore();if(e>.6){x.fillStyle=st===2?'#fff':'#15171d';x.textAlign='center';x.textBaseline='middle';x.font=st>1?`${13.5*f}px Dela`:`${17*f}px Num`;x.fillText(st>1?SIGN[st]:j,q[0],y-r*.4+.8);}});
   // chequered flag at the bottom
   if(m>=n-1){const q=Q[n-1],f=q[3],w1=5*f;x.strokeStyle='#fff';x.lineWidth=2;x.beginPath();x.moveTo(q[0],q[1]);x.lineTo(q[0],q[1]-30*f);x.stroke();for(let r=0;r<3;r++)for(let c2=0;c2<4;c2++){x.fillStyle=(r+c2)%2?'#fff':'#15171d';x.fillRect(q[0]+c2*w1,q[1]-30*f+r*w1,w1,w1);}}
   if(this.k>.98){const j=Math.min(n-1,ui+1),e=(this.u-this.T[ui])/Math.max(1e-6,this.T[j]-this.T[ui]),a=Q[ui],b=Q[j],px=a[0]+(b[0]-a[0])*cl(e,0,1),py=a[1]+(b[1]-a[1])*cl(e,0,1);x.fillStyle='#fff';x.strokeStyle=this.ac;x.lineWidth=3;x.beginPath();x.arc(px,py,5.6*a[3],0,6.3);x.fill();x.stroke();}
@@ -79,7 +83,7 @@ const PAL=RIVALS.length;// the last panel is not a rival but a friend
 export class Select{
  constructor(root,g,ui,cb,opt){this.g=g;this.ui=ui;this.cb=cb;this.o=opt;this.p='road';this.on=false;
   const e=this.e=H(`<div class="scr" id="sel" data-p="road"><div class="bg"><i></i><i></i></div>
-   <section class="pg road"><canvas class="rib"></canvas><div class="slab"><div class="nm"><span></span><h2></h2></div><p class="tag"></p><div class="nums"></div><p class="best"></p></div><div class="hours" role="group" aria-label="時段"></div><div class="strip"></div></section>
+   <section class="pg road"><canvas class="rib"></canvas><div class="slab"><div class="nm"><span></span><h2></h2></div><p class="tag"></p><div class="nums"></div><p class="best"></p><button class="bends" aria-label="關卡彎路書"><span><b></b>關卡彎</span><div class="ms"></div></button></div><div class="hours" role="group" aria-label="時段"></div><div class="strip"></div></section>
    <section class="pg car"><div class="shade"></div><div class="cinfo"><b class="lat"></b><p class="cls"></p><div class="nums"></div><div class="bars"></div><p class="blurb"></p></div><button class="tune"><svg viewBox="0 0 40 40"><path d="M33 8a9 9 0 0 1-12 11L10 32a4 4 0 0 1-6-6l13-11A9 9 0 0 1 28 3l-5 6 2 6 6 1z"/></svg>改車</button><div class="cams" role="group" aria-label="視角"></div><div class="mode" role="group" aria-label="開法"></div><button class="peek"></button><p class="look">手指滑動，轉頭看</p><div class="shelf" role="group" aria-label="六台車"></div></section>
    <section class="pg rival"><div class="rays"></div><div class="face"><div class="p"><i></i><i></i></div><div class="nm"><b></b><small></small></div><u></u></div><div class="strips" role="group" aria-label="七位對手"></div><aside><p class="q"></p><div class="lv"></div><p class="who"></p><p class="how"></p><div class="ty"></div></aside><div class="sum"></div></section>
    <header><button class="bk" aria-label="返回"></button><div class="gate"></div><div class="st"><b>1</b><span>選路</span></div></header><button class="chan"><i></i><span></span></button>
@@ -88,12 +92,13 @@ export class Select{
   this.rb=new Ribbon($('.rib'));this.gate=new Gate($('.gate'),i=>this.shift(i));$('.bk').addEventListener('click',()=>this.shift(PG.indexOf(this.p)-1));$('.go').addEventListener('click',()=>this.shift(PG.indexOf(this.p)+1));
   this.radio=new Radio($('.rival'),{call:(h,c)=>cb.call(h,c),hang:()=>cb.hang(),share:()=>cb.share(),duel:()=>g.duel||null},opt);this.pal=false;$('.chan').addEventListener('click',()=>this.shift(2));
   $('.peek').addEventListener('click',()=>this.peek(!this.ins));
+  this.book=new Book($('.road'),{S:()=>g.S,play:(k,o)=>opt.play(k,o),drill:i=>this.drill(i),duel:()=>g.duel});$('.bends').addEventListener('click',()=>this.book.open(this.pick));
   $('.tune').addEventListener('click',()=>{this.leave();this.cb.sfx('door');ui.from='duel';this.cb.garage();});
   // a sideways stroke: next road, or walk round the car
   let d=null;const X=v=>this.o.rot()?v.clientY:v.clientX,Y=v=>this.o.rot()?-v.clientX:v.clientY;
   e.addEventListener('pointerdown',v=>{if(v.target.closest('button'))return;d={x:X(v),l:X(v),y:Y(v)};});e.addEventListener('pointermove',v=>{if(!d)return;const x=X(v);if(this.p==='car'){g.held=1;if(this.ins){const L=g.gaze;if(L){L.ty-=(x-d.l)*.0042;L.tp+=(Y(v)-d.y)*.0032;}d.y=Y(v);}else g.spin=(g.spin||0)-(x-d.l)*.0085;}d.l=x;});
-  const up=v=>{if(!d)return;const m=d.l-d.x;d=null;g.held=0;if(this.p==='road'&&Math.abs(m)>42)this.next(m<0?1:-1);};e.addEventListener('pointerup',up);e.addEventListener('pointercancel',up);
-  addEventListener('keydown',v=>{if(!this.on||this.busy)return;const k=v.code;if(k==='ArrowRight'||k==='KeyD')this.next(1);else if(k==='ArrowLeft'||k==='KeyA')this.next(-1);else if(k==='ArrowDown'||k==='KeyS')this.next(1,1);else if(k==='ArrowUp'||k==='KeyW')this.next(-1,1);else if(k==='Enter'||k==='Space')this.shift(PG.indexOf(this.p)+1);else if(k==='Escape'||k==='Backspace')this.shift(PG.indexOf(this.p)-1);else return;v.preventDefault();});
+  const up=v=>{if(!d)return;const m=d.l-d.x;d=null;g.held=0;if(this.p==='road'&&!this.book.on&&Math.abs(m)>42)this.next(m<0?1:-1);};e.addEventListener('pointerup',up);e.addEventListener('pointercancel',up);
+  addEventListener('keydown',v=>{if(!this.on||this.busy)return;const k=v.code;if(this.book.on){if(k==='Escape'||k==='Backspace')this.book.shut();else if(k==='ArrowDown'||k==='ArrowRight')this.book.pick((this.book.i+1)%GATES[this.pick].length);else if(k==='ArrowUp'||k==='ArrowLeft')this.book.pick((this.book.i+GATES[this.pick].length-1)%GATES[this.pick].length);else if(k==='Enter'||k==='Space')this.drill(this.book.i);else return;v.preventDefault();return;}if(k==='ArrowRight'||k==='KeyD')this.next(1);else if(k==='ArrowLeft'||k==='KeyA')this.next(-1);else if(k==='ArrowDown'||k==='KeyS')this.next(1,1);else if(k==='ArrowUp'||k==='KeyW')this.next(-1,1);else if(k==='Enter'||k==='Space')this.shift(PG.indexOf(this.p)+1);else if(k==='Escape'||k==='Backspace')this.shift(PG.indexOf(this.p)-1);else return;v.preventDefault();});
  }
  get S(){return this.g.S;}
  /** the 3D picture is hidden behind these two pages: nothing to draw */
@@ -113,6 +118,8 @@ export class Select{
   this.wipe(i>at?1:-1);setTimeout(()=>{this.p=PG[i];this.e.dataset.p=this.p;this.fill();this.busy=0;},190);}
  /** the road is fetched when you leave the first page */
  async commit(){const S=this.S;if(TRACKS[this.pick].soon){this.nope();return false;}if(this.pick!==S.track){const ok=await this.cb.road(this.pick);if(!ok)return false;}else if(this.g.v.todN!==S.tod||!!this.g.race.o.rain!==!!S.rain)this.cb.change('tod');this.cb.save();this.cb.laid&&this.cb.laid();return true;}
+ /** take one bend out of the road and drive it until it sits */
+ async drill(i){if(this.busy||this.g.duel)return;this.busy=1;const ok=await this.commit();this.busy=0;if(!ok)return;this.book.shut();this.wipe(1);setTimeout(()=>{this.leave();this.cb.drill(i);},240);}
  /** a word at the foot of the page */
  hint(t){let e=this.hn;if(!e){e=this.hn=H('<p class="hint"></p>');this.e.append(e);}e.textContent=t;e.classList.remove('on');void e.offsetWidth;e.classList.add('on');this.o.play('thud',{v:.2,r:1.4});}
  /** against a friend the last gear is: I am ready */
@@ -133,7 +140,8 @@ export class Select{
   this.$('.slab .nm span').innerHTML=shield(t.sh);this.$('.slab h2').textContent=t.n;this.$('.slab .tag').textContent=t.tag;
   e.classList.toggle('wip',!!t.soon);this.$('.slab .nums').innerHTML=t.soon?'':[[t.km.toFixed(1),'公里'],[t.drop,'公尺落差'],[t.turns,'個大彎']].map(([a,b])=>`<div><b>${a}</b>${b}</div>`).join('');
   const bk=k==='tiger'?S.mode:k+'.'+S.mode,r=S.best[bk];this.$('.slab .best').innerHTML=t.soon?'前方施工，鋪好就開放':r?`最佳紀錄 <b>${fmt(r)}</b>`:'還沒有紀錄，第一趟由你來跑';
-  const sl=this.$('.slab');sl.classList.remove('in');void sl.offsetWidth;sl.classList.add('in');this.rb.set(k,t.ac);this.f_hours();this.photo();}
+  {const G=GATES[k],[n,N]=done(S,k),b=this.$('.bends');b.querySelector('b').innerHTML=`${n}<small>／${N}</small>`;const m=b.querySelector('.ms');m.className='ms'+(N>6?' many':'');m.innerHTML=G.map((_,j)=>seal((best(S,k,j)||{}).q||0,j+1)).join('');}
+  const sl=this.$('.slab');sl.classList.remove('in');void sl.offsetWidth;sl.classList.add('in');this.rb.set(k,t.ac,GATES[k].map((g,j)=>({s:(g.a+g.b)/2,q:(best(S,k,j)||{}).q||0})));this.f_hours();this.photo();}
  f_hours(){const S=this.S,h=this.$('.hours');h.innerHTML='';this.hours().forEach(k=>{const b=H(`<button class="${k===S.tod?'on':''}"><svg viewBox="0 0 40 40">${SUN[k]||SUN.day}</svg><span>${this.hour(k)[0]}</span></button>`);b.addEventListener('click',()=>this.setHour(k));h.append(b);});
   const rain=H(`<button class="${S.rain?'on':''}" aria-pressed="${!!S.rain}" aria-label="${S.tod==='snow'?'下雪':'下雨'}"><svg viewBox="0 0 40 40"><path d="M10 24a7 7 0 1 1 2-14 10 10 0 0 1 19 4 5 5 0 0 1 0 10Z M13 29l-3 6m12-6-3 6m12-6-3 6"/></svg><span>${S.tod==='snow'?'下雪':'下雨'}</span></button>`);
   rain.addEventListener('click',()=>{S.rain=!S.rain;this.o.play('tok',{v:.17,r:.9});this.f_hours();this.photo();this.cb.save();});

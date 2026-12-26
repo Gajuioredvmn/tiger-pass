@@ -12,7 +12,7 @@ vec3 wallN(vec3 n,vec3 b,vec3 t,float k){vec3 tx=b.x>b.z?vec3(0,0,1):vec3(1,0,0)
 `;
 const SNOW=`
 #define ROCKC vec3(2.15,2.05,1.96)
-void snowOn(inout vec3 a,inout float ro,vec3 N,vec3 n,vec3 P,float cv,float open){if(uSnow<.01)return;float q=vns(P.xz*.9)*.5+vns(P.xz*.17+4.)*.5;float k=smoothstep(.50,.78,n.y+(cv-.5)*-.55+(q-.5)*.5+(uSnow-.6)*.5)*open;vec3 s=texture(uA,vec3(P.xz/5.,15.)).rgb*1.9;a=mix(a,mix(vec3(.62,.66,.74),vec3(.84,.86,.90),n.y)*clamp(s,.75,1.1),k);ro=mix(ro,.72,k);}`;
+void snowOn(inout vec3 a,inout float ro,vec3 N,vec3 n,vec3 P,float cv,float open){float h_=hailed(P.xz)*open;if(h_>.01){float b=vns(P.xz*3.1)*.45+vns(P.xz*11.)*.55;b=mix(smoothstep(.40,.62,b+.16*(n.y-.7)-.10*(1.-h_)),.30+.55*vns(P.xz*.55),smoothstep(12.,48.,vZ));a=mix(a,vec3(.60,.655,.71)*(.82+.30*vns(P.xz*37.)),b*h_*.88);ro=mix(ro,.55,b*h_);}if(uSnow<.01)return;float q=vns(P.xz*.9)*.5+vns(P.xz*.17+4.)*.5;float k=smoothstep(.50,.78,n.y+(cv-.5)*-.55+(q-.5)*.5+(uSnow-.6)*.5)*open;vec3 s=texture(uA,vec3(P.xz/5.,15.)).rgb*1.9;a=mix(a,mix(vec3(.62,.66,.74),vec3(.84,.86,.90),n.y)*clamp(s,.75,1.1),k);ro=mix(ro,.72,k);}`;
 export const LAND={
  // 合歡山: a carpet of dwarf bamboo, black slate, fir woods
  hh:SNOW+COM+`
@@ -128,6 +128,36 @@ vec3 ground(vec3 P,vec3 n,float open,inout vec3 N,out float ro){vec2 p=P.xz,q=(p
  return a;}
 // the wood beyond the last billboard: pointed cedar tops, here and there the rounder, lighter crowns of broadleaf trees
 void woods(inout vec3 a,inout vec3 N,vec3 n,vec3 P,float cv,float f){if(f<.02)return;vec2 q=P.xz;float a1=vns(q/6.),a2=vns(q/23.+5.),a4=vns(q/2.9),a3=vns(q/130.+2.),br=smoothstep(.52,.70,a3*.7+a2*.35);vec3 c=mix(vec3(.013,.029,.015),vec3(.036,.060,.024),a1*.6+a2*.4)*(.50+.80*a4*a1+.35*a4);c=mix(c,mix(vec3(.030,.052,.015),vec3(.082,.108,.030),a1*.6+a2*.4)*(.55+.6*a4),br*.8);c*=.68+.55*cv;vec3 b=vec3(vns((q-vec2(1.,0.))/4.4)-vns((q+vec2(1.,0.))/4.4),0.,vns((q-vec2(0.,1.))/4.4)-vns((q+vec2(0.,1.))/4.4));a=mix(a,c,f);N=normalize(mix(N,normalize(n+b*2.5),f));}
+`,
+ // 北橫: bedded grey sandstone, forest floor under fallen maple leaves, gravel bars, fresh debris
+ bh:`
+#define ROCKC vec3(1.42,1.40,1.33)
+void snowOn(inout vec3 a,inout float ro,vec3 N,vec3 n,vec3 P,float cv,float open){}
+`+COM+`
+vec3 ground(vec3 P,vec3 n,float open,inout vec3 N,out float ro){vec2 p=P.xz,q=(p-uNr.xy)*uNr.z;float cv,in_;vec3 m=ndN(q,cv,in_);n=normalize(mix(n,m,in_*max(open,0.)*.92));vec3 gm=texture(uGm,q).rgb;
+ float n1=vns(p*.07),n2=vns(p*.31+7.),n3=vns(p*1.7),n4=vns(p*.021+3.),z=vZ,far=smoothstep(22.,130.,z),vf=smoothstep(200.,1100.,z);
+ float rk=sat(gm.r*1.25+(n2-.5)*.55*step(.02,gm.r)-.12);rk=max(rk,smoothstep(.52,.36,n.y+(n2-.5)*.22));float gv=sat(gm.b*1.30+(n1-.5)*.35*step(.02,gm.b)+(n3-.5)*.12-.14);float wood=smoothstep(.22,.62,gm.g+(n2-.5)*.34)*(1.-gv);
+ vec2 r1=vec2(p.x*.8-p.y*.6,p.x*.6+p.y*.8),r2=vec2(p.x*.28-p.y*.96,p.x*.96+p.y*.28);
+ // open ground: rough grass, half of it dry by now
+ vec3 g=texture(uA,vec3(p/1.7,15.)).rgb,g2=texture(uA,vec3(r1/6.1,15.)).rgb;float g3=texture(uA,vec3(r2/23.,15.)).g*8.2;vec3 qn=texture(uN,vec3(p/1.7,15.)).rgb;float lum=mix(g.g,g2.g,.45)*8.2*mix(1.,pow(g3,1.2),.6);
+ vec3 a=mix(vec3(.034,.058,.013),vec3(.084,.096,.022),n1*.6+n4*.4)*(.28+.76*lum);a=mix(a,vec3(.165,.130,.055)*(.4+.6*lum),smoothstep(.42,.78,n4*.5+n2*.5)*.55);vec2 w=qn.xy*2.-1.;
+ // under the trees: what fell this week lies on what fell last year
+ if(wood>.01){float fz=smoothstep(16.,62.,z);vec3 l1=mix(texture(uA,vec3(p/2.1,12.)).rgb,textureLod(uA,vec3(p/2.1,12.),7.).rgb*(.72+.56*vns(p*.63+1.)),fz),l2=mix(texture(uA,vec3(r1/1.5,1.)).rgb,textureLod(uA,vec3(r1/1.5,1.),7.).rgb*(.66+.68*vns(r1*.47+5.)),fz),ms=texture(uA,vec3(r1/3.1,2.)).rgb;vec3 ln=texture(uN,vec3(r1/1.5,1.)).rgb;/* from afar a carpet of leaves has no pattern, only drifts */float fr=vns(p*.17+9.),hue=vns(p*.9+vec2(3.,7.));
+  vec3 f=l1*mix(vec3(1.02,.84,.62),vec3(.82,.72,.56),n2);vec3 au=l2*mix(mix(vec3(2.1,.42,.16),vec3(2.0,.95,.22),smoothstep(.35,.62,hue)),vec3(1.55,1.35,.34),smoothstep(.66,.84,hue));f=mix(f,au*.72,smoothstep(.40,.66,fr*.65+n3*.35)*.62);f=mix(f,ms*mix(vec3(.62,.86,.40),vec3(.92,1.05,.44),n3),smoothstep(.60,.80,n1*.6+n2*.4)*.55);float fe=smoothstep(.52,.78,vns(p*.62+4.)*.6+n1*.45);f=mix(f,mix(vec3(.022,.044,.012),vec3(.060,.092,.022),n3)*(.45+.85*vns(p*5.)),fe*.55);
+  a=mix(a,f*(.62+.50*n4+.2*n1),wood);w=mix(w,ln.xy*2.-1.,wood*.9);}
+ a*=.62+.60*cv;ro=.94;N=normalize(n+vec3(w.x,0.,-w.y)*mix(.95,.25,far)+vec3(vns(p*.5)-vns(p*.5+vec2(1.3,0.)),0.,vns(p*.5)-vns(p*.5+vec2(0.,1.3)))*.7);
+ if(rk>.01){// sandstone in thick beds, dark shale between them, all of it tilted the way the island was pushed
+  vec3 b=abs(n);vec3 Q=P;Q.y+=dot(p,vec2(.17,-.11));vec3 r=onWall(uA,Q,b,7.5,14.),r2_=onWall(uA,Q,b,29.,14.);float r3=onWall(uA,Q,b,118.,14.).g*7.8;vec3 t=onWall(uN,Q,b,7.5,14.),t2=onWall(uN,Q,b,29.,14.);r=mix(r,r2_,mix(.42,.78,far))*mix(1.,r3,.45);
+  float bd=Q.y*.135+vns(vec2(dot(p,vec2(.7,.7))*.02,Q.y*.02)+5.)*2.6,k=vns(vec2(bd*1.6,3.)),k2=vns(vec2(bd*4.7,9.));vec3 tn=mix(vec3(1.62,1.60,1.52),vec3(2.35,2.24,2.02),smoothstep(.30,.72,k*.7+n1*.3));tn=mix(tn,vec3(.98,1.0,1.02),smoothstep(.58,.80,k2)*.75);tn=mix(tn,vec3(2.35,1.72,1.02),smoothstep(.64,.86,n1*.55+k2*.35)*.42);r*=tn;
+  float led=smoothstep(.46,.72,n.y+(n3-.5)*.25+(n4-.5)*.2)*(1.-smoothstep(.78,1.,gm.r)*.7);led=max(led,smoothstep(.60,.78,vns(vec2(dot(p,vec2(.6,.8))*.12,P.y*.11)+2.)*.6+n2*.4)*.62);r=mix(r,a*1.1,led*.88);r*=1.-.42*smoothstep(.52,.84,vns(vec2(dot(p,vec2(.8,.6))*.26,P.y*.022)));
+  a=mix(a,r*(.50+.72*cv),rk);N=normalize(mix(N,normalize(wallN(n,b,t,mix(1.15,.40,far))+(wallN(n,b,t2,1.05)-n)*far*.9),rk));ro=mix(ro,.80,rk);}
+ if(gv>.01){// broken stone: coarse on the slide, rounded and pale by the water
+  vec3 s1=texture(uA,vec3(p/2.6,13.)).rgb,s2=texture(uA,vec3(r1/9.7,13.)).rgb;float s3=texture(uA,vec3(r2/41.,13.)).g*3.8;vec3 s=mix(s1,s2,mix(.40,.82,far))*mix(1.,s3,.45)*mix(vec3(.92,.89,.83),vec3(1.24,1.20,1.10),n1*.5+n4*.5);s=mix(s,s*vec3(1.05,.88,.68),smoothstep(.50,.78,n2*.5+n1*.5)*.55);float st_=smoothstep(.95,.80,n.y);/* on the slide: darker, wet shale in long tongues, brown earth between them */s*=mix(1.,.62,st_);s=mix(s,s*vec3(.62,.64,.68),smoothstep(.46,.70,vns(vec2(dot(p,vec2(.8,.6))*.21,P.y*.035))*.7+n3*.3)*st_*.75);s=mix(s,s*vec3(1.16,.84,.56),smoothstep(.52,.74,vns(vec2(dot(p,vec2(.8,.6))*.09+7.,P.y*.05)))*st_*.6);s*=.52+.72*cv;vec3 tn=texture(uN,vec3(p/2.6,13.)).rgb;vec2 w2=tn.xy*2.-1.;a=mix(a,s,gv);N=normalize(mix(N,normalize(n+vec3(w2.x,0.,-w2.y)*mix(1.3,.35,far)),gv));ro=mix(ro,.92,gv);}
+ return a;}
+// the wood beyond the last billboard: dark evergreens, and through them drifts of red, orange and gold
+void woods(inout vec3 a,inout vec3 N,vec3 n,vec3 P,float cv,float f){if(f<.02)return;vec2 q=P.xz;float a1=vns(q/6.4),a2=vns(q/21.+5.),a4=vns(q/3.0),a3=vns(q/140.+2.),a5=vns(q/8.6+17.),hi=smoothstep(1250.,850.,P.y+(a3-.5)*260.);
+ vec3 c=mix(vec3(.017,.034,.014),vec3(.056,.080,.023),a1*.55+a2*.45);vec3 au=mix(vec3(.255,.040,.013),vec3(.330,.130,.018),smoothstep(.32,.62,a2));au=mix(au,vec3(.285,.200,.032),smoothstep(.60,.80,a1*.6+a5*.4));c=mix(c,au*.74,smoothstep(.50,.66,a3*.42+a5*.62)*hi*.86);c=mix(c,vec3(.016,.030,.017)+.02*a1,smoothstep(1150.,1500.,P.y)*.7);
+ c*=(.50+.80*a4*a1+.35*a4)*(.68+.55*cv);vec3 b=vec3(vns((q-vec2(1.,0.))/4.5)-vns((q+vec2(1.,0.))/4.5),0.,vns((q-vec2(0.,1.))/4.5)-vns((q+vec2(0.,1.))/4.5));a=mix(a,c,f);N=normalize(mix(N,normalize(n+b*2.4),f));}
 `,
 };
 /** the terrain tiles and the far mesh use the same words */

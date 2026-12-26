@@ -12,7 +12,7 @@ import {TRACKS} from '../js/tracks.js'
 import {RIVALS} from '../js/story.js'
 
 const N=RIVALS.length,here=n=>new URL('../'+n,import.meta.url)
-const lay=async dir=>{const track=trackFromPack(parsePack(await fetchBuf('data:image/png;base64,'+(await readFile(here(dir+'world.png'))).toString('base64'))));return[track,new Line(track,JSON.parse(await readFile(here(dir+'line.json'))))]}
+const lay=async dir=>{const kit=Object.values(TRACKS).find(t=>t.dir===dir),track=trackFromPack(parsePack(await fetchBuf('data:image/png;base64,'+(await readFile(here(dir+'world.png'))).toString('base64')))).dress(kit||{});return[track,new Line(track,JSON.parse(await readFile(here(dir+'line.json'))))]}
 
 // ---- everybody is complete, and nobody shares a car ----
 assert.equal(LEVELS.length,N);assert.equal(DEF.wins.length,N);assert.equal(new Set(RIVALS.map(r=>r.car)).size,Object.keys(CARS).length)

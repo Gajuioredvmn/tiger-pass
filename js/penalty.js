@@ -33,9 +33,9 @@ export const PULL={
 
 /** 一位駕駛的帳。score 是藏起來的分數，edge 是對方因此多出來的速度（0 到 1） */
 export class Penalty{
- constructor(){this.score=100;this.edge=0;this.t=0;this.last=-99;this.hit={wall:[-9,0],ram:[-9,0]};this.lim=0;this.turned=0;this.new=null;this.log=[];}
+ constructor(){this.score=100;this.edge=0;this.t=0;this.last=-99;this.hit={wall:[-9,0],ram:[-9,0]};this.lim=0;this.turned=0;this.new=null;this.log=[];/* 關卡彎裡失誤，代價比較大（gates.js） */this.k=1;}
  /** 記一筆 */
- take(kind,pts=RULES[kind].base){if(!(pts>0))return 0;const was=this.score;this.score=Math.max(PULL.floor,this.score-pts);this.last=this.t;
+ take(kind,pts=RULES[kind].base){if(!(pts>0))return 0;pts*=this.k;const was=this.score;this.score=Math.max(PULL.floor,this.score-pts);this.last=this.t;
   const g=this.log[this.log.length-1];if(g&&g.kind===kind&&this.t-g.t<1.5){g.pts+=pts;g.t=this.t;}else this.log.push({kind,pts,t:this.t});if(this.log.length>60)this.log.shift();
   this.new={kind,pts};return was-this.score;}
  /** 同一次碰撞會連續回報好幾次：一秒多之內只補扣更重的部分，不重複扣 */
@@ -50,7 +50,7 @@ export class Penalty{
  step(dt,c,road){
   this.t+=dt;
   if(c.scr>0)this.take('lean',RULES.lean.rate*dt);
-  const a=Math.abs(wrap(c.psi-road.th_(c.s)));if(a>1.65&&!this.turned){this.turned=1;this.take('spin');}else if(a<.8)this.turned=0;
+  const a=Math.abs(wrap(c.psi-road.th_(c.s)));if(a>1.65&&!this.turned){this.turned=1;this.spun=1;this.take('spin');}else if(a<.8)this.turned=0;
   this.lim=Math.max(0,this.lim-dt*.02);
   if(this.t-this.last>PULL.calm)this.score=Math.min(100,this.score+PULL.back*dt);
   this.ease(dt);

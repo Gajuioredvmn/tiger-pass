@@ -29,5 +29,5 @@ for(const[id,K]of Object.entries(TRACKS))for(const h of K.hours||['day','dusk','
  applyTOD(h,sh,sky,post,info,{...texs,rain:9},K);assert.equal(seen(),dry,`${id} ${h}: the rain leaves traces`)
  assert.ok(existsSync(at(`data/sel/${id}_${h}_r.webp`)),`no picture of ${id} ${h} in the rain`);n++
 }
-assert.equal(n,20)
+assert.equal(n,23)
 console.log('wet light ok',n)

@@ -38,7 +38,7 @@ export function arc(C,dt,I,u,v,spd,gx,gz,rough){
  const back=u<-.4&&spd>.4;let hv=spd>.25&&!back?Math.atan2(C.vz,C.vx):C.psi;const be=back?0:cl(wrap(hv-C.psi),-1.2,1.2);let V=back?0:spd;
  // ---- what the hands ask for -------------------------------------------------------------------------------------
  const tn=p.tune||{},su=tn.susp??1,df=tn.diff??1,hT=(W[0].T+W[1].T+W[2].T+W[3].T)/4;C.hot=cl((hT-(p.heatK>1.2?152:118))*.0011*(p.heatK||1),0,.055);
- const aM=(1-.28*(C.hydro||0)-(C.surfaceSlip||0))*(p.aM*G+1.14*p.cl/m*V*V*p.mu)*(1-C.hot)*(su===2?.985:1)*(df===2&&C.kd<.1?.985:1)*(1+.16*Math.min(1,C.hook))*(1+(A.tw||.22)*C.kd*(1-(A.tw?.35:.75)*sm(18,32,V)))*(rough>.5?.86:1);const cap=Math.min(aM/Math.max(V,3),V/ARC.rMin);let want=s0*cap;
+ const aM=C.sg*(1-.28*(C.hydro||0)-(C.surfaceSlip||0))*(p.aM*G+1.14*p.cl/m*V*V*p.mu)*(1-C.hot)*(su===2?.985:1)*(df===2&&C.kd<.1?.985:1)*(1+.16*Math.min(1,C.hook))*(1+(A.tw||.22)*C.kd*(1-(A.tw?.35:.75)*sm(18,32,V)))*(rough>.5?.86:1);const cap=Math.min(aM/Math.max(V,3),V/ARC.rMin);let want=s0*cap;
  const as=Math.abs(s0),ss=s0<0?-1:1;
  // sliding: the car also goes where its nose points
  if(C.kd>.02)want+=(cap*cl(-be/.50,-1,1)-want)*ARC.pull*C.kd;
@@ -71,8 +71,8 @@ export function arc(C,dt,I,u,v,spd,gx,gz,rough){
  // nearly sideways, or one that slides with the throttle shut, really loses speed -----------------------------------------------------------
  const ob=Math.abs(be);motor(C,dt,I,V,load,.075*C.kd*sm(.12,.30,ob),1);const R=C.ratio(),thr=C.stun>0?0:C.thr;
  const drag=.5*1.2*p.cda*(1-.42*C.draft)*V*V+.013*m*G,eb=C.hs||I.hold?0:(1-Math.min(1,thr*3))*(e.fric[0]+e.fric[1]*C.rpm)*R/p.Rw*ARC.ebrk+(C.shBad>0?m*3:0);if(C.shBad>0)C.shBad-=dt;
- const ab=C.brk*p.mu*.985*G*Math.sqrt(1-(.50*load)**2)+(C.hb||0)*.34*G;
- const scrub=V>3?.28*load*load*sm(12,30,V)+((thr>.25?.12+.28*sm(18,34,V):1.5)*sm(.10,.30,ob)+2.6*sm(.86,1.0,ob))*C.kd+(rough>0?rough*2.4:0):0;
+ const ab=C.sb*C.brk*p.mu*.985*G*Math.sqrt(1-(.50*load)**2)+(C.hb||0)*.34*G;
+ const scrub=V>3?.28*load*load*sm(12,30,V)+((thr>.25?.12+.28*sm(18,34,V):1.5)*sm(.10,.30,ob)+2.6*sm(.86,1.0,ob))*C.kd+(rough>0?rough*2.4:0)+(C.sd||0):0;
  return roll(C,dt,I,{V,hv,back,ob,thr,aF:(C.fd-drag-eb)/m,aB:ab+scrub,ag:gx*Math.cos(hv)+gz*Math.sin(hv),lowK,sp:.26*C.kd*thr*sm(.12,.30,ob)});}
 /** move the car on and turn its wheels; the forces go back to the springs */
 export function roll(C,dt,I,q){const p=C.sp,m=p.m,W=C.w,awd=p.drive==='AWD';let V=q.V,hv=q.hv;

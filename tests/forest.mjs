@@ -37,7 +37,7 @@ for(let L=0;L<RIVALS.length;L++){const t=make(),race=new Race(track,line,{car:'t
 {const t=make();let x=null,m=0;for(let i=0;i<20*400;i++){t.step(.05,{st:'title',t:0,s:74,v:0});if(x!==null&&(t.a.x<690||x<690))m=Math.max(m,Math.abs(t.a.x-x));x=t.a.x}assert(m<.6,'the title train jumps '+m)}
 
 // ---- nobody drives into a parked row ----
-for(const id in TRACKS){const k=TRACKS[id];if(!k.park)continue;const t=trackFromPack(await img(k.dir+'world.png')).fence(k.park);for(const[r,a,b]of k.park)for(let s=a+1;s<b-1;s+=3)assert(t.lim(s,!!r)-t.at(r?t.hr:t.hl,s)<=3.96,id+' '+s)}
+for(const id in TRACKS){const k=TRACKS[id];if(!k.park)continue;const t=trackFromPack(await img(k.dir+'world.png')).dress(k);for(const[r,a,b]of k.park)for(let s=a+1;s<b-1;s+=3)assert(t.lim(s,!!r)-t.at(r?t.hr:t.hl,s)<=3.96,id+' '+s)}
 
 // ---- far plants, bends on the map, hours, sounds ----
 const v=(await img(K.dir+'veg.png')).h;for(const k in v.lod){const a=v.kinds[k].i[2],b=v.kinds[v.lod[k]].i[2];assert(b<a*.55,v.kinds[k].n+' has no cheaper copy');assert(v.kinds[v.lod[k]].cell===null)}

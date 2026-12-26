@@ -68,6 +68,12 @@ vec4 belt(vec3 r,float d){float c=cameraPosition.y,y1=c+r.y*d,mid=(uLay.x+uLay.y
  float lw=smoothstep(uLay.x+6.,uLay.x-14.,c),L=clamp(mix(34.,(mid-c)/max(r.y,.015),lw),0.,min(d,3200.));float n=textureLod(uSeaT,(cameraPosition.xz+r.xz*L+uTime*vec2(2.1,.9))/mix(520.,1100.,lw),log2(max(L*.0011,1.))).r;if(lw>.02&&L>150.){/* seen from below: torn edges, grey bellies */vec2 q=(cameraPosition.xz+r.xz*L+uTime*vec2(3.1,1.7))/310.;n=n*.72+textureLod(uSeaT,q,log2(max(L*.0034,1.))).r*.28;/* at the horizon the ceiling is too far away to have a shape */n=mix(n,.5,smoothstep(900.,2600.,L)*lw);}tau*=mix(mix(.55,1.45,n),2.2*smoothstep(.34,.86,n),lw);
  float u=sat((uLay.y-c)/(uLay.y-uLay.x)),k=max(dot(r,uSunDir),0.);vec3 a=uLayC.rgb*(mix(1.10,.84,u)+.26*r.y+(n-.5)*mix(.16,.42,lw))+uSeaS*(pow(k,4.)*.13+pow(k,24.)*.30)*(1.-.62*u);
  return vec4(max(a,vec3(0.)),1.-exp(-tau*uLay.w));}
+// a cloud has just emptied its hail over one bend: how much of it lies here. uHail: middle (x, z), how far it reaches, how thick
+uniform vec4 uHail;
+float hailed(vec2 p){return uHail.w>0.?uHail.w*smoothstep(uHail.z,uHail.z*.62,distance(p,uHail.xy)):0.;}
+// dust left hanging over the road by the car in front: as high as a house, so the sky shows through sooner than the next bend. uVeil: its colour, how thick
+uniform vec4 uVeil;
+vec3 dusty(vec3 c,vec3 r,float d){return mix(c,uVeil.rgb,1.-exp(-uVeil.w*min(d,6./max(abs(r.y),.03))));}
 vec3 fogC(vec3 c,vec3 P){vec3 v=P-cameraPosition;float d=length(v);vec3 r=v/d;if(uSea.z>0.&&P.y<uSea.x+uSea.y&&uLayC.w<1.){vec4 w=sea(r,d,P.y);c=mix(c,w.rgb,w.a*(1.-uLayC.w));}
  float y0=cameraPosition.y-uFog.z,dy=v.y;float k=dy/uFog.y;float f=abs(k)>.001?(1.-exp(-k))/k:1.;float t=uFog.x*exp(-max(y0,-60.)/uFog.y)*f*d;t+=d*(uFog.w+.0014*uRain);
  // Aerial perspective rises gradually beyond the next corner.
@@ -86,7 +92,7 @@ vec3 fogC(vec3 c,vec3 P){vec3 v=P-cameraPosition;float d=length(v);vec3 r=v/d;if
  float ray=pow(s,14.)*(1.-uNight)*smoothstep(8.,56.,d)*(1.-smoothstep(70.,240.,d));
  if(ray>.001)a+=uFogS*ray*.36*smoothstep(.37,.74,texture(uDap,r.xy*2.7+uTime*.002).r);
  c=mix(c,vec3(dot(c,vec3(.21,.72,.07))),.17*layers);
- c=mix(c,a,t);if(uLayC.w>0.){vec4 b=belt(r,d);c=mix(c,b.rgb,b.a*uLayC.w);}return c;}
+ c=mix(c,a,t);if(uLayC.w>0.){vec4 b=belt(r,d);c=mix(c,b.rgb,b.a*uLayC.w);}if(uVeil.w>0.)c=dusty(c,r,d);return c;}
 void fin(vec3 c,vec3 P){
  // Moving cloud cover on the whole valley, including the road shoulders.
  float shade=sin(dot(P.xz,vec2(.017,.011))+.17*uTime)+.42*sin(P.z*.035-.12*uTime);
