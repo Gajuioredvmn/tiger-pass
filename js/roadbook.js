@@ -14,7 +14,7 @@ export function seal(q,n){const c=SIGN[q||0],t=(col,s,y)=>`<text x="0" y="${y}" 
  return`<svg class="sl q3" viewBox="-20 -20 40 40"><path d="${Array.from({length:32},(_,i)=>{const a=i/32*6.2832,r=i%2?15.6:19.8;return(i?'L':'M')+(Math.cos(a)*r).toFixed(1)+' '+(Math.sin(a)*r).toFixed(1);}).join('')}Z" fill="#ffc61a"/><circle r="13.6" fill="#14161c"/><circle r="13.6" fill="none" stroke="#fff3c4" stroke-width="1"/>${t('#ffd54a',18,6.6)}</svg>`;}
 
 /** 每種路面在路書上畫什麼顏色 */
-const INK={ring:'#b9b3a3',red:'#b8402c',gravel:'#a3927a',steel:'#7f8d99',ford:'#4f9dbe',slab:'#8f9298',rail:'#7d5636',moss:'#67862f',heave:'#8b8171',mud:'#8d7a58',dust:'#d8d3c6',hail:'#edf2f7',seep:'#74aec9',ice:'#a9cfe0',bars:'#ffffff',leaves:'#c8702a',sand:'#dcba74',oil:'#4a3a63',bleed:'#0e0f12',wave:'#4597ba',fruit:'#f07a1c'};
+const INK={ring:'#b9b3a3',red:'#b8402c',gravel:'#a3927a',steel:'#7f8d99',ford:'#4f9dbe',slab:'#a9a79e',worn:'#4d5560',rail:'#7d5636',moss:'#67862f',heave:'#8b8171',mud:'#8d7a58',dust:'#d8d3c6',hail:'#edf2f7',seep:'#74aec9',ice:'#a9cfe0',bars:'#ffffff',leaves:'#c8702a',sand:'#dcba74',oil:'#4a3a63',bleed:'#0e0f12',wave:'#4597ba',fruit:'#f07a1c'};
 const WIDE=8.2;// the road is drawn wider than it is, so that one can see which half of it is bad
 /** a bend as a driver draws it in his notes: you come in from below */
 export function sketch(cv,id,i,o={}){const M=MAPS[id],g=GATES[id][i],raw=M&&M.g&&M.g[i];if(!raw)return;const w=cv.clientWidth||o.w||200,h=cv.clientHeight||o.h||120,k0=Math.min(2.5,devicePixelRatio||1);cv.width=Math.round(w*k0);cv.height=Math.round(h*k0);const x=cv.getContext('2d');x.setTransform(k0,0,0,k0,0,0);x.clearRect(0,0,w,h);

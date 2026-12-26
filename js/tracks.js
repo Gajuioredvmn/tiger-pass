@@ -3,7 +3,7 @@ import {GATES,ground} from './gates.js';
 const HT={fA:[.36,.46,.62],fB:[.26,.38,.60]};
 export const TRACKS={
  tiger:{id:'tiger',n:'虎口山道',sh:['c','209'],ac:'#4fd07f',tag:'茶山老路，雲海就在腳邊',turns:5,route:'虎口山道下坡',km:4.3,drop:282,say:'茶山老路。五個髮夾彎、一座拱橋、一條隧道，跑到老街收尾。',
-  dir:'data/',signs:'tex/signs.webp',files:['data/outpost.bin','data/tea.png'],tun:[1690,1996],fxL:4500,lmH:1024,pace:[131.8,126.4,121.6,118.9,118.4,117.7],sec:[1000,1800,2700,3480],tod:{},climax:3930,rise:2700},
+  dir:'data/',signs:'tex/signs.webp',files:['data/outpost.bin','data/tea.png'],tun:[1690,1996],fxL:4500,lmH:1024,pace:[132.8,126.9,122,119.7,119,118.3],sec:[1000,1800,2700,3480],tod:{},climax:3930,rise:2700},
  beiyi:{id:'beiyi',n:'北宜公路',sh:['p','9'],ac:'#8fa0ff',tag:'九彎十八拐，一路甩到海邊',turns:10,route:'北宜公路 九彎十八拐',km:5.3,drop:352,say:'台九線宜蘭段。照真實路形做的十個大迴轉彎，每個前面都有一個反向小彎，一路甩到蘭陽平原。',
   dir:'data/by/',signs:'data/by/signs.webp',files:[],tun:null,fxL:5584,lmH:1248,pace:[162.6,152.5,143.5,142.6,139.9,137.9],sec:[1180,2320,3560,4720],climax:4990,rise:3600,plain:true,sf:620,tree:.86,
   title:{s:4480,az:3.29,sw:.10,R:9.4,h:1.9,ay:.30,tx:2.0,fov:36},
@@ -94,7 +94,7 @@ export const TRACKS={
    night:{az:204,el:38,air:.5,sunI:.34,fog:[.00005,200,180,.000010],fA:[.026,.030,.046],fB:[.010,.015,.032],sea:[312,16,.97,.012],lay:[262,328,9,.0125],layC:[.030,.036,.052],exp:2.3},
    fog:{base:'day',az:104,el:50,air:1,haze:20,sunI:9.0,skyK:.93,exp:1.0,fog:[.00006,300,180,.00002],fA:[.50,.56,.62],fB:[.44,.52,.60],fS:[.20,.18,.14],sea:[3000,60,0,.01],lay:[-400,1400,30,.0165],layC:[.60,.65,.69],shaft:0}}},
  beiheng:{id:'beiheng',n:'北橫公路',sh:['p','7'],ac:'#ff6a3d',tag:'紅葉、大橋、瀑布，路面一直變',turns:19,route:'台7線 北橫公路',km:4.2,drop:246,say:'從上巴陵的果園出發，四個止滑圈水泥髮夾彎，全油門衝過巴陵大橋。後面是鑿在山壁裡的彎、崩塌的碎石便道、鋼便橋、瀑布底下的過水路面，最後在紅葉裡一路衝到羅浮。',
-  dir:'data/bh/',park:[[0,0,122],[1,1670,1700],[1,3378,3404],[1,4148,4382]],signs:'data/bh/signs.webp',files:[],tun:null,fxL:4408,lmH:1024,pace:[130.8,122.8,115.6,115.1,112.9,111.2],sec:[1120,1700,2480,3010],climax:4060,rise:2860,land:'bh',gorge:true,leaf:true,moss:.35,tree:.84,litter:[[.44,.045,.016],[.56,.17,.022],[.50,.30,.040],[.34,.030,.014],[.13,.17,.034]],sf:1100,rf:1100,amb:'wood',
+  dir:'data/bh/',park:[[0,0,122],[1,1670,1700],[1,3378,3404],[1,4148,4382]],signs:'data/bh/signs.webp',files:[],tun:null,fxL:4408,lmH:1024,pace:[130.8,122.9,115.7,115.2,112.9,111.3],sec:[1120,1700,2480,3010],climax:4060,rise:2860,land:'bh',gorge:true,leaf:true,moss:.35,tree:.84,litter:[[.44,.045,.016],[.56,.17,.022],[.50,.30,.040],[.34,.030,.014],[.13,.17,.034]],sf:1100,rf:1100,amb:'wood',
   title:{s:86,az:.66,sw:.08,R:9.2,h:1.35,ay:.95,tx:2.0,fov:44},
   tips:{easy:[],normal:[],expert:[]},keytips:{easy:[],normal:[],expert:[]},
   todn:{day:['白天','紅葉和碧綠的溪水'],dusk:['黃昏','太陽就在峽谷的出口'],night:['夜晚','只聽得到水聲']},

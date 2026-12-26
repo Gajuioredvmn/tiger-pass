@@ -108,7 +108,7 @@
 | `js/cam.js`、`panels.js`、`manga.js`、`replay.js` | 運鏡、漫畫小格、分鏡與重播 |
 | `js/tracks.js` | 每一條賽道的設定：長度、時段、光線、提示文字 |
 | `js/gates.js` | **關卡彎**：每個彎的位置、路面、窄掉的地方、側風、過法和攻克秒數，一個彎一行，改這裡就好。`node tests/gates.mjs` 會讓一個手很穩的人真的去跑一遍，看過不過得去 |
-| `js/surface.js`、`js/paving.js`、`js/kick.js`、`js/earth.js` | 二十二種路面：抓地與顛簸的表、長什麼樣子、輪胎帶起什麼灰和碎屑、壓過去的聲音。海浪和側風也在 `surface.js` |
+| `js/surface.js`、`js/paving.js`、`js/kick.js`、`js/earth.js` | 二十三種路面：抓地與顛簸的表、長什麼樣子、輪胎帶起什麼灰和碎屑、壓過去的聲音。海浪和側風也在 `surface.js` |
 | `js/gatefx.js` | 會動的東西：打上路面的浪、風口的雲和風向袋、沿著山壁流下來的水、還在掉的石頭、落葉、跟車時的灰 |
 | `js/roadbook.js` | 路書、印章、比賽時左邊的小牌子 |
 | `js/plain.js`、`js/land.js`、`js/sea.js`、`js/pond.js` | 蘭陽平原、草坡與惡地、太平洋、月池 |

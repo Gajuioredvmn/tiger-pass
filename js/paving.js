@@ -100,9 +100,13 @@ const COVERS={
     col=mix(col,skn,m);tot=max(tot,m);}
    float av=k*.075*(1.-nr);a*=1.-sh_*(1.-tot)*nr;a=mix(a,col,tot*nr);a=mix(a,vec3(.42,.12,.014),av);ro=mix(ro,.33,wet_*nr*.85);ro=mix(ro,.42,tot*nr*.6);grain=mix(grain,.4,tot);paint*=1.-tot*.9*nr;}`,
 };
+COVERS[22]=`{// the line that every wheel has taken for a hundred years: the same stones, their faces ground glassy and black with rubber, corners gone, joints packed
+   float k1=smoothstep(.14,.52,k+(n1-.5)*.22+(n3-.5)*.10),st=vns(vec2(d*11.,s*.45)),st2=vns(vec2(d*27.+4.,s*1.1));vec3 b=mix(vec3(dot(a,vec3(.33))),a,.60)*vec3(.30,.312,.335)*(.80+.40*n2)*(.82+.36*st);
+   float gz=1.-abs(dot(normalize(cameraPosition-vW),normalize(vN)));gz*=gz*gz;b+=vec3(.27,.285,.31)*gz*gz*(.45+.75*st)*(.75+.5*n2);// seen from low down it shines, from above it is black
+   a=mix(a,b,k1*.94);ro=mix(ro,.25+.09*n3+.08*st2,k1);grain=mix(grain,.06,k1);tilt*=1.-.72*k1;relie*=1.-.62*k1;}`;
 COVERS[14]=COVERS[13];
 /** cover of one piece at this pixel: metres inside its edge, softened by noise */
-const NOISE={3:[1.5,.5,.55],8:[1.1,.5,.65],10:[1.2,.4,.60],11:[1.6,.4,1.5],12:[.55,.25,.42],13:[1.3,.35,.75],14:[1.3,.35,.75],16:[.75,.35,.50],17:[1.1,.5,.65],18:[.8,.3,.42],20:[1.4,.4,1.2],21:[.8,.3,.70]};
+const NOISE={3:[1.5,.5,.55],8:[1.1,.5,.65],10:[1.2,.4,.60],11:[1.6,.4,1.5],12:[.55,.25,.42],13:[1.3,.35,.75],14:[1.3,.35,.75],16:[.75,.35,.50],17:[1.1,.5,.65],18:[.8,.3,.42],20:[1.4,.4,1.2],21:[.8,.3,.70],22:[.5,.22,.42]};
 export const LEAFS={bh:['mix(mix(vec3(.62,.070,.022),vec3(.78,.235,.030),smoothstep(.30,.62,h1)),vec3(.86,.50,.060),smoothstep(.66,.90,h2*.6+dr_*.4))','.62'],def:['mix(vec3(.72,.50,.24),vec3(.86,.68,.30),h1)','.30']};
 export const PALES={mn:'vec3(.440,.418,.362)',sh:'vec3(.560,.553,.530)',def:'vec3(.56,.54,.49)'};
 /** opt.land: which landscape, for the colours; opt.scree: place of the picture of crushed stone in the stack */

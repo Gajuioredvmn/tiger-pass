@@ -16,7 +16,7 @@ export const SURFACE={
  gravel:{k:3, n:'碎石',       g:.62, w:1.02,b:.58, loose:1,  drag:.9, deep:0,  buzz:.62,soak:0},
  steel: {k:4, n:'鋼便橋',     g:.84, w:.78, b:.82, loose:.25,drag:0,  deep:0,  buzz:.45,soak:0,hard:1},
  ford:  {k:5, n:'過水路面',   g:.74, w:1,   b:.70, loose:.30,drag:.5, deep:1,  buzz:.20,soak:1,hard:1},
- slab:  {k:6, n:'老石板',     g:.80, w:.80, b:.70, loose:.20,drag:0,  deep:0,  buzz:.36,soak:0,hard:1},
+ slab:  {k:6, n:'老石板',     g:.88, w:.80, b:.80, loose:.20,drag:0,  deep:0,  buzz:.36,soak:0,hard:1},
  rail:  {k:7, n:'平交道',     g:.66, w:.74, b:.60, loose:.25,drag:0,  deep:0,  buzz:.50,soak:0,hard:1},
  moss:  {k:8, n:'青苔',       g:.48, w:.84, b:.38, loose:.15,drag:0,  deep:0,  buzz:0,  soak:0,skin:1},
  heave: {k:9, n:'龜裂起伏',   g:.90, w:1,   b:.88, loose:.20,drag:0,  deep:0,  buzz:.46,soak:0,lift:1},
@@ -32,6 +32,7 @@ export const SURFACE={
  bleed: {k:19,n:'泛油路面',   g:.78, w:.70, b:.70, loose:.10,drag:0,  deep:0,  buzz:0,  soak:0,hard:1,skin:1},
  wave:  {k:20,n:'浪打得到的路',g:1,  w:1,   b:1,   loose:0,  drag:0,  deep:0,  buzz:0,  soak:0,skin:1,tide:1},
  fruit: {k:21,n:'踩爛的甜柿', g:.56, w:.90, b:.46, loose:.25,drag:.2, deep:0,  buzz:.14,soak:0,skin:1},
+ worn:  {k:22,n:'磨亮的石板', g:.54, w:.78, b:.42, loose:.10,drag:0,  deep:0,  buzz:.05,soak:0,skin:1},
 }
 export const KINDS=Object.keys(SURFACE).sort((a,b)=>SURFACE[a].k-SURFACE[b].k)
 /** wet tyres hold this much less, and take this long to dry (s) */
