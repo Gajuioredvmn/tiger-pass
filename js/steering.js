@@ -16,11 +16,11 @@ function advance(p,goal,slip,canFeed,h){
   (p.angle-goal)*sign>.028&&sign*p.speed<.65;
  if(unloading){
   p.open=Math.max(.45,p.memory);
-  p.hold=.069;
+  p.hold=.032;
  }else p.hold=Math.max(0,p.hold-h);
  const loose=canFeed&&p.hold>0?p.open:0;
  const old=p.glide;
- p.glide=mix(old,loose,1-Math.exp(-h*(loose>old?39:24)));
+ p.glide=mix(old,loose,1-Math.exp(-h*(loose>old?36:18)));
  // A light guide at the rim even with the pads open. As column speed
  // falls the opposite palm takes the load and the fingers wrap again.
  const omega=54-22*p.glide,delta=p.angle-goal,k=p.speed+omega*delta;
@@ -28,7 +28,8 @@ function advance(p,goal,slip,canFeed,h){
  const angle=goal+(delta+k*h)*decay;
  p.speed=clamp((p.speed-omega*k*h)*decay,-17,17);
  p.angle+=clamp(angle-p.angle,-17*h,17*h);
- if(unloading)p.guide=sign;
+ // Do not swap guiding hands halfway through an S bend.
+ if(unloading&&(!p.guide||old<.16))p.guide=sign;
  const caught=Math.max(0,old-p.glide);
  p.grab=Math.min(1,p.grab*Math.exp(-h*12)+caught*1.94);
  p.sweep=mix(p.sweep,p.glide,1-Math.exp(-h*29));
@@ -44,7 +45,7 @@ export function wheelMotion(cab,o,dt,canFeed){
  if(!cab.column||cab.cutHands||dt===0){
   const pose={angle:cab.st,speed:0,glide:0,sweep:0,hold:0,memory:0,guide:0,grab:0,open:0};
   cab.column={pose,before:{...pose},acc:0,goal:target};
-  cab.spreadGrip=0;
+  cab.spreadGrip=0;cab.feedAge=0;cab.travelSpeed=0;cab.feeding=false;cab.rebase=null;
  }
  const state=cab.column,{pose,before}=state;
  const span=Math.min(dt,.1);
@@ -80,9 +81,16 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
  if(Math.abs(cab.phase)===2&&cab.glide>.14&&cab.phase*cab.guide>0){
   cab.travel-=cab.guide*Math.PI;
   cab.phase=cab.target=0;
+  cab.rebase={angle:cab.guide*Math.max(.1,Math.abs(s)),travel:cab.travel};
   cab.spreadGrip=1;
+  cab.feedAge=0;
+  cab.travelSpeed=0;
  }
  const feeding=cab.glide>.13||cab.spreadGrip>.26;
+ // Once the column starts sliding, follow a fraction of the remaining
+ // rotation, never the old closed-hand angle one half-turn away.
+ if(feeding&&Math.abs(cab.phase)<=1)cab.feeding=true;
+ if(blocked)cab.feeding=false;
  cab.target=blocked?0:feeding?Math.abs(cab.phase)>1?Math.sign(cab.phase)*2:0:
   forward*(demand>second?2:demand>first?1:0);
  const tempo=shifting?4.8:cab.phase*s<0?4.59:clamp((4.03+counter*.71)*(actor?.tempo||1),4.03,4.75);
@@ -92,20 +100,38 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
  for(let t=Math.min(.1,dt);t>1e-9;t-=tick){
   const h=Math.min(t,tick);
   const release=cab.target===0&&!blocked?cab.glide:0;
-  const speed=(tempo+2.04*Math.cos(Math.PI*cab.phase)**4)*(1-.35*release);
+  const speed=(tempo+2.04*Math.cos(Math.PI*cab.phase)**4)*(1-.50*release);
   cab.phase+=clamp(stop-cab.phase,-h*speed,h*speed);
   const stage=Math.abs(cab.phase),dir=Math.sign(cab.phase)||forward||1;
   const min=1.14*smooth(0,.78,stage)+.48*smooth(1,2,stage);
   const max=1.36+1.10*smooth(0,1,stage)+1.62*smooth(1,2,stage);
   const wanted=dir*clamp(dir*s,min,max);
-  const free=stage===0?Math.max(cab.glide,cab.sweep,cab.spreadGrip):0;
-  // Friction in the open palms lets the wheel travel faster than the
-  // hands. Approach the new grip continuously, including through zero.
-  const error=wanted-cab.travel;
-  const travel=mix(error,error*(1-Math.exp(-h*9)),smooth(0,.48,free));
-  const rate=11-6*free;
-  cab.travel+=clamp(travel,-rate*h,rate*h);
-  cab.spreadGrip*=Math.exp(-h*9);
+  if(cab.feeding&&stage<=1){
+   // The wrist coasts towards the catch rather than locking to the
+   // wheel in a single frame. Integrate the damped solution exactly.
+   // During a half-turn rebase, stay near the new material point until
+   // the wheel winds back under the palms.
+   const free=Math.max(cab.glide,cab.sweep);
+   const base=cab.rebase;
+   const coast=base?base.travel*clamp(s/base.angle,0,1):wanted;
+   const target=base?mix(wanted,coast,Math.max(cab.spreadGrip,free)):wanted;
+   const omega=32-17*free;
+   const delta=cab.travel-target, k=cab.travelSpeed+omega*delta;
+   const decay=Math.exp(-omega*h);
+   const displacement=target+(delta+k*h)*decay-cab.travel;
+   const speed=(cab.travelSpeed-k*omega*h)*decay;
+   const cap=10-5*free;
+   cab.travel+=clamp(displacement,-cap*h,cap*h);
+   cab.travelSpeed=clamp(speed,-cap,cap);
+   if(!feeding&&Math.abs(cab.travel-wanted)<.004&&Math.abs(speed)<.13)cab.feeding=false;
+  }else{
+   cab.feeding=false;cab.rebase=null;
+   cab.travel+=clamp(wanted-cab.travel,-11*h,11*h);
+  }
+  if(cab.spreadGrip){
+   cab.feedAge+=h;
+   cab.spreadGrip=1-smooth(0,.40,cab.feedAge);
+  }
  }
  if(Math.abs(cab.phase)<1e-6)cab.phase=0;
 }

@@ -428,7 +428,8 @@ export class Panels{
  tiles(g){if(g.state==='replay'||g.state==='finish')this.replayFrame(g);
   let best=null,bs=-1;for(const p of this.seq){if(p.frame||p.t<0||p.kind==='dial')continue;
    if(p.entry&&p.t>p.end){p.hidden=true;continue;}const hand=g.state==='race'&&g.cam.mode==='cockpit'&&FT[p.fn]?.set==='hand';
-   p.hidden=hand&&this.v.cabin.reach<.93;
+   p.hidden=hand&&this.v.cabin.reach<.93||
+    p.kind==='eyes'&&!p.duel&&!!this.v.reflection?.active;
    if(p.hidden)continue;
    if(hand&&p.caption&&(p.fn==='yank'||g.lev[0].move?.time>=.162)){
     this.punch(p,p.caption,1);p.caption=null;p.hit=p.t;
@@ -478,6 +479,13 @@ export class Panels{
      const dir=p.duel||(p.row===1?-1:1);
      it.zoom=1.02+.15*punch+.12*cl(p.t,0,1);
      it.pan=[dir*(p.duel?.16:.045)*punch,-.032*punch];
+     // Chen's off-duty portrait includes a woven brim in the top 30%.
+     // Frame the eyes below it while driving. Keep the original UVs for
+     // the blink curves and leave the garage artwork untouched.
+     if(p.row&&this.eyeR&&this.eyeId==='okami'){
+       it.zoom=1.49+.09*punch+.04*cl(p.t,0,1);
+       it.pan=[dir*(p.duel?.14:.022)*punch,-.15+.012*punch];
+     }
      it.accent=dir;
      if(p.duel){
        const slide=(1-eo(p.t/.21))*dir;

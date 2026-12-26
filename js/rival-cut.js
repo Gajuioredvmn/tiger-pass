@@ -1,16 +1,17 @@
+import {handProfile} from './hand-style.js'
 import {RIVALS} from './story.js'
 
 // Actor identity follows the AI slot, not the player's choice of car.
 const cast={
- tsubame:{style:1,height:.17,tempo:.95,grip:-.08,skin:[1,.96,.94],cloth:[.016,.045,.115],accent:'#35b1e0'},
- shihu:{style:2,height:.34,tempo:1.12,grip:.17,skin:[1.12,1.21,1.18],cloth:[.30,.018,.022],accent:'#fc5041'},
- kitsune:{style:3,height:.23,tempo:1.21,grip:.06,skin:[1.16,1.36,1.43],cloth:[.014,.013,.022],accent:'#ad96ff'},
- mikado:{style:4,height:.29,tempo:1.03,grip:0,skin:[1,.99,.98],cloth:[.097,.112,.13],accent:'#56c8bd'},
- rusa:{style:5,height:.2,tempo:.92,grip:.08,skin:[.68,.62,.56],cloth:[.044,.086,.045],accent:'#b8ce59'},
- okami:{style:6,height:.14,tempo:1.09,grip:.02,skin:[.82,.78,.72],cloth:[.09,.055,.026],accent:'#ffb73d'}
+ tsubame:{height:.17,tempo:.95,grip:-.08,accent:'#35b1e0'},
+ shihu:{height:.34,tempo:1.12,grip:.17,accent:'#fc5041'},
+ kitsune:{height:.23,tempo:1.21,grip:.06,accent:'#ad96ff'},
+ mikado:{height:.29,tempo:1.03,grip:0,accent:'#56c8bd'},
+ rusa:{height:.2,tempo:.92,grip:.08,accent:'#b8ce59'},
+ okami:{height:.14,tempo:1.09,grip:.02,accent:'#ffb73d'}
 }
 for(const {car,n} of RIVALS){
- if(cast[car])Object.assign(cast[car],{id:car,name:n})
+ if(cast[car])Object.assign(cast[car],handProfile(car),{id:car,name:n})
 }
 export function actor(g){
  return g.pal||g.race?.net?null:cast[g.rv]||null
@@ -27,6 +28,8 @@ const sat=x=>Math.max(0,Math.min(1,x))
 // Replay cues depend only on recorded time and position, so seeking and
 // switching camera angles cannot randomly restart a gesture.
 export function cue(g){
+ const inside=g.state==='replay'?g.rin:g.state==='grid'&&g.cam?.mode==='cockpit'
+ if(inside&&g.v.reflection?.active)return
  if(g.state==='race')return
  const replay=g.state==='replay',pn=g.v.panels
  // Keep the driver's gesture clear of inset art, including mirror matches.

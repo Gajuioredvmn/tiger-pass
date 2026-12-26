@@ -304,3 +304,24 @@ assert.equal(captures.length,mark+1)
 panels.step(.51,g)
 assert.equal(panels.seq.length,0)
 console.log('Finish exposure frozen and released')
+
+// The rival's field hat stays in the garage portrait. The upper part of
+// each 384-pixel expression row must stay out of the in-car close-up.
+{
+ let item
+ const cut=Object.assign(Object.create(Panels.prototype),{
+  v:{r:{setRenderTarget(){}}},M:{draw([it]){item=it}},
+  eyeId:'okami',eyeR:{},fx:[],sq:Array.from({length:8},()=>({}))
+ })
+ for(const row of [1,2])for(const duel of [-1,0])for(let f=0;f<=90;f++){
+  cut.seq=[{kind:'eyes',shot:1,wide:1,row,duel,t:f/60,end:1.5,poly:[0,0,1,0,1,1,0,1]}]
+  cut.draw(g,856,406)
+  const centre=.5-item.pan[1],half=.5/item.zoom
+  assert.ok((centre-half)*384>116&&centre+half<=1)
+  assert.ok(Math.abs(centre-item.lids[2])<half-.12)
+ }
+ cut.eyeR=null
+ cut.draw(g,856,406)
+ assert.ok(item.zoom<1.3)
+}
+console.log('Both Chen eye rows keep the brim out of the driving shot')

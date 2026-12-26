@@ -1,3 +1,6 @@
+import {handProfile} from './hand-style.js';
+import {handoff} from './routine.js';
+import {DRAW,cigaretteTilt,makeBreath,poseBreath} from './smoke.js';
 import {solveArm} from './posture.js';
 // Exterior driver, in car coordinates (+X forward, +Y up, -Z driver's left).
 // The fitting rig's seated shoulder, elbow and wrist are the joint pivots.
@@ -40,7 +43,11 @@ export function thumbTap(f){
  return .54*smoothstep(f,1.42,1.68)+.48*smoothstep(f,1.785,1.88)
    -.69*smoothstep(f,1.88,1.984)-.33*smoothstep(f,1.984,2.21);
 }
-const skin=0xac704e, cloth=0x48312a, seam=0x281f1d;
+// Chen takes his field hat off before getting in. The forearm and
+// close-up grip use the same albedo and plaid as his cockpit hands.
+const chen=handProfile('okami');
+const skin=new T.Color(.53,.224,.115).multiply(new T.Color(...chen.skin));
+const cloth=new T.Color(...chen.cloth),seam=0x37231d;
 const mat=(sh,wind,clock,tap=null)=>new T.RawShaderMaterial({
  glslVersion:T.GLSL3,side:T.DoubleSide,uniforms:{...sh,air:wind,seconds:clock,tap:tap||{value:0}},
  vertexShader:VCOM+`
@@ -48,6 +55,7 @@ const mat=(sh,wind,clock,tap=null)=>new T.RawShaderMaterial({
  in float flex;
  uniform float air,seconds,tap;
  out vec3 base,N;
+ out vec3 flannel;
  void main(){
   vec3 p=position,n=normal;
   ${tap?`
@@ -67,14 +75,24 @@ const mat=(sh,wind,clock,tap=null)=>new T.RawShaderMaterial({
   `}
   N=normalize(mat3(modelMatrix)*n);
   base=tint;
+  flannel=vec3(position.z+position.x,position.y,float(distance(tint,vec3(${chen.cloth.join(',')}))<.0001));
   place(world.xyz);
  }`,
  fragmentShader:FCOM+`
  in vec3 base,N;
+ in vec3 flannel;
  void main(){
   vec3 n=normalize(N);
   float sun=max(dot(n,uSunDir),0.);
-  vec3 col=base*(.34+.22*n.y+.44*sun)*(1.-.67*uNight);
+  vec3 dye=base;
+  if(flannel.z>.5){
+   vec2 b=abs(fract(flannel.xy*24.)-.5);
+   vec2 band=1.-smoothstep(vec2(.116),vec2(.16),b);
+   float detail=1.-smoothstep(.004,.019,length(fwidth(flannel.xy)));
+   dye=mix(base,base*(1.-.38*band.x-.32*band.y)+
+    vec3(.107,.073,.05)*(2.-smoothstep(.012,.049,abs(b.x-.237))-smoothstep(.012,.049,abs(b.y-.236))),detail);
+  }
+  vec3 col=dye*(.34+.22*n.y+.44*sun)*(1.-.67*uNight);
   col+=.026*pow(max(dot(normalize(cameraPosition-vW),n),0.),10.);
   if(base.r>.94&&base.g<.12)col+=vec3(1.3,.095,.008);
   oC=vec4(fogC(col,vW),-1./vZ);
@@ -163,16 +181,15 @@ function upper(oval,rod,rings){
   [.086,.070,.073],[.142,.063,.067],[.163,.066,.070],[.175,.061,.065],
   [.207,.064,.066],[.216,.059,.063],[.252,.06,.064],[.277,.055,.056]],cloth,flap);
  rod([0,.248,0],[0,.267,0],.062,.061,seam,flap);
- oval([0,.284,0],[.047,.047,.048],skin);
+ oval([0,.284,0],[.047,.047,.048],cloth);
 }
 function fore(oval,rod,rings){
- rings([[-.039,.01,.01],[-.024,.038,.039],[0,.046,.047],[.051,.049,.049],
-  [.091,.047,.046],[.142,.041,.040],[.189,.033,.036],[.23,.026,.032],
-  [.261,.023,.029],[.275,.021,.025],[.284,.009,.014]],skin);
- // The strap covers the transition between forearm and articulated wrist.
- rod([0,.236,0],[0,.262,0],.033,.032,0x251f1c);
- rod([0,.236,0],[0,.24,0],.034,.034,0xa99573);
- rod([0,.26,0],[0,.263,0],.033,.033,0xa99573);
+ const cuff=.28-chen.shape[3];
+ rings([[-.039,.01,.01],[-.024,.043,.044],[0,.052,.055],[.051,.053,.053],
+  [.091,.050,.049],[.142,.045,.044],[.189,.037,.04],
+  [cuff-.038,.035,.038],[cuff-.033,.039,.041],[cuff,.033,.035]],cloth);
+ rod([0,cuff-.006,0],[0,cuff,0],.034,.033,seam);
+ oval([0,cuff+.008,0],[.026,.034,.029],skin);
 }
 function fist(oval,rod){
  oval([0,.044,0],[.023,.055,.043],skin);
@@ -225,26 +242,34 @@ function create(cv,sh,grip){
  const stick=batch(group,material,cigarette);
  const filter=batch(group,material,(_,rod)=>rod([-.024,0,0],[0,0,0],.00425,.00425,0xc77d41));
  const ash=batch(group,material,(_,rod)=>rod([0,0,0],[.01,0,0],.004,.0037,0x948e88));
- return {group,wind,clock,torso,head,left,right,fingers,stick,filter,ash,tap,dust};
+ const breath=makeBreath(group,sh.uNight);
+ return {group,wind,clock,breath,torso,head,left,right,fingers,stick,filter,ash,tap,dust};
 }
 const wheel=V(.155,.877,-.36),axis=V(.9272,-.3746,0).normalize();
 const palmToWrist=V(-.133,-.040,.014);
 function pose(rig,car,rest,clock,air,dt,shift,steer){
  rig.clock.value=clock;
  rig.wind.value+=(air-rig.wind.value)*(1-Math.exp(-dt*6));
- const p=car.posture,dx=(p?.forward||0)+(p?.belt||0)+.023*(p?.pressure||0),dz=p?.right||0;
- const twist=p?.twist||0,drop=(p?.release||0)*.014-(p?.flinch||0)*.028-(p?.breath||0)-(p?.pressure||0)*.009;
+ const p=car.posture,dx=.093*(p?.pitch||0)+(p?.forward||0)+(p?.belt||0)+.023*(p?.pressure||0),dz=p?.right||0;
+ const twist=(p?.twist||0)+(p?.shoulderTurn||0),drop=.061*(p?.pitch||0)+(p?.release||0)*.014-(p?.flinch||0)*.028-(p?.breath||0)-(p?.pressure||0)*.009;
  rig.torso.rotation.y=-twist;
  rig.torso.position.set(dx*.81-.36*twist,-drop,dz*.82+.454*twist);
  rig.head.position.set(-.452+.034*rest+(p?.eyeForward||0),1.135-drop*.55,-.36-.036*rest+(p?.eyeRight||0));
  rig.head.rotation.set(.088*rest,-.53*car.steerA-(p?.anticipate||0)-.17*(p?.mirror||0),.018*Math.sin(clock*2.7));
+ // The exterior and cockpit views share one timeline.
+ // Use the actual lip on this head mesh, in local car coordinates.
+ const exchange=handoff('okami',car.activity,car.actTime);
+ const t=exchange?exchange.left*DRAW.held:car.roadGesture||0;
+ const atMouth=t>=DRAW.lips&&t<DRAW.taken&&(!exchange||exchange.right<.55);
+ const lips=V(.097,-.057,-.014).applyQuaternion(rig.head.quaternion).add(rig.head.position);
+ poseBreath(rig.breath,car.exhaleTime,lips,air);
  const extend=smoothstep(rest,.22,.66),lower=smoothstep(rest,.63,1);
  const f=car.flick||0;
  const flick=(smoothstep(f,1.59,1.79)-1.65*smoothstep(f,1.79,1.88)+.65*smoothstep(f,1.88,2.09))*lower;
  const wave=Math.sin(clock*3.24)*.006*lower+.021*flick;
  for(const s of [-1,1]){
   const arm=s<0?rig.left:rig.right;
-  const shoulder=V(-.454+dx+.054*(s>0?shift:0)-s*.195*Math.sin(twist),.989-drop,
+  const shoulder=V(-.454+dx+.054*(s>0?shift:0)-s*.195*Math.sin(twist),.989-drop-s*.195*Math.sin(p?.roll||0),
    -.36+s*.195*Math.cos(twist)+dz);
   const palm=V(0,.046,s*.174).applyAxisAngle(axis,clamp(steer,-1.55,1.55)).add(wheel);
   if(s>0)palm.lerp(V(.023,.617,-.02),shift);
@@ -254,12 +279,18 @@ function pose(rig,car,rest,clock,air,dt,shift,steer){
    wrist.lerp(V(-.088,1.099,-.579),smoothstep(rest,0,.28))
         .lerp(V(-.046,1.106,-.963),extend)
         .lerp(V(-.064,.865+wave,-.972),lower);
-   const show=rest>.19;
+   const show=rest>.19&&!atMouth;
    rig.filter.visible=rig.stick.visible=rig.fingers.visible=show;
    rig.ash.visible=rig.dust.visible=false;
    rig.tap.value=thumbTap(f)*lower;
    arm.fist.visible=!show;
-   if(show){
+   if(atMouth){
+    const {yaw,pitch}=cigaretteTilt(p);
+    const dir=V(1,-.08+pitch,-.31+yaw).normalize().applyQuaternion(rig.head.quaternion);
+    rig.filter.visible=rig.stick.visible=true;
+    rig.stick.position.copy(lips).addScaledVector(dir,.024);
+    rig.stick.quaternion.setFromUnitVectors(V(1,0,0),dir);
+   }else if(show){
     const d=V(.93-.52*lower+.16*flick,-.12-.79*lower,.06).normalize();
     const z=V(-.83,-.36,-.16);
     const y=z.clone().cross(d).normalize();
@@ -267,10 +298,12 @@ function pose(rig,car,rest,clock,air,dt,shift,steer){
     rig.fingers.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(d,y,z));
     rig.fingers.position.copy(wrist).sub(palmToWrist.clone().applyQuaternion(rig.fingers.quaternion));
     rig.stick.position.copy(rig.fingers.position);
+    rig.stick.quaternion.copy(rig.fingers.quaternion).multiply(new T.Quaternion().setFromAxisAngle(Y,1.09));
+   }
+   if(show||atMouth){
     const remaining=.068-(car.burn||0);
     rig.stick.scale.x=remaining/.068;
-    rig.stick.quaternion.copy(rig.fingers.quaternion).multiply(new T.Quaternion().setFromAxisAngle(Y,1.09));
-    // Keep the filter pinned between the fingers while the paper burns.
+    // Only the paper burns. The filter stays in contact.
     rig.filter.position.copy(rig.stick.position);
     rig.filter.quaternion.copy(rig.stick.quaternion);
     const fall=f-1.88,dropped=fall>=0&&fall<.29;

@@ -20,7 +20,7 @@ function bind(attrs){
 for(const [name,a] of Object.entries(attrs)){
  const loc=gl.getAttribLocation(p,name);if(loc<0)continue
  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
- gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a.array),gl.STATIC_DRAW)
+ gl.bufferData(gl.ARRAY_BUFFER,Float32Array.from(a.array,x=>a.normalized?x/(a.array instanceof Int8Array?127:255):x),gl.STATIC_DRAW)
  gl.enableVertexAttribArray(loc)
  gl.vertexAttribPointer(loc,a.itemSize,gl.FLOAT,false,0,0)
 }
@@ -51,6 +51,34 @@ function capture(h,count,data){
 
 let min=1,bad=0,total=0,thumbMin=1,worst,thumbBad=0,thumbTotal=0
 const ix=k.p.handL.geometry.index.array,local=new Float32Array(data.length),spread=attrs.aP3.array,sc=k.h.parts.hand.sc
+// The exposed wrist used to fold along an abrupt palm/arm boundary.
+// Compare rendered triangle edges with the same edges in the grip mesh.
+// In particular, check the little-finger side while crossing the rim.
+const rest=attrs.position
+const nearWrist=i=>rest.getZ(i)*sc>.033&&rest.getZ(i)*sc<.088
+const edges=[]
+for(let p=0;p<ix.length;p++){
+ const i=ix[p],j=ix[p%3===2?p-2:p+1]
+ if(i>=j||!nearWrist(i)||!nearWrist(j))continue
+ const len=Math.hypot(rest.getX(i)-rest.getX(j),rest.getY(i)-rest.getY(j),rest.getZ(i)-rest.getZ(j))*sc
+ if(len>.001)edges.push([3*i,3*j,len])
+}
+if(!edges.length)throw Error('missing wrist mesh')
+let wristStretch=0
+for(const habit of ['mikado','kun','shihu','rusa','okami']){
+ for(const steer of [-3.81,-1.2,-.8,0,.79,1.21,3.81]){
+  k.pose({habit,steer,dt:1/60,driveTime:8,resetHands:true,car:{spd:22,beta:0},a:0,b:0,ax:0,ay:0})
+  for(const h of [k.p.handL,k.p.handR]){
+   capture(h,count,data)
+   for(const [i,j,len] of edges){
+    const ratio=Math.hypot(data[i]-data[j],data[i+1]-data[j+1],data[i+2]-data[j+2])/len
+    if(!(ratio<2.1))throw Error('stretched wrist '+[habit,steer,i,j,ratio])
+    wristStretch=Math.max(wristStretch,ratio)
+   }
+  }
+ }
+}
+k.pose({dt:0,resetHands:true,car:{spd:22,beta:0},steer:0,a:0,b:0,ax:0,ay:0})
 const tr={k:[],at:(_,s)=>s>=23?.03:0}
 let rested=false,caught=false,crossed=false
 let tapped=0,peak=0,seat=Infinity
@@ -200,7 +228,7 @@ for(const [joint,z] of [[0,0],[1,.15],[2,.3]]){
  const offset=Math.hypot(...mean.map((v,j)=>v/vertices-arm[3*joint+j]))
  if(!(offset<.024))throw Error('sleeve missed joint '+joint+' by '+offset)
 }
-const report={rings,gaps,contacts,filterClearance,tapped,peak,seat,thumbTotal,thumbMin,thumbBad,worst,min,total,bad,rested,caught,crossed,phase:lockPhase,error:gl.getError()}
+const report={wristStretch,rings,gaps,contacts,filterClearance,tapped,peak,seat,thumbTotal,thumbMin,thumbBad,worst,min,total,bad,rested,caught,crossed,phase:lockPhase,error:gl.getError()}
 if(contacts!==194||tapped!==2||!(peak>seat+.008&&peak<.085)||!thumbTotal||thumbBad||bad||report.error||!rested||!caught||!crossed||lockPhase!==-2)throw Error(JSON.stringify(report))
 return report
 }

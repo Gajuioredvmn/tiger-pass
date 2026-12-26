@@ -32,7 +32,7 @@ export function seatMotion(car,clock,dt,shift=0,other){
  let p=car.posture;
  if(!p||p.reset!==car.resetId||clock<p.clock||clock-p.clock>.25){
   p=car.posture={reset:car.resetId,forward:0,right:0,reach:0,brace:0,
-   eyeForward:0,eyeRight:0,sloshX:0,sloshZ:0,
+   roll:0,pitch:0,shoulderTurn:0,eyeForward:0,eyeRight:0,sloshX:0,sloshZ:0,
    belt:0,beltV:0,shock:0,breath:0,flinch:0,mirror:0,roadKick:0,hips:0,twist:0,anticipate:0,pressure:0,release:0,load:0};
  }
  p.clock=clock;
@@ -72,6 +72,13 @@ export function seatMotion(car,clock,dt,shift=0,other){
  follow(p,'hips',limit(-ay*.0016,.015),8,step);
  follow(p,'right',limit(-ay*.0046,.048)+p.hips,13,step);
  follow(p,'twist',limit((car.r||0)*.074-ay*.006,.105),10,step);
+ // Belt and bolsters carry the trunk first. The shoulder line rolls
+ // a little later. Return through level with the velocity from entry.
+ const id=car.sp?.id;
+ const give=id==='kitsune'?1.13:id==='rusa'?.81:id==='okami'?.9:1;
+ follow(p,'roll',give*limit((p.right-p.hips)*1.62+.002*p.rightV,.081),15,step);
+ follow(p,'pitch',limit(1.46*p.forward+.019*p.forwardV+.84*p.belt,.106),18,step);
+ follow(p,'shoulderTurn',limit((car.steerA||0)*.34-.002*ay,.078),13,step);
  // A little head lead in a slide, using the road ahead, even when
  // the front wheels are already pointing the other way.
  const tr=car.tr;
@@ -95,8 +102,8 @@ export function seatMotion(car,clock,dt,shift=0,other){
  follow(p,'load',ramp(p.forward,.004,.061),19,step);
  follow(p,'brace',limit(p.shock*1.3+p.load*.98+Math.abs(ay)*.035+slip*.26,1),22,step);
  // The neck compensates for lateral load so the horizon remains stable.
- follow(p,'eyeForward',p.forward*.88+.013*p.reach-.009*p.release+.71*p.belt+.014*p.pressure-.008*p.flinch,24,step);
- follow(p,'eyeRight',p.right*(.72-.21*slip)+.009*p.reach,21,step);
+ follow(p,'eyeForward',p.forward*.77+.083*p.pitch+.013*p.reach-.009*p.release+.71*p.belt+.014*p.pressure-.008*p.flinch,24,step);
+ follow(p,'eyeRight',p.right*(.62-.21*slip)+.078*p.roll+.009*p.reach,21,step);
  // Free surface slope. Liquid rises opposite the acceleration.
  follow(p,'sloshX',limit(-ay/9.81,.39),14,step);
  follow(p,'sloshZ',limit(ax/9.81,.39),14,step);

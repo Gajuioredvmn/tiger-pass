@@ -411,3 +411,233 @@ console.log('Mouth alignment, distinct right grips and pre-corner returns passed
  assert.ok(cab.snacks.film.visible)
 }
 console.log('Cockpit lens, moving mouth anchor and unwrap through launch passed')
+
+// A steering reversal bends the burning end, not the point of contact.
+// Check both hands, a nearly spent cigarette, and the exterior head.
+for(const fps of [30,60,120]){
+ const c=car('okami'),cab=new Cabin({},pack,{}),dt=1/fps
+ const cv={id:'okami',body:new Group(),parts:{driver:{}},u:{uWindow:{value:0}}}
+ const eye=new PerspectiveCamera(48,2.22,.12,9000)
+ const point=(stick,x)=>new Vector3(x,0,0).applyMatrix4(stick.matrix)
+ const ends=[]
+ for(let j=0;j<fps*2;j++){
+  const t=j*dt,sign=t<1?1:-1
+  Object.assign(c,{ax:-12*sign,ay:12*sign,burn:.047,roadGesture:2.3})
+  const p=seatMotion(c,t,dt)
+  eye.position.set(p.eyeRight,p.breath,-p.eyeForward)
+  eye.rotation.set(-.12,.3*Math.sin(t*3),p.twist)
+  eye.updateMatrixWorld()
+  const o={car:c,habit:'okami',eye,posture:p,driveTime:t,dt,steer:sign,ax:c.ax,ay:c.ay,a:0,b:0}
+  cab.pose({...o,road:c.roadGesture,gesture:c.roadGesture})
+  const {stick}=cab.props
+  close(point(stick,-.024).distanceTo(cab.mouth.at),0)
+  const tip=point(stick,.021).project(eye)
+  assert.ok(tip.y>-1&&point(stick,-.024).project(eye).y< -1.05)
+  if(j===fps-1||j===2*fps-1)ends.push(tip)
+  if(j===fps-1){
+   for(const actTime of [1.12,1.66999,1.67001]){
+    cab.pose({...o,activity:'offer',actTime})
+    close(point(stick,-.024).distanceTo(cab.mouth.at),0)
+   }
+  }
+  roadsideDriver({cars:[cv],sh:{}},0,c,false,true,false,t,dt,0)
+  const {head,filter}=cv.driverRig
+  assert.ok(filter.visible)
+  const lip=new Vector3(.097,-.057,-.014).applyQuaternion(head.quaternion).add(head.position)
+  close(new Vector3(-.024,0,0).applyQuaternion(filter.quaternion).add(filter.position).distanceTo(lip),0)
+ }
+ assert.ok(ends[1].x-ends[0].x>.025&&ends[1].y>ends[0].y+.025,'tip must follow seat load')
+}
+console.log('30/60/120 Hz lip pivot through lean, braking and right hand pickup passed')
+
+// Cut the gesture short for a bend. The cloud must still finish its
+// descent, rise and fade in both live and scrubbed playback.
+{
+ const c=car('okami'),cab=new Cabin({},pack,{}),tape=new Recorder(5)
+ tape.clear()
+ roadHands(c,0,dt)
+ c.roadGesture=4.66
+ c.handRoutine.due=0
+ c.tr={k:[],at:()=>.042}
+ const heights=[]
+ const pose=(driver,air=0)=>{
+  cab.windowTravel=air
+  cab.pose({car:driver,habit:'okami',steer:0,dt:0,a:0,b:0,ax:0,ay:0})
+  return cab.props.breath
+ }
+ for(let j=0;j<240;j++){
+  roadHands(c,(j+1)*dt,dt)
+  tape.step(dt,[c,c])
+  const mesh=pose(c)
+  if(j===0)assert.equal(c.roadGesture,0)
+  if([4,35,97].includes(j)){
+   assert.ok(mesh.visible)
+   heights.push(mesh.geometry.attributes.cloud.getY(0))
+  }
+  if(j===207)assert.ok(!mesh.visible)
+ }
+ assert.ok(heights[0]-heights[1]>.075&&heights[2]-heights[1]>.1)
+ const pl=new Player(tape,[c,c])
+ const sample=(time,air=0)=>{
+  pl.seek(time)
+  const puff=pose(pl.c[0],air)
+  if(!puff.visible)return null
+  return Array.from(puff.geometry.attributes.cloud.array)
+ }
+ const closed=sample(1.48)
+ assert.ok(sample(1.48,1)[0]<closed[0]-.08)
+ assert.equal(sample(3.63),null)
+ assert.deepEqual(sample(1.48),closed)
+ assert.ok(!pose(car('okami')).visible)
+}
+console.log('Independent exhale through corner, window draft, replay seek and fade passed')
+
+// Viewing an opponent, then the player and a different prop, must not
+// leak either the previous wardrobe or the watch onto the wrong wrist.
+{
+ const cab=new Cabin({},pack,{})
+ const profiles=new Set()
+ for(const id of ['okami','rusa','kitsune','tsubame','mikado','shihu','okami']){
+  const driver=actor({rv:id}),c=car(id)
+  const pk=parsePack(await fetchBuf('data:image/png;base64,'+(await read('cab/'+id+'.png')).toString('base64')))
+  cab.dress({pk,h:pk.h,id})
+  const frame={car:c,dt,driveTime:3,a:0,b:0,ax:0,ay:0,steer:0,reach:0,habit:id,actExit:0}
+  for(const who of [driver,null]){
+   cab.pose({...frame,actor:who,resetHands:true})
+   assert.equal(cab.hands.handStyle.value,driver.style)
+   assert.deepEqual(cab.hands.handShape.value.toArray(),driver.shape)
+   assert.deepEqual(cab.hands.handTone.value.toArray(),driver.skin)
+   assert.deepEqual(cab.hands.armTone.value.toArray(),driver.cloth)
+   profiles.add(driver.shape.join())
+   const check=(mesh,side)=>{
+    const u=mesh.material.uniforms
+    assert.equal(u.handSide.value,side)
+    for(const [name,entry] of Object.entries(cab.hands))assert.equal(u[name],entry)
+   }
+   for(const part of ['hand','sl']){
+    check(cab.p[part+'L'],-1)
+    check(cab.p[part+'R'],1)
+   }
+   cab.pose({...frame,actor:who,activity:'drink',actTime:1.21})
+   assert.ok(cab.props.cup.visible)
+   check(cab.props.cup,-1)
+   if(id==='rusa'){
+    cab.pose({...frame,actor:who,road:-1.23})
+    check(cab.props.cup,1)
+   }
+   if(id==='okami'){
+    cab.pose({...frame,actor:who,gesture:1.6})
+    check(cab.props.lighter,1)
+    check(cab.props.smoker,-1)
+   }
+   if(id==='shihu'||id==='kitsune'){
+    cab.pose({...frame,actor:who,activity:id==='shihu'?'meal':'pop',actTime:.93})
+    assert.ok(cab.props.leaf.visible)
+    check(cab.props.leaf,id==='shihu'?1:-1)
+    assert.ok(driver.shape[0]<.92&&driver.shape[1]<-1)
+   }
+  }
+ }
+ assert.equal(profiles.size,6)
+}
+console.log('Six driver profiles match both sleeves, wheel, props and replay swaps')
+
+// Lighting on the grid uses a different grip from a draw while driving.
+// Check the entire filter cap between release and recapture, not only
+// the centre. Also exercise the low-angle replay shot.
+{
+ const c=car('okami'),cab=new Cabin({},pack,{})
+ const o={car:c,habit:'okami',driveTime:0,dt,steer:0,a:0,b:0,ax:0,ay:0,reach:0}
+ for(const fov of [42,48,64,74,80])for(const pitch of [-.43,-.12,.05]){
+  const eye=new PerspectiveCamera(fov,2.16,.12,9000)
+  eye.position.set(.012,.045,.14)
+  eye.rotation.set(pitch,pitch*.8,.03,'YXZ')
+  eye.updateMatrixWorld()
+  for(let j=58;j<=153;j++){
+   const gesture=j/60
+   cab.pose({...o,gesture,eye})
+   const {stick,flame}=cab.props
+   assert.ok(stick.visible)
+   close(new Vector3(-.024,0,0).applyMatrix4(stick.matrix).distanceTo(cab.mouth.at),0)
+   const cap=stick.geometry.attributes.position
+   let rim=0
+   for(let k=0;k<cap.count;k++)if(cap.getX(k)<-.02399){
+    const edge=new Vector3().fromBufferAttribute(cap,k).applyMatrix4(stick.matrix).project(eye)
+    assert.ok(edge.y< -1,'filter rim visible on grid')
+    rim++
+   }
+   assert.ok(rim>=20)
+   const tip=cab.tip.clone().project(eye)
+   assert.ok(tip.y> -1&&tip.y<-.27,'ember drifted out of view')
+   if(gesture>=1.54&&gesture<=1.77){
+    assert.ok(flame.visible)
+    const jet=new Vector3(0,.66,0).applyMatrix4(flame.matrix)
+    assert.ok(jet.distanceTo(cab.tip)<.003,'flame missed the paper')
+   }
+  }
+  const ends=gesture=>{
+   cab.pose({...o,gesture,eye})
+   assert.ok(cab.props.stick.visible)
+   return [-.024,.068].map(x=>new Vector3(x,0,0).applyMatrix4(cab.props.stick.matrix))
+  }
+  const out=ends(3.00999),incoming=ends(3.01001)
+  for(let i=0;i<2;i++)assert.ok(out[i].distanceTo(incoming[i])<.0001,'prop jumped on return to wheel')
+ }
+}
+console.log('Grid handoff, low replay angle, filter rim and flame passed')
+
+// The left watch must stay seated on the active arm during a cup swap.
+// Switching to another driver must also clear a lazily created watch.
+{
+ const cab=new Cabin({},pack,{})
+ assert.equal(cab.p.handL.geometry,cab.p.handR.geometry)
+ const hand=cab.p.handL.geometry
+ assert.equal(hand.index.count,pack.get(pack.h.parts.hand.i).length*4)
+ for(const a of Object.values(hand.attributes))assert.equal(a.count,hand.attributes.position.count)
+ const pk=parsePack(await fetchBuf('data:image/png;base64,'+(await read('cab/mikado.png')).toString('base64')))
+ cab.dress({pk,h:pk.h,id:'mikado'})
+ const inspected=new Set()
+ let cupFrames=0
+ for(const id of ['mikado','kitsune','kun','mikado','okami']){
+  const driver=car(id)
+  const check=(steer,actTime)=>{
+   cab.pose({car:driver,habit:id,dt,driveTime:8,steer,ax:0,ay:0,a:0,b:0,
+     activity:actTime?'drink':'',actTime,actExit:0,resetHands:true})
+   const w=cab.watch
+   assert.equal(w.visible,id==='mikado'||id==='kun')
+   if(!w.visible)return
+   const held=cab.props?.cup?.visible
+   if(held)cupFrames++
+   const sleeve=held?cab.props.cup:cab.p.slL
+   const arm=sleeve.material.uniforms.pickupArm.value.elements
+   const wrist=new Vector3().fromArray(arm),elbow=new Vector3().fromArray(arm,3)
+   const axis=elbow.sub(wrist).normalize()
+   const seat=wrist.clone().addScaledVector(axis,.036)
+   close(seat.distanceTo(new Vector3().setFromMatrixPosition(w.matrix)),0)
+   close(w.matrix.determinant(),1)
+   // Test against the back of the left hand even when only the clasp
+   // can be seen from the seat. A camera-facing dial would fail here.
+   const back=new Vector3().setFromMatrixColumn(cab.p.handL.matrix,0).projectOnPlane(axis).normalize()
+   const dial=new Vector3().setFromMatrixColumn(w.matrix,2)
+   close(back.dot(dial),1)
+   if(inspected.has(id))return
+   inspected.add(id)
+   const {position,finish}=w.geometry.attributes
+   let face=0,clasp=0
+   for(let i=0;i<position.count;i++){
+    const code=finish.getX(i)
+    if(code!==2&&code!==7)continue
+    const point=new Vector3().fromBufferAttribute(position,i).applyMatrix4(w.matrix)
+    const height=point.sub(seat).dot(back)
+    if(code===2){assert.ok(height>.024);face++}
+    if(code===7){assert.ok(height<-.024);clasp++}
+   }
+   assert.ok(face&&clasp)
+  }
+  for(const steer of [0,.81,-.81,1.94,-1.94,3.81,-3.81])check(steer,0)
+  for(const t of [.39,.47,.82,1.31,1.88,2.3])check(0,t)
+ }
+ assert.equal(inspected.size,2)
+ assert.ok(cupFrames>0)
+}
+console.log('Wheel geometry, watch roll, sleeve swaps and watch ownership passed')

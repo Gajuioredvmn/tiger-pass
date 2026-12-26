@@ -1,3 +1,4 @@
+import {LIGHT_EXHALE} from '../js/smoke.js'
 import {Recorder,Player} from '../js/replay.js'
 import {cupSeat,topRoll} from '../js/betel.js'
 import assert from 'node:assert/strict'
@@ -45,6 +46,7 @@ for(const id of ['okami','rusa'])for(const fps of [30,60,120]){
  let burning=0,pinched=0,lip=null,struck=false,guard=false,puffed=false,retaken=false
  for(let i=0;i<3.55*fps;i++){
   g.stT=i*dt
+  if(id==="okami")c.exhaleTime=Math.max(0,g.stT-LIGHT_EXHALE)
   Game.prototype.shiftLever.call(g,0,c,dt)
   cabin.pose({...Game.prototype.cabI.call(g,c,0),dt})
   const props=cabin.props
@@ -199,7 +201,8 @@ for(const id of ['okami','rusa'])for(const fps of [30,60,120]){
   }
   if(g.stT>3.3){
    assert.equal(props.stick.visible,id==="okami")
-   assert.ok(!Object.values(props).some(m=>m.visible&&m!==props.stick&&m!==props.trail))
+   assert.equal(props.breath.visible,id==="okami",'the first exhale should outlast the lighting gesture')
+   assert.ok(!Object.values(props).some(m=>m.visible&&m!==props.stick&&m!==props.trail&&m!==props.breath))
    for(const h of [cabin.p.handL,cabin.p.handR]){
     const v=pos(h).applyMatrix4(cabin.U.rimInv.value)
     assert.ok(Math.abs(Math.hypot(v.x,v.y)-pk.h.RR)<.0001)

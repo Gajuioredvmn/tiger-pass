@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
+import {gunzipSync} from 'node:zlib'
+import {Vector3} from '../lib/three.module.min.js'
+import {parsePack,fetchBuf} from '../js/pack.js'
+import {Cabin} from '../js/cabin.js'
+import {seatMotion} from '../js/posture.js'
+import {dialTime} from '../js/watch.js'
+import {decodeHead,expression} from '../js/mirror-driver.js'
+
+const data=file=>readFile(new URL('../data/'+file,import.meta.url))
+for(const habit of ['tsubame','shihu','kitsune','mikado','rusa','okami']){
+ const b=gunzipSync(await data('mirror/'+habit+'.bin'))
+ const bytes=b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength)
+ const mesh=decodeHead(habit,bytes),n=mesh.attributes.position.count
+ assert.throws(()=>decodeHead('wrong',bytes),/mismatch/)
+ assert.ok(n>14000&&mesh.index.count%3===0)
+ assert.ok(mesh.index.array.every(x=>x<n))
+ for(const attr of Object.values(mesh.attributes))assert.equal(attr.count,n)
+ for(const channel of ['lids','jaw','motion'])assert.ok(mesh.attributes[channel].array.some(x=>x))
+ const o={habit,driveTime:4,car:{}}
+ const atRest=expression(o)
+ const turn=expression({...o,steer:1,posture:{roll:.04,brace:.8}})
+ const impact=expression({...o,posture:{shock:.85}})
+ assert.ok(turn.brow<atRest.brow&&turn.gaze>atRest.gaze&&turn.roll<0)
+ assert.ok(impact.jaw>atRest.jaw&&impact.brow>atRest.brow)
+ assert.deepEqual(expression(o),atRest)
+ if(habit==='rusa')assert.ok(expression({...o,car:{chewTime:.2}}).jaw>.2)
+ if(habit==='okami')assert.ok(expression({...o,car:{exhaleTime:.5}}).jaw>.4)
+}
+const clock=t=>{const v=new Vector3();dialTime(t,'day',v);return v}
+const start=clock(0),elapsed=start.clone().sub(clock(15))
+assert.ok(elapsed.distanceTo(new Vector3(Math.PI/1440,Math.PI/120,Math.PI/2))<1e-8)
+assert.deepEqual(clock(0),start)
+
+const pack=parsePack(await fetchBuf('data:image/png;base64,'+(await data('cabin.png')).toString('base64')))
+const dt=1/60
+for(const lock of [3.76,-3.76,1.85,-1.85]){
+ const cab=new Cabin({},pack,{}),car={sp:{id:'mikado'},spd:25,brk:0}
+ let prev,peak=0,chain=0,grab=0,lag=0
+ for(let i=-66;i<=62;i++){
+  const u=Math.max(0,Math.min(1,i/26)),steer=lock*Math.min(1,(i+66)/30)*(1-u*u*(3-2*u))
+  const t=i*dt+4
+  car.beta=i>32?0:.32*Math.sign(lock)
+  cab.pose({car,habit:'mikado',dt,driveTime:t,steer,a:0,b:0,reach:0,ax:0,ay:0,posture:seatMotion(car,t,dt)})
+  const wrist=['slL','slR'].map(id=>{
+   const arm=cab.p[id].material.uniforms.pickupArm.value.elements
+   const [w,e,s]=[0,3,6].map(j=>new Vector3().fromArray(arm,j))
+   assert.ok(Math.abs(w.distanceTo(e)-.28)<1e-5&&Math.abs(e.distanceTo(s)-.32)<1e-5)
+   return w
+  })
+  if(i>=0){
+   peak=Math.max(peak,...wrist.map((p,j)=>p.distanceTo(prev[j])/dt))
+   chain=Math.max(chain,Math.abs(cab.watch.material.uniforms.uChain.value))
+   grab=Math.max(grab,cab.grab)
+   const f=cab.p.handL.material.uniforms.fingers.value
+   if(cab.grab>.25)lag=Math.max(lag,f.x-f.w)
+  }
+  prev=wrist
+ }
+ // Reversing mid-crossover still requires the crossing arm to return.
+ // At full lock the rim can coast under both hands without a wrist snap.
+ assert.ok(peak<(Math.abs(lock)>3?1.1:3.8),'wrist speed '+lock+' '+peak)
+ assert.ok(chain>0&&chain<=.0011&&grab>.3)
+ if(Math.abs(lock)>3)assert.ok(lag>.04&&cab.glide<.01,'staggered grip '+lag)
+}
+const cab=new Cabin({},pack,{}),car={sp:{id:'rusa'},spd:24,beta:0,brk:0}
+for(let i=0;i<60;i++)cab.pose({car,habit:'rusa',dt,driveTime:i*dt,steer:.06,reach:0,ax:0,ay:0})
+assert.ok(cab.oneHand>.9)
+car.brk=1
+for(let i=60;i<70;i++)cab.pose({car,habit:'rusa',dt,driveTime:i*dt,steer:.06,reach:0,ax:0,ay:0})
+assert.ok(cab.oneHand<.05)
+console.log('Six mirror rigs, expression timing, wrist continuity, catch, watch and grip habits OK')
