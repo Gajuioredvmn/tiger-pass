@@ -1,6 +1,6 @@
 import {steeringAngle} from './steering.js';
 import {LIGHT_EXHALE,FADE,exchangeAtLips} from './smoke.js';
-import {handoff,routine} from './routine.js';
+import {BETEL,handoff,routine} from './routine.js';
 import {driverCues} from './foley.js';
 import {seatMotion,passResponse} from './posture.js';
 import {loadGrips,roadsideDriver,DRAW,pickupLean} from "./cabin.js";
@@ -24,8 +24,8 @@ export function roadHands(c,now,dt,dry=true){
  if(!c.handRoutine||now<c.handRoutine.last||c.handRoutine.reset!==c.resetId){
   if(!c.handRoutine||now<c.handRoutine.last)c.bites=c.spits=c.burn=c.ashLength=0;
   if(c.handRoutine)c.exhaleTime=0;
-  c.flick=0;
-  c.handRoutine={last:now,reset:c.resetId,due:now+8,check:0,quiet:0,ready:false};
+  c.flick=c.lipDraw=0;
+  c.handRoutine={last:now,reset:c.resetId,due:now+8,check:0,quiet:0,ready:id==='rusa'&&c.spits>c.bites};
   c.roadGesture=c.roadExit=0;
  }
  const h=c.handRoutine;
@@ -39,15 +39,23 @@ export function roadHands(c,now,dt,dry=true){
   h.contact=contact;
   if(c.roadGesture<DRAW.taken)h.exhaled=false;
   const draw=!h.exhaled&&c.roadGesture>=DRAW.exhale;
-  if(draw||released){
+  // A string of hairpins can keep both hands on the wheel for tens
+  // of seconds. While the filter stays put, draw and vent to one side.
+  const held=contact||c.roadGesture>=DRAW.lips&&c.roadGesture<DRAW.taken;
+  h.held=held?(h.held||0)+dt:0;
+  const next=h.held>=4.25?(h.held-4.25)%10.8:-1;
+  const again=next>=1.34&&next-dt<1.34;
+  c.lipDraw=sm(0,.48,next)*(1-sm(1,1.34,next));
+  if(draw||released||again){
    if(draw)h.exhaled=true;
-   c.exhaleTime=dt;
+   // A handoff just after a side puff must not erase the visible plume.
+   if(!(c.exhaleTime>0&&c.exhaleTime<1.75))c.exhaleTime=dt;
   }else if(c.exhaleTime>0){
    c.exhaleTime=c.exhaleTime+dt<FADE?c.exhaleTime+dt:0;
   }
   // The filter never moves in the pinch. Paper is consumed faster on
   // an inhale. A portion of the burned length stays attached as ash.
-  const rate=.000115+.00185*sm(1.09,1.72,c.roadGesture)*(1-sm(2.4,DRAW.wait,c.roadGesture));
+  const rate=.000115+.00185*Math.max(c.lipDraw,sm(1.09,1.72,c.roadGesture)*(1-sm(2.4,DRAW.wait,c.roadGesture)));
   const spent=Math.min(.047-c.burn,rate*dt);
   c.burn+=spent;
   c.ashLength=Math.min(.011,c.ashLength+spent*.81);
@@ -55,22 +63,30 @@ export function roadHands(c,now,dt,dry=true){
  // Keep a previous exchange plume independent of the next draw.
  if(c.activity||smoke&&!active&&c.exhaleTime>0)return;
  if(now<h.due&&!(smoke&&h.ashDue&&now>=h.ashDue))return;
- if(!smoke&&c.bites>=6&&!active)return;
+ // Countdown puts the first of six rolls in the mouth. A reset on
+ // the road must preserve an empty mouth and the number left in the box.
+ if(!smoke&&!active){
+  if(c.spits>=BETEL.rolls)return;
+  h.ready=c.spits>c.bites;
+ }
  // A light correction in a broad bend is safe with the other hand
  // still on the rim. Do not restart a reach for each tiny steering input.
- const cupRun=!smoke&&(!h.ready||c.roadGesture<0);
- const calm=cupRun?c.spd>5&&!c.scr&&!c.shT&&!c.hs&&c.brk<.22&&
-   Math.abs(c.beta)<.13&&Math.abs(c.r||0)<.52&&Math.abs(c.steerA)<.16:c.spd>8&&!c.scr&&!c.shT&&!c.hs&&c.brk<.14&&Math.abs(c.beta)<.085&&
-  Math.abs(c.r||0)<.32&&Math.abs(c.steerA)<.09;
+ const cup=!smoke&&(active?c.roadGesture<0:!h.ready);
+ // Reserve just the approach to the cup or packet. Recheck the road
+ // during the reach, rather than needing a long straight after every bend.
+ const committed=!smoke&&active&&!c.roadExit;
+ const calm=c.spd>(cup?5:8)&&!c.scr&&!c.shT&&!c.hs&&
+  c.brk<(smoke?.14:committed?.55:.26)&&Math.abs(c.beta)<(smoke?.085:committed?.155:.13)&&
+  Math.abs(c.r||0)<(smoke?.32:committed?.68:.58)&&Math.abs(c.steerA)<(smoke?.09:committed?.169:.152);
  if(calm&&now>=h.check){
   h.check=now+.075;
-  const horizon=smoke?1.6:cupRun?(active?.23:1.08):(active?.40:1.6);
+  const horizon=smoke?1.6:active?.14:.38;
   const tr=c.tr,dist=c.spd*horizon;
+  const limit=smoke?Math.max(.008,6/(c.spd*c.spd)):
+   Math.min(.032,Math.max(active?.024:.017,8/(c.spd*c.spd)));
   h.bend=false;
   if(tr?.k)for(let d=0;d<=dist;d+=4){
-   if(Math.abs(tr.at(tr.k,c.s+d))>Math.max(.008,6/(c.spd*c.spd))){
-    h.bend=true;break;
-   }
+   if(Math.abs(tr.at(tr.k,c.s+d))>limit){h.bend=true;break;}
   }
  }
  // Lower the window and rest the forearm before tapping off ash.
@@ -115,11 +131,8 @@ export function roadHands(c,now,dt,dry=true){
    c.roadExit=0;
    return;
   }
-  // The cup may be returned early after the juice has landed.
-  if(c.roadGesture<=-1.29)h.ready=true;
-  // If the bite already happened, never repeat it without the cup.
-  if(!smoke&&c.roadGesture>=1.62)h.ready=false;
-  h.due=now+(c.roadGesture>=1.62?22:h.ready?.45:2);
+  // Once the wad has left the mouth, the next action must be a bite.
+  h.due=now+(smoke?2:t>=BETEL.bite?22:h.ready?.28:.55);
   c.roadGesture=c.roadExit=0;
   return;
  }
@@ -127,20 +140,22 @@ export function roadHands(c,now,dt,dry=true){
  // two seconds. Let the next corner claim that hand immediately.
  const finishDraw=smoke&&t>=DRAW.home&&calm&&h.bend;
  h.quiet+=dt;
- if(!finishDraw&&h.quiet<.42)return;
- const cup=!smoke&&!h.ready;
- // Give the cross-console reach the same duration as at the grid.
- if(!finishDraw)c.roadGesture+=dt*(cup?-1.27:smoke||t<1.17?1:1.45);
+ if(!finishDraw&&h.quiet<(smoke?.42:h.ready?.12:.48))return;
+ // Let the player see the liquid and fibres land before lowering the cup.
+ if(!finishDraw)c.roadGesture+=dt*(cup?(t<-.92&&t> -1.32?-.82:-1.27):smoke||t<1.17?1:1.45);
  // Commit only at contact. Aborted reaches are retried without
  // consuming a second roll or adding another wad to the cup.
  if(!smoke){
-  if(t> -1.29&&c.roadGesture<=-1.29){c.spits++;c.chewTime=0;}
-  if(t<1.62&&c.roadGesture>=1.62){c.bites++;c.chewTime=dt;}
+  if(t> -BETEL.release&&c.roadGesture<=-BETEL.release&&c.spits===c.bites){
+   c.spits++;c.chewTime=0;h.ready=true;
+  }
+  if(t<BETEL.bite&&c.roadGesture>=BETEL.bite&&c.spits>c.bites){
+   c.bites++;c.chewTime=dt;h.ready=false;
+  }
  }
  if(!finishDraw&&Math.abs(c.roadGesture)<(cup?2.24:smoke?DRAW.end:3.32))return;
  c.roadGesture=0;
  if(smoke&&dry)h.ashDue=now+3;
- h.ready=cup;
  h.quiet=0;
  h.due=now+(cup?.1:smoke?21:28);
 }
@@ -165,7 +180,7 @@ export class Game{
  /** 單練：one bend, alone, again and again. n: how often so far */
  drill(i){const n=this.t.kit.gates.length;this.setup(this.S.tod);this.dr={i:((i%n)+n)%n,n:0,wait:0,at:0};this.rec.clear();this.rec.on=false;this.race.time=14;this.go('race');this.retry();}
  /** back to where the run-up begins */
- retry(){const D=this.dr;D.n++;D.wait=0;this.race.drill(D.i);this.v.fx.clear();this.cam.reset();this.v.cut=true;this.post.fade=0;this.fadeK=1;this.acc=0;this.douse=null;this.emit('drill',D);}
+ retry(){const D=this.dr;D.n++;D.wait=0;this.race.drill(D.i);this.v.fx.clear();this.cam.reset();this.v.cut=true;this.post.fade=0;this.fadeK=1;this.acc=0;this.emit('drill',D);}
  /** the other bend, before or after this one */
  turn(d){const D=this.dr,n=this.t.kit.gates.length;D.i=(D.i+d+n)%n;D.n=0;this.retry();}
  intro(){this.setup(this.S.tod);this.go('intro');this.rec.clear();this.rec.on=false;this.shots=this.introShots();this.si=0;this.sT=0;/* both cars stand cold: you turn the key, he answers, and his lamps come up as his engine catches */this.ig={t:0,at:[.35,3.4+.35-.71],k:[-1,-1],ca:[.73,.73]};}
@@ -273,12 +288,12 @@ export class Game{
    if(!N)for(const car of R.cars){
     if(st==='race')roadHands(car,R.time,DT,!this.S.rain);
     else {
-     car.roadGesture=car.roadExit=car.flick=0;
+     car.roadGesture=car.roadExit=car.flick=car.lipDraw=0;
      car.exhaleTime=st==='grid'&&car.sp.id==='okami'?Math.max(0,this.stT-LIGHT_EXHALE):0;
      if(st==='grid'){
       car.routine=null;car.activity=car.sp.id==='kitsune'?'unwrap':'';
       car.actTime=car.activity?this.stT:0;car.actExit=0;
-      car.chewTime=car.sp.id==='rusa'?Math.max(0,this.stT-1.62):0;
+      car.chewTime=car.sp.id==='rusa'?Math.max(0,this.stT-BETEL.bite):0;
       car.passAge=null;car.handRoutine=null;car.bites=car.spits=car.burn=car.ashLength=0;}
     }
    }
@@ -304,8 +319,8 @@ export class Game{
   if(!e.w&&e.t==='surface')this.cam.hit((e.part==='joint'?.095:e.part==='grate'?.14:.065)*cl(e.v/26,.35,1));
   if(!e.w&&e.t==='gutin')this.cam.hit(.13);
   if(!e.w&&e.t==='plate')this.cam.hit(e.k===7?.12*cl(e.v/20,.3,1.1):e.k===4?.050:.018);
-  if(e.t==='onto'&&c){if(!e.w)this.cam.hit((JOLT[e.k]??(e.from===4?.17:.04))*cl(e.v/22,.3,1.1));if(e.k)v.fx.plunge(e.w||0,c,v.cars[e.w??0],e.k,e.v);if(e.k===5)this.douse={w:e.w||0,k:.42*cl(e.v/20,.3,1),pan:0,at:null};}
-  if(e.t==='surf'&&c){/* the sea comes over the bonnet */if(!e.w)this.cam.hit(.46*e.v);v.fx.plunge(e.w||0,c,v.cars[e.w??0],5,18,64);this.douse={w:e.w||0,k:.95*e.v,pan:.55,at:null};}
+  if(e.t==='onto'&&c){if(!e.w)this.cam.hit((JOLT[e.k]??(e.from===4?.17:.04))*cl(e.v/22,.3,1.1));if(e.k)v.fx.plunge(e.w||0,c,v.cars[e.w??0],e.k,e.v);if(e.k===5&&e.v>=4)c.douse={at:this.sinceGo(),reset:c.resetId,power:.33+.64*sm(4,26,e.v),pan:0,sea:false};}
+  if(e.t==='surf'&&c){/* the sea comes over the bonnet */if(!e.w)this.cam.hit(.46*e.v);v.fx.plunge(e.w||0,c,v.cars[e.w??0],5,18,64);c.douse={at:this.sinceGo(),reset:c.resetId,power:cl(.98*e.v,.52,1),pan:.72,sea:true};}
   if(e.t==='wall'&&!e.w)this.cam.hit(cl(e.v*.13,.1,1));if(e.t==='wall'&&c){v.fx.sparks(e.x,c.y+.05,e.z,c.vx*.7,.8,c.vz*.7,Math.min(26,6+e.v*3|0),c.y-c.zcg);}
   if(e.t==='hit'){this.cam.hit(cl(e.v*.10,.1,.8));v.fx.sparks(e.x,this.src[0].y,e.z,this.src[0].vx*.8,.5,this.src[0].vz*.8,Math.min(16,4+e.v*2|0),this.src[0].y-this.src[0].zcg);}
   // what burns behind the car: the works silencer hardly ever, the big can now and then, the straight pipe on every lift
@@ -460,30 +475,41 @@ export class Game{
   // in a race must not teleport the beads up the windshield.
   const speed=C[focus]?.spd||0;
   const braking=cl(Math.max(driver.brk||0,-(driver.ax||0)/11),0,1);
-  U.runoff.value=wet?U.runoff.value+d*(.28-1.25*cl(speed/36,0,1)+1.65*braking):0;
   // Mist hits the windshield only when following in the other car's wake.
   const rain=v.sh.uRain.value*(1-cover);
   const rival=v.cars[1-focus];
   const plume=U.roadWet.value&&rival?.g.visible?tyreWake(driver,lead,tunnel,rival.water,crosswind(lead?.s??driver.s,seconds)):0;
   U.plume.value+=(plume-U.plume.value)*(cut||!U.roadWet.value?1:1-Math.exp(-d*(plume>U.plume.value?14:8)));
   U.weather.value.set(rain,v.time,speed,v.sh.uNight.value);
-  const glass=this.glass??=new Windshield();
-  // salt water over the bonnet, or a ford taken too fast: the wipers go twice, rain or no rain
-  let wash=null;{const q=this.douse;if(q){q.at??=seconds;const age=seconds-q.at;if(age<0||age>3.2||st!=='race'&&st!=='replay')this.douse=null;else if(q.w===focus)wash={pan:q.pan,power:q.k,age};}}
-  if(wet||wash){
+  // Track the struck car, even when both axles enter the ford on
+  // the same frame or the replay camera switches to the other car.
+  const panes=this.panes??=[];
+  const glass=this.glass=panes[focus]??=new Windshield();
+  if(glass.owner!==driver||glass.resetId!==driver.resetId||seconds<glass.clock){
+   glass.reset();
+   glass.owner=driver;glass.resetId=driver.resetId;
+  }
+  glass.clock=seconds;
+  const q=driver.douse;
+  let wash=null;
+  if(q){
+   q.age=seconds-q.at;
+   if(q.reset!==driver.resetId||q.age<0||q.age>3.2||st!=='race'&&st!=='replay')driver.douse=null;
+   else wash=q;
+  }
+  U.runoff.value=wet||wash?U.runoff.value+d*(.28-1.25*cl(speed/36,0,1)+1.65*braking):0;
+  if(wet||wash||glass.stopAt){
+   if(wash&&glass.impact!==wash)glass.drench(wash);
    const yaw=driver.r||0;
    const exit=tunnel?driver.s-tunnel[1]:-1;
    const gust=sm(0,3,exit)*(1-sm(4,28,exit))*sm(9,30,speed);
    glass.update(d,wet?snows?rain*.28:rain:0,speed,U.plume.value,-((driver.ay||yaw*speed)/11+(driver.beta||0)*1.3),braking,eye===2,lead?cl((lead.d-driver.d)*.66,-1,1):0,U.roadWet.value,gust);
-  }else if(glass.rate||glass.load[255]){
-   glass.beads.spray(0,0,0);glass.beads.drops.length=0;glass.beads.pixels.fill(0);glass.beads.map.needsUpdate=true;
-   glass.load.fill(0);glass.age.fill(0);glass.wash.fill(0);glass.exposure=glass.rate=glass.cycle=glass.flow=0;
-  }
+  }else if(glass.rate||glass.load[255]||glass.impact)glass.reset();
   const splash=this.splash??=new Splash();
   splash.step(d,seconds,driver,lead,wet&&cover<.01&&rival?.g.visible&&(drive||st==='replay'),tunnel);
-  const flood=wash&&(!splash.hit||wash.age<splash.hit.age)?wash:splash.hit;
-  U.surge.value.set(flood?.pan||0,flood?.power||0,flood?.age??2);
-  if(flood&&(flood===wash?!this.douse.lit&&(this.douse.lit=1):flood.age===0)){
+  const flood=wash&&wash.age<.95?wash:splash.hit;
+  U.surge.value.set(flood?.pan||0,flood?.power||0,flood?.age??2,flood&&flood===wash?(wash.sea?1:-1):0);
+  if(flood&&flood!==wash&&flood.age===0){
    glass.dryTime=0;
    glass.rate||=.74;
    glass.load[255]=Math.max(glass.load[255],flood.power);

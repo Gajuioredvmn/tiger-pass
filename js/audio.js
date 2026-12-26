@@ -228,7 +228,7 @@ export class Sound{
   const U=game.v.post.U,weather=U.weather.value;
   const wet=active?weather.x*(U.fell?.value.z?.10:1):0,inside=U.inside.value>.5;/* snow falls without a sound */
   const pavement=active?(U.roadWet?.value??wet):0;
-  if(!wet&&!pavement&&!this.rainMix)return;
+  if(!wet&&!pavement&&!this.rainMix&&!U.motor?.value.w)return;
   const c=this.ctx,now=c.currentTime;
   if(!this.rainMix){
    this.rainMix=['glass','roof','spray','blade','body','motor','thunder'].map((name,i)=>{
@@ -248,6 +248,7 @@ export class Sound{
   const pool=car?.water||0;
   const rolling=pavement*Math.sqrt(speed)*(car?.contact??1);
   // A fast attack and slower release distinguish puddles from continuous hiss.
+  if(inside&&active&&game.glass?.impact)this.glassStrike(game.glass.impact);
   if(inside&&active&&game.splash?.hit)this.glassStrike(game.splash.hit);
   if(rolling&&this.rainMix[2].buf){
    for(const side of [-1,1]){

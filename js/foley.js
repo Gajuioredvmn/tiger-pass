@@ -1,4 +1,4 @@
-import {handoff} from './routine.js';
+import {BETEL,handoff} from './routine.js';
 import {exchangeAtLips} from './smoke.js';
 // First-person sounds are keyed off contact in the rendered pose. Don't
 // replay all the crossed markers after a seek or a change of driver.
@@ -6,7 +6,7 @@ export function driverCues(prev,cab,car,clock,gesture,emit){
  const t=gesture||0,f=car.flick||0;
  const phase=cab.phase,reach=cab.reach,rest=cab.lean;
  const contact=car.sp.id==='okami'&&exchangeAtLips(handoff('okami',car.activity,car.actTime));
- const current={car,contact,reset:car.resetId,clock,t,f,phase,reach,rest,
+ const current={car,contact,pull:car.lipDraw||0,cloud:car.exhaleTime||0,reset:car.resetId,clock,t,f,phase,reach,rest,
   activity:car.activity,act:car.actTime||0,shock:car.posture?.shock||0,grab:cab.grab||0,wheel:cab.st,adjust:cab.gripAdjust||0,exit:car.roadExit||0,relief:car.posture?.release||0,slide:0};
  if(!prev||prev.car!==car||prev.reset!==car.resetId||clock<=prev.clock||
     clock-prev.clock>.15){
@@ -40,20 +40,19 @@ export function driverCues(prev,cab,car,clock,gesture,emit){
  }
  if(id==='okami'){
   if(contact&&!prev.contact)cue('inhale',-.09,.75);
-  if(prev.contact&&!contact&&car.exhaleTime>0)cue('exhale',-.13);
+  if(current.pull>0&&!prev.pull)cue('inhale',-.11,.8);
+  if(current.cloud>0&&(!prev.cloud||current.cloud<prev.cloud))cue('exhale',-.13);
   if(road>0){
    if(cross(1.12))cue('inhale',-.09);
-   if(cross(4.02))cue('exhale',-.13);
   }else if(!f){
    if(cross(1.52))cue('inhale',-.09,.75);
-   if(cross(2.01))cue('exhale',-.13,.72);
   }
   if(prev.f<1.88&&f>=1.88&&f-prev.f<.16&&rest>.75)cue('ash',-.72);
  }
  if(id==='rusa'&&prev.t<=0&&t<=0){
   if(prev.t>-.41&&t<=-.41)cue('lift',.45);
-  if(prev.t>-.955&&t<=-.955&&!car.roadExit)cue('spit',.19);
-  if(prev.t> -1.235&&t<=-1.235)cue('drop',.12);
+  if(prev.t>-BETEL.juice&&t<=-BETEL.juice&&!car.roadExit)cue('spit',.19);
+  if(prev.t> -BETEL.land&&t<=-BETEL.land)cue('drop',.12);
   if(prev.t> -1.78&&t<=-1.78)cue('set',.45);
   if(prev.exit<.56&&car.roadExit>=.56&&t<-.42&&t> -1.77)cue('set',.45,.78);
  }

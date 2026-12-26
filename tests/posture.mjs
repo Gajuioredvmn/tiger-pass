@@ -210,7 +210,7 @@ assert.equal(rhythms.size,6)
    returned=true
   }
  }
- assert.ok(returned&&maxGrip>.8&&!a.spits)
+ assert.ok(returned&&maxGrip>.8&&a.spits===1&&a.handRoutine.ready)
 }
 
 // A 1/3-speed replay should match stepping directly at 180 Hz.

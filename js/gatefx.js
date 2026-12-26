@@ -19,24 +19,84 @@ export class Bends{
   // the hail lies on the grass as well
   const H=(t.pcs||[]).find(p=>p.k===12);if(H){const p=t.pos(H.m,0);sh.uHail.value.set(p.x,p.z,(H.b-H.a)*.5+10,1);}else sh.uHail.value.set(0,0,1,0);}
  add(g,m,ro){if(!g.boundingSphere)g.boundingSphere=new T.Sphere(new T.Vector3(),1e6);const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.renderOrder=ro;this.g.add(q);this.own.push(g,m);return q;}
+ // A connected sheet folds over the parapet. Its leading edge lands
+ // on the same clock as the tyre impulse, with smaller jets above it.
+ breaker(p,U){
+  const g=new T.BufferGeometry(),P=[],A=[],idx=[],n=168,m=12;
+  for(let i=0;i<=n;i++){
+   const f=i/n,s=p.a+(p.b-p.a)*f,t=this.t,a=t.th_(s);
+   const q=t.pos(s,t.at(t.hr,s)+1.1);
+   for(let j=0;j<=m;j++){
+    const k=P.length/3;
+    P.push(q.x,q.y,q.z);
+    A.push(Math.sin(a),-Math.cos(a),f,j/m);
+    if(i&&j)idx.push(k-2-m,k-1,k,k,k-1-m,k-2-m);
+   }
+  }
+  g.setAttribute('position',new T.Float32BufferAttribute(P,3));
+  g.setAttribute('edge',new T.Float32BufferAttribute(A,4));g.setIndex(idx);
+  this.crest=this.add(g,over(new T.RawShaderMaterial({
+   glslVersion:T.GLSL3,side:T.DoubleSide,uniforms:U,
+   vertexShader:VCOM+`
+    in vec3 position;in vec4 edge;uniform vec4 uWv;
+    out vec2 strip;out float wet;
+    void main(){
+     float f=edge.z,u=edge.w,x=f*78.;
+     float ripple=sin(x*1.45)+.44*sin(x*3.8+u*2.);
+     float a=max(0.,uWv.x-.18*(f-.5)-.04*ripple);
+     float t=a/${SEA.land};
+     float reach=smoothstep(.06,1.03,t);
+     float crest=sin(3.14159*min(1.,t))*(3.2+.78*sin(x*.52)+.36*ripple)*uWv.y;
+     float lip=u*u*reach*(.86+.11*sin(x*.86+a*3.)+.08*sin(x*3.21));
+     float tongue=.23*sin(x*2.87)+.14*sin(x*5.7-a*4.);
+     float y=-1.6+u*(1.6+crest)+sin(3.14159*u)*(1.+1.24*reach)+u*u*tongue-max(0.,t-1.)*12.;
+     float z=lip*(6.9+1.4*sin(x*.36)+.65*ripple)*(.44+.56*uWv.y)-.31;
+     strip=vec2(x,u); wet=smoothstep(0.,.08,min(f,1.-f))*smoothstep(.07,.28,t)
+      *(1.-smoothstep(.94,1.21,t))*smoothstep(.02,.44,y);
+     place(position+vec3(edge.x*z,y,edge.y*z));
+    }`,
+   fragmentShader:FCOM+`
+    in vec2 strip;in float wet;uniform vec4 uWv;
+    void main(){
+     vec2 st=vec2(strip.x,strip.y*4.-uWv.x*5.);
+     float lace=.62*vns(st*vec2(2.4,1.3))+.38*vns(st*vec2(7.,4.));
+     float curl=smoothstep(.67,1.,strip.y+.13*(lace-.5));
+     vec3 V=normalize(cameraPosition-vW),N=normalize(cross(dFdx(vW),dFdy(vW)));
+     float glint=pow(max(0.,1.-abs(dot(N,V))),3.);
+     float bubbles=vns(st*vec2(19.,13.));
+     float foam=smoothstep(.52,.9,lace+.31*curl+.12*glint+.10*(bubbles-.5));
+     // Break up the leading edge in both directions, including the
+     // near end when driving almost parallel to the sheet.
+     float edgeFade=1.-smoothstep(.68+.17*lace,.99,strip.y+.07*(.5-bubbles));
+     float a=wet*edgeFade*(.33+.39*foam)*smoothstep(.24,.63,lace+.21*(1.-curl))
+       *smoothstep(1.4,4.4,length(cameraPosition-vW));
+     if(a<.01)discard;
+     vec3 base=mix(vec3(.048,.15,.186),vec3(.72,.83,.86),foam);
+     vec3 light=shI(normalize(N+vec3(0.,1.3,0.)))+.27*uSunCol*(1.-uCast);
+     vec3 c=fogC(base*light*(.61+.39*bubbles),vW);
+     oC=vec4(c*a,a);
+    }`
+  })),46);
+ }
  /** one wave: sheets and rags of water thrown up through the clefts under the road, over the parapet and down on the tarmac. The graphics chip works out where each of them is from its age */
  surf(p){const t=this.t,R=seeded(4711),L=p.b-p.a,P=[],V=[],S=[];this.sp=SPOUTS.map(([q,late,k])=>{const s=p.a+L*q,h=t.at(t.hr,s),o=t.pos(s,h+1.7),th=t.th_(s);return{s,h,late,k,x:o.x,y:t.pos(s,0).y,z:o.z,ix:Math.sin(th),iz:-Math.cos(th),ax:Math.cos(th),az:Math.sin(th)};});
-  for(const o of this.sp)for(let i=0;i<76;i++){const c=(R()+R()+R()-1.5)*1.3,k=R(),e=Math.max(0,1-c*c*.62);// the middle of a spout goes highest
-    const up=(6.5+9.4*e*(.35+.65*Math.sqrt(k)))*Math.sqrt(o.k),along=c*2.6+(R()-.5)*1.8,inl=1.5+5.6*R()*(.4+.6*k),a0=o.late+.02+.42*R()*R();
-    P.push(o.x+o.ax*c*2.5+o.ix*(R()-.5)*1.2,o.y-2.6+1.0*R(),o.z+o.az*c*2.5+o.iz*(R()-.5)*1.2,.50+.55*R());V.push(o.ix*inl+o.ax*along,up,o.iz*inl+o.az*along,1.1+1.7*R());S.push(a0,1.9+.8*R(),R(),o.y);}
+  for(const o of this.sp)for(let i=0;i<55;i++){const c=(R()+R()+R()-1.5)*1.3,k=R(),e=Math.max(0,1-c*c*.62);// the middle of a spout goes highest
+    const up=(5.5+5.1*e*(.35+.65*Math.sqrt(k)))*Math.sqrt(o.k),along=c*2.6+(R()-.5)*1.8,inl=1.5+5.6*R()*(.4+.6*k),a0=o.late+.02+.42*R()*R();
+    P.push(o.x+o.ax*c*2.5+o.ix*(R()-.5)*1.2,o.y-2.6+1.0*R(),o.z+o.az*c*2.5+o.iz*(R()-.5)*1.2,.15+.23*R());V.push(o.ix*inl+o.ax*along,up,o.iz*inl+o.az*along,.88+1.18*R());S.push(a0,1.56+.55*R(),R(),o.y);}
   const g=new T.InstancedBufferGeometry();g.setAttribute('position',new T.BufferAttribute(QD,2));g.setIndex(QI);for(const[n,a]of[['aP',P],['aV',V],['aS',S]])g.setAttribute(n,new T.InstancedBufferAttribute(new Float32Array(a),4));g.instanceCount=P.length/4;
   const U=this.wu={...this.fx.U,uWv:{value:new T.Vector4(9,0,0,0)}};
+  this.breaker(p,U);
   // each sheet is stretched along the way it flies: fingers on the way up, a curtain on the way down
   this.wave=this.add(g,over(new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:VCOM+`in vec2 position;in vec4 aP,aV,aS;uniform vec4 uWv;out vec2 vQ;out vec4 vK;out float vY;
    void main(){float a=uWv.x-aS.x,t=a/aS.y;if(t<0.||t>=1.||uWv.y<=0.){gl_Position=vec4(0,0,2,1);return;}float pw=mix(.80,1.,uWv.y);vec3 v=aV.xyz*vec3(1.,pw,1.);float dr=(1.-exp(-a*.5))/.5;
     vec3 c=aP.xyz+vec3(v.x*dr,v.y*a-4.3*a*a,v.z*dr),w=vec3(v.x*exp(-a*.5),v.y-8.6*a,v.z*exp(-a*.5));float low=c.y-aS.w,sz=aP.w*(1.+aV.w*(1.-exp(-a*1.7)));/* what falls on the road breaks up there */
-    vec3 E=cameraPosition-c;float r=length(E);E/=r;vec3 D=w-E*dot(w,E);float m=length(D);D/=max(m,1e-3);vec3 X=normalize(cross(D,E)+1e-5);float len=sz*(1.05+.085*m);if(low<len*.5)c.y+=max(0.,min(len*.5-low,1.2))*step(w.y,0.);
+    vec3 E=cameraPosition-c;float r=length(E);E/=r;vec3 D=w-E*dot(w,E);float m=length(D);D/=max(m,1e-3);vec3 X=normalize(cross(D,E)+1e-5);float len=sz*(.79+.07*m);if(low<len*.5)c.y+=max(0.,min(len*.5-low,1.2))*step(w.y,0.);
     vQ=position;vK=vec4(smoothstep(0.,.05,a)*(1.-smoothstep(.45,1.,t))*smoothstep(-3.6,-.9,low)*smoothstep(1.2,4.5,r),t,aS.z,step(0.,w.y));vec3 g=c+X*position.x*sz*.80+D*position.y*len;vY=g.y-aS.w;place(g);}`,
    fragmentShader:FCOM+`in vec2 vQ;in vec4 vK;in float vY;void main(){float q=vK.z,t=vK.y;vec2 p=vQ;p.x+=.22*(vns(vec2(p.y*1.7+q*9.,q*31.))-.5);float e=1.-smoothstep(.30,1.,length(p*vec2(1.,.86)));if(e<=.002)discard;
     float n1=vns(vec2(p.x*3.4+q*41.,p.y*1.15-t*2.+q*7.)),n2=vns(vec2(p.x*9.7+q*17.,p.y*2.9-t*4.2)),n3=vns(vec2(p.x*27.+q*63.,p.y*9.-t*9.)),k=(n1*.44+n2*.33+n3*.23)*(.45+.75*e);
-    float th=.16+.34*t,al=smoothstep(th,th+.20,k)*sat(e*2.6)*vK.x*(.92-.42*t)*smoothstep(-.02,.75,vY+.35*(n2-.5));/* solid where it leaves the rock, torn to threads and drops on the way */if(al<.012)discard;
+    float th=.16+.34*t,al=smoothstep(th,th+.20,k)*sat(e*2.6)*vK.x*(.46-.27*t)*smoothstep(-.02,.75,vY+.35*(n2-.5));/* solid where it leaves the rock, torn to threads and drops on the way */if(al<.012)discard;
     vec3 V=normalize(cameraPosition-vW),N=normalize(V*.8+vec3(uSunDir.x*.3,.7,uSunDir.z*.3)+vec3(n2-.5,0.,n1-.5));float bk=pow(max(dot(-V,uSunDir),0.),4.),w=dot(N,uSunDir)*.5+.5,d=smoothstep(th,th+.42,k);
-    vec3 a=mix(vec3(.36,.46,.50),vec3(.80,.86,.88),d*.8+.2*n3);vec3 c=a*(shI(N)*.92+uSunCol*(w*w*.20+bk*.40)*(1.-.7*uCast));c+=beams(vW,N,V,a,.5)+tails(vW,V,a*.5);c=fogC(c,vW);oC=vec4(min(c,vec3(40.))*al,al);}`})),47);
+    vec3 a=mix(vec3(.16,.30,.34),vec3(.62,.75,.79),d*.8+.2*n3);vec3 c=a*(shI(N)*.92+uSunCol*(w*w*.20+bk*.40)*(1.-.7*uCast));c+=beams(vW,N,V,a,.5)+tails(vW,V,a*.5);c=fogC(c,vW);oC=vec4(min(c,vec3(40.))*al,al);}`})),47);
   // drops: short bright streaks along the way they fly
   const P2=[],V2=[],S2=[];for(const o of this.sp)for(let i=0;i<90;i++){const c=(R()+R()-1)*1.6,up=(8+9.5*(1-c*c*.36)*(.35+.65*R()))*Math.sqrt(o.k),inl=.8+7.4*R(),al=c*3.6+(R()-.5)*2.8;P2.push(o.x+o.ax*c*2.6,o.y-1.8,o.z+o.az*c*2.6,.007+.015*R()*R());V2.push(o.ix*inl+o.ax*al,up,o.iz*inl+o.az*al,0);S2.push(o.late+.03+.46*R()*R(),2.6,R(),o.y);}
   const g2=new T.InstancedBufferGeometry();g2.setAttribute('position',new T.BufferAttribute(QD,2));g2.setIndex(QI);for(const[n,a]of[['aP',P2],['aV',V2],['aS',S2]])g2.setAttribute(n,new T.InstancedBufferAttribute(new Float32Array(a),4));g2.instanceCount=P2.length/4;
@@ -60,9 +120,9 @@ export class Bends{
     fragmentShader:FCOM+`in vec3 vN;in float vA;void main(){vec3 V=normalize(cameraPosition-vW),N=normalize(vN);if(dot(N,V)<0.)N=-N;float b=mod(floor(vA*4.999),2.);vec3 a=mix(vec3(.72,.055,.030),vec3(.78,.77,.74),b);float th=pow(max(dot(-N,uSunDir),0.),1.)*.45;vec3 c=a*(shI(N)+uSunCol*(max(dot(N,uSunDir),0.)+th)*.32)+beams(vW,N,V,a,.6)+tails(vW,N,a);fin(c,vW);}`}),12);}}
  /** every frame. o: {clock seconds of the race, car the one you follow, other, at the picture: covered, wet, snow} */
  update(cam,dt,o){const t=this.t,fx=this.fx,sh=this.sh,p=cam.position,c=o.car,s=c?c.s:-999,q=Math.min(dt,.05),now=o.clock||0,go=dt>0;
-  if(this.sea){const P=this.sea,w=swell(now,this.W),near=Math.hypot(this.sp[1].x-p.x,this.sp[1].z-p.z)<460;this.wave.visible=this.beads.visible=near&&w.size>0;this.wu.uWv.value.set(w.age,w.size,0,0);sh.uTide.value.set(tideAt(now),Math.max(0,w.age-SEA.land));fx.tide=tideAt(now);if(w.n!==this.nw){if(this.nw!==undefined&&w.age<.3&&w.size>0)this.out.push({k:'wave',x:this.sp[1].x,z:this.sp[1].z,r:52,size:w.size});this.nw=w.n;}
+  if(this.sea){const P=this.sea,w=swell(now,this.W),near=Math.hypot(this.sp[1].x-p.x,this.sp[1].z-p.z)<460;this.crest.visible=this.wave.visible=this.beads.visible=near&&w.size>0;this.wu.uWv.value.set(w.age,w.size,0,0);sh.uTide.value.set(tideAt(now),Math.max(0,w.age-SEA.land));fx.tide=tideAt(now);if(w.n!==this.nw){if(this.nw!==undefined&&w.age<.3&&w.size>0)this.out.push({k:'wave',x:this.sp[1].x,z:this.sp[1].z,r:52,size:w.size});this.nw=w.n;}
    // where it comes down the air stays white for a while
-   if(go&&near&&w.size>0&&w.age>SEA.land-.15&&w.age<SEA.land+.75){this.a.m=(this.a.m||0)+q*58;while(this.a.m>1){this.a.m-=1;const o1=this.sp[rnd()*this.sp.length|0],r=(rnd()-.5)*9,d=1.5+rnd()*(o1.h+1.5);fx.puff(o1.x+o1.ax*r+o1.ix*d,o1.y+.25,o1.z+o1.az*r+o1.iz*d,o1.ix*(1+2.5*rnd())+o1.ax*(rnd()-.5)*3,.5+1.4*rnd(),o1.iz*(1+2.5*rnd())+o1.az*(rnd()-.5)*3,.5+.5*rnd(),2.8+1.6*rnd(),.8+.8*rnd(),o1.y,[.86,.90,.92],1+.24);}}}
+   if(go&&near&&w.size>0&&w.age>SEA.land-.15&&w.age<SEA.land+.75){this.a.m=(this.a.m||0)+q*32;while(this.a.m>1){this.a.m-=1;const o1=this.sp[rnd()*this.sp.length|0],r=(rnd()-.5)*9,d=1.5+rnd()*(o1.h+1.5);fx.puff(o1.x+o1.ax*r+o1.ix*d,o1.y+.25,o1.z+o1.az*r+o1.iz*d,o1.ix*(1+2.5*rnd())+o1.ax*(rnd()-.5)*3,.5+1.4*rnd(),o1.iz*(1+2.5*rnd())+o1.az*(rnd()-.5)*3,.31+.14*rnd(),1.43+.92*rnd(),.46+.47*rnd(),o1.y,[.71,.83,.88],1+.18);}}}
   if(this.gale){const W=this.gale,e=sm(W[0]-110,W[0]-10,s)*sm(W[1]+70,W[1],s),f=gust(now);this.gu.uGo.value+=dt*(7+17*f);this.gu.uGd.value.w=Math.max(.05,e*f);this.streak.visible=e>.01;this.gusty=e*f;
    // the cloud on the far side of the ridge spills through the gap and runs across the road
    if(go&&e>.05){this.a.g=(this.a.g||0)+q*27*e*f;while(this.a.g>1){this.a.g-=1;const S=W[0]-6+rnd()*(W[1]-W[0]+12),b=t.pos(S,-W[2]*(t.at(W[2]<0?t.hr:t.hl,S)+3.5)),v=11+8*f;if(Math.hypot(b.x-p.x,b.z-p.z)<120)fx.puff(b.x,b.y+.2+1.2*rnd(),b.z,this.blowTo.x*v,-.3+.5*rnd(),this.blowTo.z*v,.8+.8*rnd(),2.9+2.0*rnd(),1.6+.9*rnd(),b.y-.9,[.84,.88,.92],1+.20+.10*rnd());}}}

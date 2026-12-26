@@ -4,7 +4,7 @@ import {poseWatch} from './watch.js';
 import {handProfile,handFit,handFinish} from './hand-style.js';
 import {DRAW,rightTake,cigaretteTilt,makeBreath,poseBreath} from './smoke.js';
 export {DRAW};
-import {handoff} from './routine.js';
+import {BETEL,handoff} from './routine.js';
 import {separateDrink,showDrink,drinkPose,snackPose} from './refreshments.js';
 import {wheelMotion,transfer,steeringAngle} from './steering.js';
 import {solveArm} from './posture.js';
@@ -1470,6 +1470,7 @@ function wheelSmoke(cab,o,m,u,el,stage){
  const frame=held?contact.frame:m.clone().multiply(leftMirror).multiply(stickFrame);
  smokeTrail(cab,o,frame,t);
  if(stage)cab.props.draw.value*=1-sm(.31,rightTake,stage.right);
+ if(held)cab.props.draw.value=Math.max(cab.props.draw.value,o.car?.lipDraw||0);
 }
 function smokeTrail(cab,o,frame,t){
  const {stick,time,moving,trail,draw,ash,dust,burn,ashSize,air}=cab.props??=handProps(cab);
@@ -1533,7 +1534,7 @@ function takeBetel(cab,o,t,sip,at){
   .multiply(new T.Matrix4().makeTranslation(.063*release,.024*release,-.02614*release));
  const travel=palmPath.getPoint(release);
  const {nut}=cab.props;
- nut.visible=t<1.62;
+ nut.visible=t<BETEL.bite;
  cab.set(nut,t<.66?inBox:hand.clone().multiply(new T.Matrix4().setPosition(travel))
   .multiply(new T.Matrix4().makeRotationY(1.18+.27*release)));
  hold(cab,'leaf',hand,spread,0,o);

@@ -1,6 +1,8 @@
 // Simulation-clock gestures. Replay stores the action and its local
 // time, including the interrupted part, so a camera cut cannot restart it.
 export const activities=['','drink','pop','meal','beat','cuff','offer','retrieve','unwrap'];
+// Shared by inventory, animated props, replay and driver audio.
+export const BETEL={rolls:6,juice:.955,release:1.025,land:1.235,bite:1.62};
 const order={
  tsubame:['drink','cuff'],kitsune:['drink','pop','cuff'],
  shihu:['meal','drink','cuff'],mikado:['beat','drink','cuff'],
@@ -101,6 +103,8 @@ export function routine(c,t,h){
    s.cornerOnly=true;c.activity='offer';c.actTime=0;return;
   }
  }
+ // Finish the cup -> fresh roll sequence before an optional drink or cuff.
+ if(!active&&id==='rusa'&&c.spits>c.bites&&c.spits<BETEL.rolls)return;
  if(t<s.due)return;
  if(!active){
   if(c.handRoutine?.ashDue&&t>=c.handRoutine.ashDue-(kind==='drink'?9:1)&&t<c.handRoutine.due-3)return;

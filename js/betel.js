@@ -1,5 +1,6 @@
 // Removable packet and cup, attached to the passenger edge of the console.
 import * as T from '../lib/three.module.min.js';
+import {BETEL} from './routine.js';
 import {VCOM,FCOM} from './glsl.js';
 
 // A roll of leaf with a hollow cut end, overlapping lip, fruit and stem.
@@ -121,7 +122,7 @@ export function packet(cab){
  box(.044,.04,.064,.048,.026,.001,0x276a43);
  box(.044,.048,.065,.029,.003,.001,paper);
  const inventory=[index.length];
- for(let i=0;i<6;i++){
+ for(let i=0;i<BETEL.rolls;i++){
   const a=i*2.4,x=.044+.005*Math.sin(a),z=-.049+(i<4?i:7-i)*.032,y=i<4?.029:.056;
   part(betelNut(12).rotateY(Math.PI/2),[x,y,z],row=>row<2?0x304521:row<10?0x90ae69:row<12?0x7b3822:row<15?0xb2c541:0xeeddaa,a*.04);
   inventory.push(index.length);
@@ -199,7 +200,7 @@ export function packet(cab){
  // Vary the release time, length and width so there is never a solid
  // arc from the mouth to the cup. Batch the drops into a single draw.
  const drops=new T.BufferGeometry(),verts=[],faces=[];
- const starts=[.955,.974,.989,1.001,1.009,1.031,1.044,1.061,1.081,1.102];
+ const starts=[BETEL.juice,.974,.989,1.001,1.009,1.031,1.044,1.061,1.081,1.102];
  for(let i=0;i<starts.length;i++)for(let j=0;j<=5;j++)for(let k=0;k<6;k++){
   const n=verts.length/3;
   verts.push(0,0,0);
@@ -212,14 +213,16 @@ export function packet(cab){
  const jet=add(solid(drops,0x993a19),`
   float highlight=pow(abs(dot(n,normalize(vec3(.2,.9,.4)))),12.);
   oC=vec4(paint*light+vec3(.19,.11,.05)*highlight,-1./vZ);`);
- const settled=add(pulp(6),lit,false,true);
+ const settled=add(pulp(BETEL.rolls),lit,false,true);
  group.contents=(car,posture,t)=>{
-  const rolls=6-Math.min(6,(car?.bites||0)+(t>0&&t<1.62?1:0));
+  // The grid pickup has its own prop. In the race it is already gone.
+  const grid=!car?.roadGesture&&t>0;
+  const rolls=BETEL.rolls-1-(grid?0:(car?.bites||0)+(t>0&&t<BETEL.bite?1:0));
   g.setDrawRange(0,inventory[Math.max(0,rolls)]);
-  const total=Math.min(6,car?.spits||0);
-  const visible=Math.max(0,total-(t<=-1.29?1:0));
+  const total=Math.min(BETEL.rolls,car?.spits||0);
+  const visible=Math.max(0,total-(t<=-BETEL.release?1:0));
   settled.visible=visible>0;
-  settled.geometry.setDrawRange(0,visible*settled.geometry.index.count/6);
+  settled.geometry.setDrawRange(0,visible*settled.geometry.index.count/BETEL.rolls);
   const held=Math.min(1,Math.max(0,(-t-.41)/.53),Math.max(0,(1.78+t)/.42));
   surface.value.set((posture?.sloshX||0)-.094*held,
     (posture?.sloshZ||0)+.31*held,total*.0026);
@@ -228,7 +231,7 @@ export function packet(cab){
  function flow(t){
   for(let i=0;i<starts.length;i++){
    const f=(t-starts[i])/.18;
-   const size=f<=0||f>=1?0:.00086+.00062*Math.sin(i*7.4);
+   const size=f<=0||f>=1?0:.00148+.00079*Math.sin(i*7.4);
    for(let j=0;j<=5;j++){
     const u=j/5,r=size*Math.sin(u*Math.PI);
     const pos=path(Math.min(1,Math.max(0,f+(u-.5)*size*48)));
@@ -242,10 +245,10 @@ export function packet(cab){
  // The liquid, rim and grip all use the same local cup frame.
  group.moveCup=(pose,t,exit,grip=0)=>{
   squeeze.value=grip;
-  const fall=Math.min(1,Math.max(0,(t-1.025)/.21));
+  const fall=Math.min(1,Math.max(0,(t-BETEL.release+exit*.24)/(BETEL.land-BETEL.release)));
   for(const m of [lip,wall,juice,settled])cab.set(m,pose);
-  juice.material.uniforms.hit.value=t-1.235;
-  wad.visible=fall>0&&(!exit||fall===1);
+  juice.material.uniforms.hit.value=t-BETEL.land;
+  wad.visible=t>=BETEL.release;
   if(wad.visible){
    const pos=path(fall),s=surface.value;
    pos.y+=fall*fall*(s.z+s.x*pos.x+s.y*pos.z);

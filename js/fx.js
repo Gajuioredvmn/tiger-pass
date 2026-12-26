@@ -120,7 +120,16 @@ export class FX{
  crumb(B,x,y,z,vx,vy,vz,gy){const c=B[0][rnd()*B[0].length|0],q=.82+.36*rnd();this.leaf.put({aP:[x,y,z,B[2]*(.55+.9*rnd()*rnd()+.1)],aV:[vx,vy,vz,B[5]],aT:[this.t,.65+.55*rnd(),gy,rnd()],aC:[c[0]*q,c[1]*q,c[2]*q,B[4]]});}
  /** the nose dives into water, or off the tarmac onto whatever lies there: one wide sheet to both sides */
  plunge(i,c,cv,k,v,n0){if(!cv||!cv.g.visible||v<4)return;const K=KICK[k],n=n0||K&&K.in;if(!n)return;const cs=Math.cos(c.psi),sn=Math.sin(c.psi),g=cv.geo,y=c.y-c.zcg,q=Math.min(1,v/24),rain=(this.sh.uWeather?.value.x||0)>0;for(let j=0;j<n;j++){const s=j&1?1:-1,x=g.ax+.35*(rnd()-.3),z=s*(g.tr/2+.1*rnd()),px=c.x+cs*x-sn*z,pz=c.z+sn*x+cs*z,o=s*(1.6+4.4*rnd())*(.4+.6*q);
-   if(WATER[k]){this.wade=this.t;this.mist.put({aP:[px,y+.12,pz,.62+.34*rnd()],aV:[c.vx*.55-sn*o*1.25,1.6+3.6*rnd()*q,c.vz*.55+cs*o*1.25,1.3+1.9*rnd()],aT:[this.t-.03*rnd(),.62+.42*rnd(),rnd()*4|0,0]});this.drop(px,y+.1,pz,c.vx*.8-sn*o*(1.2+rnd()),2.2+3.4*rnd()*q,c.vz*.8+cs*o*(1.2+rnd()),y);if(j%3===0)this.puff(px,y+.2,pz,c.vx*.5-sn*o*.8,2.2+2.4*rnd(),c.vz*.5+cs*o*.8,.22,3.6,.55+.3*rnd(),y,[.80,.86,.88],1+.30);}
+   if(k===5){
+    // Wheels throw fans outwards. The breaker carries its spray inland.
+    this.wade=this.t;
+    const side=n0?-2.5-5*rnd():o*1.32;
+    const up=(1.4+4.6*rnd())*q;
+    this.drop(px,y+.10,pz,c.vx*.78-sn*side,up,c.vz*.78+cs*side,y);
+    this.drop(px,y+.08,pz,c.vx*.64-sn*side*1.4,up*.68,c.vz*.64+cs*side*1.4,y);
+    if(!(j%2))this.mist.put({aP:[px,y+.13,pz,.22+.23*rnd()],aV:[c.vx*.56-sn*side,up*.73,c.vz*.56+cs*side,1.05+.51*rnd()],aT:[this.t,.28+.22*rnd(),rnd()*4|0,0]});
+   }
+   else if(WATER[k]){this.wade=this.t;this.mist.put({aP:[px,y+.12,pz,.62+.34*rnd()],aV:[c.vx*.55-sn*o*1.25,1.6+3.6*rnd()*q,c.vz*.55+cs*o*1.25,1.3+1.9*rnd()],aT:[this.t-.03*rnd(),.62+.42*rnd(),rnd()*4|0,0]});this.drop(px,y+.1,pz,c.vx*.8-sn*o*(1.2+rnd()),2.2+3.4*rnd()*q,c.vz*.8+cs*o*(1.2+rnd()),y);if(j%3===0)this.puff(px,y+.2,pz,c.vx*.5-sn*o*.8,2.2+2.4*rnd(),c.vz*.5+cs*o*.8,.22,3.6,.55+.3*rnd(),y,[.80,.86,.88],1+.30);}
    else{const D=K.dust,w=D&&(rain?K.wet:D[0]);if(D)this.puff(px,y+.12,pz,c.vx*.30-sn*o*.4,.5+.7*rnd(),c.vz*.30+cs*o*.4,.34*D[2],(4.5+2*rnd())*D[3],(rain?.5:1.3+.8*rnd())*D[4],y,w,1+Math.min(.62,.42*q*D[5]));
     if(K.bits)for(let u=0;u<2;u++)this.crumb(K.bits,px,y+.08,pz,c.vx*(.55+.3*rnd())-sn*o*(.7+rnd()),(.5+rnd())*K.bits[3]*q,c.vz*(.55+.3*rnd())+cs*o*(.7+rnd()),y);
     if(K.leaf)this.leaves(px,y+.10,pz,c.vx*.35-sn*o*.9,1.8+2.2*rnd()*q,c.vz*.35+cs*o*.9,2,y,this.LD);}}}
@@ -349,6 +358,17 @@ export class RainDrops{
  add(x,y,m){
   if(this.drops.length<900)this.drops.push({x,y,m,vx:0,vy:0,next:-1});
  }
+ // Map the two wheel fans or the seaward side onto the same glass
+ // coordinates and blade arcs used for rain.
+ drench(power,sea){
+  for(let i=0;i<110+235*power&&this.drops.length<900;i++){
+   const side=i%2?1:-1;
+   const x=sea?512*(1-this.random()**1.6):256+side*(30+this.random()*209);
+   const h=sea?.48+.52*x/512:1-Math.abs(Math.abs(x-256)-128)/310;
+   this.drops.push({x,y:256*h*this.random(),m:.7+4.8*this.random()*power,
+    vx:sea?-58:side*32,vy:sea?-32:53,road:true,next:-1});
+  }
+ }
  // A burst seeds persistent beads and a short-lived fan of fine spray.
  // Use the same event for the audio transient, even at low frame rates.
  spray(dt,pressure,bias){
@@ -397,7 +417,7 @@ export class RainDrops{
     if(arc>=0&&arc<=1&&age[Math.round(254*arc)]<=dt){cleared=true;break;}
    }
    if(cleared)continue;
-   p.m=Math.min(23,p.m+dt*(rain?rain*5.8:-11));
+   p.m=Math.min(23,p.m+dt*(rain?rain*5.8:p.road?-2.1:-11));
    if(p.m<=0)continue;
    const col=p.x>>3,row=p.y>>3;
    let near=null;
@@ -464,7 +484,29 @@ export class Windshield{
   // Blue stores tyre spray independently of the ordinary rain channel,
   // which is often saturated at both short and long following distances.
   this.wash=new Float32Array(256);
-  this.cycle=0;this.rate=0;this.dryTime=0;this.flow=0;this.exposure=0;
+  this.reset();
+ }
+ reset(){
+  this.beads.spray(0,0,0);
+  this.beads.drops.length=this.beads.pending=0;
+  this.beads.pixels.fill(0);this.beads.map.needsUpdate=true;
+  this.load.fill(0);this.age.fill(0);this.wash.fill(0);
+  this.data.fill(0);this.map.needsUpdate=true;
+  this.elapsed=this.cycle=this.rate=this.dryTime=this.flow=this.exposure=0;
+  this.stopAt=this.delay=0;this.impact=null;
+ }
+ drench(hit){
+  this.impact=hit;
+  this.dryTime=0;
+  this.delay=this.rate?0:.15;
+  this.stopAt=Math.floor(this.cycle)+2;
+  // Cover the swept area too. Index 255 represents only the margins.
+  for(let i=0;i<256;i++){
+   const load=hit.power*(hit.sea?1.14-.48*i/255:.89+.17*Math.cos(i*.043));
+   this.load[i]=Math.max(this.load[i],load);
+   this.age[i]=2;
+  }
+  this.beads.drench(hit.power,hit.sea);
  }
  update(dt,rain,speed,plume,lateral,brake=0,inside=true,bias=0,roadWet=rain,gust=0){
   const spray=Math.max(rain,roadWet);
@@ -473,24 +515,32 @@ export class Windshield{
   // Only new impacts use this clock. Existing films drain normally.
   this.exposure=rain>0?Math.min(2,this.exposure+dt):0;
   this.dryTime=receiving?0:this.dryTime+dt;
-  const park=this.dryTime>.68;
-  if(!this.rate&&!park)this.rate=target;
+  const forced=this.stopAt>0;
   const prev=this.cycle;
-  this.cycle+=dt*this.rate;
-  if(Math.floor(prev)!==Math.floor(this.cycle)){
+  // A dry blade reacts after the first splash. A moving blade keeps
+  // its phase, speeds up and resumes normal rain control at the park.
+  const wait=forced?Math.min(dt,this.delay):0;
+  this.delay-=wait;
+  if(forced)this.rate=this.delay>0?0:1.12;
+  else if(!this.rate&&this.dryTime<=.68)this.rate=target;
+  this.cycle+=(dt-wait)*this.rate;
+  if(Math.floor(prev)!==Math.floor(this.cycle)&&this.cycle>=this.stopAt){
+   const park=forced?!receiving:this.dryTime>.68;
    if(park)this.cycle=Math.floor(this.cycle);
    this.rate=park?0:target;
+   this.stopAt=0;
   }
   this.flow+=dt*Math.max(-1,Math.min(1,lateral))*.058;
   const deposit=rain*(1.05+Math.min(speed/40,1)*.95)+spray*plume*3.7;
   const pressure=Math.max(0,Math.min(1,(plume-.13)/.67));
   const incoming=pressure*pressure*(3-2*pressure)*spray;
   const response=1-Math.exp(-12*dt);
-  const secondsPerCycle=dt/(this.cycle-prev||1);
+  const secondsPerCycle=(dt-wait)/(this.cycle-prev||1);
   for(let i=0;i<256;i++){
    const pass=this.crossings[i];
    // Compare absolute crossings, including a turnaround between frames.
    const crossed=i<255&&this.cycle>prev&&(
+    (i===0&&prev===Math.floor(prev))||
     Math.floor(this.cycle-pass)>Math.floor(prev-pass)||
     Math.floor(this.cycle+pass)>Math.floor(prev+pass));
    if(crossed){
