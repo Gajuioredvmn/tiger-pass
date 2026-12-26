@@ -43,7 +43,7 @@ export class Scene{
   if(this.cap){const N=note(c,this.cap.t,e,{n:10,size:4.3,dark:s.dark}),u=eo(this.t/.25),T=this.cap.at[0]==='T',l=this.cap.at[1]==='L';c.save();c.globalAlpha=u;N.draw(l?e*6+N.w/2:W-e*(T?24:6)-N.w/2,T?e*7+N.h/2:H-e*7-N.h/2);c.restore();}
   if(this.b){const b=this.b,u=back(this.t/.22),m=mouth[b.w],B=balloon(c,b.t,e,b.radio?'radio':b.k,1.22);let x,y;
    if(b.radio){/* 無線電：方方的框，邊邊是鋸齒 */x=W*.5;y=e*15+B.ry;}
-   else if(m){const L=m[0]<W/2;x=L?Math.max(m[0]+W*.115+B.rx,W*.40):Math.min(m[0]-W*.115-B.rx,W*.60);x=cl(x,B.rx+e*3,W-B.rx-e*3);y=cl(m[1]-e*7,B.ry+e*5,H-B.ry-e*9);}else{x=W*.5;y=H*.40;}
+   else if(m){const L=m[0]<W/2;x=L?Math.max(m[0]+W*.115+B.rx,W*.40):Math.min(m[0]-W*.115-B.rx,W*.60);x=cl(x,B.rx+e*3,W-B.rx-e*3);y=cl(m[1]-e*7,B.ry+e*5,H-B.ry-e*9);}else{x=W*(s.pos?s.pos[0]:.5);y=H*(s.pos?s.pos[1]:.40);}
    c.save();c.translate(x,y);c.scale(u,u);c.translate(-x,-y);if(b.radio)this.crackle(c,B,x,y,e);else speak(c,B,x,y,m?[m[0]+(x>m[0]?W*.02:-W*.02),m[1]]:null,e,this.i+1);c.restore();}
   if(!(s.wait&&this.t<s.wait)&&!s.auto&&this.t>.5&&this.bl){c.fillStyle=PAPER;c.strokeStyle=INK;c.lineWidth=e*1.1;c.lineJoin='round';const x=W*.5,y=H-e*6;c.beginPath();c.moveTo(x-e*2.4,y-e*1.6);c.lineTo(x+e*2.4,y-e*1.6);c.lineTo(x,y+e*2);c.closePath();c.stroke();c.fill();}
   c.restore();}

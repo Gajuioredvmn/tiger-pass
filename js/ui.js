@@ -106,7 +106,9 @@ export class UI{
    const p=v.sv.set(-.34,c.sp.H+.035,0,1).applyMatrix4(v.cars[k].body.matrixWorld)
     .applyMatrix4(cam.matrixWorldInverse).applyMatrix4(cam.projectionMatrix);
    if(p.w<=0){e.classList.remove('on');return;}
-   const x=this.W*cl(.5+.5*p.x/p.w,.2,.8),y=this.H*cl(.5-.5*p.y/p.w,.3,.82);
+   let x=this.W*cl(.5+.5*p.x/p.w,.2,.8);const y=this.H*cl(.5-.5*p.y/p.w,.3,.82),q=this.clearL;
+   // the strip of the radio is on the left: words from the car stand beside it, not behind it
+   if(q&&y>q.y0&&y<q.y1)x=Math.min(this.W*.86,Math.max(x,q.x+10+e.offsetWidth/2));
    e.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) translate(-50%,calc(-100% - .8em))';
   }else if(e.style.transform)e.style.transform='';
   e.classList.add('on');

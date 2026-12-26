@@ -8,8 +8,8 @@ export class HuntUI{
   this.n=H(`<div class="rb" id="nos" role="button" aria-label="衝刺"><em></em><em></em><em></em><span>衝</span></div>`);hud.querySelector('#touch').append(this.n);
   const q=s=>this.e.querySelector(s);this.ck=q('.ck');this.cb=q('.ck b');this.ci=q('.ck i');this.mk=q('.mk');this.mb=q('.mk b');this.pl=[...this.e.querySelectorAll('.bd s')];this.pp=[...this.n.querySelectorAll('em')];this.last={};this.qu=[];this.wt=0;}
  /** 開始追：把上一次的痕跡都擦掉 */
- start(){this.last={};this.pl.forEach(p=>p.className='');this.pp.forEach(p=>p.className='');this.qu.length=0;this.wt=0;this.w.classList.remove('on');this.ck.className='ck';this.beep=99;this.ui.s.hud.classList.add('hunt');this.ui.sayAt=1;}
- stop(){this.ui.s.hud.classList.remove('hunt');this.ui.sayAt=0;this.w.classList.remove('on');this.qu.length=0;}
+ start(K){this.last={};this.e.querySelector('.bd span').textContent=K&&K.bar||'他的鈑金';this.pl.forEach(p=>p.className='');this.pp.forEach(p=>p.className='');this.qu.length=0;this.wt=0;this.w.classList.remove('on');this.ck.className='ck';this.beep=99;this.ui.s.hud.classList.add('hunt');this.ui.sayAt=1;}
+ stop(){this.ui.s.hud.classList.remove('hunt');this.ui.sayAt=0;this.ui.clearL=null;this.w.classList.remove('on');this.qu.length=0;}
  /** 一格小小的漫畫，從左邊滑進來，一秒就走，不擋路 */
  flash(n){const f=this.fl||(this.fl=H('<div class="cutin"><img alt=""></div>'));if(!f.isConnected)this.ui.s.hud.insertBefore(f,this.w);const im=f.firstChild,u='tex/cast/'+n+'.webp';if(im.getAttribute('src')!==u)im.src=u;f.classList.remove('go');void f.offsetWidth;f.classList.add('go');this.wt=1.0;}
  set(k,v){if(this.last[k]===v)return false;this.last[k]=v;return true;}
@@ -26,6 +26,6 @@ export class HuntUI{
   // 衝刺：用掉的那一格熄掉，正在用的那一格往回燒
   if(this.set('d',K.n))this.pp.forEach((p,i)=>p.classList.toggle('used',i>=K.n));const u=K.d>0?1-K.d/2.1:0;if(this.set('u',(u*40)|0)){this.n.classList.toggle('go',K.d>0);this.n.style.setProperty('--u',u.toFixed(2));}
   const can=K.phase==='fight'&&K.n>0&&K.d<=0&&gap>5&&gap<26;if(this.set('h',can))this.n.classList.toggle('hot',can);
-  this.wt-=dt;if(this.wt<=0){if(this.wt<=-.22&&this.qu.length){const[w,t,ms]=this.qu.shift();const im=this.w.querySelector('img');if(im.getAttribute('src')!==w.img)im.src=w.img;this.w.querySelector('b').textContent=w.n;this.w.querySelector('span').textContent=t;this.w.classList.add('on');this.wr=this.w.offsetLeft+this.w.offsetWidth;this.wy=this.w.offsetTop;this.wt=ms/1000;this.o.squelch&&this.o.squelch(t.length);}else if(this.w.classList.contains('on'))this.w.classList.remove('on');}}
+  this.wt-=dt;if(this.wt<=0){if(this.wt<=-.22&&this.qu.length){const[w,t,ms]=this.qu.shift();const im=this.w.querySelector('img');if(im.getAttribute('src')!==w.img)im.src=w.img;this.w.querySelector('b').textContent=w.n;this.w.querySelector('span').textContent=t;this.w.classList.add('on');this.wr=this.w.offsetLeft+this.w.offsetWidth;this.wy=this.w.offsetTop;this.ui.clearL={x:this.wr,y0:this.wy-4,y1:this.wy+this.w.offsetHeight+44};this.wt=ms/1000;this.o.squelch&&this.o.squelch(t.length);}else if(this.w.classList.contains('on')){this.w.classList.remove('on');this.ui.clearL=null;}}}
  ev(e){if(e.k==='dash'){this.n.classList.add('on');setTimeout(()=>this.n.classList.remove('on'),140);}else if(e.k==='seen'){this.ck.classList.remove('up');void this.ck.offsetWidth;this.ck.classList.add('up');}}
 }

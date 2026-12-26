@@ -54,12 +54,16 @@ const hunt={K:null,said:{},fails:0,
  line(k){const L=hunt.K&&hunt.K.say&&hunt.K.say[k];if(!L)return;const t=Array.isArray(L)?pick(L):L;ui.say(t,1500+t.length*90);},
  radio(k){const L=hunt.K&&hunt.K.radio&&hunt.K.radio[k];if(!L||hunt.said[k])return;hunt.said[k]=1;for(const t of Array.isArray(L)?L:[L])Array.isArray(t)?hud.radio(WHO[t[0]],t[1]):hud.radio(WHO.xiu,t);},
  ev(e){const H=g.race.hunt;hud.ev(e);if(e.k==='spot'){hunt.radio(e.kind);snd.hiss(.5,.08);snd.play('thud',{v:.4,r:1.2});return;}if(e.k==='seen'){hud.flash('lamp');sfx.stamp();siren.ram(1.2);buzz([30,30,60]);hunt.radio('seen');hunt.line('seen');if(snd.ctx)song.jump('sabi');}
-  else if(e.k==='ram'){siren.ram(e.v);buzz(cl(e.v*12,14,110)|0);if(e.v>4.6)ui.pop(pick(['撞！','吃我這下！','轟！']),'big hot');if(!hunt.said.first&&e.d>0){hunt.said.first=1;hunt.radio('ram');}else if(Math.random()<.4)hunt.line('ram');if(H&&H.hp<.36)hunt.radio('low');}
+  else if(e.k==='ram'){if(e.wall)return;siren.ram(e.v);buzz(cl(e.v*12,14,110)|0);if(e.v>4.6)ui.pop(pick(['撞！','吃我這下！','轟！']),'big hot');if(!hunt.said.first&&e.d>0){hunt.said.first=1;hunt.radio('ram');}else if(Math.random()<.4)hunt.line('ram');if(H&&H.hp<.36)hunt.radio('low');}
   else if(e.k==='toss'){hunt.line('toss');hunt.radio('toss');for(let i=0;i<3;i++)setTimeout(()=>siren.roll(18),160*i);}
   else if(e.k==='bump'){siren.ram(2+e.v*.12);buzz(60);ui.pop('撞到桶子！','bad');}
   else if(e.k==='miss'){ui.pop('閃過！','hot');snd.whoosh&&snd.whoosh(.13,.32,e.side);}
   else if(e.k==='dash'){siren.dash();buzz([20,20,40]);}
   else if(e.k==='lean')hunt.line('lean');
+  else if(e.k==='clang'){siren.clang(e.v);buzz([20,30,20]);ui.pop('鏗！撞到鐵架','bad');hunt.radio('clang');if(Math.random()<.6)hunt.line('clang');}
+  else if(e.k==='slam'){siren.ram(3+e.v);buzz([50,30,90]);ui.pop(pick(['撞牆！','轟！','再來！']),'big hot');hunt.line('slam');hunt.radio('slam');}
+  else if(e.k==='own'){ui.pop('他自己撞牆！','big hot');hunt.line('own');}
+  else if(e.k==='fall'){siren.ram(9);siren.scrape(1.7);buzz([90,40,160]);}
   else if(e.k==='bust'){siren.ram(9);buzz([60,40,120]);song.jump('end');ui.show();}
   else if(e.k==='held')hunt.held();
   else if(e.k==='lost')hunt.lost(e.why);},
@@ -134,7 +138,7 @@ g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.cla
    if(g.rv&&snd.want?.[1]!==g.rv)snd.bank(1,g.rv);
   }
   if(s==='intro'){ui.show('film');song.stop();snd.bank(0,S.car);snd.bank(1,g.rv);}
-  else if(s==='race'&&g.hu){ui.s.hud.classList.remove('drill');ui.show('hud');ui.startHud(g.race.p,desk);modeSetup();hud.start();tips=[];sinceSay=0;g.cam.mode=S.cam||'chase';g.v.panels.on=Math.min(0,S.opt.comic??2);/* 這時候畫面上已經有無線電、喊話、鈑金，狀聲詞先收起來 */if(snd.ctx)song.play({from:'riff',lead:.1}).catch(()=>{});hunt.radio('go');try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{});}catch(e){}}
+  else if(s==='race'&&g.hu){ui.s.hud.classList.remove('drill');ui.show('hud');ui.startHud(g.race.p,desk);modeSetup();hud.start(g.hu);tips=[];sinceSay=0;g.cam.mode=S.cam||'chase';g.v.panels.on=Math.min(0,S.opt.comic??2);/* 這時候畫面上已經有無線電、喊話、鈑金，狀聲詞先收起來 */if(snd.ctx)song.play({from:'riff',lead:.1}).catch(()=>{});hunt.radio('go');try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{});}catch(e){}}
   else if(s==='bust'||s==='lost'){}
   else if(s==='grid'||s==='race'&&g.dr){ui.s.hud.classList.toggle('drill',!!g.dr);ui.show('hud');ui.startHud(g.race.p,desk);modeSetup();{const kt=inp.kind==='key'||desk&&!coarse,all=(kt?KEYTIPS:TIPS)[S.mode],k=g.t.kit,own=k&&(kt?k.keytips:k.tips);tips=own?[all[0],...own[S.mode]]:all.slice();}if(S.seen>3||g.dr)tips=[];sinceSay=0;g.cam.mode=S.cam||'chase';g.v.panels.on=S.opt.comic??2;if(snd.ctx)song.play({from:g.dr?'sabi':'intro',lead:g.dr?.2:3.6}).catch(()=>{});try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{});}catch(e){}}
   else if(s==='finish'){ui.show();song.jump('end');buzz([30,60,90]);}

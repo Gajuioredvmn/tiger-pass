@@ -1,7 +1,7 @@
 import {point,place,localSound,project,direction} from './space.js';
 import {driverSample} from './foley.js';
 // Sound direction: loads the engine bank, drives the synth, places both cars around the camera, tunnel and valley acoustics, music
-import {fetchBuf,parsePack} from './pack.js';import {Earth} from './earth.js';import {patchAt} from './surface.js';import {KICK,WATER} from './kick.js';import {CARS} from './cars.js';
+import {fetchBuf,parsePack} from './pack.js';import {Earth} from './earth.js';import {patchAt} from './surface.js';import {KICK,WATER} from './kick.js';import {CARS,voiceOf} from './cars.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};
 /** rubber only cries on something hard: how much of it is left on what lies under these two wheels */
 function squeal(a,p,q){const t=a.tr;if(!t||!t.pa)return 1;let h=0;for(const w of[p,q]){const o=patchAt(t,w.s||a.s,w.d??a.d),k=o?o.k:0;h+=KICK[k]?.cover?.12:WATER[k]?.45:1;}return h/2;}
@@ -28,7 +28,7 @@ export class Sound{
   }
   this.effectsReady=true;
  }
- motor(id){if(!CARS[id])return null;let p=this.eng.get(id);if(!p){p=fetchBuf(`data/snd/${id}.png`).then(b=>{const k=parsePack(b);this.eng.set(id,k);return k;}).catch(e=>{this.eng.delete(id);throw e;});this.eng.set(id,p);}return p;}
+ motor(id){id=voiceOf(id);if(!CARS[id])return null;let p=this.eng.get(id);if(!p){p=fetchBuf(`data/snd/${id}.png`).then(b=>{const k=parsePack(b);this.eng.set(id,k);return k;}).catch(e=>{this.eng.delete(id);throw e;});this.eng.set(id,p);}return p;}
  /** what is still on its way, or null */
  pend(){const p=(this.want||[]).map(id=>id&&this.eng.get(id)).filter(p=>p&&p.then);return p.length?Promise.all(p).catch(()=>{}):null;}
  decode(a,sc,pk=this.pk){const s=pk.get(a),n=s.length,o=new Float32Array(n);if(!this.lut){this.lut=new Float32Array(256);for(let i=-128;i<128;i++)this.lut[i+128]=Math.sign(i)*Math.pow(Math.abs(i)/127,1/.6);}for(let i=0;i<n;i++)o[i]=this.lut[s[i]+128]*sc;return o;}
@@ -65,11 +65,11 @@ export class Sound{
  async plain(){const c=this.ctx,g=globalThis;g.sampleRate=c.sampleRate;g.AudioWorkletProcessor=class{constructor(){this.port={postMessage(){}};}};let K=null;g.registerProcessor=(n,k)=>{K=k;};await import('./synth-worklet.js');const syn=new K(),n=c.createScriptProcessor(2048,1,6),B=128;const o=[0,1,2].map(()=>[new Float32Array(B),new Float32Array(B)]);n.onaudioprocess=e=>{const L=e.outputBuffer.length;for(let k=0;k<L;k+=B){for(const q of o){q[0].fill(0);q[1].fill(0);}syn.process([],o);for(let i=0;i<6;i++)e.outputBuffer.getChannelData(i).set(o[i>>1][i&1],k);}};const sp=c.createChannelSplitter(6);n.connect(sp);[this.f0,this.f1,this.f2].forEach((f,i)=>{const m=c.createChannelMerger(2);sp.connect(m,i*2,0);sp.connect(m,i*2+1,1);m.connect(f);});this.pl=n;this.n={port:{postMessage:m=>syn.port.onmessage({data:m})}};this.ready();}
  // synthetic impulse responses: concrete tube / open valley with a far slap
  ir(len,g,tube){const c=this.ctx,n=Math.floor(len*c.sampleRate),b=c.createBuffer(2,n,c.sampleRate);for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);let l=0,l2=0;for(let i=0;i<n;i++){const t=i/c.sampleRate;const e=tube?Math.exp(-t*4.4)*(1-Math.exp(-t*160)):Math.exp(-t*4.6)*(.10+.9*Math.exp(-((t-.21-ch*.05)**2)/.0016)+.6*Math.exp(-((t-.47+ch*.07)**2)/.004));const k=tube?.42*Math.exp(-t*1.4)+.05:.16;const x=Math.random()*2-1;l+=(x-l)*k;l2+=(l-l2)*.02;d[i]=(l-l2)*e*g*(tube?.34:.55);}if(tube)for(let k=1;k<26;k++){const i=Math.floor((.0052*k*(.72+.56*Math.random())+.002+ch*.0007)*c.sampleRate);d[i]+=(Math.random()<.5?-1:1)*.30*Math.exp(-k*.11)*g;}}return b;}
- bank(i,id){(this.want=this.want||[])[i]=id;const P=this.motor(id);if(!P)return;if(P.then){P.then(()=>{if(this.want[i]===id)this.bank(i,id);}).catch(e=>console.warn('engine',id,e));return;}if(!this.ok)return;const E=P.h.eng[id],e=CARS[id].eng;const L=(q,c)=>{const d=this.decode(q[0],q[1],P);return{d,n:d.length,c};};const b=E.map(r=>({r:r.r,e1:L(r.e1,r.c),e0:L(r.e0,r.c),i1:L(r.i1,r.c),i0:L(r.i0,r.c)}));const g=P.h.ign&&P.h.ign[id];this.n.port.postMessage({t:'bank',i,b,turbo:e.turbo>0,cyl:e.type==='t6'?6:4,red:8000,ign:g?{d:this.decode(g.d[0],g.d[1],P),tx:g.tx,ph:g.ph}:null});this.n.port.postMessage({t:'run',i,v:this.on[i]});(this.voices??=[])[i]=id;}
+ bank(i,id){(this.want=this.want||[])[i]=id;const P=this.motor(id);if(!P)return;if(P.then){P.then(()=>{if(this.want[i]===id)this.bank(i,id);}).catch(e=>console.warn('engine',id,e));return;}if(!this.ok)return;id=voiceOf(id);const E=P.h.eng[id],e=CARS[id].eng;const L=(q,c)=>{const d=this.decode(q[0],q[1],P);return{d,n:d.length,c};};const b=E.map(r=>({r:r.r,e1:L(r.e1,r.c),e0:L(r.e0,r.c),i1:L(r.i1,r.c),i0:L(r.i0,r.c)}));const g=P.h.ign&&P.h.ign[id];this.n.port.postMessage({t:'bank',i,b,turbo:e.turbo>0,cyl:e.type==='t6'?6:4,red:8000,ign:g?{d:this.decode(g.d[0],g.d[1],P),tx:g.tx,ph:g.ph}:null});this.n.port.postMessage({t:'run',i,v:this.on[i]});(this.voices??=[])[i]=id;}
  /** 0 = the key is out, 1 = running */
  engine(i,v){if(this.on[i]===v)return;this.on[i]=v;this.send({t:'run',i,v});}
  /** turn the key: the starter works against the compression, the engine catches, flares and settles. Returns the moment it catches (s) */
- ignite(i,id){this.on[i]=1;this.send({t:'start',i});const P=this.eng.get(id),g=P&&P.h&&P.h.ign&&P.h.ign[id];return g?g.ca:.73;}
+ ignite(i,id){this.on[i]=1;this.send({t:'start',i});id=voiceOf(id);const P=this.eng.get(id),g=P&&P.h&&P.h.ign&&P.h.ign[id];return g?g.ca:.73;}
  send(m){this.ok&&this.n.port.postMessage(m);}
  play(k,{v=1,r=1,pan=0,d=0,bus,at}={}){const c=this.ctx,b=this.buf[k];if(!c||!b)return null;const s=c.createBufferSource();s.buffer=b;s.playbackRate.value=r;const g=this.G(v);
   const node=at&&point(c,bus||this.sfx,at);

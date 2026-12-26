@@ -31,6 +31,13 @@ export const CARS={
   gears:[3.166,1.882,1.296,.972,.738],fd:4.444,ps:293,nm:363,mu:1.205,brk:1.02,kf:46500,kr:40000,arbf:20000,arbr:15500,bias:.668,lsd:.52,sound:'b4t',
   hd:{nose:.8,turn:.98,grip:.985,lag:1.12,wide:.05,hold:.7,holdT:1.1,cost:.55,stop:.95,out:1.2,pull:2,swing:.95}},
 };
+/** the lorries of the story (tools/car/haul.py). Nobody can choose them; voice: whose engine they borrow */
+export const HAUL={
+ truck:{id:'truck',name:'小貨車',voice:'tsubame',L:4.300,W:1.660,H:1.980,wb:2.500,tf:1.400,tr:1.400,m:1480,front:.50,hcg:.56,Rw:.285,tw:.175,cda:.80,cl:.0,drive:'RWD',lock:36,
+  eng:{type:'na4',idle:900,red:7400,lim:7800,inertia:.140,rpm:P(800,2000,3000,4000,5000,5800,6500,7200,7800),nm:P(150,196,214,226,236,238,226,204,170),fric:P(16,.0034),turbo:0},
+  gears:[3.750,2.180,1.480,1.110,.880],fd:4.90,ps:220,nm:238,mu:1.150,brk:1.0,kf:42000,kr:44000,arbf:22000,arbr:15000,bias:.640,lsd:.45,sound:'na4',hd:{nose:.85,lag:1.1,cost:.8}},
+};
+export const spec0=id=>CARS[id]||HAUL[id];export const voiceOf=id=>HAUL[id]?HAUL[id].voice:id;
 /** each car in one line, for the selection page. The bars beside it are measured (bench.js); what makes the cars differ is hd above, explained in drive.js */
 export const SAY={tsubame:'最聽話，煞車最短，下坡誰都追不到',kitsune:'車尾最野，油門一開就往外掃',okami:'車頭重、要早點煞，出彎像被人推',shihu:'踩油門拉直，放油門車尾就跑',mikado:'左右換邊最快，連續彎跳著過',rusa:'四輪一起滑，滑著也不太掉速'};
 // ---- mountain-road tuning: every part is a trade-off, not a straight upgrade. What a part does to the spec is in buildSpec, what it does to the
@@ -65,7 +72,7 @@ const PLUS={wide:1,power:1,lift:1};
 export const PAINTS=[['珍珠白','#eef0ee',.28,.0],['消光槍灰','#4c5157',.55,.25],['朱紅','#b3170f',.24,.0],['山吹黃','#e39a0c',.26,.0],['夜藍','#10275e',.22,.35],['墨黑','#0b0c0e',.18,.1],['抹茶','#5b7a3a',.30,.05],['紫電','#4a1f6e',.22,.4],['帝雉藍','#0e1046',.17,.55],['拉力藍','#0e45bd',.22,.25]];
 export const WHEELS=['八爪','網狀','五幅深唇','六幅','條碼盤'];
 export const AR={mu:1.32,turn:1.16,push:1.42,brake:1.34,stiff:1.45,show:1.2};// show = what the speedometer adds, as arcade cabinets do
-export function buildSpec(id,tune={}){const b=CARS[id],t={...TUNE_DEF,...tune};const c=JSON.parse(JSON.stringify(b));c.tune=t;const e=c.eng;
+export function buildSpec(id,tune={}){const b=spec0(id),t={...TUNE_DEF,...tune};const c=JSON.parse(JSON.stringify(b));c.tune=t;const e=c.eng;
  const push=f=>{e.nm=e.nm.map((v,i)=>v*f(e.rpm[i]/e.red));};
  if(t.pipe===1){push(r=>r<.45?.98:r<.62?1:1.035);c.m-=6;}
  if(t.pipe===2){push(r=>r<.45?.90:r<.62?.98:1.08);c.m-=14;if(e.turbo)e.lag*=.85;}
