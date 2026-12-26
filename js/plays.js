@@ -1,5 +1,5 @@
 // 每一章不一樣的追法。hunt.js 是底，這裡只寫「這一章哪裡不同」。只有規則，不碰畫面
-import {Heavy,NOSE,TAIL,WIDE,AX} from './heavy.js';
+import {Heavy,NOSE,TAIL,WIDE,AX} from './heavy.js';import {thin} from './play-thin.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};
 /** 被擠開的那台車：往旁邊滑 u 公尺／秒，慢慢停；滑到山壁或護欄就撞上去 */
 export const SHOVE={base:1.25,k:.72,max:4.6,fade:1.20,lean:3.1,min:.95,again:.70};
@@ -95,4 +95,6 @@ export const PLAY={
   /** 輸在哪裡：車子散了，或是被推到路斷掉的地方 */
   rule(H){if(H.on&&!H.q.out&&PLAY.rail.left(H)<=0)H.lose('edge');},
  },
+ /** 第四章　薄切：play-thin.js */
+ thin,
 };

@@ -104,9 +104,9 @@ COVERS[22]=`{// the line that every wheel has taken for a hundred years: the sam
    float k1=smoothstep(.14,.52,k+(n1-.5)*.22+(n3-.5)*.10),st=vns(vec2(d*11.,s*.45)),st2=vns(vec2(d*27.+4.,s*1.1));vec3 b=mix(vec3(dot(a,vec3(.33))),a,.60)*vec3(.30,.312,.335)*(.80+.40*n2)*(.82+.36*st);
    float gz=1.-abs(dot(normalize(cameraPosition-vW),normalize(vN)));gz*=gz*gz;b+=vec3(.27,.285,.31)*gz*gz*(.45+.75*st)*(.75+.5*n2);// seen from low down it shines, from above it is black
    a=mix(a,b,k1*.94);ro=mix(ro,.25+.09*n3+.08*st2,k1);grain=mix(grain,.06,k1);tilt*=1.-.72*k1;relie*=1.-.62*k1;}`;
-COVERS[14]=COVERS[13];
+COVERS[14]=COVERS[13];COVERS[23]='if(uFrost>.5)'+COVERS[13];
 /** cover of one piece at this pixel: metres inside its edge, softened by noise */
-const NOISE={3:[1.5,.5,.55],8:[1.1,.5,.65],10:[1.2,.4,.60],11:[1.6,.4,1.5],12:[.55,.25,.42],13:[1.3,.35,.75],14:[1.3,.35,.75],16:[.75,.35,.50],17:[1.1,.5,.65],18:[.8,.3,.42],20:[1.4,.4,1.2],21:[.8,.3,.70],22:[.5,.22,.42]};
+const NOISE={3:[1.5,.5,.55],8:[1.1,.5,.65],10:[1.2,.4,.60],11:[1.6,.4,1.5],12:[.55,.25,.42],13:[1.3,.35,.75],14:[1.3,.35,.75],23:[1.2,.40,.70],16:[.75,.35,.50],17:[1.1,.5,.65],18:[.8,.3,.42],20:[1.4,.4,1.2],21:[.8,.3,.70],22:[.5,.22,.42]};
 export const LEAFS={bh:['mix(mix(vec3(.62,.070,.022),vec3(.78,.235,.030),smoothstep(.30,.62,h1)),vec3(.86,.50,.060),smoothstep(.66,.90,h2*.6+dr_*.4))','.62'],def:['mix(vec3(.72,.50,.24),vec3(.86,.68,.30),h1)','.30']};
 export const PALES={mn:'vec3(.440,.418,.362)',sh:'vec3(.560,.553,.530)',def:'vec3(.56,.54,.49)'};
 /** opt.land: which landscape, for the colours; opt.scree: place of the picture of crushed stone in the stack */
@@ -120,7 +120,7 @@ export function paving(pieces,opt={}){
    if(k===5)C.push(`if(s>${F(a-2)}&&s<${F(b+70)}){float u=min(s-${F(a)},${F(b)}-s);water=max(water,smoothstep(-.4,2.6,u+wob*1.9-.7));if(s>${F(b)})damp=max(damp,exp(-(s-${F(b)})/21.)*(exp(-pow((abs(d)-1.15)/.55,2.))*.8+.2));}`);
    if(k===7)used.rail=[sl||0,(a+b)/2];
    continue;}
-  const[na,nb,fe]=NOISE[k],m=(a+b)/2,h=(b-a)/2;let v;
+ if(k===23)used.frost=1;const[na,nb,fe]=NOISE[k],m=(a+b)/2,h=(b-a)/2;let v;
   if(o&&o.on)v=`float x_=(s-${F(m)})/${F(h)},v=${F(o.w)}*sqrt(max(0.,1.-x_*x_*x_*x_))-abs(d-${trailGL(o.on)});`;
   else if(o&&o.off)v=`float v=min(abs(d-${trailGL(o.off)})-${F(o.w)},u+.6);`;
   else if(lo!==undefined&&lo!==null){const l=lo<=-9,r=hi>=9;v=`float x_=(s-${F(m)})/${F(h)},w_=sqrt(max(0.,1.-x_*x_*x_*x_));`+(l?`float v=-${F(RW)}+${F(hi+RW)}*w_-d;`:r?`float v=d-(${F(RW)}-${F(RW-lo)}*w_);`:`float v=${F((hi-lo)/2)}*w_-abs(d-(${F((lo+hi)/2)}));`);}
@@ -133,7 +133,7 @@ export function paving(pieces,opt={}){
  const chain=[...used].map(k=>[k,BASES[k].replace(/SLNT/g,`(${F(rail[0])})`).replace(/MIDS/g,F(rail[1])).replace(/&&SIDE/g,'')]);
  // concrete is shared by the rings and the ford
  let base='';const seen=new Set();for(const[k,code]of chain){if(k===5&&used.has(1))continue;const cond=k===1&&used.has(5)?'kd==1||kd==5':`kd==${k}`;base+=(base?'\n  else ':'  ')+`if(${cond})`+code;seen.add(k);}
- return{head:HEAD,
+ return{head:HEAD+(used.frost?'uniform float uFrost;\n':''),
   body:`
   int kd=0;float kw=99.,water=0.,damp=0.,paint=1.,grain=1.,relie=0.,foam=0.,loose=0.,ice_=0.;vec2 tilt=vec2(0.);float wob=vns(vec2(d*.9,s*.31))-.5,wo2=vns(vec2(d*4.1,s*2.3))-.5;
   ${B.join('\n  ')}

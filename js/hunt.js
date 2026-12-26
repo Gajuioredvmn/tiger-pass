@@ -16,7 +16,7 @@ export class Hunt{
  get on(){return this.phase==='chase'||this.phase==='fight';}
  /** 開著車從臨檢站衝出去，他已經在前面 */
  begin(){if(this.play.begin)return this.play.begin(this);const R=this.R,t=R.t,o=this.o,s=Math.max(t.start+6,o.from||0);R.phase='race';R.time=0;R.p.reset(s,1.6,11);R.r.reset(s+o.lead,-.3,Math.min(24,t.at(R.ai.V,s+o.lead)*.8));for(const c of R.cars){c.launch=0;c.ev.length=0;}R.ev.length=0;R.mistake=true;R.p.cruise=false;R.lead=1;R.ai.cool=99;}
- dash(){if(!this.on||this.d>0||this.n<1||this.R.p.spd<4)return false;this.n--;this.d=DASH.t;this.stat.dash++;this.emit('dash',{n:this.n});return true;}
+ dash(){if(this.play.call)return this.play.call(this);if(!this.on||this.d>0||this.n<1||this.R.p.spd<4)return false;this.n--;this.d=DASH.t;this.stat.dash++;this.emit('dash',{n:this.n});return true;}
  /** 他怎麼逃：先跑，看到警示燈之後開始蛇行、關門、擠人；車越爛跑越慢 */
  think(dt){const R=this.R,D=R.ai,r=R.r,p=R.p,o=this.o,M=this.mv;R.strategy(dt);const gap=r.s-p.s,hurt=1-this.hp;D.mist=null;D.press=0;D.brakeRisk=0;
   if(this.phase==='stop'||this.phase==='held')return;
@@ -34,11 +34,11 @@ export class Hunt{
   if(gap<-3.2&&gap>-24){/* 你超過他了：他只想從空的那一邊鑽過去 */const L=lim(-1)+p.d,Rr=lim(1)-p.d,dir=L>Rr?-1:1;M.k='';M.t=0;M.next=Math.max(M.next,.8);D.side=0;D.offT=cl(p.d+dir*(r.sp.W+.55),-lim(-1),lim(1))-line;if(Math.abs(p.d-r.d)>r.sp.W+.1)D.block=0;}}
  /** 玩家的踏板。衝刺時從後面推一把；人已經停了就幫你把車停在他後面 */
  feet(dt,Q){const p=this.R.p;if(this.d>0){this.d-=dt;const u=1-this.d/DASH.t;push(p,DASH.a*sm(0,.10,u)*(1-sm(.70,1,u)),dt);Q.thr=1;if(Q.brk<.3)Q.brk=0;}
-  if(this.on)return;const R=this.R,r=R.r,v=Math.max(p.spd,3),gone=this.phase==='lost';Q.thr=0;Q.hb=0;
+  if(this.on)return;const R=this.R,r=R.r,v=Math.max(p.spd,3),gone=this.phase==='lost',pk=!gone&&this.play.park?this.play.park(this):null;Q.thr=0;Q.hb=0;
   if(gone){this.vp=Math.max(0,(this.vp??v)-5*dt);}
-  else{/* 停在他後面七公尺；已經超過他，就停在前面把他攔下來 */const want=r.s+(this.ahead?8.2:-7.6),e=want-p.s,go=Math.max(0,r.spd*Math.cos(wrap(r.psi-R.t.th_(r.s)))+cl(e*1.5,-9,7));this.vp=this.vp===undefined?v:this.vp+cl(go-this.vp,-15*dt,7*dt);if(r.spd<.6&&Math.abs(e)<.5)this.vp=0;}
+  else{/* 停在他後面七公尺；已經超過他，就停在前面把他攔下來 */const want=pk?pk[0]:r.s+(this.ahead?8.2:-7.6),e=want-p.s,go=Math.max(0,pk?Math.sqrt(Math.max(0,e))*2.9:r.spd*Math.cos(wrap(r.psi-R.t.th_(r.s)))+cl(e*1.5,-9,7));this.vp=this.vp===undefined?v:this.vp+cl(go-this.vp,-15*dt,7*dt);if((pk||r.spd<.6)&&Math.abs(e)<.5)this.vp=0;}
   Q.brk=p.spd>this.vp?.8:0;{const k=(this.vp+.001)/Math.max(.25,p.spd),q=1+(cl(k,.2,1.6)-1)*Math.min(1,dt*10);p.vx*=q;p.vz*=q;if(p.spd<.3&&this.vp>1){p.vx+=Math.cos(p.psi)*dt*6;p.vz+=Math.sin(p.psi)*dt*6;}}
-  p.asst.line=1;const cap=Math.min(p.sp.aM*9.81/v,v/4.6),s=p.s+v*.3,to=gone?0:cl(r.d+(r.d>0?-1.2:1.2),-1.7,1.7);Q.st=cl((v*R.t.at(R.t.k,s)-wrap(p.psi-R.t.th_(s))*2.4-cl(p.d-to,-2,2)*.32)/cap,-.8,.8);if(p.spd<.9&&this.vp<.2)Q.hold=true;}
+  p.asst.line=1;const cap=Math.min(p.sp.aM*9.81/v,v/4.6),s=p.s+v*.3,to=gone?0:pk?pk[1]:cl(r.d+(r.d>0?-1.2:1.2),-1.7,1.7);Q.st=cl((v*R.t.at(R.t.k,s)-wrap(p.psi-R.t.th_(s))*2.4-cl(p.d-to,-2,2)*.32)/cap,-.8,.8);if(p.spd<.9&&this.vp<.2)Q.hold=true;}
  /** 他的踏板：引擎爆了之後 */
  wreck(dt,J){const r=this.R.r,t=this.R.t,v=Math.max(r.spd,3);J.thr=0;J.hb=0;J.brk=this.at>=0&&this.t-this.at<.5?.1:.62;r.asst.line=1;const s=r.s+v*.35,to=this.sideTo*(t.at(this.sideTo<0?t.hl:t.hr,s)-r.sp.W/2-.55),cap=Math.min(r.sp.aM*9.81/v,v/4.6);J.st=cl((v*t.at(t.k,s)-wrap(r.psi-t.th_(s))*2.2-cl(r.d-to,-2.2,2.2)*.26)/cap,-.9,.9);if(r.spd<.9)J.hold=true;return J;}
  /** 失控打橫：車頭甩開、車身橫著滑，最後橫在路中間。位置照著路走，不會飛出去；輪胎、煙、懸吊還是由 sim.js 算 */
@@ -57,7 +57,7 @@ export class Hunt{
   /* 路邊的事：他先衝過去，東西飛起來，你從中間穿過去 */while(this.on&&this.spots.length&&p.s>this.spots[0].s-52){const q=this.spots.shift();this.emit('spot',{kind:q.k,s:q.s,side:q.side||1});}
   this.roll(dt);
   if(this.play.rule)this.play.rule(this,dt);else if(this.on){if(this.clock<=0){/* 只差一下的時候，再給八秒 */if(!this.last&&this.phase==='fight'&&this.hp<.22&&Math.abs(gap)<36){this.last=1;this.clock=8;this.emit('last',{});}else this.lose('time');}else if(r.s>R.t.finish-90)this.lose('road');}
-  if(this.phase==='stop'){if(p.spd<.5&&r.spd<.5)this.held+=dt;if(this.held>.35||this.t-this.at>9){this.phase='held';this.emit('held');}}}
+  if(this.phase==='stop'){if(p.spd<.5&&(this.play.park||r.spd<.5))this.held+=dt;if(this.held>.35||this.t-this.at>9){this.phase='held';this.emit('held');}}}
  see(){this.phase='fight';this.clock=Math.max(this.clock*.5,0)+this.o.t2;this.seenAt=this.t;this.mv.next=1.4;this.emit('seen',{at:this.t});}
  /** 撞在哪裡，哪裡就凹：車尾、左邊、右邊、車頭 */
  crush(c,h,x){if(!Number.isFinite(h.x+h.z)||!c.hurt)return;const dx=h.x-c.x,dz=h.z-c.z,s=Math.sin(c.psi),k=Math.cos(c.psi),f=dx*k+dz*s,q=-dx*s+dz*k,i=f<-1.25?0:f>1.35?3:q<0?1:2;c.hurt[i]=Math.min(1,c.hurt[i]+x);}

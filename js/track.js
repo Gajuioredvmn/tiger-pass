@@ -28,7 +28,7 @@ export class Track{
  /** cars stand in the bays beside the road there: nobody drives further than their noses. [right side?, from, to] */
  fence(list,m=3.95){for(const[r,a,b]of list||[]){const A=r?this.lr:this.ll;for(let i=a;i<=b;i++)A[i]=Math.min(A[i],m);}return this;}
  /** lay the pieces that are not tarmac (surface.js) */
- pave(list,cold){this.cold=!!cold;return pave(this,list,cold);}
+ pave(list,cold,frost){this.cold=!!cold;return pave(this,list,cold,frost);}
  /** barriers stand on the road there: [right side?, from, to, metres left on that side of the middle]. They close in over fourteen metres at either end */
  squeeze(list){if(!list||!list.length)return this;this.tight=list.map(([,a,b])=>[Math.max(0,a-20),Math.min(this.n-1,b+20)]);const ty=this.types.indexOf('block');
   for(const[r,a,b,w]of list){const H=r?this.hr:this.hl,A=r?this.lr:this.ll,K=r?this.tr:this.tl;for(let i=Math.max(0,a-14);i<=Math.min(this.n-1,b+14);i++){const u=i<a?(a-i)/14:i>b?(i-b)/14:0,m=w+(H[i]+A[i]-w)*u;if(m>=H[i]+A[i]-.01)continue;H[i]=Math.min(H[i],m-.10);A[i]=m-H[i];if(ty>=0)K[i]=ty;}}

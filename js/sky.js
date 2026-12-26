@@ -18,11 +18,14 @@ const WET={
   grade:{sat:1.04,con:1.07,lift:[.0,.001,.006],tint:[.995,.995,1.02]}},
  night:{sun:[.62,.76,1.0],sunK:.10,shK:.20,shT:[.46,.60,1.0],skyK:.115,skyC:[.52,.64,.94],exp:2.5,lamp:1,night:1,emis:1,fA:[.027,.033,.047],fB:[.016,.021,.034],fS:[.0,.0,.0],sA:[.012,.016,.026],sS:[.012,.015,.022],bloom:.09,
   grade:{sat:1.06,con:1.07,lift:[.0,.002,.006],tint:[.99,1.0,1.025]}},
+ /* the same at night: the lamps are the only light, and every flake catches it */
+ snight:{sun:[.62,.76,1.0],sunK:.05,shK:.34,shT:[.50,.62,1.0],skyK:.15,skyC:[.52,.64,.94],exp:2.2,lamp:1,night:1,emis:1,fA:[.046,.054,.072],fB:[.034,.042,.058],fS:[.0,.0,.0],sA:[.022,.027,.040],sS:[.012,.015,.022],bloom:.10,
+  grade:{sat:1.0,con:1.06,lift:[.0,.002,.006],tint:[.985,1.0,1.03]}},
  /* white ground under a white sky: it snows */
  snow:{sun:[.90,.95,1.0],sunK:.05,shK:3.5,shT:[.94,.985,1.05],skyK:1.45,skyC:[.95,.985,1.05],exp:.94,lamp:.55,night:.10,emis:.55,fA:[.43,.46,.50],fB:[.43,.47,.52],fS:[.02,.02,.02],sA:[.42,.45,.49],sS:[.10,.11,.12],bloom:.06,
   grade:{sat:.95,con:1.08,lift:[.0,.001,.003],tint:[.99,1.0,1.015]}}};
 /** p: an hour with everything filled in */
-export function wet(p){const w=WET[p.snow?'snow':p.sky],f=p.fog,o={...p,...w,hour:p.sky,sky:'rain',sunI:p.sunI*w.sunK,air:1,haze:15,moon:0,gal:0,shift:0,shaft:0,fog:[f[0]*1.6+.00006,f[1],f[2],f[3]+.00022]};if(p.lay)o.layC=w.fB.map(x=>x*1.04);return o;}
+export function wet(p){const w=WET[p.snow?p.night>.5?'snight':'snow':p.sky],f=p.fog,o={...p,...w,hour:p.sky,sky:'rain',sunI:p.sunI*w.sunK,air:1,haze:15,moon:0,gal:0,shift:0,shaft:0,fog:[f[0]*1.6+.00006,f[1],f[2],f[3]+.00022]};if(p.lay)o.layC=w.fB.map(x=>x*1.04);return o;}
 export const dirOf=(az,el)=>{const a=az*Math.PI/180,e=el*Math.PI/180;return new T.Vector3(Math.cos(e)*Math.cos(a),Math.sin(e),Math.cos(e)*Math.sin(a));};
 export function makeSky(sh){
  const g=new T.SphereGeometry(1,48,32);const U=Object.assign({},sh,{uSkyT:{value:null},uSkyR:{value:0},uSkyC:{value:new T.Vector3(1,1,1)},uDeck:{value:1},uSkyK:{value:1},uShift:{value:0},uStar:{value:0},uGal:{value:0},uHaze:{value:0},uMoon:{value:0},uDisc:{value:new T.Vector4(1,1,1,1)}});

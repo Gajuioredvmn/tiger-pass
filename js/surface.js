@@ -32,6 +32,7 @@ export const SURFACE={
  bleed: {k:19,n:'泛油路面',   g:.78, w:.70, b:.70, loose:.10,drag:0,  deep:0,  buzz:0,  soak:0,hard:1,skin:1},
  wave:  {k:20,n:'浪打得到的路',g:1,  w:1,   b:1,   loose:0,  drag:0,  deep:0,  buzz:0,  soak:0,skin:1,tide:1},
  fruit: {k:21,n:'踩爛的甜柿', g:.56, w:.90, b:.46, loose:.25,drag:.2, deep:0,  buzz:.14,soak:0,skin:1},
+ frost: {k:23,n:'夜裡結的冰', g:.36, w:1,   b:.28, loose:.12,drag:0,  deep:0,  buzz:0,  soak:0},/* only on the one night of the story */
  worn:  {k:22,n:'磨亮的石板', g:.54, w:.78, b:.42, loose:.10,drag:0,  deep:0,  buzz:.05,soak:0,skin:1},
 }
 export const KINDS=Object.keys(SURFACE).sort((a,b)=>SURFACE[a].k-SURFACE[b].k)
@@ -60,7 +61,8 @@ export const gust=t=>.68+.34*Math.sin(t*1.7+.4)+.18*Math.sin(t*4.3+1.9)
 /** lay the pieces into a track. [from, to, kind, left edge, right edge, slant] — without edges a piece covers the whole road, 9 means "as far as the road goes".
  *  Instead of the edges a trail can be given: {on:[[s,d],...],w} lies along those points, {off:[[s,d],...],w} covers everything but a lane along them.
  *  Later pieces lie on top of earlier ones. cold: springs that run over the road are frozen */
-export function pave(t,list,cold){
+export function pave(t,list,cold,frost){
+ if(list&&!frost)list=list.filter(p=>p[2]!=='frost');if(list&&!list.length)list=null;t.frosty=!!frost;
  t.surfs=list||null;t.pcs=t.pa=t.gripD=t.gripW=t.dusty=null
  if(!list)return t
  const n=t.n,P=t.pcs=list.map(([a,b,kind,lo,hi,sl])=>{const name=cold&&kind==='seep'?'ice':kind,q=SURFACE[name],o=lo&&typeof lo==='object'?lo:null;return{a,b,name,q,k:q.k,on:o&&o.on||null,off:o&&o.off||null,w:o?o.w:0,part:!!(o&&o.on)||!o&&lo!==undefined&&lo!==null,lo:o?-9:lo??-9,hi:o?9:hi??9,soft:!q.hard,sl:sl||0,m:(a+b)/2}})

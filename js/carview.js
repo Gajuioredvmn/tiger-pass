@@ -238,6 +238,7 @@ export function carMaterials(sh,tex){
    else if(m==52){vec4 t=textureLod(uDec,vU,clamp(log2(vZ*.30),0.,4.));a=t.rgb;ro=.85;sp=vec3(.03);}
    else if(m==53){a=vec3(.42,.022,.016);ro=.42;cc=.22;}
    else if(m==54){a=vec3(.60,.38,.03);ro=.45;cc=.2;}
+   else if(m==65){/* a light box: the tubes are behind the picture */vec4 t=textureLod(uDec,vU,clamp(log2(vZ*.30),0.,4.));a=t.rgb*.5;ro=.35;sp=vec3(.04);em+=t.rgb*t.rgb*mix(.12,1.25,uNight);}
    else if(m==55){a=vec3(.4);em+=vec3(1.,.58,.22)*mix(1.3,8.,uNight);}
    else if(m==56){/* sixteen panels of an umbrella, light comes through them */float k=step(.5,fract(atan(vO.z,vO.x)*1.2732));a=mix(vec3(.44,.030,.020),vec3(.66,.62,.52),k);ro=.8;sp=vec3(.03);em+=a*(uSunCol*.055*max(uSunDir.y,0.)*(1.-uNight)+vec3(1.,.55,.22)*.34*uNight*step(vON.y,0.));}
    else if(m==57){vec4 t=texture(uDec,vU);if(t.a<.20)discard;a=vec3(.74,.77,.62);ro=1.;sp=vec3(.02);}

@@ -41,6 +41,8 @@ export const HAUL={
   eng:{type:'t6',idle:620,red:2600,lim:2800,inertia:2.4,rpm:P(500,900,1300,1700,2100,2500,2800),nm:P(900,1500,1900,1900,1700,1400,900),fric:P(90,.05),turbo:.4,spool:1100,lag:.6},
   gears:[6.800,4.200,2.700,1.800,1.250,.900],fd:5.2,ps:400,nm:1900,mu:.90,brk:.8,kf:420000,kr:900000,arbf:90000,arbr:160000,bias:.45,lsd:.45,sound:'t6'},
 };
+/* the snow plough of the highway office: the same lorry, a blade in front, salt behind */
+HAUL.plow={...HAUL.dumper,id:'plow',name:'鏟雪車',L:9.1,W:2.60};
 export const spec0=id=>CARS[id]||HAUL[id];export const voiceOf=id=>HAUL[id]?HAUL[id].voice:id;
 /** each car in one line, for the selection page. The bars beside it are measured (bench.js); what makes the cars differ is hd above, explained in drive.js */
 export const SAY={tsubame:'最聽話，煞車最短，下坡誰都追不到',kitsune:'車尾最野，油門一開就往外掃',okami:'車頭重、要早點煞，出彎像被人推',shihu:'踩油門拉直，放油門車尾就跑',mikado:'左右換邊最快，連續彎跳著過',rusa:'四輪一起滑，滑著也不太掉速'};
