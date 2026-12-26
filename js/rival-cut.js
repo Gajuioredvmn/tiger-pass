@@ -50,19 +50,75 @@ export function cue(g){
  if(free||pullingAway||replay&&quiet)return ['calm',u]
 }
 const paper='#fffdf3',black='#100f15'
+// Three-quarter portrait. The hair and temple shadow crop the face, with
+// no inked jaw contour. The eyes and smile use the same playback clock.
+function drawMing(c,kind,u,path,oval){
+ const beat=Math.sin(u*Math.PI),chase=kind==='chase'
+ const blink=Math.max(0,1-Math.abs(u-.29)/.048)
+ const smile=chase?0:beat*(kind==='start'?1:.6)
+ path('M12 37L1110 9 1056 321 55 350Z',black,paper,14)
+ c.clip(path('M435 36L1100 16 1051 315 365 334Z',paper,black,9))
+ c.translate(707+5*beat,161-5*smile)
+ c.rotate(-.04-.035*smile);c.scale(1.90,1.90);c.translate(-241,-242)
+ c.fillStyle='#a6a3a3';c.fillRect(0,50,500,400)
+ for(let j=0;j<24;j++)for(let k=0;k<12;k++)
+  oval(336+k*6+(j%2)*3,177+j*7,1.6,1.6,black,null)
+ path('M138 120L350 126Q351 191 345 249Q344 283 325 307L292 355H205L138 269Z','#c2bfc0',null)
+ path('M142 118L349 116Q351 171 343 247C343 284 329 303 284 354L253 345Q199 317 177 278L151 238Z',paper,null)
+ // Overlapping clumps break up the silhouette around the temple.
+ path('M10 67H398L405 186 360 138 349 215 327 151 304 180 301 144 258 174 274 138 222 177 219 148 191 183 185 160 166 218 151 201 163 253 147 236 162 297 141 270 167 367 16 377Z',black,null)
+ path('M116 248Q147 272 167 300L210 331 174 317 204 360H116Z',black,null)
+ path('M135 142L144 203 150 157M199 127L186 159 190 134M235 128L229 161 247 136M325 144L340 181 327 157M126 267L140 309 141 292',paper,null)
+ for(let s of [-1,1]){
+  c.save()
+  const far=s===1
+  c.translate(far?319:224,far?216:218)
+  c.scale(far?-.68:1,far?.94:1)
+  c.rotate(far?.065:.015)
+  const lid=blink*13+smile*2
+  const arch='M-31 -5Q-5 '+(-16+lid*1.6)+' 20 '+(-6+lid*.73)+'L28 3'
+  const bottom='Q-9 16 -27 1Z'
+  c.save()
+  c.clip(path(arch+bottom,'#fff',null))
+  c.globalAlpha=Math.min(1,(1-blink)*5)
+  const x=4+s*(chase?5:2)*beat
+  oval(x,-1,12,14,black,null)
+  oval(x,3,9,9,'#78635d',null);oval(x,-1,6.4,9,black,null)
+  oval(x-4*s,-5,3.1,3.1,'#fff',null);oval(x+6*s,4,1.2,1.2,paper,null)
+  c.restore()
+  path(arch+'Q9 '+(-11+lid*1.48)+' -26 0L-39 -8Z',black,null)
+  path('M-29 -1Q-17 16 22 6Q-16 19 -29 -1Z',black,null)
+  path('M-11 -15Q17 -22 26 -7',null,black,.94)
+  c.translate(0,chase?3:-3*smile)
+  path('M-39 -28Q-14 -38 26 -29L32 -22Q5 -30 -39 -28Z',black,null)
+  for(const [x,y,r] of [[-17,24,1.2],[-1,28,1.4],[15,24,1.1],[-7,33,1]])oval(x,y,r,r,black,null)
+  for(let j=0;j<5;j++)path('M'+(-22+j*6)+' 15l4 5',null,'#999494',.72)
+  c.restore()
+ }
+ path('M295 232Q298 245 306 261L297 276 301 263Z',black,null)
+ path('M277 276Q286 270 302 268L292 282Z','#a59e9c',null)
+ path('M279 275L289 274 284 277Z',black,null)
+ path('M258 241L290 231 305 235 306 244 292 242 261 251Z',paper,black,1.6)
+ path('M272 237L275 247M291 232L294 241',null,black,1)
+ for(let y of [0,3])for(let x of [264,268,298,302])oval(x,(x<288?242:236)+y,.82,.82,black,null)
+ c.translate(277,302)
+ path('M-34 '+(-5*smile)+'Q-12 4 3 1Q19 1 29 '+(-3-7*smile)+'Q17 5 2 4Q-25 5 -34 '+(-5*smile)+'Z',black,null)
+ path('M-9 11q10 3 18 -1q-6 7 -18 1','#9a9390',null)
+}
+
 export class RivalCut{
  load(id){
   this.hide()
   if(id===this.id)return
   this.id=id
-  if(!cast[id]||typeof Image==='undefined')return
+  if(!cast[id]||id==='tsubame'||typeof Image==='undefined')return
   this.face=new Image()
   this.face.src='data/sel/face_'+id+'.webp'
  }
  hide(){if(this.el&&!this.el.hidden)this.el.hidden=true}
  frame(g){
   const pair=cue(g)
-  if(!pair||!this.face?.naturalWidth||this.id!==g.rv)return this.hide()
+  if(!pair||this.id!==g.rv||(this.id!=='tsubame'&&!this.face?.naturalWidth))return this.hide()
   if(!this.el){
    const canvas=this.el=document.createElement('canvas')
    canvas.width=720;canvas.height=360
@@ -70,13 +126,16 @@ export class RivalCut{
    canvas.setAttribute('aria-hidden','true')
    document.getElementById('c').after(canvas)
   }
-  const [kind,u]=pair,film=g.state==='replay'||g.state==='coast',road=g.state==='race'
+  const [kind,u]=pair,film=g.state==='replay'||g.state==='coast'
   const fade=Math.min(sat(u*9),sat((1-u)*8))
-  const el=this.el
+  const el=this.el,ming=this.id==='tsubame',width=ming?1120:720
+  if(el.width!==width)el.width=width
+  // Stay in the roof / letterbox strip between the map and speed readout.
   el.hidden=false
-  el.style.width=film?'min(39%, 78vh)':road?'19%':'29%'
-  el.style.top=film?'15%':road?'8%':'30%'
-  el.style.left=road?'16%':'calc(2% + var(--sl))'
+  el.style.width=film?(ming?'min(20%, 27vmin)':'17vmin'):
+   'min('+(ming?'32':'19')+'vmin, calc(50% - var(--sl) - 289px * var(--u)))'
+  el.style.top='var(--st)'
+  el.style.left=film?'calc(12% + var(--sl))':'calc(128px * var(--u) + var(--sl))'
   el.style.opacity=fade
   el.style.transform='translateX('+(-40*(1-fade)**2)+'%)'
   this.paint(el.getContext('2d'),kind,u)
@@ -101,14 +160,22 @@ export class RivalCut{
   const text=(s,x,y,size,color)=>{
    c.font='900 '+size+'px Got, sans-serif';c.fillStyle=color;c.fillText(s,x,y)
   }
-  c.clearRect(0,0,720,360);c.save();c.lineJoin='round';c.lineCap='round'
+  c.clearRect(0,0,c.canvas.width,360);c.save();c.lineJoin='round';c.lineCap='round'
+  if(id==='tsubame'){
+   c.save();drawMing(c,kind,u,path,oval);c.restore()
+   path('M40 76L65 74 100 312 76 315Z',accent,null)
+   c.translate(96,226);c.rotate(-.05)
+   text(cast[id].name,0,0,73,paper)
+   c.restore()
+   return
+  }
   const shape='M12 50L708 9 643 315 40 351Z'
   path(shape,black,paper,15);c.clip(path(shape,black,black,8))
   // A tight crop of the actual character art over a second, moving insert.
   c.save();c.translate(0,37);c.rotate(-.062)
   const zoom=1.02+beat*(chase?.22:.06)
   c.translate(341,89);c.scale(zoom,zoom)
-  const blink=sat(1-Math.abs(u-(id==='tsubame'&&start?.52:.29))/(id==='tsubame'&&start?.13:.045))
+  const blink=sat(1-Math.abs(u-.29)/.045)
   c.drawImage(this.face,-365,-133,730,256)
   if(blink){
    // Ink lids sweep over the pupils, leaving brows and eyewear intact.
@@ -185,19 +252,13 @@ export class RivalCut{
    path('M-187 -124L-137 1 2 81 -94 44 -159 -1Z',black)
    path('M-20 -105L-39 -49 -14 -39M-1 -44l12 -4',null)
    hatch(-117,-46,7,16,18);hatch(84,-48,6,13,17)
-   if(id==='tsubame'&&start){
-    oval(-4,7,37,8+44*beat,black);oval(-5,9+28*beat,21,6,'#a35c5b',null)
-    fingers(-62,133-90*beat,-.35)
-   }else{
-    path('M-66 0Q-22 '+(jaw+9)+' 0 2Q29 '+(jaw-7)+' 55 -7Q-6 21 -66 0',black)
-    path('M-29 26q20 7 39 -3',null,black,3)
-    if(id==='shihu'&&start)oval(6,6,7+31*beat,5+30*beat,'#efacb3')
-    if(id==='tsubame')fingers(-124,89-34*beat,-.55)
-    else if(id==='kitsune'){
-     path('M148 -173Q199 10 128 113L229 122 190 -185Z',black)
-     fingers(165+47*beat,76-110*beat,.36,true)
-    }else if(id==='shihu')fingers(191,66,.32)
-   }
+   path('M-66 0Q-22 '+(jaw+9)+' 0 2Q29 '+(jaw-7)+' 55 -7Q-6 21 -66 0',black)
+   path('M-29 26q20 7 39 -3',null,black,3)
+   if(id==='shihu'&&start)oval(6,6,7+31*beat,5+30*beat,'#efacb3')
+   if(id==='kitsune'){
+    path('M148 -173Q199 10 128 113L229 122 190 -185Z',black)
+    fingers(165+47*beat,76-110*beat,.36,true)
+   }else if(id==='shihu')fingers(191,66,.32)
   }
   c.restore()
   path('M18 239L692 145',null,black,9)
