@@ -148,14 +148,18 @@ console.log('Six mirrors follow seat load, reversals, reaches, cup and bounded c
  frame('',0)
  assert.equal(d.utensil.visible,false)
 }
-// Compare the same high crossover through a 20:9 driver's eye.
-for(const side of [-1,1]){
- const cam=new PerspectiveCamera(63.7,2048/922,.12,9000)
+// Compare the visible reach through a 20:9 driver's eye. Fixed bone
+// lengths alone don't prevent the elbows flaring out across the dash.
+for(const [turn,kph,fov,lo,hi] of [
+ [0,173,69,200,260],[-.35,106,63,270,330],
+ [1.31,119,64,370,465],[2.2,112,63.7,250,470]
+])for(const side of [-1,1]){
+ const cam=new PerspectiveCamera(fov,2048/922,.12,9000)
  cam.position.set(.02,.05,.093);cam.lookAt(.075,-.055,-.907);cam.updateMatrixWorld()
  const spans=[]
- for(const id of ['okami','shihu']){
-  const c=new Cabin({},pack,{}),steer=side*2.2
-  const car={sp:{id},spd:112/4.32,steerA:steer/12.75,ax:0,ay:steer*2.8,beta:0,r:0,brk:0}
+ for(const id of ['tsubame','shihu','kitsune','mikado','rusa','okami']){
+  const c=new Cabin({},pack,{}),steer=side*turn
+  const car={sp:{id},spd:kph/4.32,steerA:steer/12.75,ax:0,ay:steer*2.8,beta:0,r:0,brk:0}
   for(let i=0;i<60;i++){
    const t=i/60
    c.pose({car,habit:id,steer,ax:0,ay:car.ay,a:0,b:0,reach:0,dt,driveTime:t,posture:seatMotion(car,t,dt)})
@@ -165,9 +169,35 @@ for(const side of [-1,1]){
   assert.ok(Math.abs(w.distanceTo(e)-.28)<1e-5&&Math.abs(e.distanceTo(s)-.32)<1e-5)
   w.project(cam);e.project(cam)
   const span=Math.hypot((w.x-e.x)*1024,(w.y-e.y)*461)*Math.min(1,(1+w.y)/(w.y-e.y))
-  assert.ok(span>250&&span<470,'visible wrist to elbow '+id+' '+span)
+  assert.ok(span>lo&&span<hi,'visible wrist to elbow '+[id,steer,span])
   spans.push(span)
  }
- assert.ok(Math.abs(spans[0]-spans[1])<12)
+ assert.ok(Math.max(...spans)-Math.min(...spans)<12,'reach varies by driver '+spans)
 }
 console.log('Reflected utensils, interruptions and matched crossover reach passed')
+
+// In a snap reversal the wheel can already be turning the other way
+// with both arms still crossed. Follow the solved forearm axes, not
+// the straight mesh frames, and allow for the jacket flaring above the cuff.
+for(const fps of [30,60,120]){
+ const id='rusa',c=new Cabin({},pack,{}),dt=1/fps
+ const car={sp:{id},spd:112/4.32,ax:0,beta:0,brk:0}
+ const sections=h=>{
+  const m=h.material.uniforms.pickupArm.value.elements
+  const w=new Vector3().fromArray(m),e=new Vector3().fromArray(m,3)
+  return Array.from({length:15},(_,i)=>w.clone().lerp(e,i/14))
+ }
+ let checks=0
+ for(let i=0;i<3*fps;i++){
+  const t=i*dt,steer=t<1?3.8*Math.min(1,t*1.8):t<2?-3.8:3.8
+  Object.assign(car,{steerA:steer/12.75,ay:steer*2.8,r:steer*.12})
+  c.pose({car,habit:id,steer,ax:0,ay:car.ay,a:0,b:0,reach:0,dt,driveTime:t,posture:seatMotion(car,t,dt)})
+  if(i<fps||Math.abs(c.phase)<.3||Math.abs(c.phase)>1.8)continue
+  const left=sections(c.p.slL),right=sections(c.p.slR)
+  const radius=i=>Math.min(.054,.032+.003*i)
+  for(const [a,l] of left.entries())for(const [b,r] of right.entries())
+   assert.ok(l.distanceTo(r)>radius(a)+radius(b),'crossed sleeves '+[fps,i,a,b])
+  checks++
+ }
+ assert.ok(checks>0)
+}

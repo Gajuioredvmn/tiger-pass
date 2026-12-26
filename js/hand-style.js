@@ -68,7 +68,11 @@ float armWidth(float d){
  // The wrist seam is already shaped by fitWrist. Taper the exposed
  // forearm once and keep the rolled hem close to the underlying skin.
  float taper=.038*bareArm(d)*(1.-smoothstep(.024,.124,d));
- return handShape.z*(1.+.034*hem-taper);
+ // Keep the cuff fitted until the fabric opens up past the wrist.
+ float skin=.14*smoothstep(.014,.081,d);
+ float cloth=.02+.22*smoothstep(.058,.112,d);
+ float fullness=mix(cloth,skin,bareArm(d));
+ return handShape.z*(1.+.034*hem-taper+fullness);
 }`
 
 export const handFinish=`

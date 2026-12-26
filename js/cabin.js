@@ -76,7 +76,7 @@ export function pickupLean(t,exit=0){
 }
 // Two fixed bone lengths, in metres. Solve for the elbow in the plane
 // through shoulder, wrist and a pole below and outside the rib cage.
-function fitSleeve(joints,wrist,side,lean,body,layer=0,rest=0,lag=0){
+function fitSleeve(joints,wrist,side,lean,body,layer=0,rest=0,lag=0,elbowAngle=-.79){
  // Rotate both shoulders around the spine. Transferring weight across
  // the console must not spread the two shoulder joints farther apart.
  // The sternum leads the pickup, the shoulder blade slides separately.
@@ -95,18 +95,15 @@ function fitSleeve(joints,wrist,side,lean,body,layer=0,rest=0,lag=0){
  const protract=sm(.33,.62,shoulder.distanceTo(wrist));
  shoulder.z-=.033*protract+(side<0?.029:.007)*lean;
  shoulder.x-=side*.009*protract;
- // The outside elbow clears the lower arm during hand-over-hand turns.
- shoulder.y+=.029*layer;
- shoulder.z-=.032*Math.abs(layer);
- // Drop the elbow as the high wrist reaches the crown. Bring the
- // shoulder blade around the ribs instead of flaring a straight sleeve
- // across the passenger side. Leave room above the supporting forearm.
- const tuck=sm(.0,.92,layer)*sm(-.144,-.005,wrist.x*side);
- shoulder.x-=side*.036*tuck;
- shoulder.z-=.045*tuck;
- const raise=1.89*(1-.80*sm(-.16,-.05,wrist.y));
+ // Slide the leading shoulder inward as the wrist passes the crown.
+ // Keep the trailing elbow below it so the two sleeves clear each other.
+ const lead=Math.max(0,layer),trail=Math.min(0,layer);
+ const pass=lead*(1-sm(-.128,-.028,wrist.x*side));
+ shoulder.x-=side*.03*lead;
+ shoulder.y+=.029*lead+.071*trail+.028*pass;
+ shoulder.z+=.056*pass-.058*lead+.069*trail;
  const brace=(body?.load||0)*(1-Math.abs(layer));
- const angle=-.79+(layer>0?raise:.95)*layer+.21*brace-.94*tuck;
+ const angle=elbowAngle+.68*trail+.08*brace+.42*pass;
  const pole=new T.Vector3(side*Math.cos(angle),Math.sin(angle),.06);
  pole.lerp(side<0?new T.Vector3(-1,-.61,-.32):new T.Vector3(1,-.12,.12),lean);
  if(rest)pole.lerp(new T.Vector3(-1,.36,.16),rest);
@@ -142,7 +139,15 @@ vec3 sleevePoint(float t,vec3 axis,vec3 radial,inout vec3 normal){
  float u=2.*t-1.,w=max(.18-abs(u),0.);
  return pickupArm[1]+fore*u+(upper-fore)*(max(u,0.)+w*w/.72)+radial;
 }`;
-const VS=VCOM+handFit+fingerSpace+relief+`in vec4 position;in vec4 aN;in vec2 aU;in vec4 aC;uniform float sc,us,mk;uniform vec2 m2;
+// V62 placed the first 60 mm of the sleeve directly over the cuff.
+// Ease into the extension between cuff and shoulder. This pins the
+// original middle ring to the elbow (.15 -> .28) and the end to .56.
+const sleeveCut=`
+float sleeveDistance(float z){
+ return z+.26*smoothstep(.06,.24,z);
+}
+`;
+const VS=VCOM+sleeveCut+handFit+fingerSpace+relief+`in vec4 position;in vec4 aN;in vec2 aU;in vec4 aC;uniform float sc,us,mk;uniform vec2 m2;
 uniform float hiddenHand,twist,tapAsh;uniform vec4 fingers;uniform vec3 uFlex;
 uniform mat4 rimInv;
 uniform vec3 wrist;uniform float pickupBlend;
@@ -271,7 +276,7 @@ void main(){float padLight=0.;vK=mk==0.?int(aN.w*127.+.5):0;vec3 p=position.xyz*
    p.xy=roll*p.xy;
    n.xy=roll*n.xy;
    float muscle=smoothstep(.04,.11,p.z)*(1.-smoothstep(.11,.165,p.z));
-   float foreDist=p.z*(.28/.15);
+   float foreDist=sleeveDistance(p.z);
    float fabric=1.-bareArm(foreDist);
    // The baked ribbing and dark seam are fabric only. Continue the
    // bare forearm under the hand cap with a rounded wrist section.
@@ -295,8 +300,8 @@ void main(){float padLight=0.;vK=mk==0.?int(aN.w*127.+.5):0;vec3 p=position.xyz*
  if(uFlex.x>0.){
    mat3 frame=mat3(modelMatrix);
    vec3 normal=normalize(frame*n);
-   vec3 section=frame*vec3(p.xy,0.)*(1.-(.07+.025*pickupBlend)*smoothstep(.04,.22,p.z));
-   c.xyz=sleevePoint(p.z/.30,normalize(frame[2]),section,normal);
+   vec3 section=frame*vec3(p.xy,0.)*(1.-.025*pickupBlend*smoothstep(.04,.22,p.z));
+   c.xyz=sleevePoint(sleeveDistance(p.z)/.56,normalize(frame[2]),section,normal);
    if(handShape.w>0.)fitWrist(c.xyz,normal,pickupArm[0],normalize(pickupArm[1]-pickupArm[0]),false);
    seatBracelet(c.xyz,pickupArm);
    n=transpose(frame)*normal/vec3(dot(frame[0],frame[0]),dot(frame[1],frame[1]),dot(frame[2],frame[2]));
@@ -499,7 +504,7 @@ function watchMetal(cab){
     }
    `+cabinLighting})
 }
-const FS=cabinSurface+handFinish+fingerSpace+skinDetail+`uniform sampler2D uPortrait;uniform float uHasDriver;in vec3 vN,vC,vP,vL;in vec2 vU;in float vAo,vDorsal;flat in float vG;flat in int vM,vK;
+const FS=cabinSurface+sleeveCut+handFinish+fingerSpace+skinDetail+`uniform sampler2D uPortrait;uniform float uHasDriver;in vec3 vN,vC,vP,vL;in vec2 vU;in float vAo,vDorsal;flat in float vG;flat in int vM,vK;
 void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_FrontFacing)N=-N;vec3 a=vC;float g=vG,ao=vAo*vAo*.55+vAo*.45;vec3 em=vec3(0.),sp=vec3(.04);float ro=mix(.85,.12,g);float inside=1.;
  // Cabin-space pebbling stays attached to the dashboard. On the steering
  // rim the grain follows the rotating mesh. Fade before the subpixel limit.
@@ -603,7 +608,7 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
  }
  else if(vM==3){
    float angle=atan(vL.y,vL.x);
-   float d=vL.z*(.28/.15);
+   float d=sleeveDistance(vL.z);
    sp=vec3(.014);ro=.91;
    a=sleevePaint(d,angle,sin(angle*30.),${skinBase}*handTone,sp,ro);
    if(d>=handShape.w){
@@ -2011,7 +2016,13 @@ export class Cabin{
    const side=q===p.slR?1:-1;
    const layer=((side>0?right:left).over?1:-1)*sm(.37,.96,stage)*(1-sm(1.12,1.74,stage));
    const lag=dt&&!o.resetHands?Math.exp(-dt*25)*(1-.42*sm(.75,.97,stage)*(1-sm(1.06,1.27,stage)))*sm(.02,.18,stage)*(1-sm(1.78,2,stage)):0;
-   fitSleeve(u.pickupArm.value,wr,side,picking,o.posture,layer,side<0?rest:0,lag);
+   // Use the v62 sleeve direction to tuck the elbow, without scaling the
+   // bones. Ease back to the prop pose as the fingers release the rim.
+   const slope=Math.atan2(-d.y,Math.max(.15,d.x*side));
+   const release=stage?0:(side>0?p.handR:p.handL).material.uniforms.releaseGrip.value;
+   const relaxed=mix(-1.13-.16*cl(slope-.5,-.6,.6),-.79,release);
+   const angle=mix(relaxed,-.94-.08*slope,Math.max(0,layer));
+   fitSleeve(u.pickupArm.value,wr,side,picking,o.posture,layer,side<0?rest:0,lag,angle);
    const roll=(side>0?right:left);
    const cuff=side>0?cuffTurn:0;
    const twist=.43*cuff+side*(.27*Math.sin(roll.angle)+.13*roll.lift+.18*layer)+
@@ -2026,7 +2037,11 @@ export class Cabin{
    const e=new T.Vector3(...el).applyMatrix4(f.clone().invert());
    // Account for the offset from the centre of the grip to the wrist.
    const e2=Math.hypot(e.x,e.z);
-   const yaw=cl(Math.atan2(e.x,e.z)-Math.asin(cl(this.rimWrist[0]/e2,0,.95)),-1.35,1.15)+(ang.over?.16:-.16)*stack;
+   // Roll the wrists apart as the cuffs pass. The pivot stays on the rim.
+   // When the rim has already spun the other way, give the lower
+   // arm room to come back underneath the upper sleeve.
+   const pass=(1-sm(1.2,1.85,crossedLock))*(1+.46*sm(.5,1.6,-dir*s));
+   const yaw=cl(Math.atan2(e.x,e.z)-Math.asin(cl(this.rimWrist[0]/e2,0,.95)),-1.35,1.15)+(ang.over?(.16+.215*pass):(-.16-.265*pass))*stack;
    const pit=-.21*Math.tanh(Math.atan2(e.y,e2)/.21);
    // Filter only the wrist angles in grip space. Keep the palm pivot
    // fixed to the leather, and roll the knuckles out while airborne.

@@ -230,16 +230,17 @@ for(const [joint,z] of [[0,0],[1,.15],[2,.3]]){
 }
 // Bone lengths alone cannot catch a sleeve that tapers down to a
 // spindly wrist. Measure the rendered rings, including the watch fit.
+// Select the original mesh rings by their baked Z, before bending.
 const ringAt=d=>{
  const ring=[]
  for(let i=0;i<n;i++){
-  const z=sleeve.position.getZ(i)*k.h.parts.sleeve.sc*.28/.15
+  const z=sleeve.position.getZ(i)*k.h.parts.sleeve.sc
   if(Math.abs(z-d)<.001)ring.push(3*i)
  }
  if(ring.length<6)throw Error('missing cross-section '+d)
  return ring
 }
-const near=ringAt(.0205),middle=ringAt(.1146)
+const near=ringAt(.011),middle=ringAt(.0614),full=ringAt(.1053)
 function diameter(ring){
  const mean=[0,0,0]
  for(const i of ring)for(let j=0;j<3;j++)mean[j]+=points[i+j]/ring.length
@@ -258,6 +259,16 @@ for(const habit of ['tsubame','shihu','kitsune','mikado','rusa','okami']){
     const wrist=diameter(near),forearm=diameter(middle)
     if(!(wrist>.050&&wrist<.063&&forearm>.061&&forearm<.073&&wrist/forearm>.74))
      throw Error('wrist taper '+[habit,steer,i,wrist,forearm])
+    // Keep the cuff close to the wrist, then allow the cloth to flare.
+    // The short-sleeved driver has exposed skin here.
+    const width=diameter(full),bare=habit==='shihu'
+    if(!(width>(bare?.076:.09)&&width<(bare?.087:.108)))
+     throw Error('forearm width '+[habit,steer,i,width])
+    const joints=h.material.uniforms.pickupArm.value.elements
+    const centre=[0,0,0]
+    for(const at of middle)for(let j=0;j<3;j++)centre[j]+=points[at+j]/middle.length
+    const cuff=Math.hypot(...centre.map((v,j)=>v-joints[j]))
+    if(Math.abs(cuff-.0614)>.004)throw Error('cuff stretched '+[habit,steer,i,cuff])
    }
   }
  }
