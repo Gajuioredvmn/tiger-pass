@@ -53,7 +53,7 @@ export class Book{
   this.e.classList.add('on');this.e.setAttribute('aria-hidden','false');this.cb.play('paper',{v:.4});requestAnimationFrame(()=>{L.querySelectorAll('canvas').forEach((c,j)=>sketch(c,id,j,{max:.62}));this.pick(cl(i,0,G.length-1));});}
  pick(i){this.i=i;const id=this.id,S=this.cb.S(),g=GATES[id][i],r=best(S,id,i),w=S.rain?1:0;this.$('.ls').querySelectorAll('button').forEach((b,j)=>b.classList.toggle('on',j===i));sketch(this.$('.rt canvas'),id,i);
   this.$('.tt b').textContent=i+1;this.$('.tt h4').textContent=g.n;this.$('.tt em').innerHTML=r&&r.q?seal(r.q,i+1):'';this.$('.how').textContent=g.how;
-  const K=[...new Set(g.surf.map(q=>q[2]))];this.$('.kn').innerHTML=K.map(k=>`<i style="--c:${INK[k]}"></i>${SURFACE[k].n}`).join('')+(g.tight?'<i style="--c:repeating-linear-gradient(90deg,#ee3d17 0 .5em,#fff .5em 1em)"></i>路變窄':'')+(g.gale?'<i style="--c:#5b93b5"></i>側風':'');
+  const K=[...new Set(g.surf.map(q=>q[2]))];this.$('.kn').innerHTML=K.map(k=>`<span><i style="--c:${INK[k]}"></i>${SURFACE[k].n}</span>`).join('')+(g.tight?'<span><i style="--c:repeating-linear-gradient(90deg,#ee3d17 0 .5em,#fff .5em 1em)"></i>路變窄</span>':'')+(g.gale?'<span><i style="--c:#5b93b5"></i>側風</span>':'');
   this.$('.ts').innerHTML=[[r?sec(r.t[w]):'--','你最快'],[sec(g.t[w]),'攻克'],[sec(g.top[w]),'神過彎']].map(([a,b],j)=>`<div class="t${j}"><b>${a}</b>${b}</div>`).join('');const d=this.$('.solo');d.disabled=!!this.cb.duel();d.textContent=d.disabled?'先離開頻道':'單練這個彎';}
  shut(){if(!this.on)return;this.on=false;this.e.classList.remove('on');this.e.setAttribute('aria-hidden','true');this.cb.play('paper',{v:.3,r:1.15});this.cb.shut&&this.cb.shut();}}
 
