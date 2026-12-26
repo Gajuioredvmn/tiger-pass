@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {gunzipSync} from 'node:zlib'
-import {Vector3} from '../lib/three.module.min.js'
+import {Vector3,PerspectiveCamera} from '../lib/three.module.min.js'
 import {parsePack,fetchBuf} from '../js/pack.js'
-import {Cabin} from '../js/cabin.js'
+import {Cabin,decodeGrips} from '../js/cabin.js'
 import {seatMotion} from '../js/posture.js'
 import {dialTime} from '../js/watch.js'
-import {decodeHead,expression} from '../js/mirror-driver.js'
+import {decodeHead,expression,DriverReflection} from '../js/mirror-driver.js'
 
 const data=file=>readFile(new URL('../data/'+file,import.meta.url))
 for(const habit of ['tsubame','shihu','kitsune','mikado','rusa','okami']){
@@ -113,3 +113,61 @@ for(const activity of ['meal','drink']){
  assert.ok(expression(pose,{toLips:1}).jaw>expression(pose,{toLips:0}).jaw+.3)
 }
 console.log('Six mirrors follow seat load, reversals, reaches, cup and bounded chewing')
+
+// A replay seek can go straight from a full spoon to a straw, a
+// cancelled sip, or the next driver's face, in any order.
+{
+ const grips=await data('grips77.bin')
+ decodeGrips(grips.buffer.slice(grips.byteOffset,grips.byteOffset+grips.length))
+ const id='shihu',pk=parsePack(await fetchBuf('data:image/png;base64,'+(await data('cab/shihu.png')).toString('base64')))
+ const c=new Cabin({},pack,{}),d=new DriverReflection()
+ c.dress({pk,h:pk.h,id})
+ const frame=(activity,actTime,actExit=0)=>{
+  const o={habit:id,car:{sp:{id},spd:25,brk:0},steer:0,dt,driveTime:5+actTime,resetHands:true,
+   ax:0,ay:0,a:0,b:0,reach:0,activity,actTime,actExit}
+  c.pose(o)
+  d.meal(c,o,expression(o,c))
+ }
+ frame('meal',1.25)
+ assert.ok(d.utensil.visible&&d.rice.visible&&!d.cup.visible)
+ assert.equal(d.tool.geometry,c.snacks.spoon.geometry)
+ assert.equal(d.rice.geometry,c.snacks.food.geometry)
+ frame('meal',1.37)
+ assert.ok(d.utensil.visible&&!d.rice.visible)
+ frame('drink',1.3)
+ assert.ok(d.utensil.visible&&!d.rice.visible&&d.cup.visible)
+ assert.equal(d.tool.geometry,c.beverage.top.geometry)
+ assert.equal(d.cup.geometry,c.beverage.mesh.geometry)
+ assert.ok(c.beverage.lip.clone().add(d.tool.position).length()<1e-6)
+ frame('drink',1.3,.8)
+ assert.equal(d.utensil.visible,false)
+ frame('meal',1.27)
+ assert.equal(d.rice.visible,true)
+ d.meal(c,{habit:'okami'}, {})
+ assert.equal(d.utensil.visible,false)
+ frame('',0)
+ assert.equal(d.utensil.visible,false)
+}
+// Compare the same high crossover through a 20:9 driver's eye.
+for(const side of [-1,1]){
+ const cam=new PerspectiveCamera(63.7,2048/922,.12,9000)
+ cam.position.set(.02,.05,.093);cam.lookAt(.075,-.055,-.907);cam.updateMatrixWorld()
+ const spans=[]
+ for(const id of ['okami','shihu']){
+  const c=new Cabin({},pack,{}),steer=side*2.2
+  const car={sp:{id},spd:112/4.32,steerA:steer/12.75,ax:0,ay:steer*2.8,beta:0,r:0,brk:0}
+  for(let i=0;i<60;i++){
+   const t=i/60
+   c.pose({car,habit:id,steer,ax:0,ay:car.ay,a:0,b:0,reach:0,dt,driveTime:t,posture:seatMotion(car,t,dt)})
+  }
+  const joints=c.p[side===1?'slR':'slL'].material.uniforms.pickupArm.value.elements
+  const [w,e,s]=[0,3,6].map(j=>new Vector3().fromArray(joints,j))
+  assert.ok(Math.abs(w.distanceTo(e)-.28)<1e-5&&Math.abs(e.distanceTo(s)-.32)<1e-5)
+  w.project(cam);e.project(cam)
+  const span=Math.hypot((w.x-e.x)*1024,(w.y-e.y)*461)*Math.min(1,(1+w.y)/(w.y-e.y))
+  assert.ok(span>250&&span<470,'visible wrist to elbow '+id+' '+span)
+  spans.push(span)
+ }
+ assert.ok(Math.abs(spans[0]-spans[1])<12)
+}
+console.log('Reflected utensils, interruptions and matched crossover reach passed')

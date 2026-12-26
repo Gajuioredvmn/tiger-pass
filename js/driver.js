@@ -1,6 +1,6 @@
 import {handProfile} from './hand-style.js';
 import {handoff} from './routine.js';
-import {DRAW,cigaretteTilt,makeBreath,poseBreath} from './smoke.js';
+import {DRAW,exchangeAtLips,cigaretteTilt,makeBreath,poseBreath} from './smoke.js';
 import {solveArm} from './posture.js';
 // Exterior driver, in car coordinates (+X forward, +Y up, -Z driver's left).
 // The fitting rig's seated shoulder, elbow and wrist are the joint pivots.
@@ -259,8 +259,8 @@ function pose(rig,car,rest,clock,air,dt,shift,steer){
  // The exterior and cockpit views share one timeline.
  // Use the actual lip on this head mesh, in local car coordinates.
  const exchange=handoff('okami',car.activity,car.actTime);
- const t=exchange?exchange.left*DRAW.held:car.roadGesture||0;
- const atMouth=t>=DRAW.lips&&t<DRAW.taken&&(!exchange||exchange.right<.55);
+ const t=car.roadGesture||0;
+ const atMouth=exchange?exchangeAtLips(exchange):t>=DRAW.lips&&t<DRAW.taken;
  const lips=V(.097,-.057,-.014).applyQuaternion(rig.head.quaternion).add(rig.head.position);
  poseBreath(rig.breath,car.exhaleTime,lips,air);
  const extend=smoothstep(rest,.22,.66),lower=smoothstep(rest,.63,1);

@@ -1,9 +1,12 @@
+import {handoff} from './routine.js';
+import {exchangeAtLips} from './smoke.js';
 // First-person sounds are keyed off contact in the rendered pose. Don't
 // replay all the crossed markers after a seek or a change of driver.
 export function driverCues(prev,cab,car,clock,gesture,emit){
  const t=gesture||0,f=car.flick||0;
  const phase=cab.phase,reach=cab.reach,rest=cab.lean;
- const current={car,reset:car.resetId,clock,t,f,phase,reach,rest,
+ const contact=car.sp.id==='okami'&&exchangeAtLips(handoff('okami',car.activity,car.actTime));
+ const current={car,contact,reset:car.resetId,clock,t,f,phase,reach,rest,
   activity:car.activity,act:car.actTime||0,shock:car.posture?.shock||0,grab:cab.grab||0,wheel:cab.st,adjust:cab.gripAdjust||0,exit:car.roadExit||0,relief:car.posture?.release||0,slide:0};
  if(!prev||prev.car!==car||prev.reset!==car.resetId||clock<=prev.clock||
     clock-prev.clock>.15){
@@ -15,7 +18,7 @@ export function driverCues(prev,cab,car,clock,gesture,emit){
  const id=car.sp.id,road=car.roadGesture||0;
  const cue=(sound,pan=0,gain=1)=>emit({t:'driver',sound,pan,gain});
  const cross=at=>prev.t<at&&t>=at&&t-prev.t<.4;
- if(prev.relief<.31&&current.relief>=.31&&!t&&!f&&(car.brk||0)<.08&&
+ if(!contact&&!prev.contact&&prev.relief<.31&&current.relief>=.31&&!t&&!f&&(car.brk||0)<.08&&
     clock-(prev.breath??-9)>2.7){
   cue('exhale',0,.58);
   current.breath=clock;
@@ -36,6 +39,8 @@ export function driverCues(prev,cab,car,clock,gesture,emit){
   if(car.activity==='cuff'&&hit(.22))cue('cloth',.27);
  }
  if(id==='okami'){
+  if(contact&&!prev.contact)cue('inhale',-.09,.75);
+  if(prev.contact&&!contact&&car.exhaleTime>0)cue('exhale',-.13);
   if(road>0){
    if(cross(1.12))cue('inhale',-.09);
    if(cross(4.02))cue('exhale',-.13);

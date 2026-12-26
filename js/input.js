@@ -27,7 +27,11 @@ export class Input{
   if(t==='down'){T.on=true;x0=p.x;T.st=0;}
   else if(t==='move'){
    let d=p.x-x0;
-   if(Math.abs(d)>R){x0=p.x-Math.sign(d)*R;d=Math.sign(d)*R;}
+   // Move the origin as soon as the *effective* axis saturates.
+   // At high sensitivity full lock is reached before the pad edge.
+   const limit=R/Math.max(1,this.o.sens||1);
+   d=cl(d,-limit,limit);
+   x0=p.x-d;
    T.st=d/R;
   }else{T.on=false;T.st=0;}
  },true);}

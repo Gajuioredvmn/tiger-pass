@@ -8,6 +8,12 @@ export const EYE={tsubame:[-.40,1.088],kitsune:[-.38,1.062],okami:[-.38,1.138],s
 /* x, y, z: where the lens sits against the eyes (a little behind and above them, as in a photograph taken over the wheel); lp, yw: how far it looks down and towards the middle of the car; f0, f1: field of view standing, and what speed adds */
 export const FP={x:-.12,y:.05,z:.02,lp:-.105,yw:.055,f0:48,f1:24,go:.36,w:11,ff:7,st:.65};
 export const SEAT=-.27;/* the driver sits this far to the left of the middle of the car */
+// The road has its own lens. Keep the wheel, bonnet and mirrors at
+// their seated scale. Feed in the filtered metres/second from drive()
+// so that a brake tap or an upshift can't snap the road towards us.
+export function roadSpan(speed){
+ return 1+.11*sm(8,28,speed)+.10*sm(22,52,speed);
+}
 export class Cams{
  constructor(track){this.FP=FP;this.t=track;this.mode='chase';this.p={x:0,y:0,z:0};this.q={x:0,y:0,z:0};this.fov=58;this.roll=0;this.yaw=null;this.ph=null;this.dist=4.6;this.kick=0;this.shake=0;this.time=0;this.dof=[0,10];this.ylag=null;this.look=0;this.body=null;this.gx=0;this.gy=0;this.sw=0;this.lx=0;this.dk=0;this.ka=0;this.kdS=0;this.vs=null;this.rl=0;}
  reset(){this.headMotion=null;this.recoil=0;this.yaw=null;this.ph=null;this.ylag=null;this.look=0;this.yv=this.wv=0;this.dv=0;this.sw=this.lx=this.dk=this.ka=this.kdS=this.rl=0;this.vs=null;this.slipView=0;}

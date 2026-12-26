@@ -72,18 +72,20 @@ for(let j=0;j<53*60;j++){
  })
  rec.step(dt,cars)
 }
-for(const k of ['spit','drop','inhale','exhale','ash'])assert.equal(counts[k],2,k)
+for(const k of ['spit','drop','ash'])assert.equal(counts[k],2,k)
+// Two normal draws plus two changes of grip around the drink.
+for(const k of ['inhale','exhale'])assert.equal(counts[k],4,k)
 assert.ok(counts.sip>=2)
 for(const k of ['lift','set'])assert.equal(counts[k],counts.sip+counts.spit,k)
 const player=new Player(rec,cars)
 let laterBurn=Infinity
-for(const [time,bites,spits] of [[48,2,2],[45,1,2],[11,0,1],[19,1,1],[0,0,0]]){
+for(const [time,bites,spits] of [[48,2,2],[45,1,2],[11,0,1],[22,1,1],[0,0,0]]){
  player.seek(time)
  const [rusa,okami]=player.c
  assert.deepEqual([rusa.bites,rusa.spits],[bites,spits])
- if(time===19)assert.ok(okami.flick>0&&okami.ashLength>0)
+ if(time===22)assert.ok(okami.flick>0&&okami.ashLength>0)
  if(time===48)laterBurn=okami.burn
- if(time===19)assert.ok(okami.burn>0&&okami.burn<laterBurn)
+ if(time===22)assert.ok(okami.burn>0&&okami.burn<laterBurn)
  if(!time)assert.ok(okami.burn<.00001)
 }
 const c=cars[1],cab=cabins[1]
@@ -97,7 +99,7 @@ assert.ok(wet.burn>0&&wet.ashLength>0)
 // The car seen from outside must have the same window and ash timing.
 const view={cars:[{id:'okami',body:new Group(),parts:{driver:{}},u:{uWindow:{value:0}}}],sh:{}}
 const outside=car('okami')
-for(let j=0;j<23*60;j++){
+for(let j=0;j<25*60;j++){
  const t=j*dt
  roadHands(outside,t,dt)
  seatMotion(outside,t,dt)
@@ -641,3 +643,36 @@ console.log('Grid handoff, low replay angle, filter rim and flame passed')
  assert.ok(cupFrames>0)
 }
 console.log('Wheel geometry, watch roll, sleeve swaps and watch ownership passed')
+
+// The sharp bend keeps both hands on the wheel. Returning to a grip
+// after it must release one puff, even without a scripted normal draw.
+for(const hz of [30,60,120])for(const bend of [false,true]){
+ const c=car('okami'),cab=new Cabin({},pack,{}),step=1/hz
+ let sharp=false,state,age=0,clouds=0,frames=0,heard=0,inhales=0
+ c.tr={k:[],at:()=>sharp?.04:0}
+ roadHands(c,0,step)
+ if(bend)c.routine.due=100
+ c.handRoutine.due=100
+ for(let j=1;j<=12*hz;j++){
+  const t=j*step
+  sharp=bend&&t>1&&t<3
+  roadHands(c,t,step,false)
+  cab.pose({car:c,habit:'okami',steer:0,driveTime:t,dt:step,activity:c.activity,actTime:c.actTime,a:0,b:0,ax:0,ay:0})
+  if(c.exhaleTime>0&&!age){
+   assert.equal(c.handRoutine.contact,false)
+   assert.ok(['offer','retrieve'].includes(c.activity))
+   clouds++
+  }
+  state=driverCues(state,cab,c,t,0,e=>{
+   if(e.sound==='exhale'){assert.ok(c.exhaleTime>0&&!age);heard++}
+   if(e.sound==='inhale')inhales++
+  })
+  age=c.exhaleTime||0
+  assert.equal(!!cab.props?.breath.visible,age>0)
+  if(age)frames++
+ }
+ assert.equal(clouds,bend?1:2)
+ assert.equal(heard,clouds)
+ assert.equal(inhales,clouds)
+ assert.ok(Math.abs(frames/hz/clouds-3.45)<.04)
+}

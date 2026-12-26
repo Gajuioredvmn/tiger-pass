@@ -2,7 +2,7 @@ import {refineWheelHand,fingerSpace,relief,skinDetail} from './hand-detail.js';
 import {portraitSpan} from './mirror-driver.js';
 import {poseWatch} from './watch.js';
 import {handProfile,handFit,handFinish} from './hand-style.js';
-import {DRAW,cigaretteTilt,makeBreath,poseBreath} from './smoke.js';
+import {DRAW,rightTake,cigaretteTilt,makeBreath,poseBreath} from './smoke.js';
 export {DRAW};
 import {handoff} from './routine.js';
 import {separateDrink,showDrink,drinkPose,snackPose} from './refreshments.js';
@@ -98,11 +98,15 @@ function fitSleeve(joints,wrist,side,lean,body,layer=0,rest=0,lag=0){
  // The outside elbow clears the lower arm during hand-over-hand turns.
  shoulder.y+=.029*layer;
  shoulder.z-=.032*Math.abs(layer);
- // As the leading wrist passes the top of the wheel, stop lifting
- // its elbow. The supporting forearm still needs clearance underneath.
+ // Drop the elbow as the high wrist reaches the crown. Bring the
+ // shoulder blade around the ribs instead of flaring a straight sleeve
+ // across the passenger side. Leave room above the supporting forearm.
+ const tuck=sm(.0,.92,layer)*sm(-.144,-.005,wrist.x*side);
+ shoulder.x-=side*.036*tuck;
+ shoulder.z-=.045*tuck;
  const raise=1.89*(1-.80*sm(-.16,-.05,wrist.y));
  const brace=(body?.load||0)*(1-Math.abs(layer));
- const angle=-.79+(layer>0?raise:.95)*layer+.21*brace;
+ const angle=-.79+(layer>0?raise:.95)*layer+.21*brace-.94*tuck;
  const pole=new T.Vector3(side*Math.cos(angle),Math.sin(angle),.06);
  pole.lerp(side<0?new T.Vector3(-1,-.61,-.32):new T.Vector3(1,-.12,.12),lean);
  if(rest)pole.lerp(new T.Vector3(-1,.36,.16),rest);
@@ -1459,7 +1463,8 @@ function wheelSmoke(cab,o,m,u,el,stage){
   u.thumb.value+=.16*Math.abs(snap);
  }
  const frame=held?contact.frame:m.clone().multiply(leftMirror).multiply(stickFrame);
- smokeTrail(cab,o,frame,stage?0:t);
+ smokeTrail(cab,o,frame,t);
+ if(stage)cab.props.draw.value*=1-sm(.31,rightTake,stage.right);
 }
 function smokeTrail(cab,o,frame,t){
  const {stick,time,moving,trail,draw,ash,dust,burn,ashSize,air}=cab.props??=handProps(cab);
@@ -1709,7 +1714,7 @@ function takeRight(cab,o,m,u,el,stage){
   m.makeRotationFromQuaternion(q).setPosition(target.sub(anchor.applyQuaternion(q)));
   el.r=el.r.map((v,i)=>mix(v,[.30,-.30,.16][i],turn));
  }
- if(t>=.55){
+ if(t>=(candy?.55:rightTake)){
   const frame=m.clone().multiply(grip);
   if(candy)cab.set(item,frame);
   else smokeTrail(cab,o,frame,0);

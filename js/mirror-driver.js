@@ -71,6 +71,9 @@ export function expression(o,cab={}){
  // shift must never leave the face playing a separate gesture.
  const sip=o.activity==='drink'?cab.toLips||0:0
  const bite=o.activity==='meal'?cab.toLips||0:0
+ // Lift the chin and ease back a little to keep the moving lip and
+ // the end of the utensil together in the narrow centre glass.
+ const eating=id==='shihu'?Math.max(sip,bite):0
  const back=1-ramp(0,.67,o.actExit||0)
  const reach=(o.activity==='drink'?-1:o.activity==='meal'?1:0)*
   ramp(0,.40,at)*(1-ramp(.61,1.10,at))*back
@@ -97,15 +100,15 @@ export function expression(o,cab={}){
   gaze:Math.tanh(1.1*glance+3.4*(p.anticipate||0)+.34*(o.steer||0)+.08*Math.sin(t*2.1)+.7*reach+.74*pick-.48*rest),
   down:sat(glanceDown+.28*shift),
   jaw:sat(jaw+.56*surprise+.36*sip+.52*bite+.48*puff+.17*release+.39*spit),
-  smile:smile+.34*release-.42*focus-.27*surprise,
-  nod:.032*jaw+.62*pitch+tilt-.07*surprise+.034*puff,
+  smile:smile-.72*eating*sip+.34*release-.42*focus-.27*surprise,
+  nod:-.13*eating+.032*jaw+.62*pitch+tilt-.07*surprise+.034*puff,
   yaw:.13+(p.anticipate||0)+.15*glance+.46*turn+.072*cross+
     .16*pick+.084*reach+.042*shift-.09*rest,
   roll:-.79*roll+.035*cross-.036*shift-.033*pick+.046*rest+.004*pulse*(Math.floor(cycle)%2?1:-1),
   x:-.014+.49*sway+.016*pick+.006*shift-.012*rest+.004*cross,
-  y:.014+(p.breath||0)-.003*(p.brace||0)-drop-.028*pitch+
+  y:.014+.012*eating+(p.breath||0)-.003*(p.brace||0)-drop-.028*pitch+
     .00165*pulse+.055*(p.roadKick||0),
-  scale:1.06+1.03*surge+.035*pick+.012*spit
+  scale:1.06-.05*eating+1.03*surge+.035*pick+.012*spit
  }
 }
 function material(){
@@ -155,6 +158,35 @@ function stem(){
     outColor=vec4(col,1.);}`
  }))
 }
+// The cup uses packed sRGB cabin vertices, the loose props use linear
+// colours. Draw both directly into the mirror's linear render target.
+function utensilMaterial(light,packed=false){
+ return new T.RawShaderMaterial({glslVersion:T.GLSL3,side:T.DoubleSide,
+  uniforms:{light},
+  vertexShader:HEAD+`
+   in vec3 position;
+   ${packed?'in vec4 aC,aN;':'in vec3 color,normal;'}
+   uniform mat4 projectionMatrix,modelViewMatrix;
+   uniform mat3 normalMatrix;
+   out vec3 base,N;
+   void main(){
+    base=${packed?'pow(aC.rgb,vec3(2.2))':'color'};
+    N=normalMatrix*${packed?'aN.xyz':'normal'};
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+   }`,
+  fragmentShader:HEAD+`
+   in vec3 base,N;
+   uniform vec3 light;
+   out vec4 outColor;
+   void main(){
+    vec3 n=normalize(N);
+    float diffuse=dot(n,normalize(vec3(light.x,.8,.55)));
+    float edge=smoothstep(.02,.32,abs(n.z));
+    outColor=vec4((base*(.58+.52*smoothstep(-.3,.6,diffuse))+.005)
+        *(.42+.58*edge)*light.y,1.);
+   }`
+ })
+}
 export class DriverReflection{
  constructor(){
   this.target=new T.WebGLRenderTarget(384,144,{generateMipmaps:false})
@@ -167,6 +199,49 @@ export class DriverReflection{
   this.head.add(this.item)
   this.scene.add(this.head)
   this.clear=new T.Color()
+ }
+ // Reuse the actual spoon, rice and straw meshes. The cabin hand and
+ // this head have different local axes. Anchor each utensil at the
+ // moving lower lip and follow the hand's solved lift on both legs.
+ meal(cab,o,f){
+  if(this.utensil)this.utensil.visible=false
+  const lift=cab.toLips
+  if(o.habit!=='shihu'||!lift)return
+  const drink=o.activity==='drink'&&cab.drinkPose
+  const spoon=o.activity==='meal'&&cab.snacks?.spoon
+  const source=drink?cab.beverage?.top:spoon
+  if(!source?.visible)return
+  if(!this.utensil){
+   const light=this.head.material.uniforms.light,mat=utensilMaterial(light)
+   this.cup=new T.Mesh(source.geometry,utensilMaterial(light,true))
+   this.cup.frustumCulled=false
+   this.utensil=new T.Group()
+   this.tool=new T.Mesh(source.geometry,mat)
+   this.rice=new T.Mesh(source.geometry,mat)
+   this.utensil.add(this.tool,this.rice,this.cup)
+   this.head.add(this.utensil)
+  }
+  const group=this.utensil,tool=this.tool,rice=this.rice
+  group.visible=true
+  tool.geometry=source.geometry
+  this.cup.visible=!!drink
+  const gap=1-lift,y=-.041-.005*f.jaw
+  rice.visible=!!(spoon&&cab.snacks.food.visible)
+  if(drink){
+   tool.position.copy(cab.beverage.lip).negate()
+   this.cup.geometry=cab.beverage.mesh.geometry
+   this.cup.scale.setScalar(cab.p.shell.material.uniforms.sc.value)
+   this.cup.position.copy(tool.position).sub(cab.beverage.base)
+   group.rotation.set(-.70,0,.75,'YXZ')
+   group.position.set(.001+.065*gap,y-.165*gap,.096+.035*gap)
+  }else{
+   tool.position.set(-.098,0,0)
+   rice.position.copy(tool.position)
+   rice.scale.y=1-.61*ramp(.8,1,lift)
+   rice.geometry=cab.snacks.food.geometry
+   group.rotation.set(0,.67,.29,'YXZ')
+   group.position.set(-.009-.095*gap,y-.010-.20*gap,.111+.032*gap)
+  }
  }
  draw(r,cab,o){
   const id=o.habit,glass=cab.p.mir.material.uniforms
@@ -189,6 +264,7 @@ export class DriverReflection{
   u.pose.value.set(cab.U.uWindow.value*Math.min(1,(o.car.spd||0)/32),f.smile,f.down,f.attention)
   const night=cab.U.uNight.value
   u.light.value.set(.29+.35*cab.U.uSunL.value.x,(.79-.49*night)*(o.rain?.83:1),0)
+  this.meal(cab,o,f)
   // Use the real prop-to-lip contact, including a cancelled handoff.
   const candy=id==='kitsune'
   const prop=candy?cab.snacks?.sweet:id==='okami'?cab.props?.stick:null

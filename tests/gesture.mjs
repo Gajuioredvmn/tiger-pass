@@ -272,11 +272,11 @@ for(const fps of [30,60,120]){
 {
  const cars=['rusa','okami'].map(id=>({sp:{id},x:0,y:0,z:0,psi:0,s:0,d:0,spd:24,
   steerA:0,beta:0,r:0,brk:0,gear:4,brkT:[0,0],w:Array.from({length:4},()=>({sf:{}}))}))
- const rec=new Recorder(18),cabin=new Cabin({},pk,{})
+ const rec=new Recorder(20),cabin=new Cabin({},pk,{})
  rec.clear()
  const g={state:'race',race:{},lev:[{h:0,a:0,b:0},{h:0,a:0,b:0}],src:cars,rv:'okami'}
  const seen={}
- for(let j=1;j<=16*240;j++){
+ for(let j=1;j<=19*240;j++){
   g.race.time=j/240
   for(const c of cars)roadHands(c,g.race.time,1/240)
   rec.step(1/240,cars)
@@ -394,7 +394,7 @@ for(const fps of [30,60,120]){
  const c={sp:{id:'okami'},spd:23,brk:0,beta:0,steerA:0}
  const dt=1/fps
  let i=0
- while(i<12*fps&&!(c.roadGesture>=DRAW.lips))roadHands(c,i++*dt,dt)
+ while(i<14*fps&&!(c.roadGesture>=DRAW.lips))roadHands(c,i++*dt,dt)
  assert.ok(c.roadGesture>=DRAW.lips&&c.roadGesture<DRAW.held)
  c.steerA=-.65
  for(let j=0;j<Math.ceil(fps*.25);j++)roadHands(c,i++*dt,dt)

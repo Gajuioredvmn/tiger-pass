@@ -1,6 +1,6 @@
 import {steeringAngle} from './steering.js';
-import {LIGHT_EXHALE,FADE} from './smoke.js';
-import {routine} from './routine.js';
+import {LIGHT_EXHALE,FADE,exchangeAtLips} from './smoke.js';
+import {handoff,routine} from './routine.js';
 import {driverCues} from './foley.js';
 import {seatMotion,passResponse} from './posture.js';
 import {loadGrips,roadsideDriver,DRAW,pickupLean} from "./cabin.js";
@@ -8,7 +8,7 @@ import {actor,mood,RivalCut} from './rival-cut.js';
 import {shower,waterLevel,Splash,crosswind} from './weather.js';
 import {Windshield,tyreWake,tunnelCover} from './fx.js';
 // Game flow: title -> garage -> intro film -> battle -> finish -> result -> replay
-import {View,poseOf} from './view.js';import {Race,MODES,DT} from './race.js';import {Line,LEVELS} from './ai.js';import {Cams,Director,SHOTS,trackside,local,lerp3,FP,SEAT,EYE} from './cam.js';import {CARS,PAINTS,WHEELS,TUNE,TUNE_DEF,buildSpec,stats,AR} from './cars.js';import {Car,wrap} from './sim.js';import {Recorder,Player} from './replay.js';import {TRACKS} from './tracks.js';
+import {View,poseOf} from './view.js';import {Race,MODES,DT} from './race.js';import {Line,LEVELS} from './ai.js';import {Cams,roadSpan,Director,SHOTS,trackside,local,lerp3,FP,SEAT,EYE} from './cam.js';import {CARS,PAINTS,WHEELS,TUNE,TUNE_DEF,buildSpec,stats,AR} from './cars.js';import {Car,wrap} from './sim.js';import {Recorder,Player} from './replay.js';import {TRACKS} from './tracks.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};const ease=t=>t*t*(3-2*t);
 export const DEF={car:'tsubame',rival:'kitsune',level:0,mode:'normal',rain:false,tod:'dusk',track:'tiger',cam:'chase',tune:{},look:{tsubame:{paint:0,livery:1,wheel:0,rim:0},kitsune:{paint:2,livery:0,wheel:2,rim:0},okami:{paint:5,livery:0,wheel:1,rim:2},shihu:{paint:3,livery:0,wheel:4,rim:3},mikado:{paint:8,livery:0,wheel:2,rim:0},rusa:{paint:9,livery:0,wheel:3,rim:2}},rubber:1,best:{},wins:[0,0,0,0,0,0],seen:0};
 const RLOOK={tsubame:{paint:3,livery:3,wheel:1,rim:1},kitsune:{paint:5,livery:0,wheel:0,rim:2},okami:{paint:1,livery:2,wheel:2,rim:2},shihu:{paint:2,livery:3,wheel:0,rim:3},mikado:{paint:7,livery:2,wheel:1,rim:0},rusa:{paint:6,livery:3,wheel:3,rim:2}};
@@ -32,11 +32,15 @@ export function roadHands(c,now,dt,dry=true){
  h.last=now;
  const active=!!c.roadGesture,smoke=id==='okami';
  if(smoke){
-  // Start once per completed draw, even when a fast catch skips a
-  // few frames. A corner can reclaim the hand but not the spent smoke.
+  // The normal draw, a corner and a drink can all take the filter
+  // off the lips. An aborted reach that never got there has no puff.
+  const contact=exchangeAtLips(handoff(id,c.activity,c.actTime));
+  const released=h.contact&&!contact;
+  h.contact=contact;
   if(c.roadGesture<DRAW.taken)h.exhaled=false;
-  if(!h.exhaled&&c.roadGesture>=DRAW.exhale){
-   h.exhaled=true;
+  const draw=!h.exhaled&&c.roadGesture>=DRAW.exhale;
+  if(draw||released){
+   if(draw)h.exhaled=true;
    c.exhaleTime=dt;
   }else if(c.exhaleTime>0){
    c.exhaleTime=c.exhaleTime+dt<FADE?c.exhaleTime+dt:0;
@@ -48,7 +52,8 @@ export function roadHands(c,now,dt,dry=true){
   c.burn+=spent;
   c.ashLength=Math.min(.011,c.ashLength+spent*.81);
  }
- if(c.activity)return;
+ // Keep a previous exchange plume independent of the next draw.
+ if(c.activity||smoke&&!active&&c.exhaleTime>0)return;
  if(now<h.due&&!(smoke&&h.ashDue&&now>=h.ashDue))return;
  if(!smoke&&c.bites>=6&&!active)return;
  // A light correction in a broad bend is safe with the other hand
@@ -414,7 +419,9 @@ export class Game{
    this.bite=cycle;
   }else this.bite=-1;
   this.lastBiter=action;this.lastChew=chew;
-  v.look(cam.p,cam.q,cam.fov,cam.roll);{const film=(st==='replay'&&!this.rin)||st==='finish'||st==='coast'||st==='result';const c=C[focus]||a;v.veg.sight(film?cam.p:null,film?{x:c.x,y:c.y+.25,z:c.z}:null);}v.fx.U.uSmokeK.value=drive?.42:1;// while driving, his smoke must not hide the road
+  const seated=eye===2&&(drive||st==='replay'&&this.rin);
+  v.look(cam.p,cam.q,cam.fov,cam.roll,seated?roadSpan(cam.vs??0):1);
+  {const film=(st==='replay'&&!this.rin)||st==='finish'||st==='coast'||st==='result';const c=C[focus]||a;v.veg.sight(film?cam.p:null,film?{x:c.x,y:c.y+.25,z:c.z}:null);}v.fx.U.uSmokeK.value=drive?.42:1;// while driving, his smoke must not hide the road
   const U=v.post.U;
   const clock=st==='replay'?this.pl.t-(this.rec.start||0):this.race.time;
   v.clock=st==='race'||st==='finish'||st==='coast'||st==='result'||st==='replay'?Math.max(0,clock):null;// waves and wind keep the time of the race

@@ -4,6 +4,12 @@ import {VCOM,HEAD} from './glsl.js';
 const {smoothstep:sm}=T.MathUtils;
 // Timings in seconds, shared by both grips, both cameras and the replay.
 export const DRAW={lips:.93,held:1.8,wait:2.85,taken:3.7,exhale:4.02,home:4.53,end:6.72};
+// During a drink or corner, the right hand takes the filter as the
+// left hand returns to the rim. Both directions use the same contact.
+export const rightTake=.55;
+export function exchangeAtLips(stage){
+ return !!stage&&stage.left*DRAW.held>=DRAW.lips&&stage.right<rightTake;
+}
 export const LIGHT_EXHALE=2.01, FADE=3.45;
 
 // Angles relative to the face, after the camera has already followed
