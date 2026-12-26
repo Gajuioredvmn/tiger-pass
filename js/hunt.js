@@ -15,7 +15,7 @@ export class Hunt{
  emit(k,o){this.R.emit('hunt',{k,...o});}
  get on(){return this.phase==='chase'||this.phase==='fight';}
  /** 開著車從臨檢站衝出去，他已經在前面 */
- begin(){const R=this.R,t=R.t,o=this.o,s=Math.max(t.start+6,o.from||0);R.phase='race';R.time=0;R.p.reset(s,1.6,11);R.r.reset(s+o.lead,-.3,Math.min(24,t.at(R.ai.V,s+o.lead)*.8));for(const c of R.cars){c.launch=0;c.ev.length=0;}R.ev.length=0;R.mistake=true;R.p.cruise=false;R.lead=1;R.ai.cool=99;}
+ begin(){if(this.play.begin)return this.play.begin(this);const R=this.R,t=R.t,o=this.o,s=Math.max(t.start+6,o.from||0);R.phase='race';R.time=0;R.p.reset(s,1.6,11);R.r.reset(s+o.lead,-.3,Math.min(24,t.at(R.ai.V,s+o.lead)*.8));for(const c of R.cars){c.launch=0;c.ev.length=0;}R.ev.length=0;R.mistake=true;R.p.cruise=false;R.lead=1;R.ai.cool=99;}
  dash(){if(!this.on||this.d>0||this.n<1||this.R.p.spd<4)return false;this.n--;this.d=DASH.t;this.stat.dash++;this.emit('dash',{n:this.n});return true;}
  /** 他怎麼逃：先跑，看到警示燈之後開始蛇行、關門、擠人；車越爛跑越慢 */
  think(dt){const R=this.R,D=R.ai,r=R.r,p=R.p,o=this.o,M=this.mv;R.strategy(dt);const gap=r.s-p.s,hurt=1-this.hp;D.mist=null;D.press=0;D.brakeRisk=0;
@@ -50,13 +50,13 @@ export class Hunt{
   K.v=Math.max(0,K.v-dt*(K.down?7.4:2.2));K.s=Math.min(t.finish+6,K.s+K.v*dt);const L=t.at(t.hl,K.s)-2.1,R_=t.at(t.hr,K.s)-2.1,to=cl(K.d*.25,-Math.max(.1,L),Math.max(.1,R_));K.d+=(to-K.d)*Math.min(1,dt*1.1);const u=1-K.v/K.v0,a=K.a0+(K.q*.95-K.a0)*(1-Math.pow(1-u,1.6)),o=t.pos(K.s,K.d,0,this._o||(this._o={}));const w=(a-K.a)/Math.max(dt,1e-4);K.a=a;r.x=o.x;r.z=o.z;r.psi=o.th+a;r.r=w;r.vx=Math.cos(o.th)*K.v;r.vz=Math.sin(o.th)*K.v;r.s=K.s;r.d=K.d;r.loc.s=K.s;r.loc.d=K.d;r.spd=K.v;for(const q of r.w){q.skid=0;q.spin+=(26*Math.exp(-K.t*.55)-(q.om||0))*dt;}}
  /** h：這一瞬間兩台車碰到了（sim.js 的 collide） */
  step(dt,h){const R=this.R,p=R.p,r=R.r,o=this.o;this.t+=dt;if(this.on)this.clock-=dt;const gap=r.s-p.s;
-  if(this.on&&h&&h.v>.5){const was=this.touch;this.touch=this.t;const fresh=this.t-was>.30,dmg=this.play.contact?this.play.contact(this,h,fresh)/o.tough:(fresh?1:.35)*bite(h.v)/o.tough*(this.d>0?1.15:1);if(dmg>0){if(fresh){this.stat.hits++;if(h.v>4.2)this.stat.big++;}this.stat.best=Math.max(this.stat.best,h.v);this.hurt(dmg,h);}if(this.phase==='chase')this.see();}
+  if(this.on&&h&&h.v>.5){const was=this.touch;this.touch=this.t;const fresh=this.t-was>.30,dmg=this.play.contact?this.play.contact(this,h,fresh)/o.tough:(fresh?1:.35)*bite(h.v)/o.tough*(this.d>0?1.15:1);if(dmg>0){if(fresh){this.stat.hits++;if(h.v>4.2)this.stat.big++;}this.stat.best=Math.max(this.stat.best,h.v);this.hurt(dmg,h);}if(this.phase==='chase'&&!this.play.rule)this.see();}
   if(this.play.step)this.play.step(this,dt,!!h);
   if(this.on&&!this.play.contact&&this.t-this.touch<1.3)for(const e of R.ev)if(e.t==='wall'&&e.w===1&&e.v>2&&!e.seen){e.seen=1;this.stat.wall++;this.hurt(cl(.03*e.v,.05,.2)/o.tough,{v:e.v,x:e.x,z:e.z,wall:1});}
-  if(this.phase==='chase'&&gap<o.near)this.see();
+  if(this.phase==='chase'&&!this.play.rule&&gap<o.near)this.see();
   /* 路邊的事：他先衝過去，東西飛起來，你從中間穿過去 */while(this.on&&this.spots.length&&p.s>this.spots[0].s-52){const q=this.spots.shift();this.emit('spot',{kind:q.k,s:q.s,side:q.side||1});}
   this.roll(dt);
-  if(this.on){if(this.clock<=0){/* 只差一下的時候，再給八秒 */if(!this.last&&this.phase==='fight'&&this.hp<.22&&Math.abs(gap)<36){this.last=1;this.clock=8;this.emit('last',{});}else this.lose('time');}else if(r.s>R.t.finish-90)this.lose('road');}
+  if(this.play.rule)this.play.rule(this,dt);else if(this.on){if(this.clock<=0){/* 只差一下的時候，再給八秒 */if(!this.last&&this.phase==='fight'&&this.hp<.22&&Math.abs(gap)<36){this.last=1;this.clock=8;this.emit('last',{});}else this.lose('time');}else if(r.s>R.t.finish-90)this.lose('road');}
   if(this.phase==='stop'){if(p.spd<.5&&r.spd<.5)this.held+=dt;if(this.held>.35||this.t-this.at>9){this.phase='held';this.emit('held');}}}
  see(){this.phase='fight';this.clock=Math.max(this.clock*.5,0)+this.o.t2;this.seenAt=this.t;this.mv.next=1.4;this.emit('seen',{at:this.t});}
  /** 撞在哪裡，哪裡就凹：車尾、左邊、右邊、車頭 */
@@ -65,7 +65,9 @@ export class Hunt{
  late(){const r=this.R.r,left=(this.R.t.finish-90-r.s)/Math.max(12,r.spd);return 1+.6*sm(20,4,Math.min(this.clock,left));}
  hurt(x,h){x*=this.phase==='fight'?this.late():1;const was=this.hp;this.crush(this.R.r,h,x*1.9);if(!h.wall)this.crush(this.R.p,h,x*.28);this.hp=Math.max(0,this.hp-x);this.emit('ram',{v:h.v,x:h.x,z:h.z,d:was-this.hp,wall:h.wall?1:0,hp:this.hp});
   while(this.left.length&&this.hp<=this.left[0].at&&this.hp>0){const j=this.left.shift();this.toss(j);}
-  if(this.hp<=0){this.hp=0;this.phase='stop';this.at=this.t;this.held=0;this.vp=undefined;this.ahead=this.R.p.s>this.R.r.s+1.5;this.stat.left=this.clock;this.play.end&&this.play.end(this);const r=this.R.r;this.sideTo=r.d>0?1:-1;this.spinTo=r.d>this.R.p.d?1:-1;/* he goes round, not off */r.r+=(h.x!==undefined?Math.sign((h.x-r.x)*-Math.sin(r.psi)+(h.z-r.z)*Math.cos(r.psi))||1:1)*-1.5;this.R.phase='after';this.R.winner=0;this.R.fin=[this.R.time,0];this.d=0;this.emit('bust',{v:h.v,x:h.x,z:h.z});}}
+  if(this.hp<=0){this.hp=0;this.halt();const r=this.R.r;this.sideTo=r.d>0?1:-1;this.spinTo=r.d>this.R.p.d?1:-1;/* he goes round, not off */r.r+=(h.x!==undefined?Math.sign((h.x-r.x)*-Math.sin(r.psi)+(h.z-r.z)*Math.cos(r.psi))||1:1)*-1.5;this.emit('bust',{v:h.v,x:h.x,z:h.z});}}
+ /** 他停下來了。接下來車子自己開，鏡頭看他 */
+ halt(){this.phase='stop';this.at=this.t;this.held=0;this.vp=undefined;this.ahead=this.R.p.s>this.R.r.s+1.5;this.stat.left=this.clock;this.play.end&&this.play.end(this);this.R.phase='after';this.R.winner=0;this.R.fin=[this.R.time,0];this.d=0;}
  lose(why){this.phase='lost';this.at=this.t;this.vp=this.R.p.spd;this.d=0;this.R.phase='after';this.R.winner=1;this.emit('lost',{why});}
  /** 從旁邊推他一把，往 dir 那一邊 */
  shoveBy(u,dir){if(this.u>0&&dir!==this.ud){this.u=Math.max(0,this.u-u);return;}this.ud=dir;this.u=Math.min(SHOVE.max,this.u+u);}
@@ -74,7 +76,7 @@ export class Hunt{
  // ---- 後車廂丟出來的東西：在路上滾，會越滾越慢，撞到會拖住你 ----
  toss(j){const r=this.R.r;for(let i=0;i<(j.n||3);i++){const q=(this.R.ai.rnd()-.5);this.junk.push({k:j.k||'drum',s:j.side?r.s-.4-i*.9:r.s-2.6-i*1.1,d:j.side?r.d+j.side*(1.15+.2*i):r.d+q*.8,vs:r.spd*(.80-.07*i),vd:j.side?j.side*(1.2+1.4*this.R.ai.rnd()):(i%2?1:-1)*(1.0+1.6*this.R.ai.rnd()),t:j.side?0:-.16*i,a:this.R.ai.rnd()*6,w:0,y:j.side?.95:.55,vy:j.side?.6+.8*this.R.ai.rnd():1.5,life:0,gone:0,was:1});}this.emit('toss',{n:j.n||3,kind:j.k||'drum'});}
  roll(dt){const t=this.R.t,p=this.R.p;for(const q of this.junk){if((q.t+=dt)<0){q.s=this.R.r.s-2.4;q.d+=(this.R.r.d-q.d)*Math.min(1,dt*9);continue;}q.life+=dt;q.vs=Math.max(0,q.vs-dt*(q.y>.02?.5:3.4));q.s+=q.vs*dt;q.d+=q.vd*dt;q.vd*=Math.exp(-dt*(q.vs<.5?2.5:.25));const L=t.at(t.hl,q.s)-.42,Rr=t.at(t.hr,q.s)-.42;if(q.d<-L){q.d=-L;q.vd=Math.abs(q.vd)*.6;}else if(q.d>Rr){q.d=Rr;q.vd=-Math.abs(q.vd)*.6;}q.vy-=9.8*dt;q.y+=q.vy*dt;if(q.y<0){q.y=0;q.vy=q.vy<-1.2?-q.vy*.38:0;}q.a+=q.vs/.29*dt;
-   if(q.gone||!this.on)continue;const ds=q.s-p.s,dd=q.d-p.d,L2=p.sp.L/2+.2,W2=p.sp.W/2+.24;if(Math.abs(ds)<L2&&Math.abs(dd)<W2&&q.y<1){q.gone=1;const v=Math.max(0,p.spd-q.vs);q.vs=p.spd*1.12+2;q.vy=3+v*.10;q.vd=Math.sign(dd||1)*(2+v*.12);if(v>2){const k=1-cl(v*.011,.03,.22);p.vx*=k;p.vz*=k;p.r+=Math.sign(dd||1)*-.10;this.stat.junk++;this.emit('bump',{v,d:dd});}}
+   if(q.gone||!this.on)continue;const ds=q.s-p.s,dd=q.d-p.d,L2=p.sp.L/2+.2,W2=p.sp.W/2+.24;if(Math.abs(ds)<L2&&Math.abs(dd)<W2&&q.y<1){q.gone=1;const v=Math.max(0,p.spd-q.vs);q.vs=p.spd*1.12+2;q.vy=3+v*.10;q.vd=Math.sign(dd||1)*(2+v*.12);if(v>2){const k=1-cl(v*.011,.03,.22);p.vx*=k;p.vz*=k;p.r+=Math.sign(dd||1)*-.10;this.stat.junk++;this.emit('bump',{v,d:dd,what:q.k});if(this.play.junk)this.play.junk(this,q,v);}}
    else if(q.was>0&&ds<-L2&&q.vs<p.spd-4){q.was=-1;if(Math.abs(dd)<W2+1.0){this.stat.dodge++;this.emit('miss',{side:Math.sign(dd||1)});}}}
   if(this.junk.length&&this.junk[0].s<p.s-60)this.junk.shift();}
 }

@@ -134,9 +134,93 @@ export const SCENES={
    {in:[['xiu','shock','R']],radio:1,say:['?','月世界整段\n滑下去了！\n路不見了！'],snd:'squelch'},
    {in:[['you','grit','L']],say:['you','攤子呢？'],m:'shout'},
    {radio:1,say:['?','收攤了，剛好早走十分鐘。'],snd:'squelch'},
-   {clear:1,cam:'ball2',cap:'賣地瓜球的人，又要找新位子了。',at:'BL',wait:.8}]}};
+   {clear:1,cam:'ball2',cap:'賣地瓜球的人，又要找新位子了。',at:'BL',wait:.8}]},
+ // ---------- 第三桿　貼庫 ----------
+ rail:{
+  flow:[['open','tea'],['chase'],['cliff'],['night','lamp'],['back','table']],
+  /** 海邊的停車場：早上是他的茶桌，晚上只剩一盞路燈、一塊「道路封閉」和她的車 */
+  set:{
+   tea:{road:'suhua',tod:'day',car:'dumper',look:{paint:9,livery:0,wheel:0,rim:0},me:[78.2,7.4,-1.5708],him:[106,5.6,0],things:[['tea',89.4,9.2],['gift',85.2,12.5,-.06],['cone',98.3,6.4],['cone',98.5,4.5]],
+    cam:{sea:{p:[74,-1.6,2.3],q:[93,8.6,1.3],fov:44,go:[.5,.02,0]},board:{p:[84.7,8.3,1.42],q:[85.25,12.5,1.46],fov:32,go:[.05,0,0]},tea:{p:[92.8,5.6,1.42],q:[88.9,9.6,.95],fov:46,go:[-.05,.02,0]},lorry:{p:[95.6,2.0,1.1],q:[104,5.0,1.7],fov:46,go:[-.1,0,0]},cup:{p:[90.35,7.75,.92],q:[89.62,9.05,.53],fov:34,go:[-.03,.01,0]},stone:{p:[89.86,8.12,.86],q:[89.54,8.92,.545],fov:30,go:[-.02,.01,0]}}},
+   lamp:{road:'suhua',tod:'night',car:'kitsune',look:{paint:0,livery:0,wheel:0,rim:0},me:[93.0,8.8,-1.5708],him:[103.4,2.5,.10],lit:[0,.45],hurt:[.7,.55,.8,.4],things:[['closed',113.6,1.5,-1.5708],['cone',113.2,-.7],['cone',113.2,3.4],['cone',113.4,-2.6]],
+    cam:{dark:{p:[96.4,-.3,1.55],q:[112,2.6,1.0],fov:42,go:[.22,.01,0]},near:{p:[97.6,4.9,1.38],q:[92.2,9.0,.92],fov:44,go:[-.05,.02,0]},away:{p:[95.0,.9,.72],q:'him',fov:40}}}},
+  /** 她怎麼離開：從哪裡、哪條線、車頭朝哪、起步多快、踩多深 */
+  away:[103,-1.7,3.1416,2,7.5],
+  /** 海邊，他請喝茶 */
+  open:[
+   {cam:'sea',cap:'隔天早上，舊蘇花',wait:.9},
+   {cam:'board',cap:'有人打電話來，約他喝茶',at:'BR',wait:.7},
+   {cam:'tea',in:[['kun','smile','R']],say:['kun','警官，喝茶。'],m:'smile',snd:'cup'},
+   {in:[['you','set','L']],say:['you','我沒有說過\n我是警察。'],m:'talk'},
+   {say:['kun','這條路上，\n誰是誰，\n我都知道。'],m:'talk'},
+   {say:['you','停車場也是\n你蓋的？'],m:'talk'},
+   {say:['kun','大家的。\n我出錢而已。'],m:'laugh'},
+   {pic:'tea',snd:'cup',wait:.8},
+   {clear:1,in:[['you','set','L'],['kun','smile','R']],say:['you','坤哥，\n你賣什麼？'],m:'talk'},
+   {say:['kun','我只賣砂石。'],m:'smile'},
+   {cam:'stone',say:['you','白色的？'],m:'set'},
+   {cam:'tea',say:['kun','山是什麼顏色，\n我就賣\n什麼顏色。'],m:'talk'},
+   {say:['you','你的司機，\n車上掛著\n防毒面具。'],m:'talk'},
+   {say:['kun','灰塵大嘛。\n年輕人要\n顧身體。'],m:'laugh'},
+   {clear:1,cam:'lorry',do:'pull',wide:1,snd:'brake',sfx:['噗嘶——',.36,.30,20,-.08,'w'],wait:2.6},
+   {cut:['kun','set'],say:['kun','回去的路窄。\n慢慢開。']},
+   {clear:1,cam:'cup',cap:'那杯茶，他沒有碰。',at:'BR',snd:'keys',wait:.8}],
+  /** 砂石車掛在懸崖邊，一上一下 */
+  cliff:[
+   {cam:'hang',wide:1,snd:'groan',sfx:['嘎——吱——',.50,.27,17,-.05,'w'],wait:1.6},
+   {in:[['zai','shout','L']],say:['zai','救命啊！\n有沒有人啊！'],m:'shout'},
+   {in:[['you','shock','R']],say:['you','……老三？'],m:'shock'},
+   {say:['zai','你怎麼知道\n我是老三！'],m:'shock'},
+   {say:['you','猜的。\n手給我。'],m:'set'},
+   {say:['zai','不要！\n坤哥會來\n救我！'],m:'grit',snd:'groan'},
+   {radio:1,say:['?','老三喔？不用管他。\n那台車有保險。'],snd:'squelch'},
+   {say:['zai','……坤哥？'],m:'sad'},
+   {cut:['you','shout'],dark:1,say:['you','手給我！'],snd:'groan'},
+   {pic:'grab',sfx:['啪！',.22,.27,28,-.10,'r'],snd:'grab',wait:.7},
+   {clear:1,wide:1,cam:'drop',do:'drop',keep:1,snd:'snap',shake:.5,wait:7.4},
+   {cam:'gap',in:[['zai','tired','L']],say:['zai','我幫他開了\n六年的車。'],m:'sad'},
+   {in:[['you','tired','R']],say:['you','想講什麼，\n我聽。'],m:'talk'},
+   {say:['zai','講了會死啦！'],m:'shock'},
+   {say:['you','不講也\n差點死了。'],m:'set'},
+   {say:['zai','……我先躲幾天。\n找一個他的車\n開不上去的地方。'],m:'tired'}],
+  /** 路還在封，有一個要去上班的人停下來 */
+  night:[
+   {cam:'dark',cap:'那天晚上，路還在封',wait:.8},
+   {cam:'near',in:[['xue','set','R']],say:['xue','別動。'],m:'talk'},
+   {in:[['you','shock','L']],say:['you','……你是？'],m:'shock'},
+   {say:['xue','急診的。\n再一個小時上班。'],m:'talk'},
+   {say:['xue','砂石車撞的？'],m:'set'},
+   {say:['you','你怎麼知道？'],m:'talk'},
+   {say:['xue','你是這個月\n第七個。'],m:'tired'},
+   {say:['xue','前面六個，\n都是開砂石車的。'],m:'set'},
+   {pic:'pupil',cap:'「瞳孔都這麼大。每一個都兩天沒睡。」',at:'BR',wait:.8},
+   {clear:1,cam:'near',in:[['you','grit','L']],think:1,say:['you','他用那個\n付薪水……']},
+   {in:[['xue','set','R']],say:['xue','包好了。\n這幾天不要碰水。'],m:'talk'},
+   {pic:'letter',cap:'她收紗布的時候，一張紙掉了出來',at:'BL',snd:'page',wait:.9},
+   {clear:1,in:[['you','set','L'],['xue','set','R']],say:['you','你要離職？'],m:'talk'},
+   {say:['xue','明天就交。'],m:'set'},
+   {say:['xue','這句話，\n我也講了三個月。'],m:'smile'},
+   {say:['xue','回去慢慢開。'],m:'smile'},
+   {say:['you','今天第二個人\n這樣跟我說。'],m:'smile'},
+   {say:['xue','那第一個人\n對你不錯。'],m:'smile'},
+   {say:['you','……他請我\n喝茶。'],m:'tired'},
+   {clear:1,wide:1,cam:'away',do:'away',snd:'launch',cap:'叫人慢慢開的人，自己開得很快。',at:'BL',wait:1.6}],
+  /** 回到桌子旁邊 */
+  back:[
+   {cam:'all',cap:'過了兩天',wait:.6},
+   {in:[['xiu','set','R']],say:['xiu','老三\n打電話來了。'],m:'talk'},
+   {in:[['you','set','L']],say:['you','他肯講了？'],m:'talk'},
+   {say:['xiu','只肯當面講。\n人躲在合歡山。'],m:'talk'},
+   {say:['you','上面\n不是在下雪？'],m:'talk'},
+   {say:['xiu','所以他才選那裡。\n砂石車上不去。'],m:'smile'},
+   {clear:1,wide:1,cam:'low',do:'fall',keep:1,sfx:['轟隆隆——',.52,.26,25,-.05,'w'],shake:1.1,snd:'rumble',wait:4.2},
+   {in:[['xiu','shock','R']],radio:1,say:['?','舊蘇花斷了！\n整段掉進海裡！'],snd:'squelch'},
+   {in:[['you','grit','L']],say:['you','第三條了。'],m:'set'},
+   {say:['xiu','洞一直在變大。'],m:'sad'},
+   {clear:1,cam:'ball3',cap:'值夜班的人，\n上班要多繞一座山。',at:'BL',wait:.8}]}};
 /** 還沒做到的章節，桌邊寫的字 */
 export const LIST=[
  {id:'break',n:'第一桿',t:'開球',road:'beiyi',when:'凌晨三點五十',line:'有人衝過臨檢，往山上跑。車上有貨。',who:[1]},
- {id:'kiss',n:'第二桿',t:'顆星',road:'moon',when:'傍晚五點四十',line:'一堆不該在這裡的白石頭，一台不開燈的小貨車。',who:[2]},{id:'rail',n:'第三桿',t:'貼庫',road:'suhua',line:'球還在排。',soon:1},{id:'thin',n:'第四桿',t:'薄切',road:'hehuan',line:'球還在排。',soon:1},
+ {id:'kiss',n:'第二桿',t:'顆星',road:'moon',when:'傍晚五點四十',line:'一堆不該在這裡的白石頭，一台不開燈的小貨車。',who:[2]},
+ {id:'rail',n:'第三桿',t:'貼庫',road:'suhua',when:'上午十點二十',line:'他請你喝茶。回去的路上，前後各一台砂石車。',who:[3]},{id:'thin',n:'第四桿',t:'薄切',road:'hehuan',line:'球還在排。',soon:1},
  {id:'combo',n:'第五桿',t:'組合球',road:'alishan',line:'球還在排。',soon:1},{id:'scratch',n:'第六桿',t:'洗袋',road:'beiheng',line:'球還在排。',soon:1},{id:'eight',n:'最後一桿',t:'黑八',road:'tiger',line:'只剩這條路還通。',soon:1}];

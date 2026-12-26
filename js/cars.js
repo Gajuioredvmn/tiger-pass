@@ -36,6 +36,10 @@ export const HAUL={
  truck:{id:'truck',name:'小貨車',voice:'tsubame',L:4.300,W:1.660,H:1.980,wb:2.500,tf:1.400,tr:1.400,m:1480,front:.50,hcg:.56,Rw:.285,tw:.175,cda:.80,cl:.0,drive:'RWD',lock:36,
   eng:{type:'na4',idle:900,red:7400,lim:7800,inertia:.140,rpm:P(800,2000,3000,4000,5000,5800,6500,7200,7800),nm:P(150,196,214,226,236,238,226,204,170),fric:P(16,.0034),turbo:0},
   gears:[3.750,2.180,1.480,1.110,.880],fd:4.90,ps:220,nm:238,mu:1.150,brk:1.0,kf:42000,kr:44000,arbf:22000,arbr:15000,bias:.640,lsd:.45,sound:'na4',hd:{nose:.85,lag:1.1,cost:.8}},
+ /* ten wheels, twenty-one tons with its load. It is not driven by sim.js: heavy.js rolls it along the road */
+ dumper:{id:'dumper',name:'砂石車',voice:'okami',L:8.200,W:2.490,H:2.980,wb:4.900,tf:2.050,tr:1.840,m:21000,front:.36,hcg:1.10,Rw:.520,tw:.285,cda:4.2,cl:.0,drive:'RWD',lock:40,
+  eng:{type:'t6',idle:620,red:2600,lim:2800,inertia:2.4,rpm:P(500,900,1300,1700,2100,2500,2800),nm:P(900,1500,1900,1900,1700,1400,900),fric:P(90,.05),turbo:.4,spool:1100,lag:.6},
+  gears:[6.800,4.200,2.700,1.800,1.250,.900],fd:5.2,ps:400,nm:1900,mu:.90,brk:.8,kf:420000,kr:900000,arbf:90000,arbr:160000,bias:.45,lsd:.45,sound:'t6'},
 };
 export const spec0=id=>CARS[id]||HAUL[id];export const voiceOf=id=>HAUL[id]?HAUL[id].voice:id;
 /** each car in one line, for the selection page. The bars beside it are measured (bench.js); what makes the cars differ is hd above, explained in drive.js */

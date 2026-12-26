@@ -5,7 +5,7 @@ import {VCOM,FCOM} from './glsl.js';
 export const PROPF=`uniform sampler2D uSg,uSkyT;uniform sampler2DArray uA,uN;uniform float uSkyR,uSkyK,uShift,uScr;in vec4 vN;in vec3 vC;in vec2 vU;in vec4 vL;in vec3 vE;flat in int vM;
   vec3 skyR(vec3 d){float el=asin(clamp(d.y,-1.,1.))*57.29578-uShift;float az=atan(d.z,d.x)/(2.*PI);vec3 e=textureLod(uSkyT,vec2(fract(az+uSkyR),1.-clamp(el,.5,89.)/90.),2.).rgb;vec3 c=e/max(1.-e,vec3(.03))*uSkyK;return mix(uFogA*.35,c,smoothstep(-.06,.04,d.y));}
   float retro(vec3 P,vec3 V){float s=0.;if(uNight<.01)return s;for(int i=0;i<2;i++){if(uHC[i].w<=0.)continue;vec4 q=uHM[i]*vec4(P,1.);if(q.w<.25)continue;vec2 u=q.xy/q.w;if(abs(u.x)>1.||abs(u.y)>1.)continue;vec3 L=uHP[i].xyz-P;float d2=dot(L,L);s+=uHC[i].w*(texture(uCookie,u*.5+.5).r+.02)/(d2+30.)*smoothstep(.90,.992,dot(L*inversesqrt(d2),V));}return s;}
-  void main(){if(beyondRange(vW,uRange.x))discard;vec3 n=normalize(vN.xyz);vec3 V=normalize(cameraPosition-vW);if(!gl_FrontFacing&&vM!=2&&vM!=8)n=-n;if(dot(n,V)<0.&&(vM==1||vM==0||vM==5||vM==6))n=-n;vec3 N=n;float ro=vN.w;vec3 a=pow(vC,vec3(2.2));float f0=.04;vec3 em=vec3(0.);float sn=dot(vL,uLmSel),ao=mix(.10,1.,vL.b);
+  void main(){if(beyondRange(vW,uRange.x)||holed(vW))discard;vec3 n=normalize(vN.xyz);vec3 V=normalize(cameraPosition-vW);if(!gl_FrontFacing&&vM!=2&&vM!=8)n=-n;if(dot(n,V)<0.&&(vM==1||vM==0||vM==5||vM==6))n=-n;vec3 N=n;float ro=vN.w;vec3 a=pow(vC,vec3(2.2));float f0=.04;vec3 em=vec3(0.);float sn=dot(vL,uLmSel),ao=mix(.10,1.,vL.b);
    float n1=vns(vW.xz*1.7+vW.y*2.1),n2=vns(vW.xz*6.+vW.y*9.);
    if(vM==1){a*=.80+.28*n1;float ru=smoothstep(.66,.88,n1*.6+n2*.5);a=mix(a,vec3(.13,.05,.022),ru*.65);ro=mix(ro,.9,ru);f0=.09;
     if(uNight>.01)em+=a*min(.65,retro(vW,V)*2.6)*(1.-ru);}

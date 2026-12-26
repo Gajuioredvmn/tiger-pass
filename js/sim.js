@@ -229,7 +229,8 @@ const bounds={
  okami:[2.30,2.43,.908,1.018],
  shihu:[2.15,2.06,.866,.997],
  mikado:[2.24,2.25,.893,.989],
- rusa:[2.20,2.28,.893,1.015]
+ rusa:[2.20,2.28,.893,1.015],
+ dumper:[3.92,4.36,1.25,1.25]
 };
 function footprint(car){
  const {L,W,id}=car.sp;
@@ -248,7 +249,8 @@ function support(points,x,z){
 // Separate interpolated replay poses without changing recorded velocities.
 export function separateCars(A,B){
  const dx=B.x-A.x,dz=B.z-A.z;
- if(dx*dx+dz*dz>29||Math.abs(A.y-B.y)>2)return null;
+ const R=A.sp.L>6||B.sp.L>6?(A.sp.L+B.sp.L)*.5+.6:5.385;/* a lorry is felt from further away */
+ if(dx*dx+dz*dz>R*R||Math.abs(A.y-B.y)>2.4)return null;
  const a=footprint(A),b=footprint(B);
  let best=Infinity,nx=0,nz=0;
  for(const {points} of [a,b])for(let i=0;i<points.length;i++){

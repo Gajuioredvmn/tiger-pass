@@ -16,7 +16,7 @@ uniform float uRain;uniform vec3 uSunDir,uSunCol,uSH[9];uniform vec4 uRange,uLmS
 vec3 lampK(float s){return max(uLampK,vec3(8.1)*(smoothstep(uTk.x,uTk.x+13.,s)*(1.-smoothstep(uTk.y-13.,uTk.y,s))));}
 uniform float uSnow,uCast;/* uCast: the sky is shut, it rains today */uniform vec4 uFog;uniform vec3 uFogA,uFogB,uFogS;uniform vec4 uSea;uniform vec3 uSeaA,uSeaS;uniform sampler2D uSeaT;
 uniform mat4 uHM[2];uniform vec4 uHP[2],uHC[2];uniform vec4 uTailP[2];uniform vec4 uTailK;uniform sampler2D uCookie;
-uniform mat4 uShM[2];uniform sampler2DShadow uShT;uniform vec4 uBlob[2],uBlobF[2],uContact[8];
+uniform mat4 uShM[3];uniform sampler2DShadow uShT;uniform vec4 uBlob[3],uBlobF[3],uContact[12];uniform vec2 uCarN;/* two cars, sometimes a third; the share of the shadow picture each one has */
 in highp vec3 vW;in highp float vZ;layout(location=0) out highp vec4 oC;
 vec3 shI(vec3 n){vec3 r=uSH[0]*.282095+uSH[1]*(.488603*n.y)+uSH[2]*(.488603*n.z)+uSH[3]*(.488603*n.x)+uSH[4]*(1.092548*n.x*n.y)+uSH[5]*(1.092548*n.y*n.z)+uSH[6]*(.315392*(3.*n.z*n.z-1.))+uSH[7]*(1.092548*n.x*n.z)+uSH[8]*(.546274*(n.x*n.x-n.y*n.y));return max(r,vec3(0.));}
 ${NOISE}
@@ -33,14 +33,14 @@ uniform vec4 uFir;
 vec3 firK(vec3 P,out vec3 L){L=uFir.xyz-P;float d2=dot(L,L);L*=inversesqrt(d2);return vec3(1.,.40,.10)*uFir.w/(d2+4.)*smoothstep(8100.,900.,d2);}
 vec3 beacon(vec3 P,vec3 N,vec3 alb){vec3 c=vec3(0.),L;if(uBea.w>0.){c=beaK(P,L);c*=sat(dot(N,L)*.85+.15);}if(uFir.w>0.){vec3 f=firK(P,L);c+=f*sat(dot(N,L)*.8+.2);}return c*alb;}
 vec3 tails(vec3 P,vec3 N,vec3 alb){vec3 c=beacon(P,N,alb);for(int i=0;i<2;i++){float k=uTailK[i];if(k<=0.)continue;vec3 L=uTailP[i].xyz-P;float d2=dot(L,L);if(d2>90.)continue;c+=vec3(.46,.018,.010)*k*alb*sat(dot(N,L*inversesqrt(d2))+.15)/(d2+.7);}return c;}
-float carShadow(vec3 P){float s=1.;for(int i=0;i<2;i++){vec4 q=uShM[i]*vec4(P,1.);vec3 c=q.xyz;if(c.z<1.&&c.x>float(i)*.5+.004&&c.x<float(i)*.5+.496&&c.y>.004&&c.y<.996){float t=0.;const float e=.9/1024.;t+=texture(uShT,vec3(c.xy+vec2(-e,-e),c.z));t+=texture(uShT,vec3(c.xy+vec2(e,-e),c.z));t+=texture(uShT,vec3(c.xy+vec2(-e,e),c.z));t+=texture(uShT,vec3(c.xy+vec2(e,e),c.z));s*=t*.25;}}return s;}
+float carShadow(vec3 P){float s=1.;for(int i=0;i<3;i++){float n=float(i);if(n>=uCarN.x)break;vec4 q=uShM[i]*vec4(P,1.);vec3 c=q.xyz;if(c.z<1.&&c.x>n*uCarN.y+.004&&c.x<(n+1.)*uCarN.y-.004&&c.y>.004&&c.y<.996){float t=0.;const float e=.9/1024.;t+=texture(uShT,vec3(c.xy+vec2(-e,-e),c.z));t+=texture(uShT,vec3(c.xy+vec2(e,-e),c.z));t+=texture(uShT,vec3(c.xy+vec2(-e,e),c.z));t+=texture(uShT,vec3(c.xy+vec2(e,e),c.z));s*=t*.25;}}return s;}
 // contact shadow under each car (box ambient occlusion on the ground)
-float carAO(vec3 P){float a=1.;for(int i=0;i<2;i++){vec3 r=P-uBlob[i].xyz;if(dot(r,r)>30.)continue;vec2 f=uBlobF[i].xy;vec2 q=vec2(r.x*f.x+r.z*f.y,-r.x*f.y+r.z*f.x);vec2 d=max(abs(q)-vec2(1.72,.62),0.);float k=exp(-dot(d,d)*7.);a*=1.-.78*k*sat(1.-(abs(r.y)-.25)*1.2);
+float carAO(vec3 P){float a=1.;for(int i=0;i<3;i++){if(float(i)>=uCarN.x)break;vec3 r=P-uBlob[i].xyz;if(dot(r,r)>30.+uBlob[i].w)continue;/* f.zw: how much longer and wider than a car */vec4 f=uBlobF[i];float big=step(1.,f.z);vec2 q=vec2(r.x*f.x+r.z*f.y,-r.x*f.y+r.z*f.x);vec2 d=max(abs(q)-vec2(1.72,.62)-f.zw,0.);float k=exp(-dot(d,d)*mix(7.,2.6,big));a*=1.-mix(.78,.60,big)*k*sat(1.-(abs(r.y)-.25)*1.2);
  // Only evaluate the nearest footprint in each quadrant, in car space.
  int j=4*i+(q.x<0.?2:0)+(q.y>0.?1:0);
  vec4 hub=uContact[j];
  vec2 delta=abs(q-hub.xz);
- vec2 patchDist=max(delta-vec2(.064,.43*hub.w),0.)*vec2(5.4,8.);
+ vec2 patchDist=max(delta-vec2(.064+big*(q.x<0.?.70:.04),.43*hub.w),0.)*vec2(5.4,8.);
  float gap=abs(r.y+.02-hub.y);
  float contact=exp(-dot(patchDist,patchDist)-gap*12.);
  float footprint=exp(-dot(delta,delta)*13.-gap*7.);
@@ -75,6 +75,9 @@ vec4 belt(vec3 r,float d){float c=cameraPosition.y,y1=c+r.y*d,mid=(uLay.x+uLay.y
  float lw=smoothstep(uLay.x+6.,uLay.x-14.,c),L=clamp(mix(34.,(mid-c)/max(r.y,.015),lw),0.,min(d,3200.));float n=textureLod(uSeaT,(cameraPosition.xz+r.xz*L+uTime*vec2(2.1,.9))/mix(520.,1100.,lw),log2(max(L*.0011,1.))).r;if(lw>.02&&L>150.){/* seen from below: torn edges, grey bellies */vec2 q=(cameraPosition.xz+r.xz*L+uTime*vec2(3.1,1.7))/310.;n=n*.72+textureLod(uSeaT,q,log2(max(L*.0034,1.))).r*.28;/* at the horizon the ceiling is too far away to have a shape */n=mix(n,.5,smoothstep(900.,2600.,L)*lw);}tau*=mix(mix(.55,1.45,n),2.2*smoothstep(.34,.86,n),lw);
  float u=sat((uLay.y-c)/(uLay.y-uLay.x)),k=max(dot(r,uSunDir),0.);vec3 a=uLayC.rgb*(mix(1.10,.84,u)+.26*r.y+(n-.5)*mix(.16,.42,lw))+uSeaS*(pow(k,4.)*.13+pow(k,24.)*.30)*(1.-.62*u);
  return vec4(max(a,vec3(0.)),1.-exp(-tau*uLay.w));}
+// something heavy went through the barrier here: what stood within this circle is gone. uRift: x, z, how wide, height of the road
+uniform vec4 uRift;
+bool holed(vec3 w){if(uRift.z<=0.)return false;return distance(w.xz,uRift.xy)+(vns(w.xz*1.9+w.y*2.7)-.5)*1.5<uRift.z&&w.y>uRift.w;}
 // a cloud has just emptied its hail over one bend: how much of it lies here. uHail: middle (x, z), how far it reaches, how thick
 uniform vec4 uHail;
 float hailed(vec2 p){return uHail.w>0.?uHail.w*smoothstep(uHail.z,uHail.z*.62,distance(p,uHail.xy)):0.;}

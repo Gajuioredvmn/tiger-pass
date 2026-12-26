@@ -19,7 +19,7 @@ export class Race{
   /* the hidden ledger: what either driver has done wrong. Never shown; it only makes the other car run better (penalty.js) */this.pen=[new Penalty(),new Penalty()];this.pen[0].hand=!this.autoGear;this.aM=this.r.sp.aM;
   /* the bends that have to be conquered: a clock for each car (gates.js) */const G=track.kit?.gates;this.trial=[new Trial(G),new Trial(G)];
   /* against a friend: his car comes over the line (duel.js, ghost.js), no computer drives it */this.net=o.net||null;if(this.net)this.net.bind(this);
-  /* somebody to be caught instead of a race (hunt.js) */this.hunt=o.hunt?new Hunt(this,o.hunt):null;}
+  /* somebody to be caught instead of a race (hunt.js). second: another lorry of his, further cars that belong to nobody's race */this.extra=o.hunt&&o.hunt.second?[new Car(raceSpec(o.hunt.second,null,o.rain),track)]:[];this.hunt=o.hunt?new Hunt(this,o.hunt):null;}
  grid(side){// the player on the right-hand lane when side=1
   const s=this.t.start-2.6;this.p.reset(s,side*1.95);this.r.reset(s,-side*1.95);for(const c of this.cars){c.launch=1;}this.I={st:0,thr:0,brk:0,hb:0,hold:true};}
  emit(t,o){this.ev.push(Object.assign({t},o));}
@@ -40,10 +40,11 @@ export class Race{
   if((this.autoGear||this.phase==='after')&&!(p.wait>0)&&!p.hs){const g=this.auto.step(dt,p,Q.thr,Q.brk);if(g)p.shift(g,false);}
   const ps=p.s;p.step(dt,Q);
   // ---- rival -----
-  let J;if(this.solo){/* one bend, over and over: nobody else is on the road */this.gaps();r.step(dt,STILL);r.ev.length=0;}else if(this.net){this.gaps();this.net.ghost.step(this.time,dt);this.net.due(this.time);}else if(this.hunt){const H=this.hunt;H.think(dt);J=this.ai.step(dt,p);if(H.phase==='stop'||H.phase==='held'){r.step(dt,H.wreck(dt,J));H.slide(dt);}else r.step(dt,J);}else{this.strategy(dt);if(this.phase==='after'&&this.fin[1]){J=this.endI||(this.endI={st:0,thr:0,brk:.28,hb:0});r.asst.line=1;J.brk=r.s>this.t.L-90?1:.28;const g=this.ai.auto.step(dt,r,0,J.brk);if(g)r.shift(g,false);if(r.spd<1)J.hold=true;}else J=this.ai.step(dt,p);r.step(dt,J);}
+  let J;if(this.solo){/* one bend, over and over: nobody else is on the road */this.gaps();r.step(dt,STILL);r.ev.length=0;}else if(this.net){this.gaps();this.net.ghost.step(this.time,dt);this.net.due(this.time);}else if(this.hunt&&this.hunt.play.drive){this.gaps();this.hunt.play.drive(this.hunt,dt);}else if(this.hunt){const H=this.hunt;H.think(dt);J=this.ai.step(dt,p);if(H.phase==='stop'||H.phase==='held'){r.step(dt,H.wreck(dt,J));H.slide(dt);}else r.step(dt,J);}else{this.strategy(dt);if(this.phase==='after'&&this.fin[1]){J=this.endI||(this.endI={st:0,thr:0,brk:.28,hb:0});r.asst.line=1;J.brk=r.s>this.t.L-90?1:.28;const g=this.ai.auto.step(dt,r,0,J.brk);if(g)r.shift(g,false);if(r.spd<1)J.hold=true;}else J=this.ai.step(dt,p);r.step(dt,J);}
   // ---- contact -----
   const who=Math.abs(p.s-r.s)<7?blame(p,r,this.t):-1,v0=Math.hypot(p.vx,p.vz),b0=this.net&&[r.vx,r.vz,r.r,r.x,r.z],h=collide(p,r);if(h&&h.v>.5&&who>=0&&this.phase==='race'&&!(who&&this.net)){this.pen[who].knock('ram',h.v);if(h.v>1.2)this.trial[who].spoil(2);}
   if(h&&b0){const d=[r.vx-b0[0],r.vz-b0[1],r.r-b0[2]];this.net.ghost.knock(this.time,d[0],d[1],d[2],r.x-b0[3],r.z-b0[4]);this.net.touch(this.time,h,who,d);}
+  for(const q of this.extra){const h2=q.heavy&&q.heavy.gone?null:collide(p,q);if(h2)this.hunt.play.touch(this.hunt,q,h2);}
   if(h&&h.v>1.4)for(const c of this.cars)c.dent(h.x,h.z,h.v*.085);
   // the player is nudged, not stopped: half of what the knock took comes off, and over half a second
   if(h&&h.v>.3&&p.asst.lim>0){const v1=Math.hypot(p.vx,p.vz),l=v0-v1;if(l>.15&&v1>1){const k=v0*.995/v1;p.vx*=k;p.vz*=k;p.ease(v0*.995,v0-Math.min(7,l*.5));}}
