@@ -10,6 +10,7 @@ import {CARS} from '../js/cars.js'
 import {DEF} from '../js/game.js'
 import {TRACKS} from '../js/tracks.js'
 import {RIVALS} from '../js/story.js'
+import {CAST} from '../js/cast.js'
 
 const N=RIVALS.length,here=n=>new URL('../'+n,import.meta.url)
 const lay=async dir=>{const kit=Object.values(TRACKS).find(t=>t.dir===dir),track=trackFromPack(parsePack(await fetchBuf('data:image/png;base64,'+(await readFile(here(dir+'world.png'))).toString('base64')))).dress(kit||{});return[track,new Line(track,JSON.parse(await readFile(here(dir+'line.json'))))]}
@@ -17,7 +18,8 @@ const lay=async dir=>{const kit=Object.values(TRACKS).find(t=>t.dir===dir),track
 // ---- everybody is complete, and nobody shares a car ----
 assert.equal(LEVELS.length,N);assert.equal(DEF.wins.length,N);assert.equal(new Set(RIVALS.map(r=>r.car)).size,Object.keys(CARS).length)
 for(const[i,r]of RIVALS.entries()){assert.equal(LEVELS[i].id,i)
- for(const k of['n','who','how','start','lose','win'])assert(typeof r[k]==='string'&&r[k].length>3,r.n+' '+k)
+ for(const k of['who','how','start','lose','win'])assert(typeof r[k]==='string'&&r[k].length>3,r.n+' '+k)
+ assert(/^[\u4e00-\u9fff]{3}$/.test(r.n)&&r.job.length===2&&CAST[r.id],r.n+': a name, a job and a face')
  for(const k of['press','crack','passed','pass','slip'])assert(Array.isArray(r[k])&&r[k].length>1,r.n+' '+k)
  assert(r.start.length<=14&&r.how.split('\n').length===2&&r.how.split('\n').every(t=>t.length<=19),r.n+': too long for the page')
  for(const f of[`data/sel/face_${r.car}.webp`,`data/sel/ink_${r.car}.webp`,`tex/eyes_${r.car}.webp`])await access(here(f))}

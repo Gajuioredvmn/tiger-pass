@@ -25,7 +25,14 @@ float vis(float nl,float nv,float a){float k=a*.5+.0001;return .25/((nl*(1.-k)+k
 vec3 lit(vec3 L,vec3 N,vec3 V,vec3 alb,float ro,float f0){float nl=dot(N,L);if(nl<=0.)return vec3(0.);vec3 H=normalize(L+V);float a=ro*ro,nh=sat(dot(N,H)),nv=abs(dot(N,V))+.02;float F=f0+(1.-f0)*pow(1.-sat(dot(L,H)),5.);return (alb/PI+vec3(min(ggx(nh,a)*vis(nl,nv,a)*F,40.)))*nl;}
 // two cars' headlights: projected beam pattern, inverse-square with a soft near limit
 vec3 beams(vec3 P,vec3 N,vec3 V,vec3 alb,float ro){vec3 c=vec3(0.);if(uNight<.01)return c;for(int i=0;i<2;i++){if(uHC[i].w<=0.)continue;vec4 q=uHM[i]*vec4(P,1.);if(q.w<.25)continue;vec2 u=q.xy/q.w;if(abs(u.x)>1.||abs(u.y)>1.)continue;vec3 L=uHP[i].xyz-P;float d2=dot(L,L);L*=inversesqrt(d2);float b=texture(uCookie,u*.5+.5).r;/* a wall right in front of the lamps: the eye stops down, it is not burnt white */b*=1.-.74*smoothstep(.22,.80,dot(N,L))*exp(-d2/75.);c+=uHC[i].rgb*(uHC[i].w*b/(d2+22.))*lit(L,N,V,alb,ro,.04)*smoothstep(150.,60.,q.w);}return c;}
-vec3 tails(vec3 P,vec3 N,vec3 alb){vec3 c=vec3(0.);for(int i=0;i<2;i++){float k=uTailK[i];if(k<=0.)continue;vec3 L=uTailP[i].xyz-P;float d2=dot(L,L);if(d2>90.)continue;c+=vec3(.46,.018,.010)*k*alb*sat(dot(N,L*inversesqrt(d2))+.15)/(d2+.7);}return c;}
+// the lamp on the roof of an unmarked police car: two beams that sweep round, red one way and blue the other (beacon.js). uBea: where it stands, how strong; uBeaD: which way the red one points
+uniform vec4 uBea;uniform vec2 uBeaD;
+vec3 beaK(vec3 P,out vec3 L){L=uBea.xyz-P;float d2=dot(L,L);L*=inversesqrt(d2);float a=dot(normalize(L.xz+vec2(1e-4)),uBeaD);return(vec3(1.,.035,.02)*(pow(sat(-a),6.)+.045)+vec3(.06,.20,1.)*1.15*(pow(sat(a),6.)+.045))*uBea.w/(d2+24.)*smoothstep(5600.,900.,d2);}
+// something burns on the road. uFir: where, how hot
+uniform vec4 uFir;
+vec3 firK(vec3 P,out vec3 L){L=uFir.xyz-P;float d2=dot(L,L);L*=inversesqrt(d2);return vec3(1.,.40,.10)*uFir.w/(d2+4.)*smoothstep(8100.,900.,d2);}
+vec3 beacon(vec3 P,vec3 N,vec3 alb){vec3 c=vec3(0.),L;if(uBea.w>0.){c=beaK(P,L);c*=sat(dot(N,L)*.85+.15);}if(uFir.w>0.){vec3 f=firK(P,L);c+=f*sat(dot(N,L)*.8+.2);}return c*alb;}
+vec3 tails(vec3 P,vec3 N,vec3 alb){vec3 c=beacon(P,N,alb);for(int i=0;i<2;i++){float k=uTailK[i];if(k<=0.)continue;vec3 L=uTailP[i].xyz-P;float d2=dot(L,L);if(d2>90.)continue;c+=vec3(.46,.018,.010)*k*alb*sat(dot(N,L*inversesqrt(d2))+.15)/(d2+.7);}return c;}
 float carShadow(vec3 P){float s=1.;for(int i=0;i<2;i++){vec4 q=uShM[i]*vec4(P,1.);vec3 c=q.xyz;if(c.z<1.&&c.x>float(i)*.5+.004&&c.x<float(i)*.5+.496&&c.y>.004&&c.y<.996){float t=0.;const float e=.9/1024.;t+=texture(uShT,vec3(c.xy+vec2(-e,-e),c.z));t+=texture(uShT,vec3(c.xy+vec2(e,-e),c.z));t+=texture(uShT,vec3(c.xy+vec2(-e,e),c.z));t+=texture(uShT,vec3(c.xy+vec2(e,e),c.z));s*=t*.25;}}return s;}
 // contact shadow under each car (box ambient occlusion on the ground)
 float carAO(vec3 P){float a=1.;for(int i=0;i<2;i++){vec3 r=P-uBlob[i].xyz;if(dot(r,r)>30.)continue;vec2 f=uBlobF[i].xy;vec2 q=vec2(r.x*f.x+r.z*f.y,-r.x*f.y+r.z*f.x);vec2 d=max(abs(q)-vec2(1.72,.62),0.);float k=exp(-dot(d,d)*7.);a*=1.-.78*k*sat(1.-(abs(r.y)-.25)*1.2);

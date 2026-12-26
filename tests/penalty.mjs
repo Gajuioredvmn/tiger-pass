@@ -15,7 +15,7 @@ const line=new Line(track,JSON.parse(await file('data/line.json')))
 assert.equal(PULL.level.length,LEVELS.length);assert.equal(PULL.far.length,LEVELS.length)
 // 1. the account is never on the screen: no file that draws the interface may read it
 for(const n of (await readdir(new URL('../js/',import.meta.url))).filter(n=>!['penalty.js','race.js','net.js','duel.js'].includes(n))){
- const s=await file('js/'+n)+'';assert(!/(?:race|R|src)\.pen\b|\.pen\[|penalty\.js|\.edge\b.*\.score\b/.test(s),n+' reads the hidden score')
+ let s=await file('js/'+n)+'';if(n==='hunt.js')s=s.replace("import {push} from './penalty.js'",'')/* the chase borrows the push along the road, nothing else */;assert(!/(?:race|R|src)\.pen\b|\.pen\[|penalty\.js|\.edge\b.*\.score\b/.test(s),n+' reads the hidden score')
 }
 // 2. every mistake has a name and costs something
 for(const k in RULES){assert(RULES[k].name);const p=new Penalty();p.take(k,RULES[k].base??1);assert(p.score<100,k)}

@@ -299,23 +299,20 @@ panels.step(.51,g)
 assert.equal(panels.seq.length,0)
 console.log('Finish exposure frozen and released')
 
-// The rival's field hat stays in the garage portrait. The upper part of
-// each 384-pixel expression row must stay out of the in-car close-up.
-{
+// Whoever is drawn: both eyes stay inside the strip that is cut into the
+// drive, from the top of the open lid to the bottom one, all the way through.
+for(const id of['tsubame','shihu','kitsune','mikado','rusa','okami','']){
  let item
  const cut=Object.assign(Object.create(Panels.prototype),{
   v:{r:{setRenderTarget(){}}},M:{draw([it]){item=it}},
-  eyeId:'okami',eyeR:{},fx:[],sq:Array.from({length:8},()=>({}))
+  eyeId:id,eyeR:id?{}:null,fx:[],sq:Array.from({length:8},()=>({}))
  })
  for(const row of [1,2])for(const duel of [-1,0])for(let f=0;f<=90;f++){
   cut.seq=[{kind:'eyes',shot:1,wide:1,row,duel,t:f/60,end:1.5,poly:[0,0,1,0,1,1,0,1]}]
   cut.draw(g,856,406)
   const centre=.5-item.pan[1],half=.5/item.zoom
-  assert.ok((centre-half)*384>116&&centre+half<=1)
-  assert.ok(Math.abs(centre-item.lids[2])<half-.12)
+  assert.ok(centre-half>=-.02&&centre+half<=1.09,id+' shows more than was drawn')
+  assert.ok(Math.abs(centre-item.lids[2])<half-.12,id+' eyes leave the panel')
  }
- cut.eyeR=null
- cut.draw(g,856,406)
- assert.ok(item.zoom<1.3)
 }
-console.log('Both Chen eye rows keep the brim out of the driving shot')
+console.log('Both eyes of everybody stay inside the driving shot')

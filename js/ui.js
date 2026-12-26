@@ -15,7 +15,8 @@ export class UI{
     <h1>一山二虎</h1><div class="route"></div>
    </header>
    <nav aria-label="主選單">
-    <button data-a="duel" class="launch">出發 <svg viewBox="0 0 40 20" aria-hidden="true"><path d="M1 10h35M26 1l10 9-10 9"/></svg></button>
+    <button data-a="saga" class="launch">故事 <svg viewBox="0 0 40 20" aria-hidden="true"><path d="M1 10h35M26 1l10 9-10 9"/></svg></button>
+    <button data-a="duel" class="race">對決</button>
     <button data-a="garage">車庫</button><button data-a="how">玩法</button><button data-a="set">設定</button>
    </nav>
    <small>VER. ${VER}</small>`);
@@ -39,6 +40,7 @@ export class UI{
   A('result',`<div class="paper"><div class="hd"><h2>成績單</h2><span class="no"></span></div><div class="big"><b></b><span></span></div><table class="tb"></table><p class="quote"></p><div class="stamp"></div></div><div class="btns"><button class="okb" data-a="again">再戰</button><button class="ln hot" data-a="book">看漫畫</button><button class="ln" data-a="watch">看重播</button><button class="ln" data-a="garage">改車</button><button class="ln" data-a="home">回山頂</button></div>`).querySelectorAll('.btns button').forEach(b=>b.addEventListener('click',()=>{this.cb.sfx('tick');this.cb[b.dataset.a]();}));
   A('replay',`<div class="rec">重播</div><div class="rb2"><button data-a="rfocus">看對手</button><button data-a="rcam">車內</button><button data-a="rslow">慢動作</button><button data-a="rexit">離開</button></div>`).querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>this.cb[b.dataset.a](b)));
   {const c=A('comic',`<div class="leaf"></div><div class="tray"><button data-a="bprev">上一頁</button><span class="pg"></span><button data-a="bnext">下一頁</button><i></i><button data-a="bkeep">存這一頁</button><button data-a="bfilm">看重播</button><button data-a="bexit">離開</button></div>`);c.querySelectorAll('button').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();this.cb.sfx('tick');this.cb[b.dataset.a](b);}));this.leaf=c.querySelector('.leaf');this.leaf.addEventListener('pointerup',()=>this.cb.btap());this.pg=c.querySelector('.pg');}
+  A('lost',`<i class="me"></i><div class="paper"><h2>讓他跑了</h2><p></p><small></small></div><q></q><div class="btns"><button class="okb" data-a="hagain">再追一次</button><button class="ln" data-a="hquit">先不追了</button></div>`).querySelectorAll('.btns button').forEach(b=>b.addEventListener('click',()=>{this.cb.sfx('tick');this.cb[b.dataset.a]();}));
   A('film',`<button id="skip">略過</button>`).querySelector('button').addEventListener('click',()=>this.cb.skip());
   this.face={};this.last={};}
  back(f){const b=H('<button class="back">返回</button>');b.style.position='static';b.style.order=9;b.addEventListener('click',()=>{this.cb.sfx('tick');f();});return b;}
@@ -84,7 +86,7 @@ export class UI{
  /** the friend's own time for his way down has come in */
  late(t){const e=this.s.result,a=this.fin0;const c=e.querySelector('.tb td:nth-child(2)');if(c)c.textContent=fmt(t);if(a&&t>a)e.querySelector('.big span').textContent=`快 ${(t-a).toFixed(2)} 秒`;}
  say(t,ms=2100){
-  if(this.g.cam.mode==='hood')return;
+  if(this.g.cam.mode==='hood'&&!this.sayAt)return;
   this.q['.say'].firstElementChild.textContent=t;
   this.sayT=ms/1000;
   this.tickSpeech(0);
@@ -92,15 +94,16 @@ export class UI{
  tickSpeech(dt){
   if(!(this.sayT>0))return;
   const e=this.q['.say'],mode=this.g.cam.mode;
-  this.sayT=mode==='hood'?0:Math.max(0,this.sayT-dt);
+  this.sayT=mode==='hood'&&!this.sayAt?0:Math.max(0,this.sayT-dt);
   if(!this.sayT){e.classList.remove('on','roof');return;}
-  const chase=mode==='chase'||mode==='far';
+  const chase=mode==='chase'||mode==='far'||!!this.sayAt;/* sayAt: which car the words come from */
   e.classList.toggle('roof',chase);
   if(chase){
    // Use the rendered roof, including suspension and banking. During a
    // slide the player's car need not be centred in the chase camera.
    const {v,race}=this.g,cam=v.cam;
-   const p=v.sv.set(-.34,race.p.sp.H+.035,0,1).applyMatrix4(v.cars[0].body.matrixWorld)
+   const k=this.sayAt||0,c=race.cars[k];
+   const p=v.sv.set(-.34,c.sp.H+.035,0,1).applyMatrix4(v.cars[k].body.matrixWorld)
     .applyMatrix4(cam.matrixWorldInverse).applyMatrix4(cam.projectionMatrix);
    if(p.w<=0){e.classList.remove('on');return;}
    const x=this.W*cl(.5+.5*p.x/p.w,.2,.8),y=this.H*cl(.5-.5*p.y/p.w,.3,.82);

@@ -37,6 +37,15 @@ export class Track{
  dress(K,cold){this.kit=K;return this.fence(K.park).pave(K.surf,cold).squeeze(K.tight).wind(K.gale);}
  /** wind from a gap in the ridge (surface.js: blow) */
  wind(z){this.gale=z||null;return this;}
+ /** the same road the other way round: what was its end is where it begins, right is left, down is up. Made once, and made again when the road is dressed again */
+ flip(){const n=this.n,L=this.L,K=this.kit||{};if(this.rv&&this.rv.of===K&&this.rv.cold===this.cold)return this.rv;
+  const rev=(A,k=1,o=0)=>{const B=new A.constructor(n);for(let i=0;i<n;i++)B[i]=A[n-1-i]*k+o;return B;},turn=l=>l&&l.map(([a,b,...q])=>[L-b,L-a,...q]);
+  const t=new Track({...this.info,start:L-this.finish,finish:L-this.start},{x:rev(this.x),y:rev(this.y),z:rev(this.z),th:rev(this.th,1,Math.PI),k:rev(this.k,-1),e:rev(this.e,-1),hl:rev(this.hr),hr:rev(this.hl),ll:rev(this.lr),lr:rev(this.ll),tl:rev(this.tr),tr:rev(this.tl),gl:rev(this.gr),gr:rev(this.gl)});
+  // the pieces of ground lie where they lie (surface.js)
+  const way=P=>P&&P.map(([s,d])=>[L-s,-d]).reverse();
+  t.pave(K.surf&&K.surf.map(([a,b,kind,lo,hi,sl])=>lo&&typeof lo==='object'?[L-b,L-a,kind,{...lo,on:way(lo.on),off:way(lo.off)},undefined,sl]:[L-b,L-a,kind,...(lo===undefined||lo===null?[lo,hi]:[-(hi??9),-lo]),sl]),this.cold);
+  t.tight=turn(this.tight);if(this.gale)t.gale=[L-this.gale[1],L-this.gale[0],-this.gale[2]];
+  t.kit={...K,tun:K.tun&&[L-K.tun[1],L-K.tun[0]],gates:null,sec:null,surf:t.surfs};t.fwd=this;t.rv=this;t.of=K;t.up=true;this.rv=t;return t;}
  // lateral position of the solid barrier face
  lim(s,right){const a=right?this.lr:this.ll,h=right?this.hr:this.hl;return this.at(h,s)+this.at(a,s);}
  // where a tyre really has to stop: an earth bank already begins at its toe, before the drawn face

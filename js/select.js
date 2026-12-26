@@ -1,7 +1,7 @@
 // The three screens before a race work like a gearbox: 1 the road, 2 the car, 3 the rival, 4 go. R leads back to the title.
 import * as T from '../lib/three.module.min.js';
 import {TRACKS} from './tracks.js';import {MAPS} from './maps.js';import {CARS,TUNE_DEF,buildSpec,stats,SAY} from './cars.js';import {benchSoon,bars} from './bench.js';
-import {RIVALS,TODN,MODEN} from './story.js';import {GATES,best,tally as done} from './gates.js';import {Book,seal,SIGN} from './roadbook.js';import {fmt} from './ui.js';import {Radio,shut} from './radio.js';
+import {CAST} from './cast.js';import {RIVALS,TODN,MODEN} from './story.js';import {GATES,best,tally as done} from './gates.js';import {Book,seal,SIGN} from './roadbook.js';import {fmt} from './ui.js';import {Radio,shut} from './radio.js';
 const H=s=>{const t=document.createElement('template');t.innerHTML=s.trim();return t.content.firstElementChild;};
 const cl=(v,a,b)=>v<a?a:v>b?b:v,py0=h=>h*.285;
 const PG=['road','car','rival'],LAB=['選路','選車','選對手','上路'];
@@ -85,7 +85,7 @@ export class Select{
   const e=this.e=H(`<div class="scr" id="sel" data-p="road"><div class="bg"><i></i><i></i></div>
    <section class="pg road"><canvas class="rib"></canvas><div class="slab"><div class="nm"><span></span><h2></h2></div><p class="tag"></p><div class="nums"></div><p class="best"></p><button class="bends" aria-label="關卡彎路書"><span><b></b>關卡彎</span><div class="ms"></div></button></div><div class="hours" role="group" aria-label="時段"></div><div class="strip"></div></section>
    <section class="pg car"><div class="shade"></div><div class="cinfo"><b class="lat"></b><p class="cls"></p><div class="nums"></div><div class="bars"></div><p class="blurb"></p></div><button class="tune"><svg viewBox="0 0 40 40"><path d="M33 8a9 9 0 0 1-12 11L10 32a4 4 0 0 1-6-6l13-11A9 9 0 0 1 28 3l-5 6 2 6 6 1z"/></svg>改車</button><div class="cams" role="group" aria-label="視角"></div><div class="mode" role="group" aria-label="開法"></div><button class="peek"></button><p class="look">手指滑動，轉頭看</p><div class="shelf" role="group" aria-label="六台車"></div></section>
-   <section class="pg rival"><div class="rays"></div><div class="face"><div class="p"><i></i><i></i></div><div class="nm"><b></b><small></small></div><u></u></div><div class="strips" role="group" aria-label="七位對手"></div><aside><p class="q"></p><div class="lv"></div><p class="who"></p><p class="how"></p><div class="ty"></div></aside><div class="sum"></div></section>
+   <section class="pg rival"><div class="rays"></div><div class="face"><div class="p"><i></i><i></i></div><div class="me"></div><div class="nm"><b></b><small></small></div><u></u></div><div class="strips" role="group" aria-label="七位對手"></div><aside><p class="q"></p><div class="lv"></div><p class="who"></p><p class="how"></p><div class="ty"></div></aside><div class="sum"></div></section>
    <header><button class="bk" aria-label="返回"></button><div class="gate"></div><div class="st"><b>1</b><span>選路</span></div></header><button class="chan"><i></i><span></span></button>
    <button class="go"><i></i><b>2</b><span>選車</span></button><div class="wipe"><i></i><i></i><i></i></div></div>`);
   root.append(e);ui.s.sel=e;const $=q=>e.querySelector(q);this.$=$;
@@ -185,11 +185,11 @@ export class Select{
  // ---- 3 the rival ----
  f_rival(){const s=this.$('.strips'),S=this.S,F=[...RIVALS.map(r=>r.car),'friend'];s.innerHTML='';
   F.forEach((c,i)=>{const r=RIVALS[i],b=H(`<button data-k="${i}"${r?'':' class="fr"'}><i style="background-position:${i/(F.length-1)*100}% 0"></i>${r?`<b>${i+1}</b>`:''}<span>${r?r.n.slice(-2):'朋友'}</span>${r&&S.wins[i]?'<em>勝</em>':''}</button>`);b.addEventListener('click',()=>this.setRival(i));s.append(b);});
-  /* the other faces come in while you read the first one */setTimeout(()=>F.forEach(c=>{new Image().src=`data/sel/face_${c}.webp`;if(c!=='friend')new Image().src=`data/sel/ink_${c}.webp`;}),350);
+  /* the other faces come in while you read the first one */setTimeout(()=>F.forEach(c=>{new Image().src=`data/sel/face_${c}.webp`;if(c!=='friend'){new Image().src=`data/sel/ink_${c}.webp`;new Image().src=`tex/cast/${RIVALS.find(r=>r.car===c).id}.webp`;}}),350);
   this.setRival(this.pal?PAL:S.level,1);}
  /** the big panel: a new face is torn across the old one, and the car rolls into the picture */
  face(i,first){const F=this.$('.face'),R=RIVALS[i],c=R?R.car:'friend',[a,b]=F.querySelectorAll('.p i'),u=F.querySelector('u'),url=`url(data/sel/face_${c}.webp)`;F.classList.toggle('rev',this.fi!=null&&i<this.fi);if(!first&&this.fi!==i)a.style.backgroundImage=b.style.backgroundImage;this.fi=i;b.style.backgroundImage=url;if(first)a.style.backgroundImage=url;
-  F.querySelector('.nm b').textContent=R?R.n:'跟朋友';F.querySelector('.nm small').textContent=R?CARS[c].name.split(' ')[0]+'　'+CARS[c].cls.split('・')[0]:'兩支手機　連線對戰';u.style.backgroundImage=R?`url(data/sel/ink_${c}.webp)`:'none';F.classList.remove('in');void F.offsetWidth;F.classList.add('in');}
+  F.querySelector('.nm b').innerHTML=R?`<em>${R.job}</em>${R.n}`:'跟朋友';const me=F.querySelector('.me');me.style.backgroundImage=R?`url(tex/cast/${R.id}.webp)`:'none';me.style.setProperty('--w',R?(CAST[R.id].w/CAST[R.id].h).toFixed(3):1);/* four of them were drawn up to the edge of the paper: there the slanted border cuts the sleeve */me.classList.toggle('cut',!!R&&CAST[R.id].f>0);F.querySelector('.nm small').textContent=R?CARS[c].name.split(' ')[0]+'　'+CARS[c].cls.split('・')[0]:'兩支手機　連線對戰';u.style.backgroundImage=R?`url(data/sel/ink_${c}.webp)`:'none';F.classList.remove('in');void F.offsetWidth;F.classList.add('in');}
  setRival(i,first){const S=this.S,was=this.pal,D=this.g.duel,A=this.$('.strips').children;
   if(i!==PAL&&D){this.hint('先離開頻道，才能換對手');return;}
   this.pal=i===PAL;this.e.classList.toggle('pal',this.pal);const go=!first&&(this.pal?!was:was||i!==S.level);if(!first&&!go&&!this.pal)return;

@@ -111,9 +111,10 @@ export function fitReplayWord(x,y,width,height,cs,sn,w,h){
  return [cl(x,.02*w+rx*scale,.98*w-rx*scale),
   cl(y,.02*h+ry*scale,.90*h-ry*scale),width*scale,height*scale];
 }
-/* how each pair of eyes was drawn: centre from the top, width, how far open (calm, rattled), tone of the skin on the lids. The first three rows are you and the two moods of somebody nobody has drawn */
-const EYES={tsubame:[258,262,.98,1.16,.05],shihu:[268,270,.92,1.20,.03],kitsune:[270,268,.50,1.04,0],mikado:[264,250,.40,1.02,0],rusa:[280,250,.58,1.06,.30],okami:[276,256,.34,.86,.20]},ANY=[[.74,214,250],[.52,220,250],[1.12,218,262]];
-export function lidsOf(row,id){const e=row&&EYES[id];return e?[e[1+row],.31,e[0]/436,e[1]/1200,e[4]]:[ANY[row][0],.3011,ANY[row][1]/384,ANY[row][2]/1056,0];}
+/* how each pair of eyes was drawn (tools2/cast2/strips.py): upper lid, lower lid, both measured down the strip, and the width of one eye; calm, then rattled. ANY: you, and the two moods of a friend, who wears a helmet */
+const lid=(top,low,w)=>{const h=w*2.75;return[((low-top)/h-.1972)/.2283,.31,low-h*.1856,w,0];};
+const EYES={tsubame:[[.495,.688,.203],[.370,.780,.186]],shihu:[[.430,.690,.200],[.344,.760,.196]],kitsune:[[.484,.710,.190],[.375,.760,.188]],mikado:[[.484,.710,.197],[.385,.734,.174]],rusa:[[.515,.640,.210],[.396,.713,.192]],okami:[[.500,.640,.236],[.396,.700,.208]]},ANY=[[.470,.700,.197],[.510,.720,.218],[.396,.770,.208]];
+export function lidsOf(row,id){return lid(...(row&&EYES[id]?EYES[id][row-1]:ANY[row]));}
 export class Panels{
  constructor(v,M,tex){this.v=v;this.M=M;this.on=2;this.seq=[];this.fx=[];this.cool=0;this.heel=null;this.free=[0,1,2,3,4,5,6,7,8];this.k=0;this.burst=0;this.t=0;this.side=-1;this.last='';this.q=[];this.n=0;this.room=[.02,.98];this.tk=1;this.top=0;
   const r=v.r;this.sfxT=tex.sfx;this.eyeT=tex.eyes;const mat=(fs,u)=>new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:HEAD+`in vec3 position;out vec2 vU;void main(){vU=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`,fragmentShader:fs,uniforms:u,transparent:true,depthTest:false,depthWrite:false});
@@ -479,13 +480,6 @@ export class Panels{
      const dir=p.duel||(p.row===1?-1:1);
      it.zoom=1.02+.15*punch+.12*cl(p.t,0,1);
      it.pan=[dir*(p.duel?.16:.045)*punch,-.032*punch];
-     // Chen's off-duty portrait includes a woven brim in the top 30%.
-     // Frame the eyes below it while driving. Keep the original UVs for
-     // the blink curves and leave the garage artwork untouched.
-     if(p.row&&this.eyeR&&this.eyeId==='okami'){
-       it.zoom=1.49+.09*punch+.04*cl(p.t,0,1);
-       it.pan=[dir*(p.duel?.14:.022)*punch,-.15+.012*punch];
-     }
      it.accent=dir;
      if(p.duel){
        const slide=(1-eo(p.t/.21))*dir;

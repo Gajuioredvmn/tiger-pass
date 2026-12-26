@@ -1,5 +1,5 @@
 // One-on-one mountain battle: start, positions, gap, overtakes, pressure, contact, finish. Pure logic, runs headless too.
-import {Car,collide,wrap} from './sim.js';import {Driver,Auto,LEVELS} from './ai.js';import {buildSpec} from './cars.js';import {Penalty,PULL,blame,push} from './penalty.js';import {Trial,mark,PRICE} from './gates.js';
+import {Car,collide,wrap} from './sim.js';import {Driver,Auto,LEVELS} from './ai.js';import {buildSpec} from './cars.js';import {Penalty,PULL,blame,push} from './penalty.js';import {Trial,mark,PRICE} from './gates.js';import {Hunt,THUG} from './hunt.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v;export const DT=1/240;const STILL={st:0,thr:0,brk:1,hb:0,hold:true};
 export const MODES={ // nobody drives for you: these only keep the tyres and the tail in check. Steering, throttle and brake are always the player's own
  easy:{n:'新手',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.85,lim:1,ga:1.4,nm:.14,wl:.75,fl:.68,bt:2.4,bh:1.1,kn:.80},auto:true,autoThr:false,cue:1},
@@ -14,11 +14,12 @@ function raceSpec(id,tune,rain,keep=1){
 }
 export class Race{
  constructor(track,line,o){this.t=track;this.line=line;this.o=o;const sp=raceSpec(o.car,o.tune,o.rain);sp.brkA=.50;/* a thumb's brake is gentler than the rival's foot: the braking marks lie further out */this.p=new Car(sp,track);Object.assign(this.p.asst,o.asst||MODES[o.mode||'normal'].asst);this.auto=new Auto(.14);this.autoGear=o.auto??MODES[o.mode||'normal'].auto;
-  const LV=LEVELS[o.level??1];this.r=new Car(raceSpec(o.rival,o.rtune||LV.tune,o.rain,o.rtune?1:LV.wet),track);this.p.rain=this.r.rain=!!o.rain;this.ai=new Driver(this.r,line,LEVELS[o.level??1],o.seed??11);this.cars=[this.p,this.r];this.vSafe=line.profile(sp,.96,null,!!o.rain);
+  const LV=o.hunt?{...THUG,...o.hunt.lv}:LEVELS[o.level??1];this.r=new Car(raceSpec(o.rival,o.rtune||LV.tune,o.rain,o.rtune?1:LV.wet),track);this.p.rain=this.r.rain=!!o.rain;this.ai=new Driver(this.r,line,LV,o.seed??11);this.cars=[this.p,this.r];this.vSafe=line.profile(sp,.96,null,!!o.rain);
   this.time=0;this.phase='grid';this.cnt=0;this.ev=[];this.grid(o.side??1);this.lead=0;this.leadT=0;this.gap=0;this.gapT=0;this.fin=[0,0];this.over=false;this.stat={drift:0,driftBest:0,driftNow:0,perfect:0,shifts:0,walls:0,hook:0,pass:0,passed:0,top:0,near:0,clean:0,hits:0,maxG:0,over:0};this.sec=[];this.heat=0;this.stuck=0;this.away=0;this.lastPass=-9;
   /* the hidden ledger: what either driver has done wrong. Never shown; it only makes the other car run better (penalty.js) */this.pen=[new Penalty(),new Penalty()];this.pen[0].hand=!this.autoGear;this.aM=this.r.sp.aM;
   /* the bends that have to be conquered: a clock for each car (gates.js) */const G=track.kit?.gates;this.trial=[new Trial(G),new Trial(G)];
-  /* against a friend: his car comes over the line (duel.js, ghost.js), no computer drives it */this.net=o.net||null;if(this.net)this.net.bind(this);}
+  /* against a friend: his car comes over the line (duel.js, ghost.js), no computer drives it */this.net=o.net||null;if(this.net)this.net.bind(this);
+  /* somebody to be caught instead of a race (hunt.js) */this.hunt=o.hunt?new Hunt(this,o.hunt):null;}
  grid(side){// the player on the right-hand lane when side=1
   const s=this.t.start-2.6;this.p.reset(s,side*1.95);this.r.reset(s,-side*1.95);for(const c of this.cars){c.launch=1;}this.I={st:0,thr:0,brk:0,hb:0,hold:true};}
  emit(t,o){this.ev.push(Object.assign({t},o));}
@@ -35,11 +36,11 @@ export class Race{
   if(A.brk>0&&this.phase==='race'){const v=p.spd,vs=this.t.at(this.vSafe,p.s+v*.32);const over=v-vs*1.02;if(over>0)Q.brk=Math.max(Q.brk,cl(over*.16*A.brk,0,.75));if(Q.brk>.1&&I.brk<.05)Q.thr=0;}
   if(this.time<1.6&&this.launchQ===2)Q.thr=Math.min(Q.thr,1);
   if(this.phase==='race'&&I.thr<.05&&p.spd<2.4)Q.brk=Math.max(Q.brk,.4);// no gas, no go: it stands where you leave it
-  if(this.phase==='after'){if(this.fin[0]){Q.thr=0;Q.brk=p.s>this.t.L-70?1:.28;}else{/* the other one is home already: roll down after him */const v=p.spd,w=this.t.at(this.vSafe,p.s+v*.9)*.72;Q.thr=cl((w-v)*.25,0,.6);Q.brk=cl((v-w*1.06)*.12,0,.5);}Q.hb=0;p.asst.line=1;/* the race is over and the film runs: now, and only now, the car keeps to the road by itself */{const v=Math.max(p.spd,4),cap=Math.min(p.sp.aM*9.81/v,v/4.6),s=p.s+v*.3;Q.st=cl((v*this.t.at(this.t.k,s)-wrap(p.psi-this.t.th_(s))*2.4-cl(p.d,-2,2)*.25)/cap,-.7,.7);}if(p.spd<1)Q.hold=true;}
+  if(this.hunt)this.hunt.feet(dt,Q);else if(this.phase==='after'){if(this.fin[0]){Q.thr=0;Q.brk=p.s>this.t.L-70?1:.28;}else{/* the other one is home already: roll down after him */const v=p.spd,w=this.t.at(this.vSafe,p.s+v*.9)*.72;Q.thr=cl((w-v)*.25,0,.6);Q.brk=cl((v-w*1.06)*.12,0,.5);}Q.hb=0;p.asst.line=1;/* the race is over and the film runs: now, and only now, the car keeps to the road by itself */{const v=Math.max(p.spd,4),cap=Math.min(p.sp.aM*9.81/v,v/4.6),s=p.s+v*.3;Q.st=cl((v*this.t.at(this.t.k,s)-wrap(p.psi-this.t.th_(s))*2.4-cl(p.d,-2,2)*.25)/cap,-.7,.7);}if(p.spd<1)Q.hold=true;}
   if((this.autoGear||this.phase==='after')&&!(p.wait>0)&&!p.hs){const g=this.auto.step(dt,p,Q.thr,Q.brk);if(g)p.shift(g,false);}
   const ps=p.s;p.step(dt,Q);
   // ---- rival -----
-  let J;if(this.solo){/* one bend, over and over: nobody else is on the road */this.gaps();r.step(dt,STILL);r.ev.length=0;}else if(this.net){this.gaps();this.net.ghost.step(this.time,dt);this.net.due(this.time);}else{this.strategy(dt);if(this.phase==='after'&&this.fin[1]){J=this.endI||(this.endI={st:0,thr:0,brk:.28,hb:0});r.asst.line=1;J.brk=r.s>this.t.L-90?1:.28;const g=this.ai.auto.step(dt,r,0,J.brk);if(g)r.shift(g,false);if(r.spd<1)J.hold=true;}else J=this.ai.step(dt,p);r.step(dt,J);}
+  let J;if(this.solo){/* one bend, over and over: nobody else is on the road */this.gaps();r.step(dt,STILL);r.ev.length=0;}else if(this.net){this.gaps();this.net.ghost.step(this.time,dt);this.net.due(this.time);}else if(this.hunt){const H=this.hunt;H.think(dt);J=this.ai.step(dt,p);if(H.phase==='stop'||H.phase==='held'){r.step(dt,H.wreck(dt,J));H.slide(dt);}else r.step(dt,J);}else{this.strategy(dt);if(this.phase==='after'&&this.fin[1]){J=this.endI||(this.endI={st:0,thr:0,brk:.28,hb:0});r.asst.line=1;J.brk=r.s>this.t.L-90?1:.28;const g=this.ai.auto.step(dt,r,0,J.brk);if(g)r.shift(g,false);if(r.spd<1)J.hold=true;}else J=this.ai.step(dt,p);r.step(dt,J);}
   // ---- contact -----
   const who=Math.abs(p.s-r.s)<7?blame(p,r,this.t):-1,v0=Math.hypot(p.vx,p.vz),b0=this.net&&[r.vx,r.vz,r.r,r.x,r.z],h=collide(p,r);if(h&&h.v>.5&&who>=0&&this.phase==='race'&&!(who&&this.net)){this.pen[who].knock('ram',h.v);if(h.v>1.2)this.trial[who].spoil(2);}
   if(h&&b0){const d=[r.vx-b0[0],r.vz-b0[1],r.r-b0[2]];this.net.ghost.knock(this.time,d[0],d[1],d[2],r.x-b0[3],r.z-b0[4]);this.net.touch(this.time,h,who,d);}
@@ -51,6 +52,7 @@ this.hT=(this.hT||0)-dt;if(h&&h.v>.30&&(this.hT<=0||h.v>1.5+(this.hV||0))){this.
   // ---- slipstream -----
   for(const[a,b]of[[p,r],[r,p]]){const ds=b.s-a.s,dd=Math.abs(b.d-a.d);const q=ds>3&&ds<34&&dd<1.5&&a.spd>16?(1-(ds-3)/31)*(1-dd/1.5):0;a.draft+=(Math.min(1,q*1.5)-a.draft)*Math.min(1,dt*2.5);}
   if(this.solo){this.gates();this.rescue(dt,I);this.flush();p.cruise=false;return;}
+  if(this.hunt){this.flush();this.hunt.step(dt,h);this.stat.top=Math.max(this.stat.top,p.spd);if(this.hunt.on)this.rescue(dt,I);p.cruise=false;return;}
   this.owe(dt);this.score(dt,I,ps);if(this.phase==='race'||this.phase==='after')this.gates();
   if(this.phase==='after'){
    for(let i=0;i<2;i++)if(this.fin[i])this.runout(this.cars[i],i);

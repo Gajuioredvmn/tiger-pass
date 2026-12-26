@@ -26,6 +26,7 @@ export class FX{
    fragmentShader:FCOM+`uniform sampler2D uSm;uniform float uSmokeK;in vec2 vU,vQ;in vec4 vC;in float vK;flat in vec3 vX,vY;void main(){vec3 s=texture(uSm,vU).rgb;float al=vC.a>1.?s.b*vK*(vC.a-1.)*smoothstep(.9,3.4,vZ):s.b*vK*vC.a*uSmokeK*smoothstep(1.2,11.,vZ)*(.55+.45*smoothstep(8.,40.,vZ));if(al<.004)discard;vec3 V=normalize(cameraPosition-vW);vec2 n=s.xy*2.-1.;vec3 N=normalize(vX*n.x+vY*n.y+V*.75);float w=dot(N,uSunDir)*.5+.5;float fw=pow(max(dot(-V,uSunDir),0.),6.);vec3 a=vC.rgb;vec3 c=a*(shI(N)*1.05+uSunCol*(w*w*.30+fw*.55)*.8);
     for(int i=0;i<2;i++){if(uHC[i].w>0.){vec4 q=uHM[i]*vec4(vW,1.);if(q.w>.3){vec2 u=q.xy/q.w;if(abs(u.x)<1.&&abs(u.y)<1.){float d2=dot(uHP[i].xyz-vW,uHP[i].xyz-vW);/* spray right at the lamp must not blind the driver behind it */c+=a*uHC[i].rgb*uHC[i].w*texture(uCookie,u*.5+.5).r*smoothstep(1.5,42.,d2)/(d2+30.)*(.10+.5*pow(max(dot(-V,normalize(vW-uHP[i].xyz)),0.),3.));}}}
      float k=uTailK[i];if(k>0.){vec3 L=uTailP[i].xyz-vW;c+=a*vec3(1.,.05,.03)*min(k,3.)*.22/(dot(L,L)+1.6);}}
+    {vec3 L;if(uBea.w>0.)c+=a*beaK(vW,L)*.55;if(uFir.w>0.)c+=a*firK(vW,L)*.8;}
     c=fogC(c,vW);oC=vec4(min(max(c,0.),vec3(30.))*al,al);}`}));sm.blendSrc=T.OneFactor;sm.blendDst=T.OneMinusSrcAlphaFactor;this.smokeM=add(this.smoke.g,sm,46);
   // Each contact patch emits overlapping mist sheets. They stay in world
   // space after release, so the wake follows the path through a corner.
