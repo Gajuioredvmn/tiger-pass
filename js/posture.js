@@ -11,11 +11,29 @@ function follow(state,key,target,hz,dt){
  state[velocity]=(slope-hz*slope*dt-hz*delta)*decay;
 }
 
-export function seatMotion(car,clock,dt,shift=0){
+// Hold the release until the passing car has actually pulled clear.
+// This timer is sampled alongside the two vehicles in the replay buffer.
+export function passResponse(cars,events,dt){
+ for(const c of cars){
+  if(c.passAge!=null)c.passAge=c.passAge+dt<2.45?c.passAge+dt:null;
+ }
+ for(const e of events){
+  if(e.t!=='pass'&&e.t!=='passed')continue;
+  const winner=+(e.t==='passed');
+  cars[winner].passAge=0;
+  cars[1-winner].passAge=null;
+ }
+}
+const ramp=(x,a,b)=>{
+ const t=Math.min(1,Math.max(0,(x-a)/(b-a)));
+ return t*t*(3-2*t);
+};
+export function seatMotion(car,clock,dt,shift=0,other){
  let p=car.posture;
  if(!p||p.reset!==car.resetId||clock<p.clock||clock-p.clock>.25){
   p=car.posture={reset:car.resetId,forward:0,right:0,reach:0,brace:0,
-   eyeForward:0,eyeRight:0,sloshX:0,sloshZ:0};
+   eyeForward:0,eyeRight:0,sloshX:0,sloshZ:0,
+   hips:0,twist:0,anticipate:0,pressure:0,release:0,load:0};
  }
  p.clock=clock;
  const ax=car.ax||0,ay=car.ay||0;
@@ -23,11 +41,33 @@ export function seatMotion(car,clock,dt,shift=0){
  const step=Math.max(0,Math.min(.1,dt));
  // Seat back arrests acceleration sooner than the belt arrests braking.
  follow(p,'forward',limit(-ax*.0075,ax<0?.083:.034),16,step);
- follow(p,'right',limit(-ay*.0055,.061),12,step);
+ // The hips stay supported by the seat bolsters. The chest follows
+ // sooner, carrying some of the previous turn through a change of side.
+ follow(p,'hips',limit(-ay*.0016,.015),8,step);
+ follow(p,'right',limit(-ay*.0046,.048)+p.hips,13,step);
+ follow(p,'twist',limit((car.r||0)*.074-ay*.006,.105),10,step);
+ // A little head lead in a slide, using the road ahead, even when
+ // the front wheels are already pointing the other way.
+ const tr=car.tr,spd=car.spd||0;
+ let gaze=0;
+ if(slip>.018&&spd>7&&tr?.th_&&Number.isFinite(car.s)){
+  const arc=tr.th_(car.s+Math.min(35,spd*.86))-tr.th_(car.s);
+  gaze=limit(Math.atan2(Math.sin(arc),Math.cos(arc))*.29,.097)*slip;
+ }
+ follow(p,'anticipate',gaze,18,step);
+ const gap=Number.isFinite(other?.s-car.s)?other.s-car.s:Infinity;
+ const close=1-ramp(Math.abs(gap),2,19);
+ const pressure=close*ramp(spd,6,20)*(.68+.32*ramp(gap,-2,2));
+ follow(p,'pressure',pressure,9,step);
+ const age=car.passAge??-1;
+ const clear=ramp(-gap,1.5,5)*ramp(age,.2,.66)*(1-ramp(age,1.1,2.33));
+ follow(p,'release',clear*(1-ramp(brake+Math.abs(ay),2,8)),11,step);
  follow(p,'reach',shift,24,step);
- follow(p,'brace',limit(brake*.092+Math.abs(ay)*.035+slip*.26,1),19,step);
+ // The belt takes the first load. The elbows brace as the shoulders move forward.
+ follow(p,'load',ramp(p.forward,.004,.061),19,step);
+ follow(p,'brace',limit(p.load*.98+Math.abs(ay)*.035+slip*.26,1),22,step);
  // The neck compensates for lateral load so the horizon remains stable.
- follow(p,'eyeForward',p.forward*.88+.013*p.reach,24,step);
+ follow(p,'eyeForward',p.forward*.88+.013*p.reach-.009*p.release,24,step);
  follow(p,'eyeRight',p.right*(.72-.21*slip)+.009*p.reach,21,step);
  // Free surface slope. Liquid rises opposite the acceleration.
  follow(p,'sloshX',limit(-ay/9.81,.39),14,step);

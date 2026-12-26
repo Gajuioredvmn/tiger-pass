@@ -128,6 +128,26 @@ for(let i=-420;i<255;i++){
   }
  }
 }
+// Check the rendered thumb against the filter before, at and after
+// contact. The cigarette radius is about 4.3 mm.
+const flickCar={sp:{id:'okami'},spd:24,brk:0,steerA:0,beta:0}
+const gaps=[]
+for(const phase of [1.4,1.88,2.15]){
+ flickCar.flick=phase
+ k.pose({resetHands:true,car:flickCar,cruise:true,habit:'okami',dt:1/60,steer:0,reach:0,ax:0,ay:0,a:0,b:0})
+ capture(k.p.handL,count,data)
+ const stick=k.props.stick.matrix.elements
+ let gap=Infinity
+ for(let j=0;j<data.length;j+=3){
+  if(spread[j/3*4+1]*sc<.044||spread[j/3*4+2]*sc>.025)continue
+  const x=data[j]-stick[12],y=data[j+1]-stick[13],z=data[j+2]-stick[14]
+  const a=Math.max(-.024,Math.min(.068,x*stick[0]+y*stick[1]+z*stick[2]))
+  gap=Math.min(gap,Math.hypot(x-a*stick[0],y-a*stick[1],z-a*stick[2]))
+ }
+ gaps.push(gap)
+ if(!Number.isFinite(gap)||(phase===1.88?gap<.00365||gap>.0048:gap<.016))
+  throw Error('thumb/filter gap '+[phase,gap])
+}
 // Check the actual sleeve vertices through both full locks and a fast
 // reversal. A sleeve can be attached at the wrist but end in mid-air.
 // The far ring should be behind the near plane or outside the image.
@@ -180,7 +200,7 @@ for(const [joint,z] of [[0,0],[1,.15],[2,.3]]){
  const offset=Math.hypot(...mean.map((v,j)=>v/vertices-arm[3*joint+j]))
  if(!(offset<.024))throw Error('sleeve missed joint '+joint+' by '+offset)
 }
-const report={rings,contacts,filterClearance,tapped,peak,seat,thumbTotal,thumbMin,thumbBad,worst,min,total,bad,rested,caught,crossed,phase:lockPhase,error:gl.getError()}
+const report={rings,gaps,contacts,filterClearance,tapped,peak,seat,thumbTotal,thumbMin,thumbBad,worst,min,total,bad,rested,caught,crossed,phase:lockPhase,error:gl.getError()}
 if(contacts!==194||tapped!==2||!(peak>seat+.008&&peak<.085)||!thumbTotal||thumbBad||bad||report.error||!rested||!caught||!crossed||lockPhase!==-2)throw Error(JSON.stringify(report))
 return report
 }

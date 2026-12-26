@@ -6,16 +6,57 @@ import * as T from '../lib/three.module.min.js';
 import {VCOM,FCOM} from './glsl.js';
 const V=(...a)=>new T.Vector3(...a),Y=V(0,1,0);
 const {clamp,smoothstep}=T.MathUtils;
+// Deterministic fragments for both cameras. One mesh per driver, with
+// trajectories evaluated directly at replay time (also valid after a seek).
+export function flakes(){
+ const g=new T.BufferGeometry(),n=9;
+ g.setAttribute('position',new T.BufferAttribute(new Float32Array(n*9),3).setUsage(T.DynamicDrawUsage));
+ const tint=[],normal=[],uv=[];
+ for(let i=0;i<n;i++)for(let j=0;j<3;j++){
+  const v=.18+.11*(i%4);
+  tint.push(v,v,v*.94);normal.push(0,1,0);uv.push(0,0);
+ }
+ g.setAttribute('normal',new T.Float32BufferAttribute(normal,3));
+ g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+ g.setAttribute('tint',new T.Float32BufferAttribute(tint,3));
+ g.setAttribute('flex',new T.Float32BufferAttribute(new Float32Array(n*3),1));
+ return g;
+}
+export function scatter(mesh,t,air,inside){
+ const pos=mesh.geometry.attributes.position;
+ for(let j=0;j<pos.count;j++){
+  const i=Math.floor(j/3),a=i*2.4,life=.17+.017*i;
+  const size=(.0029-.00021*i)*(1-smoothstep(t,life*.58,life));
+  const b=a+(j%3)*2.0944+t*(18+i);
+  const x=-t*(.12+.13*Math.sin(a))+size*Math.cos(b);
+  const y=-t*(.30+.23*Math.cos(a)+3.8*t)+size*Math.sin(b);
+  const z=t*(.18+.11*Math.sin(2*a)+(1.45+.14*i)*air)+size*Math.cos(b+t*16);
+  if(inside)pos.setXYZ(j,x,y,z);
+  else pos.setXYZ(j,-z,y,x);
+ }
+ pos.needsUpdate=true;
+}
+export function thumbTap(f){
+ return .54*smoothstep(f,1.42,1.68)+.48*smoothstep(f,1.785,1.88)
+   -.69*smoothstep(f,1.88,1.984)-.33*smoothstep(f,1.984,2.21);
+}
 const skin=0xac704e, cloth=0x48312a, seam=0x281f1d;
-const mat=(sh,wind,clock)=>new T.RawShaderMaterial({
- glslVersion:T.GLSL3,side:T.DoubleSide,uniforms:{...sh,air:wind,seconds:clock},
+const mat=(sh,wind,clock,tap=null)=>new T.RawShaderMaterial({
+ glslVersion:T.GLSL3,side:T.DoubleSide,uniforms:{...sh,air:wind,seconds:clock,tap:tap||{value:0}},
  vertexShader:VCOM+`
  in vec3 position,normal,tint;
  in float flex;
- uniform float air,seconds;
+ uniform float air,seconds,tap;
  out vec3 base,N;
  void main(){
-  vec3 p=position;
+  vec3 p=position,n=normal;
+  ${tap?`
+  float a=-tap*flex*.28;
+  mat2 curl=mat2(cos(a),sin(a),-sin(a),cos(a));
+  vec2 pivot=vec2(-.061,-.009);
+  p.xz=pivot+curl*(p.xz-pivot);n.xz=curl*n.xz;
+  vec4 world=modelMatrix*vec4(p,1.);
+  `:`
   float strand=step(0.,flex);
   float phase=seconds*15.+position.z*46.+position.y*19.;
   float flutter=.56*sin(phase)+.32*sin(phase*1.67)+.12*sin(phase*2.71);
@@ -23,7 +64,8 @@ const mat=(sh,wind,clock)=>new T.RawShaderMaterial({
   vec3 breeze=vec3(-.019-.009*flutter,.006+.009*flutter,.004*sin(phase*.81));
   vec4 world=modelMatrix*vec4(p,1.);
   world.xyz+=mat3(modelMatrix)*breeze*air*abs(flex)*mix(.46,1.,strand);
-  N=normalize(mat3(modelMatrix)*normal);
+  `}
+  N=normalize(mat3(modelMatrix)*n);
   base=tint;
   place(world.xyz);
  }`,
@@ -169,17 +211,21 @@ function create(cv,sh,grip){
  const rgb=new Float32Array(pos.count*3);
  for(let i=0;i<pos.count;i++)color.toArray(rgb,i*3);
  hand.setAttribute('tint',new T.BufferAttribute(rgb,3));
- hand.setAttribute('flex',new T.BufferAttribute(new Float32Array(pos.count),1));
+ const tap={value:0},weights=new Float32Array(pos.count),j=grip.attributes.joint;
+ for(let i=0;i<pos.count;i++)if(j.getZ(i)===5)weights[i]=smoothstep(j.getX(i),.38,.85);
+ hand.setAttribute('flex',new T.BufferAttribute(weights,1));
  const triangles=[],index=grip.index.array;
  for(let i=0;i<index.length;i+=3)
   if(Math.min(pos.getX(index[i]),pos.getX(index[i+1]),pos.getX(index[i+2]))>-.141)
    triangles.push(index[i],index[i+1],index[i+2]);
  hand.setIndex(triangles);hand.computeVertexNormals();
- const fingers=new T.Mesh(hand,material);group.add(fingers);
+ const fingers=new T.Mesh(hand,mat(sh,wind,clock,tap));group.add(fingers);
+ const dust=new T.Mesh(flakes(),material);
+ dust.frustumCulled=false;group.add(dust);
  const stick=batch(group,material,cigarette);
  const filter=batch(group,material,(_,rod)=>rod([-.024,0,0],[0,0,0],.00425,.00425,0xc77d41));
  const ash=batch(group,material,(_,rod)=>rod([0,0,0],[.01,0,0],.004,.0037,0x948e88));
- return {group,wind,clock,torso,head,left,right,fingers,stick,filter,ash};
+ return {group,wind,clock,torso,head,left,right,fingers,stick,filter,ash,tap,dust};
 }
 const wheel=V(.155,.877,-.36),axis=V(.9272,-.3746,0).normalize();
 const palmToWrist=V(-.133,-.040,.014);
@@ -187,16 +233,19 @@ function pose(rig,car,rest,clock,air,dt,shift){
  rig.clock.value=clock;
  rig.wind.value+=(air-rig.wind.value)*(1-Math.exp(-dt*6));
  const p=car.posture,dx=p?.forward||0,dz=p?.right||0;
- rig.torso.position.set(dx*.81,0,dz*.82);
- rig.head.position.set(-.452+.034*rest+(p?.eyeForward||0),1.135,-.36-.036*rest+(p?.eyeRight||0));
- rig.head.rotation.set(.088*rest,-.53*car.steerA,.018*Math.sin(clock*2.7));
+ const twist=p?.twist||0,drop=(p?.release||0)*.014-(p?.pressure||0)*.009;
+ rig.torso.rotation.y=-twist;
+ rig.torso.position.set(dx*.81-.36*twist,-drop,dz*.82+.454*twist);
+ rig.head.position.set(-.452+.034*rest+(p?.eyeForward||0),1.135-drop*.55,-.36-.036*rest+(p?.eyeRight||0));
+ rig.head.rotation.set(.088*rest,-.53*car.steerA-(p?.anticipate||0),.018*Math.sin(clock*2.7));
  const extend=smoothstep(rest,.22,.66),lower=smoothstep(rest,.63,1);
  const f=car.flick||0;
  const flick=(smoothstep(f,1.59,1.79)-1.65*smoothstep(f,1.79,1.88)+.65*smoothstep(f,1.88,2.09))*lower;
  const wave=Math.sin(clock*3.24)*.006*lower+.021*flick;
  for(const s of [-1,1]){
   const arm=s<0?rig.left:rig.right;
-  const shoulder=V(-.454+dx+.054*(s>0?shift:0),.989,-.36+s*.195+dz);
+  const shoulder=V(-.454+dx+.054*(s>0?shift:0)-s*.195*Math.sin(twist),.989-drop,
+   -.36+s*.195*Math.cos(twist)+dz);
   const palm=V(0,.046,s*.174).applyAxisAngle(axis,clamp(car.steerA*5.2,-1.55,1.55)).add(wheel);
   if(s>0)palm.lerp(V(.023,.617,-.02),shift);
   const wrist=palm.clone().add(V(-.087,-.04,.011*s));
@@ -207,7 +256,8 @@ function pose(rig,car,rest,clock,air,dt,shift){
         .lerp(V(-.064,.865+wave,-.972),lower);
    const show=rest>.19;
    rig.filter.visible=rig.stick.visible=rig.fingers.visible=show;
-   rig.ash.visible=false;
+   rig.ash.visible=rig.dust.visible=false;
+   rig.tap.value=thumbTap(f)*lower;
    arm.fist.visible=!show;
    if(show){
     const d=V(.93-.52*lower+.16*flick,-.12-.79*lower,.06).normalize();
@@ -231,6 +281,9 @@ function pose(rig,car,rest,clock,air,dt,shift){
      ash.quaternion.copy(rig.stick.quaternion);
      ash.scale.x=dropped?.42:car.ashLength/.01;
      if(dropped){
+      rig.dust.visible=true;
+      rig.dust.position.copy(ash.position);
+      scatter(rig.dust,fall,air,false);
       ash.position.add(V(-(.22+air)*fall,-.28*fall-4.9*fall*fall,-.21*fall));
       ash.rotateZ(-fall*16);
      }

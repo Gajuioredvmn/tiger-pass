@@ -4,9 +4,10 @@ import {readFile} from 'node:fs/promises'
 import {Vector3,Group} from '../lib/three.module.min.js'
 import {parsePack,fetchBuf} from '../js/pack.js'
 import {Cabin,decodeGrips,roadsideDriver} from '../js/cabin.js'
-import {seatMotion} from '../js/posture.js'
+import {seatMotion,passResponse} from '../js/posture.js'
 import {driverCues,driverSample} from '../js/foley.js'
 import {roadHands} from '../js/game.js'
+import {actor} from '../js/rival-cut.js'
 import {Player,Recorder} from '../js/replay.js'
 
 const read=name=>readFile(new URL('../data/'+name,import.meta.url))
@@ -110,3 +111,111 @@ for(const kind of ['lift','set','drop','inhale','exhale','ash','cloth','leather'
  assert.ok(a.every(x=>Number.isFinite(x)&&Math.abs(x)<=1)&&a.some(x=>Math.abs(x)>.05),kind)
 }
 console.log('Cup, packet, smoke, dry window, audio timing and replay seeks passed')
+
+// The seat constrains the hips through a reversal. A slide leads the
+// gaze towards the exit, not towards the direction of countersteer.
+for(const hz of [30,60,120]){
+ const a=car('tsubame'),h=1/hz
+ a.ax=-13
+ const p=seatMotion(a,0,h)
+ assert.ok(p.forward>0&&p.load<.01)
+ for(let i=1;i<hz;i++)seatMotion(a,i*h,h)
+ assert.ok(p.brace>.7)
+ Object.assign(a,{tr:{th_:s=>s*.018},ay:9,r:.4,ax:0,beta:-.29})
+ for(let i=hz;i<2*hz;i++)seatMotion(a,i*h,h)
+ assert.ok(p.anticipate>.05&&p.anticipate<=.097&&p.right<p.hips&&p.hips<0)
+ a.ay=-9
+ seatMotion(a,2,h)
+ assert.ok(p.right<0)
+}
+
+{
+ const race=['tsubame','rusa'].map(car),[a,b]=race
+ const tape=new Recorder(5),k=new Cabin({},pack,{})
+ tape.clear()
+ let breath=0,state
+ for(let i=0;i<240;i++){
+  const t=i/60
+  a.s=t<.9?99:t<1?104:111
+  b.s=103
+  passResponse(race,i===54?[{t:'pass'}]:[],dt)
+  const p=seatMotion(a,t,dt,0,b)
+  k.pose({car:a,posture:p,dt,driveTime:t,steer:0,ax:0,ay:0,a:0,b:0})
+  const grip=k.p.handR.material.uniforms.uFlex.value.y
+  if(i===48)assert.ok(p.pressure>.85&&grip>.65)
+  if(i===110)assert.ok(p.release>.9&&grip<.25)
+  state=driverCues(state,k,a,t,0,e=>{if(e.sound==='exhale')breath++})
+  tape.step(dt,race)
+ }
+ assert.equal(breath,1)
+ const replay=new Player(tape,race)
+ for(const [t,age] of [[1.4,.5],[3.7,null],[.8,null],[1.2,.3]]){
+  replay.seek(t)
+  if(age===null)assert.equal(replay.c[0].passAge,null)
+  else close(replay.c[0].passAge,age)
+ }
+ // Seeking past the release should not start a new exhale.
+ a.passAge=.8
+ a.posture.release=0
+ state=driverCues(state,k,a,1.7,0,sound)
+ a.posture.release=.6
+ driverCues(state,k,a,1.7+dt,0,e=>assert.notEqual(e.sound,'exhale'))
+ passResponse(race,[{t:'passed'}],dt)
+ assert.deepEqual(race.map(c=>c.passAge),[null,0])
+}
+
+// Each opponent's tapping pattern can be recovered from race time.
+const rhythms=new Set()
+for(const rv of ['okami','rusa','mikado','shihu','tsubame','kitsune']){
+ const k=new Cabin({},pack,{}),a=car(rv),who=actor({rv}),taps=[]
+ for(let i=0;i<18*60;i++){
+  k.pose({car:a,actor:who,dt,driveTime:i*dt,steer:0,ax:0,ay:0,a:0,b:0})
+  if(k.p.handR.material.uniforms.uFlex.value.z>.35)taps.push(i)
+ }
+ assert.ok(taps.length)
+ rhythms.add(taps.join())
+}
+assert.equal(rhythms.size,6)
+
+// Emergency wheel catch while holding the cup. Wait until it is back
+// in the holder before allowing hand-over-hand steering.
+{
+ const k=new Cabin({},pack,{}),a=car('rusa')
+ let start=0,maxGrip=0,returned=false
+ for(let i=0;i<11*60;i++){
+  if(!start&&a.roadGesture<-1.1){
+   start=i
+   a.steerA=.61
+   a.brk=.9
+  }
+  roadHands(a,i*dt,dt)
+  k.pose({car:a,dt,driveTime:i*dt,habit:'rusa',steer:a.steerA*5.2,road:a.roadGesture,
+   exit:a.roadExit,ax:0,ay:0,a:0,b:0})
+  if(k.props?.cup?.visible){
+   checkBones(k.props.cup)
+   const grip=k.props.cup.material.uniforms.press.value
+   close(k.packet.children[2].material.uniforms.squeeze.value,grip)
+   maxGrip=Math.max(grip,maxGrip)
+   assert.equal(k.phase,0)
+  }
+  if(start&&i===start+16){
+   assert.ok(!k.cupRaised&&k.phase>0&&!k.p.handR.material.uniforms.hiddenHand.value)
+   close(k.packet.children[2].material.uniforms.squeeze.value,0)
+   returned=true
+  }
+ }
+ assert.ok(returned&&maxGrip>.8&&!a.spits)
+}
+
+// A 1/3-speed replay should match stepping directly at 180 Hz.
+{
+ const pair=[new Cabin({},pack,{}),new Cabin({},pack,{})],a=car('tsubame')
+ for(let i=0;i<360;i++){
+  const data={car:a,driveTime:i/180,steer:i<150?3.81:-3.81,ax:0,ay:0,a:0,b:0}
+  pair[0].pose({...data,dt,handDt:1/180})
+  pair[1].pose({...data,dt:1/180})
+  close(pair[0].phase,pair[1].phase)
+  for(const arm of ['slL','slR'])close(checkBones(pair[0].p[arm]).distanceTo(checkBones(pair[1].p[arm])),0)
+ }
+}
+console.log('Gaze, pursuit, pass timing, six rhythms, cup return and slow motion passed')

@@ -1,5 +1,5 @@
 import {driverCues} from './foley.js';
-import {seatMotion} from './posture.js';
+import {seatMotion,passResponse} from './posture.js';
 import {loadGrips,roadsideDriver,DRAW,pickupLean} from "./cabin.js";
 import {actor,mood,RivalCut} from './rival-cut.js';
 import {shower,waterLevel,Splash,crosswind} from './weather.js';
@@ -213,10 +213,12 @@ export class Game{
   const ready=time<3.45&&time>=0&&c.spd<1&&Math.abs(c.steerA)<.1&&!this.race.net;
   const road=(this.state==='race'||this.state==='replay')&&!this.race.net&&habit===c.sp?.id?c.roadGesture||0:0;
   const gesture=road>0?road:ready&&(habit==='okami'||habit==='rusa')?time:null;
-  const resetHands=time<3.45&&(!this.lastHands||this.lastHands.c!==c||time<this.lastHands.time);
+  const previous=this.lastHands;
+  const jumped=this.state==='replay'&&previous&&Math.abs(time-previous.time)>.25;
+  const resetHands=jumped||time<3.45&&(!previous||previous.c!==c||time<previous.time);
   this.lastHands={c,time};
   const driveTime=this.state==='race'?this.race.time:this.state==='replay'?this.pl.t-this.rec.start:0;
-  return{car:c,rain:!!this.S?.rain,posture:c.posture,actor:who,habit,gesture,road,exit:c.roadExit||0,resetHands,driveTime,...state,clock:this.pl?.t||0,cruise:!road&&(cruise||!!c.flick),steer:c.steerA*5.2,a:L.a,b:L.b,reach:L.h,ax:c.ax,ay:c.ay};}
+  return{car:c,rain:!!this.S?.rain,posture:c.posture,handDt:this.handDt,actor:who,habit,gesture,road,exit:c.roadExit||0,resetHands,driveTime,...state,clock:this.pl?.t||0,cruise:!road&&(cruise||!!c.flick),steer:c.steerA*5.2,a:L.a,b:L.b,reach:L.h,ax:c.ax,ay:c.ay};}
  lamps(i,c,on){const n=this.v.sh.uNight.value;const tn=this.t.kit&&this.t.kit.tun,tun=tn&&c.s>tn[0]+10&&c.s<tn[1]-9;const h=on??(n>.2||tun||this.S.rain||this.v.belt.murk>.3);const it=this.state==='intro'&&this.ig;const fl=i===1&&it?this.fl:0;if(it&&it.k[i]<it.ca[i]){/* key not turned yet, or the starter drags the lamps down */const q=h?(it.k[i]<0?.8:.45):0;const L=this.lev[i];return{headOn:false,head:0,pos:q,tail:q*.6,brake:0,turnL:0,turnR:0,rev:0,fog:0,glow:0,shiftA:L.a,shiftB:L.b,hand:L.h};}const L=this.lev[i];const hz=c.hz?((this.time*1.45)%1<.52?1:0):0;return{headOn:h||fl||(it&&i===1&&this.si===1),head:Math.max(h?(it?.35+.65*sm(0,.30,it.k[i]-it.ca[i]):this.state==='title'&&this.t.kit&&this.t.kit.title?.34:1):0,fl*1.6),pos:h||fl?1:0,tail:h?1:0,brake:c.brk>.05||this.state==='grid'||this.state==='title'&&0?1:0,turnL:hz,turnR:hz,rev:0,fog:h?1:0,glow:sm(330,760,c.brkT?c.brkT[0]:0),shiftA:L.a,shiftB:L.b,hand:L.h};}
  /** seconds since the start, negative before it: the forest train keeps to this clock */
  sinceGo(){const st=this.state,R=this.race;if(st==='intro'&&this.shots){let r=this.sT;for(let i=this.si;i<this.shots.length;i++)r-=this.shots[i].t;return r-3.6;}if(st==='grid')return(R.net?R.net.count():this.stT-.6)-3;return st==='replay'?this.pl.t-(this.rec.start||0):R.time;}
@@ -227,9 +229,10 @@ export class Game{
     if(st==='race')roadHands(car,R.time,DT,!this.S.rain);
     else {
      car.roadGesture=car.roadExit=car.flick=0;
-     if(st==='grid'){car.handRoutine=null;car.bites=car.spits=car.burn=car.ashLength=0;}
+     if(st==='grid'){car.passAge=null;car.handRoutine=null;car.bites=car.spits=car.burn=car.ashLength=0;}
     }
    }
+   if(st==='race')passResponse(R.cars,R.ev,DT);
    this.rec.step(DT,R.cars);if(R.ev.length){for(const e of R.ev){this.rec.event(e);this.pev.push(e);if(R.net)N.event(e,R.time);else if(e.t==='second'&&!e.w&&this.pal)this.pal.second(e.time);}R.ev.length=0;}}if(live&&R.net)N.send(dt,R);this.src=R.cars;this.ex=this.acc;
    for(const c of R.cars)c.vh=c.spd>1?Math.atan2(c.vz,c.vx):c.psi;}
   else if(st==='replay'){const end=this.pl.step(d,this.pev);this.ex=0;if(end||this.pl.t>this.rec.end)this.pl.seek(Math.max(0,this.rec.start-this.preRoll)),this.v.fx.clear(),this.dir.sh=null;}
@@ -261,10 +264,13 @@ export class Game{
   const cam=this.cam,P=cam.p=w(lx,ly,lz,1),f=w(Math.cos(L.p)*Math.cos(L.y),Math.sin(L.p),Math.cos(L.p)*Math.sin(L.y),0);cam.q={x:P.x+f.x*10,y:P.y+f.y*10,z:P.z+f.z*10};cam.fov=58;cam.roll=0;cam.dof=[0,10];return{car:c,cruise:false,steer:0,a:0,b:0,reach:0,ax:0,ay:0};}
  /** choose the camera and draw */
  draw(dt){if(this.state==='title')this.stage();const v=this.v,st=this.state,C=this.src,a=C[0],b=C[1];const cam=this.cam;let mb=.34,cut=v.cut,eye=0,dof=null,focus=0,hideDrv=false,lb=0,cab=null;const P=this.post;const d=dt*this.ts;
-  const poses=C.map((c,i)=>{const L=this.shiftLever(i,c,d);return poseOf(c,this.ex||0,this.lamps(i,c));});
+  // Same simulation seconds for the lever, shoulders, eye and fingers
+  // when either the replay controls or a comic inset slows the race.
+  const handDt=this.handDt=st==='replay'||st==='race'?d*(this.bt??1):d;
+  const poses=C.map((c,i)=>{const L=this.shiftLever(i,c,handDt);return poseOf(c,this.ex||0,this.lamps(i,c));});
   if(st==='race'||st==='grid'||st==='replay'){
    const clock=st==='replay'?this.pl.t:st==='grid'?this.stT-3.6:this.race.time;
-   C.forEach((c,i)=>seatMotion(c,clock,d,this.lev[i].h||0));
+   C.forEach((c,i)=>seatMotion(c,clock,handDt,this.lev[i].h||0,C[1-i]));
   }
   // pose first: driving views read the body matrix
   const drive=st==='grid'||st==='race'||(st==='coast'&&0);if(drive&&(cam.mode==='hood'||cam.mode==='cockpit')&&v.cars[0])v.cars[0].pose(poses[0],0);
@@ -284,8 +290,8 @@ export class Game{
     cam.q.x+=z*.24;cam.q.z-=x*.24;
    }
    lb=.10*(st==='coast'?1:0);mb=.35;}
-  else if(st==='replay'){focus=this.rf||0;if(this.rin){cam.mode='cockpit';v.cars[focus].pose(poses[focus],0);cam.drive(C[focus],v.cars[focus],dt,{other:C[1-focus],lean:focus?0:v.cabin.lean});eye=2;}else{const c2=this.dir.step({a:C[focus],b:C[1-focus]},d,cam);cut=cut||c2;}lb=.105;mb=.6;}
-  else if(drive){cam.drive(a,v.cars[0],dt,{other:C[1],ex:this.ex||0,lookBack:this.lookBack,lean:v.cabin.lean});eye=cam.mode==='cockpit'?2:0;if(eye)mb=.24+.38*sm(18,49,a.spd);hideDrv=cam.mode==='hood';}
+  else if(st==='replay'){focus=this.rf||0;if(this.rin){cam.mode='cockpit';v.cars[focus].pose(poses[focus],0);cam.drive(C[focus],v.cars[focus],handDt,{other:C[1-focus],lean:focus?0:v.cabin.lean});eye=2;}else{const c2=this.dir.step({a:C[focus],b:C[1-focus]},d,cam);cut=cut||c2;}lb=.105;mb=.6;}
+  else if(drive){cam.drive(a,v.cars[0],cam.mode==='cockpit'?handDt:dt,{other:C[1],ex:this.ex||0,lookBack:this.lookBack,lean:v.cabin.lean});eye=cam.mode==='cockpit'?2:0;if(eye)mb=.24+.38*sm(18,49,a.spd);hideDrv=cam.mode==='hood';}
   v.cars.forEach((cv,i)=>{if(!cv)return;const on=eye&&i===(st==='replay'?focus:0);cv.u.uEye.value=on?(eye===2?-.20:-.35):-99;cv.parts.driver.visible=!(hideDrv&&i===0);});
   // Jaw motion is felt at the eyes, with the sound locked to each bite.
   const moving=(st==='race'||st==='replay')&&C[focus].roadGesture;
@@ -432,7 +438,7 @@ export class Game{
    if(v.cars[i]?.id!=='okami')continue;
    const cruising=i?C[1]&&mood(this).free:C[0].cruise;
    roadsideDriver(v,i,C[i],(!!eye&&focus===i)||(hideDrv&&i===0),drive||st==='replay',
-     !this.S.rain&&!this.race.net&&!C[i]?.roadGesture&&(cruising||!!C[i]?.flick),clock,d,this.lev[i]?.h||0,!!this.S.rain);
+     !this.S.rain&&!this.race.net&&!C[i]?.roadGesture&&(cruising||!!C[i]?.flick),clock,handDt,this.lev[i]?.h||0,!!this.S.rain);
   }
   this.rivalCut?.frame(this);
   if(v.train){const c=C[focus]||a;v.train.step(d,{st,t:this.sinceGo(),s:c.s,v:c.spd||0});}

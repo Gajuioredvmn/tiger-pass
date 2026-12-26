@@ -4,12 +4,22 @@ export function driverCues(prev,cab,car,clock,gesture,emit){
  const t=gesture||0,f=car.flick||0;
  const phase=cab.phase,reach=cab.reach,rest=cab.lean;
  const current={car,reset:car.resetId,clock,t,f,phase,reach,rest,
-  wheel:cab.st,adjust:cab.gripAdjust||0,exit:car.roadExit||0,slide:0};
+  wheel:cab.st,adjust:cab.gripAdjust||0,exit:car.roadExit||0,relief:car.posture?.release||0,slide:0};
  if(!prev||prev.car!==car||prev.reset!==car.resetId||clock<=prev.clock||
-    clock-prev.clock>.15)return current;
+    clock-prev.clock>.15){
+  // Landing in the middle of an overtake must not restart the breath
+  // as the newly initialised shoulder spring settles into its pose.
+  if(car.passAge>.48)current.breath=clock;
+  return current;
+ }
  const id=car.sp.id,road=car.roadGesture||0;
  const cue=(sound,pan=0,gain=1)=>emit({t:'driver',sound,pan,gain});
  const cross=at=>prev.t<at&&t>=at&&t-prev.t<.4;
+ if(prev.relief<.31&&current.relief>=.31&&!t&&!f&&(car.brk||0)<.08&&
+    clock-(prev.breath??-9)>2.7){
+  cue('exhale',0,.58);
+  current.breath=clock;
+ }else current.breath=t||f?clock:prev.breath;
  if(id==='okami'){
   if(road>0){
    if(cross(1.12))cue('inhale',-.09);

@@ -65,7 +65,7 @@ export class Cams{
    // Look farther toward the exit during opposite lock, then settle.
    const counter=sm(.08,.38,Math.abs(nose))*sm(7,20,sp);
    const exit=cl(wrap(T.th_(c.s+cl(sp*.57,5,24))-T.th_(c.s)),-.34,.34);
-   const apex=hood?0:exit*vk*.23*(1-counter);
+   const apex=hood?0:exit*vk*.23*(1-counter)+(torso?.anticipate||0);
    const want=psi+cl(apex+exit*counter*.24-nose*(FP.go+(hood?.115:.29)*counter)+cl((c.rw??c.r)*(hood?.02:.035),-.05,.05)*(1-this.kdS)+cl(ka*1.0,-.035,.035),-lim,lim);if(this.yaw===null){this.yaw=this.ph=want;this.yv=this.wv=0;}this.wv+=(cl(wrap(want-this.ph)/Math.max(dt,.004),-3,3)-this.wv)*Math.min(1,dt*FP.ff);this.ph=want;
    const om=mix(26,FP.w,this.kdS),er=wrap(want-this.yaw);this.yv+=(er*om*om-(this.yv-this.wv)*2*om)*Math.min(dt,.02);if(ss&&this.kdS>.25&&this.yv*ss<0&&wrap(psi-this.yaw)*ss>-.12)this.yv*=Math.max(0,1-dt*30);this.yaw=wrap(this.yaw+this.yv*Math.min(dt,.05));
    this.look=cl(wrap(this.yaw-psi),-.62,.62);this.yaw=wrap(psi+this.look);const lk=this.look+(o.lookBack?Math.PI:0);

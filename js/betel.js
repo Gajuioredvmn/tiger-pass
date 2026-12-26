@@ -77,6 +77,19 @@ export const cupSeat=new T.Vector3(.278,-.492,-.220);
 const tray=new T.Vector3(.304,-.492,-.184);
 export const topRoll=tray.clone().add(new T.Vector3(.046,.082,.056));
 
+// The same local displacement is applied to the flexible cup wall,
+// liquid boundary and pads. The rigid rim and base retain their shape.
+export const squeezeCup=`
+ vec3 squeezed(vec3 pos,float force){
+  float height=smoothstep(.013,.037,pos.y)*(1.-smoothstep(.077,.102,pos.y));
+  vec2 axis=vec2(.54,.842);
+  vec2 v=pos.xz;
+  vec2 across=axis*dot(v,axis);
+  float dent=force*height;
+  pos.xz+=dent*(.018*(v-across)-.041*across);
+  return pos;
+ }`;
+
 export function packet(cab){
  const xyz=[],colors=[],normal=[],index=[];
  function part(geo,at,paint,angle=0){
@@ -115,13 +128,15 @@ export function packet(cab){
  }
  // Local free surface y = level + slope dot xz. Only the liquid and
  // floating pulp receive this deformation, never the cup or fingers.
- const surface={value:new T.Vector3()};
+ const surface={value:new T.Vector3()},squeeze={value:0};
  const make=(geo,frag,glass=false,fluid=false)=>{
-  const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:{uCab:cab.U.uCab,uNight:cab.U.uNight||{value:0},hit:{value:-1},surface},
+  const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:{uCab:cab.U.uCab,uNight:cab.U.uNight||{value:0},hit:{value:-1},surface,squeeze},
    side:T.DoubleSide,transparent:glass,depthWrite:!glass,
    ...(glass?{blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor,
     blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor}:{}),
    vertexShader:VCOM+`
+    ${squeezeCup}
+    uniform float squeeze;
     uniform mat4 uCab;uniform vec3 surface;in vec3 position,normal${glass?'':',color'};out vec3 N,paint,p;
     void main(){
      p=position;N=mat3(uCab*modelMatrix)*normal;paint=${glass?'vec3(1.)':'color'};
@@ -132,6 +147,7 @@ export function packet(cab){
      p.xz*=1.+2.55*top*dy;
      if(normal.y>.85)N=mat3(uCab*modelMatrix)*normalize(vec3(-surface.x,1.,-surface.y));
      `:''}
+     ${glass||fluid?'p=squeezed(p,squeeze);':''}
      place((uCab*modelMatrix*vec4(p,1.)).xyz);
     }`,
    fragmentShader:FCOM+`
@@ -164,7 +180,7 @@ export function packet(cab){
  const base=add(g,lit);
  cab.set(base,new T.Matrix4().setPosition(tray));
  const lip=add(solid(new T.TorusGeometry(.039,.0019,7,48).rotateX(Math.PI/2).translate(0,.106,0),0xe3e5dd),lit);
- const wall=add(new T.CylinderGeometry(.039,.030,.098,44,1,true).translate(0,.057,0),`
+ const wall=add(new T.CylinderGeometry(.039,.030,.098,44,12,true).translate(0,.057,0),`
   float f=1.-abs(dot(n,normalize(cameraPosition-vW)));
   float stain=(1.-smoothstep(.055,.081,p.y+.019*vns(p.xz*105.)))*.6;
   oC=vec4(mix(vec3(.76,.88,.97),vec3(.46,.085,.018),stain)*light,.1+.48*pow(f,3.)+stain*.55);`,true);
@@ -224,7 +240,8 @@ export function packet(cab){
   points.needsUpdate=true;drops.computeVertexNormals();
  }
  // The liquid, rim and grip all use the same local cup frame.
- group.moveCup=(pose,t,exit)=>{
+ group.moveCup=(pose,t,exit,grip=0)=>{
+  squeeze.value=grip;
   const fall=Math.min(1,Math.max(0,(t-1.025)/.21));
   for(const m of [lip,wall,juice,settled])cab.set(m,pose);
   juice.material.uniforms.hit.value=t-1.235;
