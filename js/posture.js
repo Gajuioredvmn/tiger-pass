@@ -33,12 +33,38 @@ export function seatMotion(car,clock,dt,shift=0,other){
  if(!p||p.reset!==car.resetId||clock<p.clock||clock-p.clock>.25){
   p=car.posture={reset:car.resetId,forward:0,right:0,reach:0,brace:0,
    eyeForward:0,eyeRight:0,sloshX:0,sloshZ:0,
-   hips:0,twist:0,anticipate:0,pressure:0,release:0,load:0};
+   belt:0,beltV:0,shock:0,breath:0,flinch:0,mirror:0,roadKick:0,hips:0,twist:0,anticipate:0,pressure:0,release:0,load:0};
  }
  p.clock=clock;
  const ax=car.ax||0,ay=car.ay||0;
  const brake=Math.max(0,-ax),slip=Math.min(1,Math.abs(car.beta||0)*3);
  const step=Math.max(0,Math.min(.1,dt));
+ const wheels=car.w,spd=car.spd||0;
+ const rough=i=>Number.isFinite(wheels?.[i]?.sf?.rough)?wheels[i].sf.rough:0;
+ const l=rough(0),r=rough(1);
+ const surface=ramp(spd,4,21)*(.0013+.018*Math.min(1,l+r)+.009*(car.hook||0));
+ const ripple=surface*(Math.sin(clock*64)+.35*Math.sin(clock*93+1.5))+.009*(r-l);
+ const scrape=Math.min(1,car.scr||0);
+ const threat=ramp(Math.abs(car.beta||0),.235,.46)*ramp(spd,8,20);
+ const closeCall=Math.max(threat,scrape);
+ const shiftCut=car.shT>0?1:0;
+ if(p.shiftCut!=null&&shiftCut!==p.shiftCut)p.beltV+=shiftCut?.21:-.24;
+ p.shiftCut=shiftCut;
+ const crowd=Number.isFinite(other?.s-car.s)?other.s-car.s:Infinity;
+ // Seat-belt rebound and column kick are integrated on short steps,
+ // before the hand targets are solved. Keep the impulse out of physics.
+ for(let t=step;t>1e-9;t-=1/120){
+  const h=Math.min(t,1/120);
+  const belt=Math.max(0,brake-6)*.0018;
+  p.beltV+=((belt-p.belt)*670-24*p.beltV)*h;
+  p.belt+=h*p.beltV;
+  follow(p,'roadKick',ripple+scrape*.018*Math.sin(clock*70),105,h);
+  follow(p,'flinch',scrape,27,h);
+  follow(p,'shock',closeCall,closeCall>p.shock?21:4,h);
+ }
+ const waiting=clock<0&&spd<1;
+ p.breath=waiting?.0055*Math.sin(2.4*(clock+3.6)):
+   .0018*Math.sin(clock*2.75)+.003*p.shock*Math.sin(8.2*clock);
  // Seat back arrests acceleration sooner than the belt arrests braking.
  follow(p,'forward',limit(-ax*.0075,ax<0?.083:.034),16,step);
  // The hips stay supported by the seat bolsters. The chest follows
@@ -48,26 +74,28 @@ export function seatMotion(car,clock,dt,shift=0,other){
  follow(p,'twist',limit((car.r||0)*.074-ay*.006,.105),10,step);
  // A little head lead in a slide, using the road ahead, even when
  // the front wheels are already pointing the other way.
- const tr=car.tr,spd=car.spd||0;
+ const tr=car.tr;
  let gaze=0;
  if(slip>.018&&spd>7&&tr?.th_&&Number.isFinite(car.s)){
   const arc=tr.th_(car.s+Math.min(35,spd*.86))-tr.th_(car.s);
   gaze=limit(Math.atan2(Math.sin(arc),Math.cos(arc))*.29,.097)*slip;
  }
  follow(p,'anticipate',gaze,18,step);
- const gap=Number.isFinite(other?.s-car.s)?other.s-car.s:Infinity;
+ const gap=crowd;
  const close=1-ramp(Math.abs(gap),2,19);
  const pressure=close*ramp(spd,6,20)*(.68+.32*ramp(gap,-2,2));
  follow(p,'pressure',pressure,9,step);
  const age=car.passAge??-1;
  const clear=ramp(-gap,1.5,5)*ramp(age,.2,.66)*(1-ramp(age,1.1,2.33));
  follow(p,'release',clear*(1-ramp(brake+Math.abs(ay),2,8)),11,step);
+ const glance=clear*ramp(age,.65,.89)*(1-ramp(age,1.01,1.38));
+ follow(p,'mirror',glance*(1-ramp(brake+Math.abs(ay),1,4)),19,step);
  follow(p,'reach',shift,24,step);
  // The belt takes the first load. The elbows brace as the shoulders move forward.
  follow(p,'load',ramp(p.forward,.004,.061),19,step);
- follow(p,'brace',limit(p.load*.98+Math.abs(ay)*.035+slip*.26,1),22,step);
+ follow(p,'brace',limit(p.shock*1.3+p.load*.98+Math.abs(ay)*.035+slip*.26,1),22,step);
  // The neck compensates for lateral load so the horizon remains stable.
- follow(p,'eyeForward',p.forward*.88+.013*p.reach-.009*p.release,24,step);
+ follow(p,'eyeForward',p.forward*.88+.013*p.reach-.009*p.release+.71*p.belt+.014*p.pressure-.008*p.flinch,24,step);
  follow(p,'eyeRight',p.right*(.72-.21*slip)+.009*p.reach,21,step);
  // Free surface slope. Liquid rises opposite the acceleration.
  follow(p,'sloshX',limit(-ay/9.81,.39),14,step);

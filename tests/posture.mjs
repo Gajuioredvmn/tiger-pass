@@ -70,7 +70,9 @@ for(let j=0;j<53*60;j++){
  })
  rec.step(dt,cars)
 }
-for(const k of ['lift','set','drop','inhale','exhale','ash'])assert.equal(counts[k],2,k)
+for(const k of ['spit','drop','inhale','exhale','ash'])assert.equal(counts[k],2,k)
+assert.ok(counts.sip>=2)
+for(const k of ['lift','set'])assert.equal(counts[k],counts.sip+counts.spit,k)
 const player=new Player(rec,cars)
 let laterBurn=Infinity
 for(const [time,bites,spits] of [[48,2,2],[45,1,2],[11,0,1],[19,1,1],[0,0,0]]){
@@ -219,3 +221,85 @@ assert.equal(rhythms.size,6)
  }
 }
 console.log('Gaze, pursuit, pass timing, six rhythms, cup return and slow motion passed')
+
+// Freewheel from both locks, checking the anchor on each side through
+// the half-turn rebase. Check wrists as well as elbow and bone lengths.
+for(const fps of [30,45,60,120])for(const angle of [-3.7,-1,1,3.7]){
+ const dt=1/fps,c=car('tsubame'),cab=new Cabin({},pack,{})
+ let peak=0,opening=0,catching=0,prev,slip=0
+ for(let j=0;j<2.5*fps;j++){
+  const t=j*dt,u=Math.min(1,Math.max(0,(t-1.1)/.43))
+  const steer=angle*Math.min(1,t*2)*(1-u*u*(3-2*u))
+  c.beta=Math.sign(angle)*(t<1.6?.26:0)
+  cab.pose({car:c,posture:seatMotion(c,t,dt),dt,driveTime:t,steer,a:0,b:0,reach:0,ax:0,ay:0})
+  const wrists=[cab.p.slL,cab.p.slR].map(mesh=>{
+   checkBones(mesh)
+   return new Vector3().fromArray(mesh.material.uniforms.pickupArm.value.elements)
+  })
+  if(t>1.1){
+   opening=Math.max(opening,cab.glide)
+   catching=Math.max(catching,cab.grab)
+   if(cab.glide>.5)slip=Math.max(slip,Math.abs(cab.st-cab.travel))
+   wrists.forEach((w,i)=>peak=Math.max(peak,w.distanceTo(prev[i])*fps))
+  }
+  prev=wrists
+ }
+ assert.ok(opening>.85&&catching>.32&&slip>.06,'open and recapture '+[fps,angle,opening,catching,slip])
+ assert.ok(peak<4,'wrist jump '+[fps,angle,peak])
+ assert.equal(cab.phase,0)
+ assert.ok(Math.abs(cab.st)<.01&&Math.abs(cab.travel)<.01&&cab.glide<.01)
+}
+console.log('30/45/60/120 Hz drift slide, hand contact and recapture passed')
+
+for(const id of ['kitsune','shihu','mikado','tsubame','rusa','okami']){
+ const pk=parsePack(await fetchBuf('data:image/png;base64,'+(await read('cab/'+id+'.png')).toString('base64')))
+ const cab=new Cabin({},pack,{}),c=car(id)
+ cab.dress({pk,h:pk.h,id})
+ const b=cab.beverage
+ assert.equal(b.id,id)
+ assert.equal(b.empty.count+b.mesh.geometry.index.count,b.original.count)
+ const actions=new Set(),clip=new Recorder(40)
+ clip.clear()
+ let lifted=false,holding=false
+ for(let j=0;j<35*60;j++){
+  const t=j/60
+  roadHands(c,t,dt)
+  clip.step(dt,[c,c])
+  const {activity,actExit,actTime}=c
+  if(!activity)continue
+  actions.add(activity)
+  if(actTime<dt*1.1||activity==='drink'||activity==='meal'||activity==='pop'){
+   cab.pose({car:c,activity,actTime,actExit,habit:id,dt,driveTime:t,steer:0,a:0,b:0,ax:0,ay:0,reach:0})
+   if(activity==='drink'){
+    const held=actTime>1&&actTime<1.42
+    if(held){
+     lifted=true
+     assert.ok(b.mesh.visible&&cab.props.cup.visible)
+     checkBones(cab.props.cup)
+     assert.equal(cab.p.shell.geometry.index,b.empty)
+    }
+    if(actTime>2.5)assert.equal(cab.p.shell.geometry.index,b.original)
+   }
+   if(activity==='pop'&&actTime>2&&actTime<5){
+    holding=true
+    assert.ok(cab.snacks.sweet.visible&&!cab.props.leaf.visible)
+   }
+   if(activity==='meal'&&actTime>.7&&actTime<1.15){
+    assert.ok(cab.snacks.tray.visible&&cab.snacks.spoon.visible&&cab.snacks.food.visible)
+    checkBones(cab.props.leaf)
+   }
+  }
+ }
+ assert.ok(lifted,id+' did not lift the cup')
+ if(id==='kitsune')assert.ok(holding)
+ const signature={kitsune:'pop',shihu:'meal',mikado:'beat'}[id]||'drink'
+ assert.ok(actions.has(signature))
+ const playback=new Player(clip,[c,c])
+ const seen=new Set()
+ for(let j=0;j<350;j++){
+  playback.seek(j*.1)
+  seen.add(playback.c[0].activity)
+ }
+ assert.ok(seen.has(signature)&&seen.has('drink'))
+}
+console.log('Six removable drinks, independent betel cup, snacks and recorded actions passed')

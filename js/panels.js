@@ -189,20 +189,6 @@ export class Panels{
   }
   return{poly,grow:[x,y+.095],round:part==='dial'};
  }
- /** Live cut-ins share the same two positions as the paired shift panels. */
- flash(part,o,w){const g=this.g;this.drop();const p=this.add({...o,...this.nook(g,part)});if(!p)return null;g.emit('ev',{t:'cut',k:o.snd||(w?w[0]:o.kind),w:0});if(w)this.punch(p,w[0],part==='R'?1:-1,.02);return p;}
- // ---- heel and toe while driving ----------------------------------------------------------------------------------------------------
- // It runs in real time, spread over the braking zone, because that is where a driver does it:
- //   brake . . | clutch | neutral | blip , needle . . | clutch | GEAR . . |  the road  | throttle . .
- // The gearbox (or the player's own hand) does each step when its picture is shown, so picture, sound and car are one thing.
- S(part,fn,w,x){
-  const hand=FT[fn].set==='hand';
-  const p=this.flash(hand?'R':'L',{kind:'set',fn,o:this.heel?this.heel.o:{},snd:w?.[0],...x});
-  if(p&&w){
-   if(hand&&this.g.cam.mode==='cockpit')p.caption=w[0];
-   else this.punch(p,w[0],hand?1:-1,.04);
-  }
- }
  punch(p,key,side,delay=0){
   const [x,y]=this.cx(p.poly),size=Math.min(.228,.48/(this.asp||2.16));
   const tall=p.poly[7]>.95||p.poly[5]>.95;
@@ -231,56 +217,39 @@ export class Panels{
     {travel:'stamp',impact:side,keep:!film,delay:film?1.17:.485,life:film?.50:.34});
   }
  }
+ // Live play uses a single caption at the control, with priority for
+ // the pass or drift. Only replay can allocate manga panels.
+ controlWord(key,side){
+  if(this.fx.some(w=>w.travel&&w.t<w.life))return;
+  this.fx=this.fx.filter(w=>!w.impact);
+  this.word(key,.5+side*.294,side>0?.385:.421,Math.min(.216,.46/(this.asp||2.16)),
+   -.22*side,{life:.38,impact:side,keep:1});
+ }
  gripShift(g,e){
-  if(!e.heel&&this.on===2&&g.src[0].spd>9)this.spread(g,'shift',e);
+  if(this.on===2&&g.src[0].spd>9)this.controlWord('gear',1);
  }
  gate(a,b){const A=q=>q%2?-1:1,B=q=>q<=2?-1:q<=4?0:1;return{a0:A(a),b0:B(a),a1:A(b),b1:B(b)};}
- /** a real braking zone ahead? */
- big(g,c){if(!(c.brk>.25)||c.spd<17||c.gear<3||c.hs||c.shT>0||!g.race.autoGear)return false;const V=g.race.vSafe,L=g.t;let m=99;for(let q=14;q<96;q+=8)m=Math.min(m,L.at(V,c.s+q));return m<c.spd*.68&&m<18.5;}
- /** automatic box: the pictures follow the car, never the other way round. The brake goes down, and from then on every gear the box really drops
-  *  brings the next picture: the hand, the toe that blips, the hand again. The engine stays on song and answers the throttle at any moment */
- auto(g,c){this.drop();this.q.length=0;this.heel={c,auto:1,ph:0,t:0,from:c.gear,n:0,qt:0,hand:0,o:this.gate(c.gear,c.gear-1)};this.busy=true;this.n=0;this.S('M','brake',['brake',.22,.33,.150,-.06]);this.cool=11;c.ev.push({t:'hold',from:c.gear,to:c.gear-1,rpm:c.rpm,auto:1});}
- step_(g,e){const H=this.heel;if(!H.n){/* the replay tells this one at length: it looks for the marked gear change */const E=g.rec.ev;for(let i=E.length-1;i>=0&&i>E.length-14;i--)if(E[i].t==='shift'&&!E[i].w){E[i].heel=1;break;}}H.n++;H.qt=0;H.hand=1;H.o=this.gate(e.from??H.c.gear+1,e.to??H.c.gear);if(H.n&1)this.S('R','slam',['gear',-.10,.33,.150,-.05],{live:.2});else this.S('M','toe',['boom',.30,.32,.122,.05],{live:.3});}
- /** the player's own: hold the lever, watch the needle, let go */
- hold(g,e,full){const c=g.src[0];this.drop();this.q.length=0;const H=this.heel={c,hold:1,ph:0,t:0,short:!full,o:this.gate(e.from,e.to)};this.busy=true;this.n=0;const on=f=>()=>{if(this.heel===H&&H.ph===0)f();};const fp=g.cam.mode==='cockpit';const go=()=>{H.go=1;H.gt=0;if(c.hs)c.hs.go=1;};H.hand=1;
-  if(!full){H.neu=1;go();if(fp)this.needle(g,1);else this.S('R','yank',['click',-.30,.32,.108,-.08]);}
-  else{const[t,h]=this.half(.16);this.S('L','clutch',['stomp',-.30,.32,.112,-.07]);this.at(t,on(()=>{H.neu=1;this.S('R','yank',['click',-.30,.32,.108,-.08]);}));this.at(t+h,on(()=>{go();if(fp)this.needle(g,1);else this.S('M','toe',['boom',.30,.32,.122,.05],{live:.3});}));}// the needle is up from the first revolution: there has to be time to read it
-  this.cool=Math.max(this.cool,full?6:3);}
- needle(g,w){const p=this.flash('dial',{kind:'dial',live:9,snd:w?'boom':'needle'},w?['boom']:null);if(p)p.stick=()=>this.nook(g,'dial').poly;}
- /** let go: clutch, and the gear goes home on the next half beat */
- release(g,e){const H=this.heel;if(!H||H.ph)return;H.q=e.q;if(H.short){this.slam(g);return;}H.ph=1;this.q.length=0;const[t]=this.half(.13);this.S('L','clutch2',['stomp',-.30,.32,.116,-.07]);this.at(t,()=>{if(this.heel===H)this.slam(g);});}
- slam(g,own){const H=this.heel,c=H.c;H.ph=1;this.q.length=0;if(own&&c.hs)c.heel(false);c.wait=own?.8:0;this.S('R','slam',['gear',-.10,.33,.158,-.05],{live:.2});if(H.q===2){const fp=g.cam.mode==='cockpit';this.shout('match',.17,fp?{x:.24,y:.39}:{y:.945});}const[,h]=this.beat(0);const[t]=this.half(h*1.6);this.at(t,()=>{if(this.heel!==H)return;H.ph=2;H.wait=2.2;this.drop();});}
- gas(g){const H=this.heel;if(!H||H.ph===3)return;H.ph=3;const c=H.c;this.S('M','gas',['roar',.10,.33,.168,-.05]);if(g.cam.mode!=='cockpit')this.word('roar',.5,.93,.170,-.04,{life:.7,keep:1,at:()=>{const p=this.car(c,-2.35,.10,-.25);return p&&[p[0],Math.min(.935,p[1]+.055)];}});const[t]=this.half(.34);this.at(t,()=>{if(this.heel===H)this.heel=null;this.drop();});}
- /** a short caption low in the picture: under the car, or on the dash */
- shout(k,s,o={}){const fp=this.g.cam.mode==='cockpit';this.word(k,o.x??(fp||this.room[1]>.9?.5:.425),o.y??(fp?.90:.905),s*(2.164/(this.asp||2.164)),-.03,{life:.95,delay:.04,keep:1,...o});}
- quit(){const H=this.heel;if(H&&H.auto&&!H.neu)this.cool=.6;if(H&&H.c){const c=H.c;c.wait=0;if(c.hs){if(c.hs.auto){c.hs.go=1;c.heel&&c.heel(false);}else c.hs.go=1;}}this.heel=null;this.pend=null;this.q.length=0;this.drop();this.busy=false;}
  /** the present rival's own eyes: calm above, rattled below (view.js, faceOf) */
  face(t,id){if(this.eyeR&&this.eyeR!==t)this.eyeR.dispose();this.eyeR=t;this.eyeId=id;}
- /** eyes: a narrow strip at the top, where the gap reading is. Never on the mirror: that shows the road behind and the car on it, and nothing else */
- eyes(g,row,sec){if(this.busy)return;this.drop();const p=this.add({kind:'eyes',row,poly:[.372,.016,.632,.010,.628,.128,.376,.134]});if(!p)return;p.thin=1;this.top=1;const[t]=this.beat(sec);this.at(t,()=>this.drop());}
  // Each cut keeps the preceding tile as a held drawing. New panels
  // enter from the bleed and peel away in reverse order.
  spread(g,action,e={}){
-  const film=g.state==='replay',pass=action==='pass'||action==='passed';
-  const f=pass?Number(action==='passed'):film?g.rf||0:0,c=g.src[f],other=g.src[1-f];
-  if(action==='shift'&&!film&&this.seq.length===1&&(this.seq[0].fn==='brake'||this.seq[0].leadFoot)&&!this.heel)this.drop();
-  if(action==='finish'&&film&&!this.heel)this.clear();
+  if(g.state!=='replay')return false;
+  const pass=action==='pass'||action==='passed';
+  const f=pass?Number(action==='passed'):g.rf||0,c=g.src[f],other=g.src[1-f];
+  if(action==='finish')this.clear();
   if(this.busy||this.heel||this.pend||this.seq.length||this.q.length)return false;
-  if(action!=='finish'&&!(pass&&film)&&this.cool>0)return false;
+  if(action!=='finish'&&!pass&&this.cool>0)return false;
   const shift=action==='shift',slide=action==='slide',finish=action==='finish';
   const corner=action==='corner';
   const s=corner?Math.sign(c.ay)||1:slide?Math.sign(c.beta)||1:Math.sign(other.d-c.d)||1;
   const eye={kind:'eyes',row:f?1:2};
-  const wheel=!film&&{kind:'car',tyre:true,on:f,cam:WHEEL(g,c,s),live:.18};
-  const clutch={kind:'set',fn:'pedals',o:{duration:film?.58:.38,down:e.dir<0},live:film?.58:.38};
-  const stick={kind:'set',fn:'selector',o:{...this.gate(e.from||2,e.to||3),duration:film?.49:.45},live:film?.58:.51};
-  const front=!film&&{kind:'car',on:f,cam:ROOM(g,c,{x:3.25,y:.43,z:1.12*s,tx:1.85,ty:.54,tz:.34*s,fov:31,roll:.09*s}),live:.24};
+  const clutch={kind:'set',fn:'pedals',o:{duration:.58,down:e.dir<0},live:.58};
+  const stick={kind:'set',fn:'selector',o:{...this.gate(e.from||2,e.to||3),duration:.49},live:.58};
   const main={kind:'car',on:f,frame:true,dual:pass};
-  const seated=shift&&!film&&g.cam.mode==='cockpit';
-  const life=film?(corner?1.12:shift?1.42:pass?1.81:1.53):seated?.45:slide?1.12:.82;
-
+  const life=corner?1.12:shift?1.42:pass?1.81:1.53;
   const put=(o,poly,dx,dy,delay,ink)=>this.add({...o,poly,delay,ink,entry:[dx,dy],end:life-delay*1.32});
-  if(film){
+  {
    if(shift){
     const foot=put(clutch,[-.02,.05,.69,.01,.55,.92,-.02,1],-.55,0,0,-1);
     foot.end=.56;
@@ -311,91 +280,41 @@ export class Panels{
    }
    this.tk=corner?.73:pass?.76:shift?.54:.34;
    this.busy=true;
-  }else{
-   // Keep the road centre, touch pedals and steering buttons unobstructed.
-   const left=this.nook(g,'L').poly,right=this.nook(g,'R').poly;
-   if(shift){
-    if(seated){
-     const hand=put(stick,right,0,.105,0,1);
-     hand.caption='gear';
-    }else{
-     const foot=put(clutch,left,0,.14,0,-1);
-     foot.end=.32;
-     this.punch(foot,e.dir<0?'brake':'stomp',-1,.035);
-     this.at(.32,()=>{
-      if(!this.seq.includes(foot))return;
-      this.drop();
-      const hand=put(stick,right,0,.105,0,1);
-      hand.end=life-.32;
-      this.punch(hand,'gear',1,.27);
-     });
-    }
-   }else if(slide){
-    const cut=g.cam.mode==='cockpit'?(s>0?left:right):s>0?
-      [.056,.40,.263,.34,.231,.63,.049,.683]:
-      [.554,.37,.746,.417,.733,.65,.535,.59];
-    const tyre=put(wheel,cut,0,.14,0,s);
-    tyre.end=.39;
-    put({kind:'steer',live:.42},cut,0,.14,.40,s);
-   }else put(front,s>0?right:left,0,.14,0,s);
-   // From the seat the speed stands beside it: the strip ends before the digits.
-   if(!shift&&this.on===2)put(eye,g.cam.mode==='cockpit'?[.176,.012,.336,.012,.322,.118,.158,.140]:[.174,.012,.408,.012,.388,.134,.155,.16],0,-.20,slide?.66:.1,-1);
   }
-  if(slide||pass)this.actionWord(g,action,film);
+  if(slide||pass)this.actionWord(g,action,true);
   else if(finish)this.word('win',.68,.72,.32,-.095,{delay:.31,life:life-.24});
 
-  this.cool=film?(shift?4:6):3.5;
-  this.at(life,()=>{if(this.seq.some(p=>p.entry))this.drop();if(film){this.busy=false;this.tk=1;}});
+  this.cool=shift?4:6;
+  this.at(life,()=>{if(this.seq.some(p=>p.entry))this.drop();this.busy=false;this.tk=1;});
   return true;
  }
- evPlay(e,g){const c=g.src[0],H=this.heel;
+ evPlay(e,g){
   if(e.t==='pass'||e.t==='passed'){
-   this.passInk=.55;
-   if(this.spread(g,e.t))return;
-  }
-  if(!e.w&&e.t==='shift'&&!e.heel&&this.on===2&&c.spd>9){
-   if(g.cam.mode!=='cockpit')this.gripShift(g,e);
-   else if(!this.busy&&!H&&!this.pend&&this.cool<=0&&!this.seq.length&&!this.q.length){
-    // The foot moves while the hand is reaching. gripShift removes this
-    // inset and its lettering on contact, even after a delayed regrip.
-    const foot=this.add({kind:'set',fn:'pedals',o:{duration:.32,down:e.dir<0},
-     ...this.nook(g,'L'),live:.32,leadFoot:true,entry:[0,.08],ink:-1,end:.48});
-    this.punch(foot,e.dir<0?'brake':'stomp',-1,.025);
-   }
-  }
-  if(e.t==='pass'||e.t==='passed'){
+   this.fx.length=0;
    this.actionWord(g,e.t);
-   if(!this.seq.length)this.eyes(g,e.t==='pass'?2:1,.85);
    return;
   }
-  if(e.t==='crack'){this.eyes(g,2,.8);return;}if(e.w)return;
-  if(e.t==='hold'){e.mute=1;if(H&&H.auto&&H.ph===0)return;if(H)this.quit();const full=this.cool<=0;if(c.hs&&full)c.hs.go=0;this.pend={from:e.from,to:e.to,t:0,full};}
-  else if(e.t==='shift'&&e.dir<0&&H&&H.auto){if(H.ph===0)this.step_(g,{from:c.shFrom,to:c.shTo});}
-  else if(e.t==='shift'&&e.dir<0){this.pend=null;if(H&&H.ph<2){e.mute=1;if(H.hold&&H.ph===0){if(!e.heel)H.short=1;this.release(g,e);}}}
-  else if(e.t==='engage'){if(H&&H.ph<2)e.mute=1;}
-  else if(e.t==='follow'){if(H)H.gas=1;}
-  else if(e.t==='wall'&&e.v>2.5){if(H)this.quit();}
-  else if(e.t==='gutin'&&c.spd>12&&this.hk<=0){this.hk=9;const s=c.hookSide||-1;if(!this.busy&&(s<0||g.cam.mode==='cockpit')){this.flash(s<0?'L':'R',{kind:'car',on:0,cam:WHEEL(g,c,s),live:.24},['drop',.0,.33,.150,.05]);const[t]=this.half(.5);this.at(t,()=>{if(!this.heel)this.drop();});}else this.word('drop',.5,.8,.15,.05,{life:.6,keep:1,at:()=>this.car(c,1.2,.1,.95*s)});}}
- stepPlay(dt,g){const c=g.src[0];this.hk=Math.max(0,(this.hk||0)-dt);this.sq_=Math.max(0,(this.sq_||0)-dt);
-  this.bk=c.brk>.25&&c.thr<.1?(this.bk||0)+dt:0;if(this.on===2&&this.bk>.05&&!this.heel&&!this.pend&&this.cool<=0&&this.big(g,c))this.auto(g,c);
-  // Short, independent brake inset. Yield immediately to a shift or a full sequence.
-  this.brakeCool=Math.max(0,(this.brakeCool||0)-dt);
+  if(e.w||this.on!==2)return;
+  if(e.t==='shift'&&g.cam.mode!=='cockpit')this.gripShift(g,e);
+  if(e.t==='hold')this.controlWord('stomp',-1);
+  if(e.t==='gutin'&&g.src[0].spd>12&&!(this.hk>0)){
+   this.hk=9;this.controlWord('drop',g.src[0].hookSide||-1);
+  }
+ }
+ stepPlay(dt,g){
+  const c=g.src[0];
+  this.hk=Math.max(0,(this.hk||0)-dt);
+  this.sq_=Math.max(0,(this.sq_||0)-dt);
+  this.brakeCool=Math.max(0,this.brakeCool-dt);
   if(c.brk<.28)this.braking=false;
-  if(this.on===2&&!this.braking&&c.brk>.58&&c.spd>9&&!this.brakeCool&&!this.heel&&!this.pend&&!this.seq.length&&!this.q.length){
-   this.braking=true;this.brakeCool=3;
-   const p=this.add({kind:'set',fn:'brake',...this.nook(g,'L'),live:.22,entry:[0,.14],ink:-1,end:.55});
-   this.punch(p,'brake',-1,.07);
+  if(this.on===2&&!this.braking&&c.brk>.58&&c.spd>9&&!this.brakeCool){
+   this.braking=true;this.brakeCool=3;this.controlWord('brake',-1);
   }
-  if(c.driftT>.24&&Math.abs(c.beta)>.26&&c.spd>9&&this.sq_<=0){
-   this.sq_=4;
-   if(!this.spread(g,'slide'))this.actionWord(g,'slide');
+  if(c.driftT>.24&&Math.abs(c.beta)>.26&&c.spd>9&&!this.sq_){
+   if(this.fx.some(w=>w.travel==='rush'||w.travel==='stamp'))return;
+   this.sq_=4;this.fx.length=0;this.actionWord(g,'slide');
   }
-  if(this.pend){const P=this.pend;P.t+=dt;if(!c.hs)this.pend=null;else if(P.t>.11){this.pend=null;c.hs.go=0;c.hs.tb=0;this.hold(g,P,P.full);}}
-  const H=this.heel;if(!H)return;H.t+=dt;if(H.go)H.gt=(H.gt||0)+dt;
-  if(H.ph===0){if(H.hold&&!c.hs&&H.t>.12&&!(c.shT>0))this.release(g,{q:1});
-   // back on the power early: nobody waits for a comic
-   if(H.auto){H.qt+=dt;if(c.thr>.35&&c.brk<.08){if(H.n)this.gas(g);else this.quit();}else if(H.qt>(H.n?.55:.95)){if(this.seq.length)this.drop();H.hand=0;this.busy=false;if(H.qt>3.4)this.heel=null;}}}
-  else if(H.ph===2){H.wait-=dt;if(H.gas||c.thr>.3&&c.brk<.1)this.gas(g);else if(H.wait<0)this.heel=null;}}
+ }
  // ===== film: intro, finish, replay. Nobody is steering, so here the page may take the whole screen =======================================
  static PAGE=[-.03,-.04,1.03,-.04,1.03,1.04,-.03,1.04];
  page(o,w){const g=this.g;this.drop();const p=this.add({...o,poly:o.poly||Panels.PAGE,big:o.poly?0:1});g.emit('ev',{t:'cut',k:o.snd||(w?w[0]:o.kind),w:0});if(w)this.word(w[0],w[1],w[2],w[3],w[4]||0,{life:9,delay:.02});return p;}
@@ -468,14 +387,14 @@ export class Panels{
   this.word('win',.75,.27,.36,-.05,{life:1.6,delay:.1,keep:1});
   this.at(.82,()=>this.drop());
  }
- /** on: 2 every big braking zone, 1 only what the player does himself, 0 films only, -1 off */
+ /** on: 2 all captions, 1 drift and pass, 0 films only, -1 off */
  ev(e,g){this.g=g;if(g.state==='race'){if(this.on>0)this.evPlay(e,g);}else if(g.state==='replay'&&this.on>=0)this.evFilm(e,g);}
  step(dt,g){this.g=g;this.passInk=Math.max(0,(this.passInk||0)-dt);this.t+=dt;this.cool-=dt;if(!g.src[0])return;if(g.state==='race'){if(this.on>0)this.stepPlay(dt,g);}else if(g.state==='replay'&&this.on>=0)this.stepFilm(dt,g);
   if(this.seq.length===1&&(this.seq[0].fn==='brake'||this.seq[0].leadFoot)&&this.seq[0].t>=this.seq[0].end)this.drop();
   while(this.q.length&&this.q[0][0]<=this.t){const w=this.q.shift();w[1]();}
   for(const p of this.seq){p.t+=dt;p.lt=(p.lt??(-(p.delay||0)))+dt;p.flash*=Math.exp(-dt*26);}for(const w of this.fx)w.t+=dt;this.fx=this.fx.filter(w=>w.t<w.life+.1);this.burst=Math.max(0,this.burst-dt);if(!this.seq.length&&!this.q.length&&!this.heel)this.busy=false;}
- /** the clock. Driving runs in real time; only the player's own rev match gets a little room to read the needle. */
- time(g){if(g.state==='replay')return this.on>=0?this.tk??1:1;if(g.state!=='race'||this.on<1)return 1;const H=this.heel;return H&&H.hold&&H.ph===0&&H.go&&(H.gt||0)<1.5?(g.S.mode==='expert'?.70:.50):1;}
+ // The physical gearbox runs at normal speed even during heel-and-toe.
+ time(g){return g.state==='replay'&&this.on>=0?this.tk??1:1;}
  covers(){return this.seq.some(p=>p.poly===Panels.PAGE||p.page);}
  // The view just rendered the world into post.rt. Ink it once per frame,
  // before post-processing and the HUD. Never freeze it on a camera cut.

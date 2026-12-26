@@ -1,3 +1,5 @@
+import {steeringAngle} from './steering.js';
+import {routine} from './routine.js';
 import {driverCues} from './foley.js';
 import {seatMotion,passResponse} from './posture.js';
 import {loadGrips,roadsideDriver,DRAW,pickupLean} from "./cabin.js";
@@ -13,6 +15,8 @@ const RLOOK={tsubame:{paint:3,livery:3,wheel:1,rim:1},kitsune:{paint:5,livery:0,
 // A negative time is the cup pass. Only a completed pass unlocks a bite.
 export function roadHands(c,now,dt,dry=true){
  const id=c.sp.id;
+ if(id==='rusa')c.chewTime=c.chewTime>0&&c.chewTime<7.5?c.chewTime+dt:0;
+ routine(c,now,dt);
  if(id!=='okami'&&id!=='rusa')return;
  if(!c.handRoutine||now<c.handRoutine.last||c.handRoutine.reset!==c.resetId){
   if(!c.handRoutine||now<c.handRoutine.last)c.bites=c.spits=c.burn=c.ashLength=0;
@@ -31,13 +35,18 @@ export function roadHands(c,now,dt,dry=true){
   c.burn+=spent;
   c.ashLength=Math.min(.011,c.ashLength+spent*.81);
  }
+ if(c.activity)return;
  if(now<h.due&&!(smoke&&h.ashDue&&now>=h.ashDue))return;
  if(!smoke&&c.bites>=6&&!active)return;
- const calm=c.spd>8&&!c.scr&&!c.shT&&!c.hs&&c.brk<.14&&Math.abs(c.beta)<.085&&
+ // A light correction in a broad bend is safe with the other hand
+ // still on the rim. Do not restart a reach for each tiny steering input.
+ const cupRun=!smoke&&(!h.ready||c.roadGesture<0);
+ const calm=cupRun?c.spd>5&&!c.scr&&!c.shT&&!c.hs&&c.brk<.22&&
+   Math.abs(c.beta)<.13&&Math.abs(c.r||0)<.52&&Math.abs(c.steerA)<.16:c.spd>8&&!c.scr&&!c.shT&&!c.hs&&c.brk<.14&&Math.abs(c.beta)<.085&&
   Math.abs(c.r||0)<.32&&Math.abs(c.steerA)<.09;
  if(calm&&now>=h.check){
   h.check=now+.075;
-  const tr=c.tr,dist=c.spd*(active?.40:1.6);
+  const tr=c.tr,dist=c.spd*(cupRun?(active?.23:1.08):active?.40:1.6);
   h.bend=false;
   if(tr?.k)for(let d=0;d<=dist;d+=4){
    if(Math.abs(tr.at(tr.k,c.s+d))>Math.max(.008,6/(c.spd*c.spd))){
@@ -99,8 +108,8 @@ export function roadHands(c,now,dt,dry=true){
  // Commit only at contact. Aborted reaches are retried without
  // consuming a second roll or adding another wad to the cup.
  if(!smoke){
-  if(t> -1.29&&c.roadGesture<=-1.29)c.spits++;
-  if(t<1.62&&c.roadGesture>=1.62)c.bites++;
+  if(t> -1.29&&c.roadGesture<=-1.29){c.spits++;c.chewTime=0;}
+  if(t<1.62&&c.roadGesture>=1.62){c.bites++;c.chewTime=dt;}
  }
  if(Math.abs(c.roadGesture)<(cup?2.24:smoke?DRAW.end:3.32))return;
  c.roadGesture=0;
@@ -152,6 +161,7 @@ export class Game{
  /** the lever and the hand that works it; while a comic downshift runs, the real hand in the car does the same thing at the same time */
  shiftLever(i,c,dt){
   const L=this.lev[i],gear=c.gear||1;
+  L.gate=0;
   if(this.state==='grid'||this.state==='replay'&&this.pl.t<this.rec.start){
    Object.assign(L,{request:null,move:null,h:0,active:false,gear,car:c,s:c.s,a:gear%2?-1:1,b:Math.floor((gear-1)/2)-1});
    return L;
@@ -164,7 +174,7 @@ export class Game{
   }
   L.s=c.s;
   // A short shift can start and finish between renders. Keep its destination
-  // and attach the panel to this same reach, including rapid successive shifts.
+  // and time the lettering to the actual grip, even across rapid shifts.
   const request=L.request;
   L.request=null;
   const shifting=c.shT>0;
@@ -190,7 +200,9 @@ export class Game{
     m.event=null;
    }
    const prev=m.time,t=m.time+=dt;
-   const push=sm(.105,.181,t);
+   // Pressure builds at the synchronizer before the fork seats.
+   L.gate=sm(.097,.156,t)*(1-sm(.162,.221,t));
+   const push=.67*sm(.105,.146,t)+.33*sm(.155,.183,t);
    L.a=m.a*(1-sm(.012,.078,t))+row(m.to)*(push+.105*sm(.155,.18,t)*(1-sm(.18,.227,t)));
    L.b=mix(m.b,col(m.to),sm(.062,.124,t));
    if(prev<.162&&t>=.162&&(this.state==='race'||this.state==='replay'))
@@ -217,19 +229,23 @@ export class Game{
   const jumped=this.state==='replay'&&previous&&Math.abs(time-previous.time)>.25;
   const resetHands=jumped||time<3.45&&(!previous||previous.c!==c||time<previous.time);
   this.lastHands={c,time};
-  const driveTime=this.state==='race'?this.race.time:this.state==='replay'?this.pl.t-this.rec.start:0;
-  return{car:c,rain:!!this.S?.rain,posture:c.posture,handDt:this.handDt,actor:who,habit,gesture,road,exit:c.roadExit||0,resetHands,driveTime,...state,clock:this.pl?.t||0,cruise:!road&&(cruise||!!c.flick),steer:c.steerA*5.2,a:L.a,b:L.b,reach:L.h,ax:c.ax,ay:c.ay};}
+  const driveTime=this.state==='race'?this.race.time:this.state==='replay'?this.pl.t-this.rec.start:this.state==='grid'?this.stT-3.6:0;
+  const activity=!this.race.net&&(this.state==='race'||this.state==='replay')?c.activity:'';
+  return{car:c,activity,actTime:c.actTime||0,actExit:c.actExit||0,rain:!!this.S?.rain,posture:c.posture,handDt:this.handDt,actor:who,habit,gesture,road,exit:c.roadExit||0,resetHands,driveTime,gate:L.gate,row:L.move?.to%2?-1:L.move?1:0,column:L.move?Math.floor((L.move.to-1)/2)-1:null,...state,clock:this.pl?.t||0,cruise:!activity&&!road&&(cruise||!!c.flick),steer:i===0?steeringAngle(c):c.steerA*5.2,a:L.a,b:L.b,reach:L.h,ax:c.ax,ay:c.ay};}
  lamps(i,c,on){const n=this.v.sh.uNight.value;const tn=this.t.kit&&this.t.kit.tun,tun=tn&&c.s>tn[0]+10&&c.s<tn[1]-9;const h=on??(n>.2||tun||this.S.rain||this.v.belt.murk>.3);const it=this.state==='intro'&&this.ig;const fl=i===1&&it?this.fl:0;if(it&&it.k[i]<it.ca[i]){/* key not turned yet, or the starter drags the lamps down */const q=h?(it.k[i]<0?.8:.45):0;const L=this.lev[i];return{headOn:false,head:0,pos:q,tail:q*.6,brake:0,turnL:0,turnR:0,rev:0,fog:0,glow:0,shiftA:L.a,shiftB:L.b,hand:L.h};}const L=this.lev[i];const hz=c.hz?((this.time*1.45)%1<.52?1:0):0;return{headOn:h||fl||(it&&i===1&&this.si===1),head:Math.max(h?(it?.35+.65*sm(0,.30,it.k[i]-it.ca[i]):this.state==='title'&&this.t.kit&&this.t.kit.title?.34:1):0,fl*1.6),pos:h||fl?1:0,tail:h?1:0,brake:c.brk>.05||this.state==='grid'||this.state==='title'&&0?1:0,turnL:hz,turnR:hz,rev:0,fog:h?1:0,glow:sm(330,760,c.brkT?c.brkT[0]:0),shiftA:L.a,shiftB:L.b,hand:L.h};}
  /** seconds since the start, negative before it: the forest train keeps to this clock */
  sinceGo(){const st=this.state,R=this.race;if(st==='intro'&&this.shots){let r=this.sT;for(let i=this.si;i<this.shots.length;i++)r-=this.shots[i].t;return r-3.6;}if(st==='grid')return(R.net?R.net.count():this.stT-.6)-3;return st==='replay'?this.pl.t-(this.rec.start||0):R.time;}
  /** advance the simulation by real time dt; I = player input */
  step(dt,I){const st=this.state,R=this.race;this.stT+=dt;if(st==='intro'&&this.ig)this.ignition(dt);const N=R.net,live=N&&(st==='grid'||st==='race');/* two phones, one clock: nothing here may stretch time */const pn=this.v.panels,tk=pn&&!live?pn.time(this):1;this.bt=this.bt===undefined?1:this.bt+(tk-this.bt)*Math.min(1,dt*(tk<this.bt?26:8));if(pn&&(st==='race'||st==='finish'||st==='replay'||st==='intro'))pn.step(dt,this);if(live){this.ts=this.bt=1;if(N.watch())this.alone();}const d=live&&R.net&&st==='race'?N.pace(dt,R.time,this.acc):dt*this.ts*this.bt;this.time+=d;
-  if(st==='grid'||st==='race'||st==='finish'||st==='coast'){if(live&&R.net&&st==='grid')R.time=N.T();this.acc=Math.min(this.acc+d,live?.2:.10);while(this.acc>=DT){this.acc-=DT;R.step(DT,I);
+  if(st==='grid'||st==='race'||st==='finish'||st==='coast'){if(live&&R.net&&st==='grid')R.time=N.T();this.acc=Math.min(this.acc+d,live?.2:.10+DT);while(this.acc>=DT){this.acc-=DT;R.step(DT,I);
    if(!N)for(const car of R.cars){
     if(st==='race')roadHands(car,R.time,DT,!this.S.rain);
     else {
      car.roadGesture=car.roadExit=car.flick=0;
-     if(st==='grid'){car.passAge=null;car.handRoutine=null;car.bites=car.spits=car.burn=car.ashLength=0;}
+     if(st==='grid'){
+      car.routine=null;car.activity='';car.actTime=car.actExit=0;
+      car.chewTime=car.sp.id==='rusa'?Math.max(0,this.stT-1.62):0;
+      car.passAge=null;car.handRoutine=null;car.bites=car.spits=car.burn=car.ashLength=0;}
     }
    }
    if(st==='race')passResponse(R.cars,R.ev,DT);
@@ -267,7 +283,7 @@ export class Game{
   // Same simulation seconds for the lever, shoulders, eye and fingers
   // when either the replay controls or a comic inset slows the race.
   const handDt=this.handDt=st==='replay'||st==='race'?d*(this.bt??1):d;
-  const poses=C.map((c,i)=>{const L=this.shiftLever(i,c,handDt);return poseOf(c,this.ex||0,this.lamps(i,c));});
+  const poses=C.map((c,i)=>{const L=this.shiftLever(i,c,handDt);const pose=poseOf(c,this.ex||0,this.lamps(i,c));if(i===0)pose.steerIn=steeringAngle(c);return pose;});
   if(st==='race'||st==='grid'||st==='replay'){
    const clock=st==='replay'?this.pl.t:st==='grid'?this.stT-3.6:this.race.time;
    C.forEach((c,i)=>seatMotion(c,clock,handDt,this.lev[i].h||0,C[1-i]));
@@ -310,13 +326,22 @@ export class Game{
    // Translate the eyes with the torso in car space. A smaller glance
    // in live play preserves the view of the road.
    const lean=pickupLean(jawTime,C[focus].roadExit);
-   const glance=lean*(moving>0?(st==='replay'?.94:.18):1);
+   const eyes=sm(.005,.33,jawTime)*(1-sm(.63,1.06,jawTime))*(1-sm(0,1,C[focus].roadExit||0));
+   const glance=eyes*(moving>0?(st==='replay'?.94:.18):1);
    const body=v.cars[focus].body.matrixWorld.elements;
    for(const [i,key] of ['x','y','z'].entries()){
     const offset=(body[i]*.051-body[i+4]*.044+body[i+8]*.102)*lean;
     cam.p[key]+=offset;
     cam.q[key]+=offset+(body[i+8]*4.75-body[i+4]*8.6)*glance;
    }
+  }
+  if(habit){
+   const p=C[focus].posture,body=v.cars[focus].body.matrixWorld.elements;
+   const mirror=p?.mirror||0;
+   cam.p.y+=(p?.breath||0)*.47;
+   cam.q.y+=.31*mirror;
+   cam.q.x+=body[8]*.67*mirror;
+   cam.q.z+=body[10]*.67*mirror;
   }
   if(habit==='okami'&&C[focus].flick){
    const f=C[focus].flick;
@@ -326,14 +351,35 @@ export class Game{
    const e=v.cars[focus].body.matrixWorld.elements;
    cam.q.x-=e[8]*look;cam.q.z-=e[10]*look;cam.q.y-=look*.49;
   }
-  if(habit==='rusa'&&jawTime>1.63&&jawTime<4.2){
-   const bite=(jawTime-1.63)/.44,cycle=Math.floor(bite);
+  const action=C[focus],at=action.actTime||0,back=1-sm(0,.67,action.actExit||0);
+  if(habit&&action.activity==='drink'){
+   const look=sm(0,.33,at)*(1-sm(.61,1.1,at))*back;
+   const e=v.cars[focus].body.matrixWorld.elements;
+   const turn=st==='replay'?2.05:.43;
+   cam.q.x-=e[8]*look*turn;cam.q.z-=e[10]*look*turn;cam.q.y-=look*turn*.65;
+  }
+  if(habit==='shihu'&&action.activity==='meal'){
+   const pick=sm(.02,.43,at)*(1-sm(.69,1.06,at))*back;
+   cam.q.y-=pick*(st==='replay'?4.6:.91);
+  }
+  if(habit==='rusa'&&moving<0){
+   // A slight downwards glance during the lift keeps the rim above
+   // the pedals on wide phones. Leave the vanishing point clear.
+   cam.q.y-=sm(.19,.82,-moving)*(1-sm(1.46,1.98,-moving))*(1-sm(0,.67,action.roadExit||0))*.60;
+  }
+  const chew=habit==='rusa'?action.chewTime||0:
+    habit==='shihu'&&action.activity==='meal'?Math.max(0,at-1.35):0;
+  if(chew>0){
+   const bite=chew*2.15+.052*Math.sin(chew*7),cycle=Math.floor(bite);
    const pulse=Math.sin((bite-cycle)*Math.PI)**4;
-   const amount=pulse*(moving?.70:1)*(1-(C[focus].roadExit||0));
-   cam.p.y+=.00165*amount;cam.q.y+=.010*amount;
-   cam.roll+=.0009*amount*(cycle%2?1:-1);
-   if(this.bite!==cycle){this.emit('ev',{t:'chew',w:focus,cycle});this.bite=cycle;}
+   cam.p.y+=.00165*pulse;cam.q.y+=.010*pulse;
+   cam.roll+=.0009*pulse*(cycle%2?1:-1);
+   if(this.bite!==cycle&&cycle<16&&cycle%6!==5&&
+      (this.lastBiter!==action||Math.abs(chew-this.lastChew)<.16||chew<.15))
+    this.emit('ev',{t:'chew',w:focus,cycle,meal:habit==='shihu'});
+   this.bite=cycle;
   }else this.bite=-1;
+  this.lastBiter=action;this.lastChew=chew;
   v.look(cam.p,cam.q,cam.fov,cam.roll);{const film=(st==='replay'&&!this.rin)||st==='finish'||st==='coast'||st==='result';const c=C[focus]||a;v.veg.sight(film?cam.p:null,film?{x:c.x,y:c.y+.25,z:c.z}:null);}v.fx.U.uSmokeK.value=drive?.42:1;// while driving, his smoke must not hide the road
   const U=v.post.U;
   const clock=st==='replay'?this.pl.t-(this.rec.start||0):this.race.time;
@@ -438,7 +484,7 @@ export class Game{
    if(v.cars[i]?.id!=='okami')continue;
    const cruising=i?C[1]&&mood(this).free:C[0].cruise;
    roadsideDriver(v,i,C[i],(!!eye&&focus===i)||(hideDrv&&i===0),drive||st==='replay',
-     !this.S.rain&&!this.race.net&&!C[i]?.roadGesture&&(cruising||!!C[i]?.flick),clock,handDt,this.lev[i]?.h||0,!!this.S.rain);
+     !this.S.rain&&!this.race.net&&!C[i]?.roadGesture&&!C[i]?.activity&&(cruising||!!C[i]?.flick),clock,handDt,this.lev[i]?.h||0,!!this.S.rain);
   }
   this.rivalCut?.frame(this);
   if(v.train){const c=C[focus]||a;v.train.step(d,{st,t:this.sinceGo(),s:c.s,v:c.spd||0});}

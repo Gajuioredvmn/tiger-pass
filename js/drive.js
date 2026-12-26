@@ -67,7 +67,10 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  // in a bend the wheel is scaled to the bend: half over is about right for any of them, further over turns in hard
  if(A.mag>0&&V>6&&kN>0){const g=(A.ga||DR.ga)*(1-Math.pow(1-as,DR.gp));const guided=g*kN*H.turn;
   w=mix(w,guided,A.mag*sm(.06,.22,kN/cap)*(guided<w?1-lock:1));}
- w*=(1+DR.sy*C.kd)*(1+.72*trail-.13*overload);
+ // Use the last part of the steering travel for a deliberate turn-in.
+ // The force still comes from the loaded, wet contact patches.
+ const bite=lock*sm(9,19,V)*(1-.8*sm(.10,.45,C.hydro||0));
+ w*=(1+DR.sy*C.kd)*(1+.72*trail-.13*overload+.095*bite*(A.mag||0)*(1-C.kd));
  // Lift on a loaded corner unloads the rear. Blend out on countersteer.
  const lift=sm(.46,.79,C.thP||0)*(1-sm(.08,.30,C.thr))*sm(16,27,V)
     *sm(5,11,Math.abs(C.ay))*sm(.22,.65,as)*(1-sm(.05,.24,C.brk));
@@ -100,9 +103,18 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
   if(Math.abs(C.swingBack)<.001)C.swingBack=0;
  }
  if(I.hold)r=0;
- const sr=su===0?.84:su===2?1.16:1;if(back)C.r*=Math.max(0,1-dt*8);else C.r+=(cl(r,-4.4,4.4)-C.r)*Math.min(1,dt*(Math.abs(r)<Math.abs(C.r)&&r*C.r>=0?DR.yr:DR.yl)*sr*H.nose);
+ const sr=su===0?.84:su===2?1.16:1;if(back)C.r*=Math.max(0,1-dt*8);else C.r+=(cl(r,-4.4,4.4)-C.r)*Math.min(1,dt*(Math.abs(r)<Math.abs(C.r)&&r*C.r>=0?DR.yr:DR.yl)*sr*(H.nose+.33*bite*(A.mag||0)*(1-H.nose)));
  // ---- the mass follows ------------------------------------------------------------------------------------------------
  const sg=sl<0?-1:1,x=b/DR.b1;let aL=mix(aG*Math.min(1,b/(DR.b0*H.lag)),aS*(x<1?x*(1.45-.45*x*x):1)*(1-(1-DR.bi)*(1-sm(.08,DR.bt,C.kT))*C.bi),K)+K*.6*H.pull*Math.max(0,C.fd/m)*Math.sin(b);
+ // Holding over 90% steering for .40 s under power starts a mild slide.
+ // The rear can step out while the front still pulls round the bend.
+ // Previously that transition dumped most of the front cornering force.
+ if(C.powerSlide&&sl*ss>0){
+  // Retain some lateral grip from the loaded outside tyre as the rear
+  // breaks loose. Both budgets include standing water and surface slip.
+  const frontBite=mix(aG,aS,.28)*sm(.012,.082,b)*lock;
+  aL+=K*Math.max(0,frontBite-aL);
+ }
  // too fast for this bend, wheel in and tail out: the slide itself takes the speed off and brings the car round
  const ov=C.ov=A.lim*K*C.bm*sm(DR.h0,DR.h1,V/vb)*sm(.08,.30,b)*(sl*ss>0?1:0)*mix(DR.hb,1,sm(.1,.7,C.brk));aL*=1+DR.hx*ov;
  // the edge of the road: sliding tyres dig in a little harder on the way out, and let it run a little on the way in
@@ -114,8 +126,10 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  C.rw=sg*aL/Math.max(V,3);const load=cl(aL/aG,0,1);
  // ---- letting the tail go: brake, handbrake, a lower gear, a lift with a quick hand, or simply too much of everything ----------------
  C.bc=cl(C.bc+dt*(I.brk>.3&&V>8?4:-.33),0,1);C.kT+=dt;C.bkA=I.brk>.12?0:C.bkA+dt;C.lfA=C.thr<.2&&C.thP>.45?0:C.lfA+dt;C.shA=C.shT>0&&C.shDir<0&&C.shM?0:C.shA+dt;C.pwT=as>.9&&b>DR.b0*.9&&V>13&&C.thr>.4&&inB>.3?C.pwT+dt:0;
- let k=0;if(V>DR.v0&&(as>(inB>.25?DR.tB:DR.tS)||fresh&&inB>.25&&!C.kk))k=I.hb>.3?1.25:C.bkA<.30?1:C.shA<.30&&as>.2?.85:C.lfA<.35&&(as>.4&&C.sv>1.2&&V>15||H.lift>0&&as>.22&&inB>.4&&V>12)?.62+.4*H.lift:C.pwT>.22?.5:0;
- if(k&&!C.kk){C.kk=1;const more=C.kd>.35&&C.ks===ss;C.yk=ss*k*[.85,1,1.18][tn.brake??1]*(awd?.9:1)*(more?.45:1)*DR.kick*H.kick*(.55+.45*sm(.05,.5,as))*(.5+.5*sm(.006,.035,kb))*sm(DR.v0-2,12,V);if(!more){C.kT=0;C.ks=ss;C.ev.push({t:'kick',hb:I.hb>.3?1:0,k});}}else if(!k)C.kk=0;
+ let k=0;if(V>DR.v0&&(as>(inB>.25?DR.tB:DR.tS)||fresh&&inB>.25&&!C.kk))k=I.hb>.3?1.25:C.bkA<.30?1:C.shA<.30&&as>.2?.85:C.lfA<.35&&(as>.4&&C.sv>1.2&&V>15||H.lift>0&&as>.22&&inB>.4&&V>12)?.62+.4*H.lift:C.pwT>.40?.5:0;
+ if(!C.kd||I.hb>.3||C.bkA<.30||C.shA<.30||sl*ss<0)C.powerSlide=false;
+ if(k&&!C.kk){
+  C.powerSlide=k===.5&&C.kd<.35;C.kk=1;const more=C.kd>.35&&C.ks===ss;C.yk=ss*k*[.85,1,1.18][tn.brake??1]*(awd?.9:1)*(more?.45:1)*DR.kick*H.kick*(.55+.45*sm(.05,.5,as))*(.5+.5*sm(.006,.035,kb))*sm(DR.v0-2,12,V);if(!more){C.kT=0;C.ks=ss;C.ev.push({t:'kick',hb:I.hb>.3?1:0,k});}}else if(!k)C.kk=0;
  // across to the other side while it still slides: the tail swings over without catching
  if(C.kd>.30&&ss!==C.ks&&as>.30&&sl*C.ks<.06&&(inB>.4||as>.6)){C.ks=ss;C.kd=Math.max(C.kd,.9);C.kT=0;C.yk=ss*DR.kick*.5*H.swing;C.ev.push({t:'kick',hb:0,sw:1,k:.7});}
  {const same=as>.05&&ss===C.ks,opp=as>.10&&ss!==C.ks;const q=C.kT<.16?14:same?(k?6:(C.thr>.3?[-.20,-.14,-.08]:[-.34,-.10,-.05])[df]*(C.thr>.3?H.holdT:H.hold)-(b<.10&&C.kT>.5?1.6:0)):opp?(b>.16?-1.3:-7):b>.12?-1:-4.5;C.kd=cl(C.kd+dt*(q-(V<6?3:0)),0,1);}

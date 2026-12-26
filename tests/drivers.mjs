@@ -40,6 +40,8 @@ assert.ok(mood(g).pullingAway)
 assert.equal(mood(g).pressure,0)
 g.src[0].spd=36
 assert.ok(mood(g).pressure>0)
+g.state='race'
+assert.equal(cue(g),undefined)
 g.state='grid'
 g.stT=1.43
 assert.equal(cue(g)[0],'start')

@@ -4,7 +4,7 @@ export function driverCues(prev,cab,car,clock,gesture,emit){
  const t=gesture||0,f=car.flick||0;
  const phase=cab.phase,reach=cab.reach,rest=cab.lean;
  const current={car,reset:car.resetId,clock,t,f,phase,reach,rest,
-  wheel:cab.st,adjust:cab.gripAdjust||0,exit:car.roadExit||0,relief:car.posture?.release||0,slide:0};
+  activity:car.activity,act:car.actTime||0,shock:car.posture?.shock||0,grab:cab.grab||0,wheel:cab.st,adjust:cab.gripAdjust||0,exit:car.roadExit||0,relief:car.posture?.release||0,slide:0};
  if(!prev||prev.car!==car||prev.reset!==car.resetId||clock<=prev.clock||
     clock-prev.clock>.15){
   // Landing in the middle of an overtake must not restart the breath
@@ -20,6 +20,21 @@ export function driverCues(prev,cab,car,clock,gesture,emit){
   cue('exhale',0,.58);
   current.breath=clock;
  }else current.breath=t||f?clock:prev.breath;
+ if(current.shock>.61&&prev.shock<=.61&&clock-(prev.breath??-9)>2.7&&!t){
+  cue('gasp',0,.84);current.breath=clock;
+ }
+ if(current.grab>.31&&prev.grab<=.31)cue('catch',-.18*(cab.guide||0),.81);
+ if(car.activity&&prev.activity===car.activity&&!car.actExit){
+  const hit=x=>prev.act<x&&current.act>=x;
+  if(car.activity==='drink'){
+   if(hit(.46))cue('lift',-.56,.76);
+   if(hit(1.22))cue('sip',-.08);
+   if(hit(2.17))cue('set',-.55,.74);
+  }
+  if(car.activity==='meal'&&hit(.56))cue('lift',.27,.51);
+  if(car.activity==='beat'&&Math.floor(current.act*2.1+.14)!==Math.floor(prev.act*2.1+.14))cue('catch',.28,.38);
+  if(car.activity==='cuff'&&hit(.22))cue('cloth',.27);
+ }
  if(id==='okami'){
   if(road>0){
    if(cross(1.12))cue('inhale',-.09);
@@ -32,6 +47,7 @@ export function driverCues(prev,cab,car,clock,gesture,emit){
  }
  if(id==='rusa'&&prev.t<=0&&t<=0){
   if(prev.t>-.41&&t<=-.41)cue('lift',.45);
+  if(prev.t>-.955&&t<=-.955&&!car.roadExit)cue('spit',.19);
   if(prev.t> -1.235&&t<=-1.235)cue('drop',.12);
   if(prev.t> -1.78&&t<=-1.78)cue('set',.45);
   if(prev.exit<.56&&car.roadExit>=.56&&t<-.42&&t> -1.77)cue('set',.45,.78);
@@ -61,7 +77,7 @@ export function driverCues(prev,cab,car,clock,gesture,emit){
 // Short filtered noise bursts and damped plastic resonances. Cached
 // mono buffers use the same SFX bus and pan law as the steering clicks.
 export function driverSample(ctx,kind){
- const seconds={leather:.19,cloth:.31,ash:.087,lift:.155,set:.22,drop:.16,inhale:1.37,exhale:2.32}[kind];
+ const seconds={chew:.241,spit:.34,catch:.113,gasp:.62,sip:.44,leather:.19,cloth:.31,ash:.087,lift:.155,set:.22,drop:.16,inhale:1.37,exhale:2.32}[kind];
  const rate=24000,b=ctx.createBuffer(1,Math.ceil(rate*seconds),rate);
  const data=b.getChannelData(0);
  let seed=37141,high=0,low=0,air=0;
@@ -72,7 +88,21 @@ export function driverSample(ctx,kind){
   const rasp=high-low,soft=low-air;
   const env=Math.sin(Math.PI*u);
   let sample;
-  if(kind==='leather'){
+  if(kind==='chew'){
+   // Dry fibre snap, a softer second compression and a wet release.
+   const crunch=Math.exp(-28*t)+.63*Math.exp(-68*Math.abs(t-.047))+.39*Math.exp(-69*Math.abs(t-.086));
+   sample=(1.12*rasp+1.48*soft)*crunch+.42*soft*env+
+    .14*Math.sin(t*(2240-4100*t))*Math.exp(-Math.abs(t-.147)*47);
+  }else if(kind==='spit'||kind==='sip'){
+   const pour=kind==='spit';
+   const pulse=Math.sin(t*(1030+(pour?-755:1270)*t)+.8*Math.sin(138*t));
+   sample=(.71*soft+.28*rasp+.1*pulse)*env*(1+.4*Math.sin(t*112))+
+     (pour?.64*rasp*Math.exp(-t*35):0);
+  }else if(kind==='gasp'){
+   sample=(.91*soft+.39*rasp)*Math.sin(u*2*Math.PI)*Math.sqrt(env);
+  }else if(kind==='catch'){
+   sample=(.91*soft+.31*rasp+.45*Math.sin(t*(966-2240*t)))*Math.exp(-t*39);
+  }else if(kind==='leather'){
    const grain=.61+.23*Math.sin(142*t+520*t*t)+.13*Math.sin(t*471);
    sample=env*grain*(soft*1.37+.19*rasp)+.26*air*env;
   }else if(kind==='cloth'){

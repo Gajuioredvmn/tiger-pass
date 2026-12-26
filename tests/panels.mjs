@@ -30,8 +30,7 @@ assert(!panels.seq.some(p=>p.fn==='pedals'))
 assert.equal(panels.seq.find(p=>p.fn==='selector').o.a1,-1)
 console.log('Replay passes in both directions and downshift panels OK')
 
-// The cockpit cut starts on actual grip, even after a delayed return from
-// crossed arms. The ink hand must use the physical selector's coordinates.
+// Shift lettering follows physical contact. No drawings or artificial hold.
 const {Game}=await import('../js/game.js')
 for(const room of [[.245,.742],[.03,.97]]){
  panels.clear()
@@ -47,32 +46,20 @@ for(const room of [[.245,.742],[.03,.97]]){
  Game.prototype.onEvent.call(g,e)
  c.gear=3
  for(let i=0;i<10;i++)update()
- assert.deepEqual(panels.seq.map(p=>p.fn),['pedals'])
- assert.deepEqual(panels.fx.map(f=>f.impact),[-1])
- const feet=panels.seq[0]
+ assert.equal(panels.seq.length,0)
+ assert.equal(panels.fx.length,0)
  cabin.reach=1
  update()
- assert.equal(panels.seq.length,1)
- const [hand]=panels.seq
- assert.equal(hand.fn,'selector')
- assert(Math.min(...hand.poly.filter((v,i)=>i%2===0))>.5)
- assert(Math.max(...feet.poly.filter((v,i)=>i%2===0))<.5)
- panels.tiles(g)
- const {p,q}=panels.M.cam
- assert(p[0]<q[0]&&p[1]>q[1]&&p[2]>q[2], 'Driver looks right, down and forward')
- assert.equal(panels.M.D.a,lever.a)
- assert.equal(panels.fx.length,0)
+ assert.deepEqual(panels.fx.map(f=>f.key),['gear'])
+ assert.equal(panels.seq.length,0)
+ assert.equal(panels.q.length,0)
  for(let i=0;i<6;i++)update()
- panels.tiles(g)
- assert.deepEqual(panels.fx.map(f=>f.impact),[1])
- cabin.reach=.4
- panels.tiles(g)
- assert(hand.hidden)
+ assert.ok(lever.gate>0)
  panels.clear()
  c.brk=.9
  panels.step(.016,g)
- assert.equal(panels.seq[0].fn,'brake')
- assert(panels.cx(panels.seq[0].poly)[0]<.5)
+ assert.equal(panels.seq.length,0)
+ assert.equal(panels.fx[0].key,'brake')
  assert.equal(panels.fx[0].impact,-1)
  c.brk=0
 }
@@ -90,8 +77,8 @@ console.log('Cockpit grip, pedal placement and impact lettering OK')
  for(const t of ['pass','passed','crack']){
   panels.clear()
   panels.ev({t,w:t==='crack'?1:0},g)
-  const p=panels.seq.find(q=>q.kind==='eyes')
-  assert(p&&Math.max(...p.poly.filter((_,i)=>i%2))<.19,t+' covers the mirror')
+  assert.equal(panels.seq.length,0)
+  if(t!=='crack')assert.equal(panels.fx[0].travel,'rush')
  }
  panels.clear()
 }
@@ -180,9 +167,28 @@ for(const state of ['race','replay'])for(const fps of [30,60,120]){
   if(foot)seen.add('foot')
   if(hand)seen.add('hand')
  }
- assert.deepEqual([...seen],['foot','hand'])
+ assert.deepEqual([...seen],state==='race'?[]:['foot','hand'])
 }
-console.log('Sequential braking and shifting at 30/60/120 fps OK')
+console.log('Live captions and replay cuts at 30/60/120 fps OK')
+for(const on of [-1,0,1,2]){
+ panels.clear()
+ panels.on=on
+ Object.assign(g,{state:'race',cam:{mode:'cockpit'}})
+ const c=g.src[0]
+ Object.assign(c,{driftT:.5,beta:.33,brk:.8,hs:{go:1}})
+ for(const t of ['hold','shift','pass','passed','crack','gutin']){
+  const e={t,dir:-1,from:3,to:2}
+  panels.ev(e,g)
+  panels.step(.05,g)
+  assert.equal(panels.seq.length+panels.q.length,0)
+  assert.equal(e.mute,undefined)
+  assert.equal(panels.time(g),1)
+  assert.equal(c.hs.go,1)
+ }
+ assert.equal(!!panels.fx.length,on>0)
+ c.hs=null
+}
+panels.on=2
 
 for(const [w,h] of [[856,396],[740,360],[1920,1080],[2560,1080]]){
  for(const angle of [-.45,-.214,0,.155,.42])for(const scale of [.9,1,1.45,1.75]){

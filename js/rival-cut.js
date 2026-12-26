@@ -27,6 +27,7 @@ const sat=x=>Math.max(0,Math.min(1,x))
 // Replay cues depend only on recorded time and position, so seeking and
 // switching camera angles cannot randomly restart a gesture.
 export function cue(g){
+ if(g.state==='race')return
  const replay=g.state==='replay',pn=g.v.panels
  // Keep the driver's gesture clear of inset art, including mirror matches.
  if(g.rv==='okami'||g.rv==='rusa')return

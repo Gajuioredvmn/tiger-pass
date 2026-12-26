@@ -1,3 +1,4 @@
+import {point,place,localSound,project,direction} from './space.js';
 import {driverSample} from './foley.js';
 // Sound direction: loads the engine bank, drives the synth, places both cars around the camera, tunnel and valley acoustics, music
 import {fetchBuf,parsePack} from './pack.js';import {CARS} from './cars.js';
@@ -13,7 +14,10 @@ export class Sound{
  /** must be called from a tap or key press */
  async start(){if(this.ctx){this.ctx.state!=='running'&&this.ctx.resume();return;}const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}
   const c=this.ctx=new AC({latencyHint:'interactive'});c.resume();const G=(v,d)=>{const g=c.createGain();g.gain.value=v;d&&g.connect(d);return g;};this.G=G;const cp=c.createDynamicsCompressor();cp.threshold.value=-13;cp.ratio.value=3.2;cp.attack.value=.004;cp.release.value=.16;cp.knee.value=10;this.master=G(this.vol.master,cp);const lim=c.createDynamicsCompressor();lim.threshold.value=-2;lim.ratio.value=20;lim.attack.value=.001;lim.release.value=.06;cp.connect(lim);/* both compressors add gain of their own: take it back, and round off what still sticks out instead of clipping it */const post=G(.62),sh=c.createWaveShaper(),K=1024,cv0=new Float32Array(K*2+1);for(let i=-K;i<=K;i++){const x=i/K*2,a=Math.abs(x);cv0[i+K]=Math.sign(x)*(a<.6?a:.6+.38*Math.tanh((a-.6)/.38));}sh.curve=cv0;sh.oversample='2x';const pre=G(.5);lim.connect(post);post.connect(pre);pre.connect(sh);sh.connect(c.destination);this.out=sh;
-  this.car=G(this.vol.car,this.master);this.sfx=G(this.vol.sfx,this.master);this.mf=c.createBiquadFilter();this.mf.type='lowpass';this.mf.frequency.value=20000;this.mf.Q.value=.8;this.mf.connect(this.master);this.mus=G(this.vol.music,this.mf);this.amb=G(.0,this.master);
+  this.car=G(this.vol.car,this.master);this.sfx=G(this.vol.sfx,this.master);
+  // Start the headphone impulse-response loader before the first short cue.
+  this.front=point(c,this.sfx,[0,0,-1])||this.sfx;
+  this.mf=c.createBiquadFilter();this.mf.type='lowpass';this.mf.frequency.value=20000;this.mf.Q.value=.8;this.mf.connect(this.master);this.mus=G(this.vol.music,this.mf);this.amb=G(.0,this.master);
   const lp=(f,d)=>{const b=c.createBiquadFilter();b.type='lowpass';b.frequency.value=f;b.Q.value=.6;b.connect(d);return b;};this.f0=lp(18000,this.car);this.f1=lp(18000,this.car);this.f2=lp(18000,this.car);
   const cv=c.createConvolver();cv.normalize=false;cv.buffer=this.ir(1.5,.62,1);this.tun=G(0,cv);cv.connect(this.car);const cv2=c.createConvolver();cv2.normalize=false;cv2.buffer=this.ir(1.5,.33,0);this.val=G(0,cv2);cv2.connect(this.car);for(const f of[this.f0,this.f1,this.f2]){f.connect(this.tun);f.connect(this.val);}this.sfx.connect(this.tun);
   // Independent early reflections, before the long valley reverb.
@@ -33,7 +37,7 @@ export class Sound{
    const n=this.n=new AudioWorkletNode(c,'touge-synth',{numberOfInputs:0,numberOfOutputs:3,outputChannelCount:[2,2,2]});n.connect(this.f0,0);n.connect(this.f1,1);n.connect(this.f2,2);this.ready();}catch(e){console.warn('audio worklet',e);try{await this.plain();}catch(e2){console.warn('audio',e2);}}}
  ready(){this.ok=true;if(this.want)this.want.forEach((w,i)=>w&&this.bank(i,w));}
  // the mountain without cars: birds by day, crickets by night, a little of both at dusk
- async air(){if(this.am)return;this.am={};const c=this.ctx;try{const L=await(await fetch('data/amb.json')).json();for(const k in L){this.aL=L;if(k!=='night'&&k!=='day')continue;const raw=await fetchBuf(`data/amb_${k}.mp3`);const b=await new Promise((r,j)=>{const p=c.decodeAudioData(raw,r,j);p&&p.then&&p.then(r,j);});const s=c.createBufferSource();s.buffer=b;s.loop=true;s.loopStart=.3;s.loopEnd=.3+L[k];const g=this.G(0,this.master);s.connect(g);s.start(0,.3);this.am[k]=g;}}catch(e){console.warn('air',e);}}
+ async air(){if(this.am)return;this.am={};const c=this.ctx;try{const L=await(await fetch('data/amb.json')).json();for(const k in L){this.aL=L;if(k!=='night'&&k!=='day')continue;const raw=await fetchBuf(`data/amb_${k}.mp3`);const b=await new Promise((r,j)=>{const p=c.decodeAudioData(raw,r,j);p&&p.then&&p.then(r,j);});const s=c.createBufferSource();s.buffer=b;s.loop=true;s.loopStart=.3;s.loopEnd=.3+L[k];this.ambient(k,s);}}catch(e){console.warn('air',e);}}
  // where the browser refuses a worklet, the same synth runs in an ordinary script node
  async plain(){const c=this.ctx,g=globalThis;g.sampleRate=c.sampleRate;g.AudioWorkletProcessor=class{constructor(){this.port={postMessage(){}};}};let K=null;g.registerProcessor=(n,k)=>{K=k;};await import('./synth-worklet.js');const syn=new K(),n=c.createScriptProcessor(2048,1,6),B=128;const o=[0,1,2].map(()=>[new Float32Array(B),new Float32Array(B)]);n.onaudioprocess=e=>{const L=e.outputBuffer.length;for(let k=0;k<L;k+=B){for(const q of o){q[0].fill(0);q[1].fill(0);}syn.process([],o);for(let i=0;i<6;i++)e.outputBuffer.getChannelData(i).set(o[i>>1][i&1],k);}};const sp=c.createChannelSplitter(6);n.connect(sp);[this.f0,this.f1,this.f2].forEach((f,i)=>{const m=c.createChannelMerger(2);sp.connect(m,i*2,0);sp.connect(m,i*2+1,1);m.connect(f);});this.pl=n;this.n={port:{postMessage:m=>syn.port.onmessage({data:m})}};this.ready();}
  // synthetic impulse responses: concrete tube / open valley with a far slap
@@ -44,9 +48,13 @@ export class Sound{
  /** turn the key: the starter works against the compression, the engine catches, flares and settles. Returns the moment it catches (s) */
  ignite(i,id){this.on[i]=1;this.send({t:'start',i});const P=this.eng.get(id),g=P&&P.h&&P.h.ign&&P.h.ign[id];return g?g.ca:.73;}
  send(m){this.ok&&this.n.port.postMessage(m);}
- play(k,{v=1,r=1,pan=0,d=0,bus}={}){const c=this.ctx,b=this.buf[k];if(!c||!b)return null;const s=c.createBufferSource();s.buffer=b;s.playbackRate.value=r;const g=this.G(v);if(c.createStereoPanner){const p=c.createStereoPanner();p.pan.value=cl(pan,-1,1);s.connect(g);g.connect(p);p.connect(bus||this.sfx);}else{s.connect(g);g.connect(bus||this.sfx);}s.start(c.currentTime+d);return s;}
+ play(k,{v=1,r=1,pan=0,d=0,bus,at}={}){const c=this.ctx,b=this.buf[k];if(!c||!b)return null;const s=c.createBufferSource();s.buffer=b;s.playbackRate.value=r;const g=this.G(v);
+  const node=at&&point(c,bus||this.sfx,at);
+  if(node){s.connect(g);g.connect(node);s.onended=()=>{g.disconnect();node.disconnect();};}
+  else if(!pan&&!bus&&this.front){s.connect(g);g.connect(this.front);}
+  else if(c.createStereoPanner){const p=c.createStereoPanner();p.pan.value=cl(pan,-1,1);s.connect(g);g.connect(p);p.connect(bus||this.sfx);}else{s.connect(g);g.connect(bus||this.sfx);}s.start(c.currentTime+d);return s;}
  // little synthesized interface sounds
- blip(f=880,d=.09,v=.2,type='triangle',f2){const c=this.ctx;if(!c)return;const o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.value=f;if(f2)o.frequency.exponentialRampToValueAtTime(f2,c.currentTime+d);g.gain.setValueAtTime(v,c.currentTime);g.gain.exponentialRampToValueAtTime(.0008,c.currentTime+d);o.connect(g);g.connect(this.sfx);o.start();o.stop(c.currentTime+d+.02);}
+ blip(f=880,d=.09,v=.2,type='triangle',f2){const c=this.ctx;if(!c)return;const o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.value=f;if(f2)o.frequency.exponentialRampToValueAtTime(f2,c.currentTime+d);g.gain.setValueAtTime(v,c.currentTime);g.gain.exponentialRampToValueAtTime(.0008,c.currentTime+d);o.connect(g);g.connect(this.front||this.sfx);o.start();o.stop(c.currentTime+d+.02);}
  /** buttons sound like the relay of an indicator: short, dry, quiet */
  tick(k=1){this.play('tok',{v:.17,r:k});}
  /** the air wrench: a short burst of blows on a socket, and the breath of the motor behind it */
@@ -56,28 +64,63 @@ export class Sound{
  /** one line of a needle printer */
  printer(){for(let i=0;i<7;i++)this.play('tick',{v:.030+.012*Math.random(),r:2.0+.25*Math.random(),d:i*.0125});}
  /** air pushed aside */
- whoosh(v=.16,d=.55){const c=this.ctx;if(!c)return;const n=Math.floor(d*c.sampleRate),b=c.createBuffer(1,n,c.sampleRate),a=b.getChannelData(0);for(let i=0;i<n;i++)a[i]=Math.random()*2-1;const s=c.createBufferSource(),f=c.createBiquadFilter(),g=this.G(0,this.sfx),t=c.currentTime;s.buffer=b;f.type='bandpass';f.Q.value=.8;f.frequency.setValueAtTime(260,t);f.frequency.exponentialRampToValueAtTime(1500,t+d*.42);f.frequency.exponentialRampToValueAtTime(300,t+d);g.gain.setValueAtTime(.0005,t);g.gain.exponentialRampToValueAtTime(v,t+d*.40);g.gain.exponentialRampToValueAtTime(.0008,t+d);s.connect(f);f.connect(g);s.start();}
- hiss(d=.32,v=.05){const c=this.ctx;if(!c)return;const n=Math.floor(d*c.sampleRate),b=c.createBuffer(1,n,c.sampleRate),a=b.getChannelData(0);let l=0;for(let i=0;i<n;i++){const x=Math.random()*2-1;l+=(x-l)*.35;a[i]=(x-l)*Math.min(1,i/(.02*n))*Math.pow(1-i/n,1.6);}const s=c.createBufferSource();s.buffer=b;const g=this.G(v,this.sfx);s.connect(g);s.start();}
+ whoosh(v=.16,d=.55,side=1){const c=this.ctx;if(!c)return;const n=Math.floor(d*c.sampleRate),b=c.createBuffer(1,n,c.sampleRate),a=b.getChannelData(0);for(let i=0;i<n;i++)a[i]=Math.random()*2-1;const s=c.createBufferSource(),f=c.createBiquadFilter(),p=point(c,this.sfx,[1.5*side,0,-2],false),g=this.G(0,p||this.sfx),t=c.currentTime;
+  if(p?.positionZ)p.positionZ.linearRampToValueAtTime(2,t+d);
+  else if(p?.pan)p.pan.linearRampToValueAtTime(-.6*side,t+d);
+  s.buffer=b;f.type='bandpass';f.Q.value=.8;f.frequency.setValueAtTime(260,t);f.frequency.exponentialRampToValueAtTime(1500,t+d*.42);f.frequency.exponentialRampToValueAtTime(300,t+d);g.gain.setValueAtTime(.0005,t);g.gain.exponentialRampToValueAtTime(v,t+d*.40);g.gain.exponentialRampToValueAtTime(.0008,t+d);s.connect(f);f.connect(g);s.start();}
+ hiss(d=.32,v=.05){const c=this.ctx;if(!c)return;const n=Math.floor(d*c.sampleRate),b=c.createBuffer(1,n,c.sampleRate),a=b.getChannelData(0);let l=0;for(let i=0;i<n;i++){const x=Math.random()*2-1;l+=(x-l)*.35;a[i]=(x-l)*Math.min(1,i/(.02*n))*Math.pow(1-i/n,1.6);}const s=c.createBufferSource();s.buffer=b;const g=this.G(v,this.front||this.sfx);s.connect(g);s.start();}
+ // Two wide, world-fixed directions per recording, away from the
+ // engine image. Preserve the separation in stereo ambience beds.
+ ambient(k,src){
+  const c=this.ctx,g=this.G(0);
+  const pair=src.buffer.numberOfChannels>1;
+  const split=pair?c.createChannelSplitter(2):null;
+  if(pair)g.connect(split);
+  const nodes=[];
+  for(const side of [-1,1]){
+   const speaker=point(c,this.master,[side,.35,-.45],false);
+   const trim=this.G(pair?.84:.58,speaker||this.master);
+   (split||g).connect(trim,pair&&side>0?1:0);
+   nodes.push(speaker);
+  }
+  (this.beds??=[]).push({nodes,k});
+  src.connect(g);src.start(0,.3);this.am[k]=g;
+ }
  /** the air of one road, fetched when its road is first driven */
- async bed(k){if(!this.am||!this.aL||!this.aL[k]||this.am[k]!==undefined)return;this.am[k]=null;const c=this.ctx;try{const raw=await fetchBuf(`data/amb_${k}.mp3`);const b=await new Promise((r,j)=>{const p=c.decodeAudioData(raw,r,j);p&&p.then&&p.then(r,j);});const s=c.createBufferSource();s.buffer=b;s.loop=true;s.loopStart=.3;s.loopEnd=.3+this.aL[k];const g=this.G(0,this.master);s.connect(g);s.start(0,.3);this.am[k]=g;}catch(e){console.warn('air',e);}}
+ async bed(k){if(!this.am||!this.aL||!this.aL[k]||this.am[k]!==undefined)return;this.am[k]=null;const c=this.ctx;try{const raw=await fetchBuf(`data/amb_${k}.mp3`);const b=await new Promise((r,j)=>{const p=c.decodeAudioData(raw,r,j);p&&p.then&&p.then(r,j);});const s=c.createBufferSource();s.buffer=b;s.loop=true;s.loopStart=.3;s.loopEnd=.3+this.aL[k];this.ambient(k,s);}catch(e){console.warn('air',e);}}
  /** every frame: cs = car-like states, cam = {p,q}, view = chase|hood|cockpit|cine */
- frame(cs,cam,view,dt,o={}){if(!this.ok)return;const c=this.ctx,now=c.currentTime;const fx=cam.q.x-cam.p.x,fz=cam.q.z-cam.p.z,fl=Math.hypot(fx,fz)||1;const rx=-fz/fl,rz=fx/fl;const cvx=o.cvx||0,cvz=o.cvz||0;const inside=view==='cockpit',hood=view==='hood';const P=[];
-  for(let i=0;i<2;i++){const a=cs[i];if(!a||!this.on[i]){P.push({vol:0});continue;}const dx=a.x-cam.p.x,dy=a.y-cam.p.y,dz=a.z-cam.p.z;const D=Math.max(.8,Math.hypot(dx,dy,dz));const own=i===0&&(inside||hood||view==='chase'||view==='far');const pan=own?0:cl((dx*rx+dz*rz)/D*Math.min(1,D/3),-.85,.85);const vr=((a.vx-cvx)*dx+(a.vz-cvz)*dz)/D;// Cap camera-cut spikes and smooth the pitch through a close pass.
+ frame(cs,cam,view,dt,o={}){if(!this.ok)return;const c=this.ctx,now=c.currentTime;const cvx=o.cvx||0,cvz=o.cvz||0;const inside=view==='cockpit',hood=view==='hood',focus=o.focus||0;const P=[];
+  this.seat=inside?focus:-1;
+  if(this.beds)for(const {nodes,k} of this.beds){
+   const {x,y,z}=cam.p;
+   const height=k==='day'?6:k==='night'?-1:0;
+   const aim=k==='sea'?1:k==='wind'?-1:.56;
+   for(let i=0;i<2;i++)place(nodes[i],project(cam,x+aim*10,y+height,z+(i?12:-12)),now,.08);
+  }
+  for(let i=0;i<2;i++){const a=cs[i];if(!a||!this.on[i]){P.push({vol:0});continue;}const dx=a.x-cam.p.x,dy=a.y-cam.p.y,dz=a.z-cam.p.z;const D=Math.max(.8,Math.hypot(dx,dy,dz));const own=i===focus&&(inside||hood||view==='chase'||view==='far');const source=(x,z,y)=>localSound(cam,a,x,z,y,inside&&own);
+   const intake=source(1.25,.22,-.27),pipe=source(-1.98,-.31,-.49);
+   const pan=direction(intake),tail=direction(pipe);
+   const rear=Math.max(0,intake[2]/Math.max(.1,Math.hypot(...intake)));const vr=((a.vx-cvx)*dx+(a.vz-cvz)*dz)/D;// Cap camera-cut spikes and smooth the pitch through a close pass.
    const pitch=own?1:343/(343+cl(vr,-102,120));
    this.dopplers??=[1,1];
    const dop=this.dopplers[i]=own?1:this.dopplers[i]+(pitch-this.dopplers[i])*.54;
    // behind the car you hear the exhaust, ahead of it the intake
-   const cs_=Math.cos(a.psi),sn=Math.sin(a.psi);const fr=cl(-(dx*cs_+dz*sn)/D*.5+.5,0,1);const mx=own?(inside?.72:hood?.62:.16):.05+.6*fr;let vol=own?(inside?.72:hood?.78:.92):cl(1.25/(1+D/6.5),0,.95);if(!own&&i===1&&view!=='cine')vol*=.92;if(o.near)vol=Math.max(vol,o.near[i]);const air=own||o.near&&o.near[i]?1:cl(1.05-D/170,.10,1);
+   const cs_=Math.cos(a.psi),sn=Math.sin(a.psi);const fr=cl(-(dx*cs_+dz*sn)/D*.5+.5,0,1);const mx=own?(inside?.72:hood?.62:.16):.05+.6*fr;let vol=own?(inside?.72:hood?.78:.92):cl(1.25/(1+D/6.5),0,.95);if(!own&&i!==focus&&view!=='cine')vol*=.92;if(o.near)vol=Math.max(vol,o.near[i]);const air=own||o.near&&o.near[i]?1:cl(1.05-D/170,.10,1);
+   const gear=direction(source(.31,.34,-.42));
+   const windPan=direction(source(2,cl((a.beta||0)*2,-1,1),.15));
    const w=a.w;const sf=Math.max(w[0].skid,w[1].skid),sr=Math.max(w[2].skid,w[3].skid);const onr=1-Math.max(w[0].sf.rough,w[2].sf.rough)*.85;let sv=0;for(let k=0;k<4;k++){const q=w[k];sv=Math.max(sv,Math.abs((q.om||0)*.3-(q.vl||0))*.5+Math.abs(Math.sin(a.beta||0))*a.spd);}
    // Normal loads shift the contact sound, independently from engine pan.
    const left=w[0].Fz+w[2].Fz,right=w[1].Fz+w[3].Fz;
-   const tyrePan=own?cl((right-left)/Math.max(1,left+right),-.65,.65):0;
+   const bias=cl((right-left)/Math.max(1,left+right),-.65,.65)||0;
+   const tyre=source((sf-sr)*.82,.15+bias*1.35,-.66);
+   const tyrePan=direction(tyre);
    const slip=Math.abs(a.beta||0);
    const warning=.115*sm(5,13,Math.abs(a.ay||0))*sm(7,18,a.spd);
    const howl=sm(.07,.56,slip)*sm(6,19,a.spd);
-   const lo=o.dead?0:cl((a.load??(a.thr*1.1))*1.05,0,1)*(a.shT>0?.25:1);P.push({rpm:a.rpm,lo,vol:vol*(o.mute?0:1),pan,mx,boost:a.boost||0,thr:a.thr,spd:a.spd,wr:(a.fwd||a.spd)/a.sp.Rw,tyrePan,skf:Math.max(sf,warning)*onr,skr:Math.max(sr*(.84+.23*howl),howl*.87)*onr*(1+.6*Math.exp(-(a.kT??9)*6)),sv:Math.min(16,sv),dop,air,whine:(inside?1:.35)*(1+(a.sp.tune?.weight||0)*.6),hook:a.hook||0,road:Math.max(w[0].sf.rough,w[2].sf.rough),wind:o.hall!=null?.22:(inside?.50:1)*(1+.32*cl((a.spd-22)/36,0,1)),pipe:a.sp.tune?.pipe||0});}
-  this.n.port.postMessage({t:'p',c:P,by:o.by&&!o.mute?{n:o.by.n.map(v=>v*(inside?.55:1)),p:o.by.p}:null});
-  const a=cs[0];const set=(p,v,k=.06)=>p.setTargetAtTime(v,now,k);set(this.f0.frequency,inside?3600:hood?9000:17000);set(this.f1.frequency,inside?2600:16000);set(this.f2.frequency,inside?2400:14000);
+   const lo=o.dead?0:cl((a.load??(a.thr*1.1))*1.05,0,1)*(a.shT>0?.25:1);P.push({rpm:a.rpm,lo,vol:vol*(o.mute?0:1),pan,tail,gear,windPan,rear,mx,boost:a.boost||0,thr:a.thr,spd:a.spd,wr:(a.fwd||a.spd)/a.sp.Rw,tyrePan,skf:Math.max(sf,warning)*onr,skr:Math.max(sr*(.84+.23*howl),howl*.87)*onr*(1+.6*Math.exp(-(a.kT??9)*6)),sv:Math.min(16,sv),dop,air,whine:(inside?1:.35)*(1+(a.sp.tune?.weight||0)*.6),hook:a.hook||0,road:Math.max(w[0].sf.rough,w[2].sf.rough),wind:o.hall!=null?.22:(inside?.50:1)*(1+.32*cl((a.spd-22)/36,0,1)),pipe:a.sp.tune?.pipe||0});}
+  this.n.port.postMessage({t:'p',c:P,ear:focus,by:o.by&&!o.mute?{n:o.by.n.map(v=>v*(inside?.55:1)),p:o.by.p}:null});
+  const a=cs[focus]||cs[0];const set=(p,v,k=.06)=>p.setTargetAtTime(v,now,k);set(this.f0.frequency,inside?(focus?2600:4300):hood?9000:17000);
+  set(this.f1.frequency,inside?(focus?4300:2600):16000);set(this.f2.frequency,inside?2400:14000);
   const T=cam.p;const cs0=o.camS??a.s;const tk=o.tun,tin=o.hall!=null?o.hall:tk?sm(tk[0]+2,tk[0]+26,cs0)*(1-sm(tk[1]-22,tk[1]+6,cs0)):0;const cut=o.cliff??.35;set(this.tun.gain,tin*(inside?.23:.36),tin>.5?.105:.24);set(this.val.gain,(1-tin)*(.10+.22*cut)*(inside?.25:1),.2);
   if(this.echo&&a.tr?.typeAt)for(const e of this.echo){
    const right=e.side>0,type=a.tr.typeAt(cs0,right);
@@ -90,21 +133,33 @@ export class Sound{
    set(e.gain.gain,(1-tin)*(inside?.46:1)*(building?.145:rock?.12:rail?.062:.038)/(1+.066*range),.095);
   }
   if(this.am){const l=(o.air||0)*(inside?.4:1),q=o.tod,dry=o.wet?.16:1;/* birds and crickets sit out the rain */if(this.am.day)set(this.am.day.gain,l*dry*(q==='day'?1:q==='dusk'?.4:0),.5);if(this.am.night)set(this.am.night.gain,l*dry*(q==='night'?1:q==='dusk'?.55:0)*(o.place==='wind'?.25:1),.5);const wood=o.place==='wood',bd=wood?'wind':o.place,hu=(1-.65*(o.hush||0))*dry;if(wood){/* birds in the forest; the cloud swallows them */if(this.am.day)set(this.am.day.gain,l*1.2*hu*(q==='day'||q==='fog'?1:q==='dusk'?1.15:0),.5);}if(bd)this.bed(bd);for(const k of['sea','wind']){const g=this.am[k];if(g)set(g.gain,bd!==k?0:wood?(l*.55+(o.mute?0:.010)*(inside?.3:1)):k==='sea'?(l*1.15+(o.mute?0:.045)*(inside?.35:1))*cl(1.28-cam.p.y/185,.42,1.2)*(1-.75*tin):l*1.25+(o.mute?0:.018)*(inside?.3:1),.5);}}
-  if(o.train||this.rl)this.rail(o.train,cam,rx,rz,inside,!!o.mute||!o.train,o.horn,set);
+  if(o.train||this.rl)this.rail(o.train,cam,inside,!!o.mute||!o.train,o.horn,set);
   // barrier grinding
-  const s=a.scr||0;this.scr-=dt;if(s>.15&&this.scr<=0){this.scr=.12+Math.random()*.1;this.play(['scrape1','scrape3','scrape6'][(Math.random()*3)|0],{v:.35*s,r:.8+.5*Math.random()+a.spd*.006});}}
+  const scraping=a;
+  const s=scraping.scr||0;this.scr-=dt;if(s>.15&&this.scr<=0){this.scr=.12+Math.random()*.1;this.play(['scrape1','scrape3','scrape6'][(Math.random()*3)|0],{v:.35*s,r:.8+.5*Math.random()+scraping.spd*.006,at:localSound(cam,scraping,.1,scraping.scrP?.right?.94:-.94,-.49,inside)});}}
  /** the forest train: wheels over the joints of old rails, its diesel, its horn. Nothing is loaded, it is worked out the first time one comes near */
- rail(tr,cam,rx,rz,inside,mute,horn,set){const c=this.ctx,E=tr&&tr.ear,M=tr&&tr.mill,R=22050;
+ rail(tr,cam,inside,mute,horn,set){const c=this.ctx,E=tr&&tr.ear,M=tr&&tr.mill,R=22050;
   if(!this.rl){if(!E&&!M)return;const N=Math.round(R*3.5175),a=new Float32Array(N),hit=(t,v)=>{const i0=Math.round(t*R);for(let i=0;i<R*.22;i++){const u=i/R,n=Math.random()*2-1,x=Math.sin(u*6.283*74)*Math.exp(-u/.050)+.7*Math.sin(u*6.283*151+.6)*Math.exp(-u/.030)+.44*Math.sin(u*6.283*690)*Math.exp(-u/.020)+.36*Math.sin(u*6.283*1130)*Math.exp(-u/.016)+.20*Math.sin(u*6.283*2370)*Math.exp(-u/.010)+.8*n*Math.exp(-u/.005);/* the last three are what a phone can play */a[(i0+i)%N]+=x*v*(u<.0015?u/.0015:1);}};
    // three coaches long at eight metres a second: two axles to a bogie, two bogies to a coach
    for(let k=0;k<3;k++)for(const[m,v]of[[0,1],[1.15,.82],[5.6,.92],[6.75,.76]])hit((k*9.38+m)/8+.004*Math.random(),v*(.8+.3*Math.random()));let l=0,l2=0;const f=new Float32Array(N+4000);for(let i=0;i<f.length;i++){const x=Math.random()*2-1;l+=(x-l)*.24;l2+=(l-l2)*.030;f[i]=(l-l2)*(1+.35*Math.sin(i/R*6.283*1.7));}for(let i=0;i<N;i++){const w=i<4000?i/4000:1;a[i]=a[i]*.42+(f[i]*w+(i<4000?f[N+i]*(1-w):0))*.62;}
    // a six-cylinder idling: 44 beats a second, no two alike
    const P=Math.round(R/44),n=P*44,d=new Float32Array(n);for(let k=0;k<44;k++){const v=.75+.35*Math.random()+(k%6===2?.25:0);for(let i=0;i<P*4;i++){const u=i/R;d[(k*P+i)%n]+=v*(Math.sin(u*6.283*62)*Math.exp(-u/.018)+.7*Math.sin(u*6.283*133)*Math.exp(-u/.010)+.45*Math.sin(u*6.283*305)*Math.exp(-u/.007)+.34*(Math.random()*2-1)*Math.exp(-u/.006));}}
-   const mk=(x,k)=>{const b=c.createBuffer(1,x.length,R);b.copyToChannel(x,0);const s=c.createBufferSource();s.buffer=b;s.loop=true;const lp=c.createBiquadFilter(),g=this.G(0),p=c.createStereoPanner?c.createStereoPanner():null;lp.type='lowpass';lp.frequency.value=4000;s.connect(lp);lp.connect(g);if(p){g.connect(p);p.connect(this.sfx);}else g.connect(this.sfx);s.start(0,Math.random()*k);return{s,lp,g,p};};this.rl={w:mk(a,3),d:mk(d,.9)};}
-  const at=(q,x,vol,near,cut)=>{const dx=x?x.x-cam.p.x:0,dz=x?x.z-cam.p.z:0,D=x?x.d:999;set(q.g.gain,!x||mute||D>240?0:vol*(inside?.45:1)/(1+Math.pow(D/near,1.7)),.12);if(!x)return;set(q.lp.frequency,(inside?.35:1)*cl(cut*28/(D+12),260,cut),.15);if(q.p)set(q.p.pan,cl((dx*rx+dz*rz)/Math.max(D,4),-.85,.85),.08);};
+   const mk=(x,k)=>{const b=c.createBuffer(1,x.length,R);b.copyToChannel(x,0);const s=c.createBufferSource();s.buffer=b;s.loop=true;const lp=c.createBiquadFilter(),p=point(c,this.sfx,[0,0,-1]),g=this.G(0,p||this.sfx);lp.type='lowpass';lp.frequency.value=4000;s.connect(lp);lp.connect(g);s.start(0,Math.random()*k);return{s,lp,g,p};};this.rl={w:mk(a,3),d:mk(d,.9)};}
+  const at=(q,x,vol,near,cut)=>{const D=x?x.d:999;set(q.g.gain,!x||mute||D>240?0:vol*(inside?.45:1)/(1+Math.pow(D/near,1.7)),.12);if(!x)return;set(q.lp.frequency,(inside?.35:1)*cl(cut*28/(D+12),260,cut),.15);place(q.p,project(cam,x.x,x.y??cam.p.y,x.z),c.currentTime,.05);};
   at(this.rl.w,E,2.5,13,5200);if(E)set(this.rl.w.s.playbackRate,cl(E.v/8,.25,1.45),.3);at(this.rl.d,M,1.15,11,2400);if(M)set(this.rl.d.s.playbackRate,1+.42*cl(M.v/6,0,1),.6);
+  if(this.horn){
+   const {node,until,origin}=this.horn;
+   if(c.currentTime>=until||mute){node.disconnect();this.horn=null;}
+   else{
+    const x=M||origin;
+    place(node,project(cam,x.x,x.y??origin.y,x.z),c.currentTime,.04);
+   }
+  }
   if(horn&&!mute){// two trumpets a third apart, and the valley answers
-   const t=c.currentTime+.02,D=Math.hypot(horn.x-cam.p.x,horn.y-cam.p.y,horn.z-cam.p.z),v=1.0*(inside?.55:1)/(1+D/55),lp=c.createBiquadFilter(),g=this.G(0),p=c.createStereoPanner?c.createStereoPanner():null;lp.type='lowpass';lp.frequency.value=cl(2600*60/(D+40),500,2300);lp.Q.value=.7;lp.connect(g);const out=p||g;if(p){p.pan.value=cl(((horn.x-cam.p.x)*rx+(horn.z-cam.p.z)*rz)/Math.max(D,8),-.8,.8);g.connect(p);}out.connect(this.sfx);out.connect(this.val);
+   const t=c.currentTime+.02,D=Math.hypot(horn.x-cam.p.x,horn.y-cam.p.y,horn.z-cam.p.z),v=1.0*(inside?.55:1)/(1+D/55),lp=c.createBiquadFilter(),g=this.G(0),p=point(c,this.sfx,project(cam,horn.x,horn.y,horn.z));lp.type='lowpass';lp.frequency.value=cl(2600*60/(D+40),500,2300);lp.Q.value=.7;lp.connect(g);
+   if(p){g.connect(p);this.horn={node:p,origin:horn,until:t+1.95};}
+   else g.connect(this.sfx);
+   (p||g).connect(this.val);
    for(const[f,q]of[[311,1],[392,.8],[313.5,.5],[389,.4]]){const o=c.createOscillator(),k=this.G(q*.5,lp);o.type='sawtooth';o.frequency.setValueAtTime(f*.93,t);o.frequency.exponentialRampToValueAtTime(f,t+.09);o.connect(k);o.start(t);o.stop(t+1.95);}
    for(const[a0,a1]of[[0,1.05],[1.28,1.72]]){g.gain.setValueAtTime(.0001,t+a0);g.gain.linearRampToValueAtTime(v,t+a0+.06);g.gain.setValueAtTime(v,t+a1);g.gain.linearRampToValueAtTime(.0001,t+a1+.12);}}}
  // Optional rain stems, decoded only on the first wet run.
@@ -119,8 +174,7 @@ export class Sound{
   const peaks=[.537,2.932,5.055,4.168,5.251,2.350,6.070];
   const i=this.hitIndex??0;
   this.hitIndex=(i+1)%peaks.length;
-  const pan=c.createStereoPanner?.();
-  if(pan){pan.pan.value=hit.pan*.62;pan.connect(this.car);}
+  const pan=point(c,this.car,[(hit.pan||0)*.62,-.02,-.72]);
   const burst=(buf,offset,rate,level,tail)=>{
    if(!buf)return;
    const src=c.createBufferSource(),amp=this.G(0,pan||this.car);
@@ -144,7 +198,8 @@ export class Sound{
   const c=this.ctx,now=c.currentTime;
   if(!this.rainMix){
    this.rainMix=['glass','roof','spray','blade','body','motor','thunder'].map((name,i)=>{
-    const layer={gain:this.G(0,this.car)};
+    const p=point(c,this.car,[0,0,-1],i===3||i===5);
+    const layer={p,gain:this.G(0,p||this.car)};
     fetch('data/rain'+i+'.mp3').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer();})
      .then(raw=>c.decodeAudioData(raw)).then(buf=>{layer.buf=buf;})
      .catch(e=>console.warn('Rain '+name,e));
@@ -152,20 +207,22 @@ export class Sound{
    });
   }
   const speed=cl(weather.z/38,0,1);
-  const car=game.v.cars[game.state==='replay'?game.rf||0:0];
+  const id=game.state==='replay'?game.rf||0:0;
+  const car=game.v.cars[id],listener=game.src?.[id];
+  const position=(x,y,z)=>listener&&game.cam?.q?
+    localSound(game.cam,listener,-z,x,y,inside):[x,y,z];
   const pool=car?.water||0;
   const rolling=pavement*Math.sqrt(speed)*(car?.contact??1);
   // A fast attack and slower release distinguish puddles from continuous hiss.
   if(inside&&active&&game.splash?.hit)this.glassStrike(game.splash.hit);
-  if(rolling&&c.createStereoPanner&&this.rainMix[2].buf){
+  if(rolling&&this.rainMix[2].buf){
    for(const side of [-1,1]){
     const water=side<0?car.leftWater:car.rightWater;
     const key=side<0?'leftSplash':'rightSplash';
     if(!(water>.54)||now<(this[key]||0))continue;
     this[key]=now+.36;
-    const src=c.createBufferSource(),pan=c.createStereoPanner();
-    const gain=this.G(0,pan);
-    pan.pan.value=side*.78;pan.connect(this.car);
+    const src=c.createBufferSource(),pan=point(c,this.car,position(side*.84,-.63,.34));
+    const gain=this.G(0,pan||this.car);
     src.buffer=this.rainMix[2].buf;src.playbackRate.value=.84+.47*speed;
     src.connect(gain);gain.gain.linearRampToValueAtTime(rolling*water*1.95,now+.016);
     gain.gain.exponentialRampToValueAtTime(.0001,now+.42);
@@ -190,7 +247,7 @@ export class Sound{
    if(wet<.24&&motor&&motor.w<.42){
     const osc=c.createOscillator?.();
     if(osc){
-     const g=this.G(.0001,this.car);osc.connect(g);
+     const g=this.G(.0001,this.rainMix[3].p||this.car);osc.connect(g);
      osc.frequency.setValueAtTime(top?540:395,now);
      osc.frequency.exponentialRampToValueAtTime(242,now+.075);
      g.gain.linearRampToValueAtTime(.021,now+.008);
@@ -198,7 +255,7 @@ export class Sound{
      osc.start();osc.stop(now+.09);
     }
    }
-   this.play('detent',{v:top?.29:.37,r:top?1.53:1.27,pan:top?-.21:.12,bus:this.car});
+   this.play('detent',{v:top?.29:.37,r:top?1.53:1.27,at:position(top?-.51:.77,-.15,-.64),pan:top?-.21:.12,bus:this.car});
   }
   this.lastStroke=moving?stroke:null;
   const levels=[wet*(inside?.88+.22*wall+.16*speed:.16),wet*(inside?.43:.24),
@@ -206,6 +263,14 @@ export class Sound{
     wet*(inside?.60:.08),moving?.77+.39*(1-travel):0];
   this.rainMix.forEach((layer,i)=>{
    const sweep=i===3||i===5;
+   if(layer.p){
+    const strokeX=.13-.64*Math.cos(2*Math.PI*cycle);
+    const pos=[[.14,.04,-.77],[.05,.76,.22],[.09,-.84,.62],[strokeX,-.15,-.64],
+      [-.44,-.12,.2],[.22,-.39,-.81],[Math.sin((U.thunder||0)*9)*8,4,-5]][i];
+    const p=game.cam?.p;
+    const thunder=i===6&&p&&game.cam.q?project(game.cam,p.x+pos[0],p.y+4,p.z-5):pos;
+    place(layer.p,i===6?thunder:position(...pos),now,.04);
+   }
    if(i===6){
     const id=U.thunder??-1;
     if(!active||id<0)layer.strike=null;
@@ -250,13 +315,14 @@ export class Sound{
   const inside=replay?game.rin:game.cam.mode==='cockpit';
   const c=game.src[replay?game.rf||0:0];
   const source=replay?c:input;
+  const at=(x,y,z)=>game.cam?.q?localSound(game.cam,c,-z,x,y,inside):[x,y,z];
   const levels=[source.thr,source.brk,+(c.shT>0||!!c.hs)];
   const pedals=this.pedals??=[false,false,false];
   levels.forEach((value,i)=>{
    const down=value>(pedals[i]?.09:.35);
    if(down===pedals[i])return;
    pedals[i]=down;
-   this.play(down?'press':'lift',{r:[1.22,.86,1][i],v:(inside?1:.55)*[.28,.45,.36][i]*(down?1:.58),pan:[.14,0,-.17][i]});
+   this.play(down?'press':'lift',{r:[1.22,.86,1][i],v:(inside?1:.55)*[.28,.45,.36][i]*(down?1:.58),at:at([.128,-.04,-.20][i],-.59,-.51),pan:[.14,0,-.17][i]});
   });
   if(!inside){this.swing=null;return;}
   const q=game.v.cabin.pen,s=this.swing??={rad:0,wait:0,armed:false};
@@ -264,64 +330,66 @@ export class Sound{
   s.wait-=dt;
   if(rad<.09)s.armed=true;
   if(s.armed&&rad>.09&&s.rad<=.09&&speed>.65&&s.wait<=0)
-   this.play('lift',{v:.043,r:1.38,pan:.22});
+   this.play('lift',{v:.043,r:1.38,at:at(.34,.07,-.62)});
   if(s.armed&&rad>.22&&speed>.48&&s.wait<=0){
-   this.play('charm',{v:cl(speed*.085,.055,.29),r:1.1+.12*q.x,pan:.24+.13*q.x});
+   this.play('charm',{v:cl(speed*.085,.055,.29),r:1.1+.12*q.x,at:at(.34+.19*q.x,.07,-.62),pan:.24+.13*q.x});
    s.armed=false;s.wait=.26;
   }
   s.rad=rad;
  }
- event(e,cs,cam,view){if(!this.ok||e.mute)return;const i=e.w||0;const own=i===0&&view!=='cine';const a=cs[i];let k=1,pan=0;const pp=a&&a.sp&&a.sp.tune?a.sp.tune.pipe||0:0;/* the straight pipe spits on every lift */if(a&&!own){const D=Math.hypot(a.x-cam.p.x,a.z-cam.p.z);k=cl(1.2/(1+D/6),0,1);}
+ event(e,cs,cam,view){if(!this.ok||e.mute)return;const i=e.w||0;const own=i===(view==='cockpit'?this.seat??0:0)&&view!=='cine';const a=cs[i];let k=1,pan=0;const pp=a&&a.sp&&a.sp.tune?a.sp.tune.pipe||0:0;/* the straight pipe spits on every lift */if(a&&!own){const D=Math.hypot(a.x-cam.p.x,a.z-cam.p.z);k=cl(1.2/(1+D/6),0,1);}
+  const ear=(x,y,z)=>cam?.q&&a?localSound(cam,a,-z,x,y,own&&view==='cockpit'):[x,y,z];
+  const impact=e.t==='hit'||e.t==='wall';
+  const side=e.right!=null?(e.right?.93:-.93):
+   e.t==='grip'?-.25*e.side:(e.pan??e.side??(e.t==='gutin'?a?.hookSide:0)??0)*.86;
+  const at=impact&&cam?.q&&Number.isFinite(e.x+e.z)?project(cam,e.x,(a?.y||0)-.22,e.z):
+    e.t==='shift'||e.t==='detent'||e.t==='hold'?ear(.32,-.4,-.26):ear(side,-.49,-.22);
+  const emit=(key,opts)=>this.play(key,{at,...opts});
   if(e.t==='driver'){
    const key='driver-'+e.sound;
    this.buf[key]??=driverSample(this.ctx,e.sound);
-   const volume={set:.35,lift:.28,ash:.32,leather:.24,cloth:.18,drop:.27,inhale:.16,exhale:.21};
+   const volume={chew:.51,gasp:.31,sip:.34,spit:.49,catch:.28,set:.35,lift:.28,ash:.32,leather:.24,cloth:.18,drop:.27,inhale:.16,exhale:.21};
    const air=e.sound==='inhale'||e.sound==='exhale';
    if(air)this.breathSource?.stop();
-   const source=this.play(key,{v:e.gain*volume[e.sound],pan:e.pan,r:air?1:.96+.08*Math.random()});
+   const head=air||e.sound==='gasp'||e.sound==='sip';
+   const pos=head?[e.pan*.4,-.07,-.13]:e.sound==='ash'?ear(-.68,-.15,-.27):
+    e.sound==='spit'||e.sound==='drop'?ear(.105,-.1,-.245):
+    e.sound==='lift'||e.sound==='set'?ear(e.pan,e.pan<0?-.31:-.44,e.pan<0?-.57:-.23):ear(e.pan,-.23,-.36);
+   const source=this.play(key,{at:pos,v:e.gain*volume[e.sound],pan:e.pan,r:air?1:.96+.08*Math.random()});
    if(air)this.breathSource=source;
    return;
   }
   if(e.t==='lighter'){
-   this.play('tok',{v:.23,r:2.06,pan:.12});
-   this.play('clink',{v:.095,r:2.2,d:.032,pan:.12});
+   this.play('tok',{v:.23,r:2.06,pan:.12,at:[.08,-.06,-.19]});
+   this.play('clink',{v:.095,r:2.2,d:.032,pan:.12,at:[.08,-.06,-.19]});
    return;
   }
   if(e.t==='chew'){
-   // Short filtered crunch with a quieter closing click.
-   const c=this.ctx,len=Math.ceil(c.sampleRate*.121),buf=c.createBuffer(1,len,c.sampleRate);
-   const data=buf.getChannelData(0);
-   let low=0;
-   for(let j=0;j<len;j++){
-    const t=j/c.sampleRate;
-    low+=.27*(Math.random()*2-1-low);
-    data[j]=low*(Math.exp(-t*46)+.58*Math.exp(-Math.abs(t-.046)*105))*(.6+.4*Math.cos(t*402));
-   }
-   const src=c.createBufferSource();src.buffer=buf;src.playbackRate.value=.95+.06*(e.cycle%3);
-   src.connect(this.G(.21,this.sfx));src.start();
-   this.play('tok',{v:.045,r:1.85,d:.092});
+   this.buf['driver-chew']??=driverSample(this.ctx,'chew');
+   this.play('driver-chew',{at:[e.cycle%2?.026:-.027,-.065,-.083],
+    v:e.meal?.31:.53,r:[.93,1.04,.98,1.09,.91][e.cycle%5]});
    return;
   }
   if(e.t==='gravel'){
    const level=k*cl(e.k,0,1)*sm(6,26,e.v);
-   for(let j=0;j<3;j++)this.play(j?'clink':'stone',{v:level*(j?.066:.15),r:1.28+Math.random()*.84,pan:e.pan,d:j*.029+Math.random()*.012});
+   for(let j=0;j<3;j++)emit(j?'clink':'stone',{v:level*(j?.066:.15),r:1.28+Math.random()*.84,pan:e.pan,d:j*.029+Math.random()*.012});
    return;
   }
   if(e.t==='grip'){
-   this.play('thud',{r:.73,v:k*e.force*.51,pan:own?-.25*e.side:pan,bus:this.car});
+   emit('thud',{r:.73,v:k*e.force*.51,pan:own?-.25*e.side:pan,bus:this.car});
    return;
   }
   if(e.t==='surface'){
    const strength=k*cl(e.v/32,.25,1),side=own?e.pan:0;
-   const tap=(name,level,rate,delay=0)=>this.play(name,{v:level*strength,r:rate,pan:side,d:delay,bus:this.car});
+   const tap=(name,level,rate,delay=0)=>emit(name,{v:level*strength,r:rate,pan:side,d:delay,bus:this.car});
    if(e.part==='joint'){tap('thud',.43,.84);tap('metal',.13,.68,.012);}
    else if(e.part==='grate'){for(let j=0;j<3;j++)tap('clink',.22-j*.035,1.1+j*.17,.017*j);}
    else {tap('bong',.24,1.42);tap('thud',.31,1.3,.009);}
    return;
   }
-  if(e.t==='detent'){this.play('detent',{v:.85*k,r:e.dir>0?.94:1.05,pan:.18});return;}
-  if(e.t==='shift'){this.play('gate',{v:.46*k,r:e.dir>0?1:.92,pan:.16});this.send({t:'clack',i,a:(e.heel?.62:.42)*k,k:e.dir>0?1:.86});if(e.heel){this.play('thud',{v:.24*k,r:1.7});if(e.q===2)this.play('clink',{v:.10*k,r:1.5});}if(e.dir>0&&e.rpm>5000)this.send({t:'pop',i,n:(e.q===2?1:2)+(pp>1?1:0),a:(e.q===2?.55:.42)*k*(1+.25*pp),w:.02});}
-  else if(e.t==='hold'){this.play('thud',{v:.20*k,r:2.1});this.send({t:'clack',i,a:.36*k,k:.95});}
+  if(e.t==='detent'){emit('detent',{v:.85*k,r:e.dir>0?.94:1.05,pan:.18});return;}
+  if(e.t==='shift'){emit('gate',{v:.46*k,r:e.dir>0?1:.92,pan:.16});this.send({t:'clack',i,a:(e.heel?.62:.42)*k,k:e.dir>0?1:.86});if(e.heel){emit('thud',{v:.24*k,r:1.7});if(e.q===2)emit('clink',{v:.10*k,r:1.5});}if(e.dir>0&&e.rpm>5000)this.send({t:'pop',i,n:(e.q===2?1:2)+(pp>1?1:0),a:(e.q===2?.55:.42)*k*(1+.25*pp),w:.02});}
+  else if(e.t==='hold'){emit('thud',{v:.20*k,r:2.1});this.send({t:'clack',i,a:.36*k,k:.95});}
   else if(e.t==='engage')this.send({t:'clack',i,a:.5*k,k:.7});
   else if(e.t==='bov')this.send({t:'bov',i,a:.75*k*cl(e.k,0,1),fl:e.k<.75?1:0});
   else if(e.t==='limit'){if(Math.random()<.5)this.send({t:'pop',i,n:1,a:.35*k});}
@@ -329,11 +397,11 @@ export class Sound{
    const heat=sm(.65,.96,e.rpm/(e.red||8000));
    this.send({t:'pop',i,n:1+Math.round(heat*3)+pp*2,a:(.27+.29*heat)*k*(1+.28*pp),w:.08+.05*heat});
   }
-  else if(e.t==='wall'){const v=cl(e.v/7,.12,1.2)*k;const st=e.ty==='rail'||e.ty==='pipe'||e.ty==='bridge';if(st){this.play('bong',{v:.75*v,r:.62+.2*Math.random()});this.play('metal',{v:.8*v,r:.8});}else{this.play('stone',{v:1*v,r:.7});this.play('thud',{v:.9*v,r:.8});}if(e.v>2.5)this.play('crash',{v:.9*v,r:.85+.2*Math.random()});}
-  else if(e.t==='hit'){const v=cl(e.v/5,.15,1.1);this.play('thud',{v:.8*v});this.play('metal',{v:.6*v,r:1.1});if(e.v>2)this.play('crash',{v:.7*v});}
-  else if(e.t==='gutin'){this.play('thud',{v:.6*k,r:.75});this.play('stone',{v:.35*k,r:.6});}
+  else if(e.t==='wall'){const v=cl(e.v/7,.12,1.2)*k;const st=e.ty==='rail'||e.ty==='pipe'||e.ty==='bridge';if(st){emit('bong',{v:.75*v,r:.62+.2*Math.random()});emit('metal',{v:.8*v,r:.8});}else{emit('stone',{v:1*v,r:.7});emit('thud',{v:.9*v,r:.8});}if(e.v>2.5)emit('crash',{v:.9*v,r:.85+.2*Math.random()});}
+  else if(e.t==='hit'){const v=cl(e.v/5,.15,1.1);emit('thud',{v:.8*v*k});emit('metal',{v:.6*v*k,r:1.1});if(e.v>2)emit('crash',{v:.7*v*k});}
+  else if(e.t==='gutin'){emit('thud',{v:.6*k,r:.75});emit('stone',{v:.35*k,r:.6});}
   else if(e.t==='cut'){// foley for the comic cuts: [sample, level, rate] layers, C = gearbox clack from the synth
-   const q={brake:[['thud',.30,.95],['scrape1',.11,1.8]],stomp:[['thud',.50,1.28],['wood',.12,1.5]],click:[['C',.55,.95],['clink',.13,.95],['thud',.16,2.1]],gear:[['C',.85,.80],['thud',.62,1.0],['clink',.13,1.25],['wood',.16,.9]],boom:[['thud',.34,.72]],roar:[['thud',.40,.62]],squeal:[],whoosh:[['W',.16,1]],drop:[['stone',.40,.7]],eyes:[['wood',.22,1.1]]}[e.k]||[];this.play('wood',{v:.09,r:2.7});for(const[n,v,r]of q)n==='C'?this.send({t:'clack',i:0,a:v,k:r}):n==='W'?this.whoosh(v):this.play(n,{v,r});}
+   const q={brake:[['thud',.30,.95],['scrape1',.11,1.8]],stomp:[['thud',.50,1.28],['wood',.12,1.5]],click:[['C',.55,.95],['clink',.13,.95],['thud',.16,2.1]],gear:[['C',.85,.80],['thud',.62,1.0],['clink',.13,1.25],['wood',.16,.9]],boom:[['thud',.34,.72]],roar:[['thud',.40,.62]],squeal:[],whoosh:[['W',.16,1]],drop:[['stone',.40,.7]],eyes:[['wood',.22,1.1]]}[e.k]||[];emit('wood',{v:.09,r:2.7});for(const[n,v,r]of q)n==='C'?this.send({t:'clack',i:this.seat>=0?this.seat:i,a:v,k:r}):n==='W'?this.whoosh(v):emit(n,{v,r,at:ear(e.k==='brake'?-.12:.24,-.38,-.38)});}
   else if(e.t==='deny')this.blip(150,.09,.18,'triangle');}
  /** while the page is open the song sinks under water and leaves the beat; it bursts open again on the throttle */
  focus(on){on=!!on;if(!this.mf||on===this.fo)return;this.fo=on;const f=this.mf.frequency,t=this.ctx.currentTime;f.cancelScheduledValues(t);f.setValueAtTime(Math.max(200,f.value),t);f.exponentialRampToValueAtTime(on?620:20000,t+(on?.30:.07));}

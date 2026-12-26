@@ -229,15 +229,15 @@ function create(cv,sh,grip){
 }
 const wheel=V(.155,.877,-.36),axis=V(.9272,-.3746,0).normalize();
 const palmToWrist=V(-.133,-.040,.014);
-function pose(rig,car,rest,clock,air,dt,shift){
+function pose(rig,car,rest,clock,air,dt,shift,steer){
  rig.clock.value=clock;
  rig.wind.value+=(air-rig.wind.value)*(1-Math.exp(-dt*6));
- const p=car.posture,dx=p?.forward||0,dz=p?.right||0;
- const twist=p?.twist||0,drop=(p?.release||0)*.014-(p?.pressure||0)*.009;
+ const p=car.posture,dx=(p?.forward||0)+(p?.belt||0)+.023*(p?.pressure||0),dz=p?.right||0;
+ const twist=p?.twist||0,drop=(p?.release||0)*.014-(p?.flinch||0)*.028-(p?.breath||0)-(p?.pressure||0)*.009;
  rig.torso.rotation.y=-twist;
  rig.torso.position.set(dx*.81-.36*twist,-drop,dz*.82+.454*twist);
  rig.head.position.set(-.452+.034*rest+(p?.eyeForward||0),1.135-drop*.55,-.36-.036*rest+(p?.eyeRight||0));
- rig.head.rotation.set(.088*rest,-.53*car.steerA-(p?.anticipate||0),.018*Math.sin(clock*2.7));
+ rig.head.rotation.set(.088*rest,-.53*car.steerA-(p?.anticipate||0)-.17*(p?.mirror||0),.018*Math.sin(clock*2.7));
  const extend=smoothstep(rest,.22,.66),lower=smoothstep(rest,.63,1);
  const f=car.flick||0;
  const flick=(smoothstep(f,1.59,1.79)-1.65*smoothstep(f,1.79,1.88)+.65*smoothstep(f,1.88,2.09))*lower;
@@ -246,7 +246,7 @@ function pose(rig,car,rest,clock,air,dt,shift){
   const arm=s<0?rig.left:rig.right;
   const shoulder=V(-.454+dx+.054*(s>0?shift:0)-s*.195*Math.sin(twist),.989-drop,
    -.36+s*.195*Math.cos(twist)+dz);
-  const palm=V(0,.046,s*.174).applyAxisAngle(axis,clamp(car.steerA*5.2,-1.55,1.55)).add(wheel);
+  const palm=V(0,.046,s*.174).applyAxisAngle(axis,clamp(steer,-1.55,1.55)).add(wheel);
   if(s>0)palm.lerp(V(.023,.617,-.02),shift);
   const wrist=palm.clone().add(V(-.087,-.04,.011*s));
   if(s<0){
@@ -301,12 +301,12 @@ function pose(rig,car,rest,clock,air,dt,shift){
   }
  }
 }
-export function exterior(cv,sh,grip,car,seen,rest,clock,dt,shift){
+export function exterior(cv,sh,grip,car,seen,rest,clock,dt,shift,steer=car.steerA*5.2){
  if(!grip||cv.id!=='okami')return;
  const rig=cv.driverRig??=create(cv,sh,grip);
  rig.group.visible=seen;
  if(!seen)return;
  cv.parts.driver.visible=false;
  const air=cv.u.uWindow.value*clamp(car.spd/30,0,1);
- pose(rig,car,rest,clock,air,dt,shift);
+ pose(rig,car,rest,clock,air,dt,shift,steer);
 }

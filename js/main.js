@@ -1,3 +1,4 @@
+import {steeringPulse} from './steering.js';
 // Glue: boot, loop, menus, race presentation, saving
 import {Game,DEF} from './game.js';import {UI,fmt} from './ui.js';import {Input} from './input.js';import {Sound,Song} from './audio.js';import {MODES} from './race.js';import {LEVELS} from './ai.js';import {RIVALS,TIPS,KEYTIPS,MODEN,VER} from './story.js';import {Box} from './box.js';import {TRACKS} from './tracks.js';import {CARS,AR} from './cars.js';import {Select} from './select.js';import {Duel} from './duel.js';import {SITE,shut} from './radio.js';import {Garage} from './garage.js';
 const KEY='ichizan-niko-1';const $=q=>document.querySelector(q);const cl=(v,a,b)=>v<a?a:v>b?b:v;const pick=a=>a[(Math.random()*a.length)|0];
@@ -99,7 +100,7 @@ g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.cla
  sfx(k){sfx[k]&&sfx[k]();},
  alone(why){if(pal.vs)pal.vs.alone=true;ui.tip(why==='bye'?'朋友離開了，電腦接手他的車':'朋友斷線了，電腦接手他的車',5200);},
  ign(i){return snd.ignite(i,i?g.rv:S.car);},
- ev(e){const st=g.state;const view=st==='race'||st==='grid'?g.cam.mode:'cine';if(st!=='title')snd.event(e,g.src,g.cam,view);if(st!=='race')return;const R=g.race;
+ ev(e){const st=g.state;const view=st==='race'||st==='grid'?g.cam.mode:st==='replay'&&g.rin?'cockpit':'cine';if(st!=='title')snd.event(e,g.src,g.cam,view);if(st!=='race')return;const R=g.race;
   if(!e.w){if(e.t==='shift'&&e.manual){if(e.dir>0&&e.q===2)ui.pop('完美換檔','hot');buzz(e.q===2?18:10);}else if(e.t==='wall'){buzz(cl(e.v*14,15,120)|0);if(e.v>3.4)ui.pop(pick(['撞上去了','貼太近！']),'bad');}else if(e.t==='gutin'&&g.v.panels.on<1)ui.pop('溝跑！','hot');}
   if(e.t==='kick'&&!e.w){buzz(e.sw?22:30);rum_=.12;}else if(e.t==='out'&&!e.w){if(e.g){buzz(26);snd.whoosh&&snd.whoosh(.24);}}else if(e.t==='hit'){buzz(35);}else if(e.t==='drift'&&e.v>420)ui.pop('甩尾 '+e.v.toLocaleString('en-US'),'hot');
   else if(e.t==='pass'){if(g.v.panels.on<1)ui.pop('超車！','big hot');say('passed');climax(1);}else if(e.t==='passed'){ui.pop('被超了','bad');say('pass');}
@@ -114,7 +115,10 @@ function present(dt){const R=g.race,p=R.p;ui.hud(R,dt,{grid:g.state==='grid',t:g
   // a lamp on the brake pedal, never a foot on it: it lights when the bend ahead is coming too fast
   {const v=p.spd,on=(MODES[S.mode].cue||S.seen<=2)&&v>10&&!(p.kd>.3)&&v>R.t.at(R.vSafe,p.s+v*.85)*1.05;if(on!==need_){need_=on;$('#pbrk').classList.toggle('need',on);}}
   // rubber letting go and catching again, through the glass (phones that can)
-  rum_-=dt;if(rum_<=0&&p.kd>.4&&p.spd>8&&Math.abs(p.beta)>.24&&p.wallT<=0){rum_=.085;buzz(9);}
+  rum_-=dt;
+  const resistance=steeringPulse(p,inp.st);
+  if(rum_<=0&&resistance){rum_=.215-.005*resistance;buzz(resistance);}
+  else if(rum_<=0&&p.kd>.4&&p.spd>8&&Math.abs(p.beta)>.24&&p.wallT<=0){rum_=.085;buzz(9);}
   if(inp.k.KeyV)g.lookBack=true;else g.lookBack=false;}
  // the slide lamp turns gold
  if(p.lamp>1&&lamp_<2){snd.play('clink',{v:.13,r:1.55});buzz(12);}lamp_=p.lamp;
@@ -123,10 +127,13 @@ function present(dt){const R=g.race,p=R.p;ui.hud(R,dt,{grid:g.state==='grid',t:g
  const c=g.v.cam,r=R.r;const v=g.v.sv.set(r.x,r.y+1.05,r.z,1).applyMatrix4(c.matrixWorldInverse).applyMatrix4(c.projectionMatrix);let x=ui.W*.5,y=ui.H*.40;if(v.w>0&&Math.abs(v.x/v.w)<.95){x=(v.x/v.w*.5+.5)*ui.W;y=(.5-v.y/v.w*.5)*ui.H;}ui.sayAt(dt,x,y,ui.W,ui.H,g.cam.mode==='cockpit');}
 const box=new Box();window.G_BUSY=()=>!!g.duel||['grid','race','finish','coast'].includes(g.state);let last=0,odd=0,errs=0,hot_=false,need_=false,rum_=0,lamp_=0;const cvx={x:0,z:0,px:0,pz:0};
 function frame(t){requestAnimationFrame(frame);if(!running)return;const ms=t-last;last=t;if(paused||document.hidden)return;if(sel.cover){inp.poll(.03,0);inp.take();return;}const st=g.state;const calm=st==='title'&&!sel.on||st==='garage'&&!shop.busy||st==='result';if(calm&&coarse){odd^=1;if(odd)return void(last=t-ms);}
- const dt=cl(ms/1000,.001,.05);try{tick(dt);}catch(e){if(errs++<3)console.error(e);}if(st==='race')box.push(dt,g.race.p,inp,ms,AR.show);if(!calm&&st!=='garage'){const p=g.race.p;g.v.adapt(ms,p.kd>.2||p.brk>.05||p.wallT>0);}}
+ // The race already substeps at 240 Hz. Dropping elapsed time after
+ // 50 ms turned e.g. a 15 Hz wet race into 75% speed on a slow phone.
+ const timed=st==='race'||st==='grid'||st==='replay';
+ const dt=cl(ms/1000,.001,timed?.10:.05);try{tick(dt);}catch(e){if(errs++<3)console.error(e);}if(st==='race')box.push(dt,g.race.p,inp,ms,AR.show);if(!calm&&st!=='garage'){const p=g.race.p;g.v.adapt(ms,ms<34&&(p.kd>.2||p.brk>.05||p.wallT>0));}}
 function tick(dt){const st=g.state,a=g.src[0];inp.poll(dt,a.spd||0);for(const c of inp.take())act(c);const I=g.I;I.st=inp.st;I.thr=inp.thr;I.brk=inp.brk;I.hb=inp.hb;g.step(dt,I);
  if(autoSeat&&g.state==='replay'&&g.pl.t>=g.rec.start){autoSeat=false;replaySeat(0,false)}
- if(g.state==='garage')shop.draw(dt);else g.draw(dt);snd.controls(g,I,dt);const s2=g.state,hall=s2==='garage'&&shop.on;if(s2==='grid'||s2==='race')present(dt);song.tick();{const H=g.v.panels&&g.v.panels.heel;snd.focus(H&&H.ph<3&&(H.hold||H.rep)&&(s2==='race'||s2==='replay'));}const c=hall?shop.cam:g.cam;cvx.x=(c.p.x-cvx.px)/dt;cvx.z=(c.p.z-cvx.pz)/dt;cvx.px=c.p.x;cvx.pz=c.p.z;const far=Math.hypot(cvx.x,cvx.z)>120;const drv=s2==='race'||s2==='grid';const cab=s2==='intro'&&g.shots&&g.shots[g.si]&&g.shots[g.si].cab;snd.frame(hall?[shop.ear||g.src[0],null]:s2==='title'||s2==='garage'?[g.src[0],null]:g.src,c,drv?c.mode:cab||g.rin&&s2==='replay'?'cockpit':'cine',dt,{near:s2==='intro'&&!cab?g.si===0?[.95,.5]:[.45,.45]:null,cvx:far?0:cvx.x,cvz:far?0:cvx.z,mute:s2==='result',by:drv?passing(g.src[0]):null,tod:S.tod,tun:g.t.kit&&g.t.kit.tun,place:g.t.kit&&g.t.kit.amb,hush:g.v.belt.murk,wet:g.v.wet,train:g.v.train&&!['title','garage','result','load'].includes(s2)?g.v.train:null,horn:g.v.train?g.v.train.horn():null,hall:hall?.40:null,air:hall?.07:s2==='title'||s2==='garage'?.30:s2==='intro'?.13:s2==='result'?.12:.12*cl(1-(g.src[0].spd||0)/14,0,1)});}
+ if(g.state==='garage')shop.draw(dt);else g.draw(dt);snd.controls(g,I,dt);const s2=g.state,hall=s2==='garage'&&shop.on;if(s2==='grid'||s2==='race')present(dt);song.tick();{const H=g.v.panels&&g.v.panels.heel;snd.focus(H&&H.ph<3&&(H.hold||H.rep)&&(s2==='race'||s2==='replay'));}const c=hall?shop.cam:g.cam;cvx.x=(c.p.x-cvx.px)/dt;cvx.z=(c.p.z-cvx.pz)/dt;cvx.px=c.p.x;cvx.pz=c.p.z;const far=Math.hypot(cvx.x,cvx.z)>120;const drv=s2==='race'||s2==='grid';const cab=s2==='intro'&&g.shots&&g.shots[g.si]&&g.shots[g.si].cab;snd.frame(hall?[shop.ear||g.src[0],null]:s2==='title'||s2==='garage'?[g.src[0],null]:g.src,c,drv?c.mode:cab||g.rin&&s2==='replay'?'cockpit':'cine',dt,{focus:s2==='replay'&&g.rin?g.rf||0:0,near:s2==='intro'&&!cab?g.si===0?[.95,.5]:[.45,.45]:null,cvx:far?0:cvx.x,cvz:far?0:cvx.z,mute:s2==='result',by:drv?passing(g.src[0]):null,tod:S.tod,tun:g.t.kit&&g.t.kit.tun,place:g.t.kit&&g.t.kit.amb,hush:g.v.belt.murk,wet:g.v.wet,train:g.v.train&&!['title','garage','result','load'].includes(s2)?g.v.train:null,horn:g.v.train?g.v.train.horn():null,hall:hall?.40:null,air:hall?.07:s2==='title'||s2==='garage'?.30:s2==='intro'?.13:s2==='result'?.12:.12*cl(1-(g.src[0].spd||0)/14,0,1)});}
 // how close the roadside is on either hand and how far apart its posts, trunks or joints stand: the ear reads speed from it
 const BY={n:[0,0],p:[4,4]},GAPS={rail:2,pipe:2.5,bridge:2.4,tunnel:9,wall:5,rock:3.4,block:3,bank:4.2,curb:4,house:3.6};
 function passing(c){const t=g.t;if(!t||!c||!(c.spd>8))return null;for(let q=0;q<2;q++){const R=q===1,ty=t.typeAt(c.s,R),d=t.lim(c.s,R)-(R?c.d:-c.d)-c.sp.W/2;BY.n[q]=Math.exp(-Math.max(0,d)/1.7)*(ty==='tunnel'?1.15:ty==='bank'||ty==='curb'?.75:1);BY.p[q]=GAPS[ty]||4;}return BY;}

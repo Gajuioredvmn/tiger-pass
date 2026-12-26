@@ -38,6 +38,8 @@ for(const fps of [30,60,120]){
   drive(.5,1)
   assert.equal(cabin.phase,0)
   drive(.6,1,.36)
+  assert.equal(cabin.phase,0,"small countersteer should keep both hands on the rim")
+  drive(.6,1.25,.36)
   assert.equal(cabin.phase,1)
   drive(.6,3)
   drive(.9,-3,-.35)
