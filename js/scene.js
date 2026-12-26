@@ -4,15 +4,15 @@ import {balloon,speak,note,sound,INK,PAPER,RED,hash} from './lettering.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,eo=t=>1-Math.pow(1-cl(t,0,1),3),back=t=>{t=cl(t,0,1)-1;return 1+2.4*t*t*t+1.4*t*t;};
 import {CAST} from './cast.js';
 export {CAST};
-const src=(w,m)=>`tex/cast/${w}_${m}.webp`,body=w=>`tex/cast/${w}.webp`;
+const moods=w=>`tex/cast/${w}_m.webp`,body=w=>`tex/cast/${w}.webp`;
 export class Scene{
  constructor(root,o){this.o=o;this.cv=document.createElement('canvas');root.append(this.cv);this.x=this.cv.getContext('2d');this.im=new Map();this.i=-1;this.L=null;this.act={};this.t=0;this.on=false;this.b=null;}
  /** 圖先抓好才開演。劇本裡出現的每一張臉、每一張插圖 */
- load(S){const U=new Set(),A=(w,m)=>{if(!CAST[w])return;U.add(body(w));if(CAST[w].p[m])U.add(src(w,m));};for(const s of S){for(const a of s.in||[])A(a[0],a[1]);if(s.say&&s.say[0]!=='?')A(s.say[0],s.m||'talk');if(s.cut)A(s.cut[0],s.cut[1]);if(s.pic)U.add('tex/cast/'+s.pic+'.webp');}return Promise.all([...U].map(u=>this.get(u)));}
+ load(S){const U=new Set(),A=(w,m)=>{if(!CAST[w])return;U.add(body(w));if(CAST[w].p[m])U.add(moods(w));};for(const s of S){for(const a of s.in||[])A(a[0],a[1]);if(s.say&&s.say[0]!=='?')A(s.say[0],s.m||'talk');if(s.cut)A(s.cut[0],s.cut[1]);if(s.pic)U.add('tex/cast/'+s.pic+'.webp');}return Promise.all([...U].map(u=>this.get(u)));}
  get(u){let p=this.im.get(u);if(!p){p=new Promise(r=>{const i=new Image();i.decoding='async';i.onload=()=>{i.ok=1;(i.decode?i.decode().catch(()=>{}):Promise.resolve()).then(()=>r(i));};i.onerror=()=>{this.im.delete(u);r(null);};i.src=u;p&&0;});p.then(i=>{if(i)p.img=i;});this.im.set(u,p);}return p;}
  pic(u){const p=this.im.get(u);return p&&p.img||null;}
  /** 一個人的一種表情：身體一張，加上臉上那一塊。dim：沒在說話，壓暗（iPhone 的瀏覽器沒有 ctx.filter，自己疊一層黑）。疊好的留幾張，不用每格重疊 */
- face(w,m,dim,h){const M=this.fc||(this.fc=new Map()),C=CAST[w],b=this.pic(body(w)),q=C.p[m],p=q&&this.pic(src(w,m));if(!b)return null;h=Math.min(b.height,Math.round(h));const id=w+(p?m:'')+(dim?'-':'')+h;let k=M.get(id);if(k){M.delete(id);M.set(id,k);return k;}k=M.size>=7?M.values().next().value:document.createElement('canvas');if(M.size>=7)M.delete(M.keys().next().value);const z=h/C.h,W=Math.round(C.w*z);k.width=W;k.height=h;const c=k.getContext('2d');c.imageSmoothingQuality='high';c.drawImage(b,0,0,W,h);if(p)c.drawImage(p,q[0]*z,q[1]*z,q[2]*z,q[3]*z);if(dim){c.globalCompositeOperation='source-atop';c.fillStyle='rgba(14,16,26,.52)';c.fillRect(0,0,W,h);}M.set(id,k);return k;}
+ face(w,m,dim,h){const M=this.fc||(this.fc=new Map()),C=CAST[w],b=this.pic(body(w)),q=C.p[m],p=q&&this.pic(moods(w));if(!b)return null;h=Math.min(b.height,Math.round(h));const id=w+(p?m:'')+(dim?'-':'')+h;let k=M.get(id);if(k){M.delete(id);M.set(id,k);return k;}k=M.size>=7?M.values().next().value:document.createElement('canvas');if(M.size>=7)M.delete(M.keys().next().value);const z=h/C.h,W=Math.round(C.w*z);k.width=W;k.height=h;const c=k.getContext('2d');c.imageSmoothingQuality='high';c.drawImage(b,0,0,W,h);if(p)c.drawImage(p,q[4],q[5],q[2],q[3],q[0]*z,q[1]*z,q[2]*z,q[3]*z);if(dim){c.globalCompositeOperation='source-atop';c.fillStyle='rgba(14,16,26,.52)';c.fillRect(0,0,W,h);}M.set(id,k);return k;}
  /** S：劇本；done：演完或跳過之後 */
  play(S,done){this.L=S;this.i=-1;this.act={};this.b=null;this.on=true;this.done=done;this.sf=[];this.cap=null;this.cutp=null;this.pc=null;this.fresh();this.next();}
  fresh(){const W=this.o.W(),H=this.o.H(),d=Math.min(2,window.devicePixelRatio||1);if(this.cv.width!==Math.round(W*d)||this.cv.height!==Math.round(H*d)){this.cv.width=Math.round(W*d);this.cv.height=Math.round(H*d);}this.W=this.cv.width;this.H=this.cv.height;this.e=this.H/100;this.dirty=1;}

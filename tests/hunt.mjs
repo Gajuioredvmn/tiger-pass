@@ -39,7 +39,7 @@ for(const K of CASES){if(!K.hunt)continue;const L=await lay(K.road),name=K.n+K.t
  console.log(name.padEnd(8),TRACKS[K.road].n,won.map(a=>`${a.H.seenAt.toFixed(0)}+${(a.t-a.H.seenAt).toFixed(0)}s 撞${a.H.stat.hits} 距${a.gap.toFixed(1)}`).join('  '))}
 // ---- the script: every face, every picture, every road
 const has=async f=>{try{await access(here(f));return true}catch{return false}},need=new Set()
-const face=(w,m,at)=>{if(w==='?')return;const c=CAST[w];assert(c,at+': who is '+w);assert(m==='set'||c.p[m]||(w==='fen'&&m==='smile'),`${at}: ${w} has no face for ${m}`);need.add(`tex/cast/${w}.webp`);if(c.p[m])need.add(`tex/cast/${w}_${m}.webp`)}
+const face=(w,m,at)=>{if(w==='?')return;const c=CAST[w];assert(c,at+': who is '+w);assert(m==='set'||c.p[m]||(w==='fen'&&m==='smile'),`${at}: ${w} has no face for ${m}`);need.add(`tex/cast/${w}.webp`);if(c.p[m]){assert.equal(c.p[m].length,6);need.add(`tex/cast/${w}_m.webp`)}}
 for(const[id,P]of Object.entries(SCENES)){assert(LIST.some(l=>l.id===id),id);for(const part in P)P[part].forEach((s,i)=>{const at=`${id}.${part}[${i}]`;for(const a of s.in||[])face(a[0],a[1],at);if(s.say){if(!s.radio)face(s.say[0],s.m||'set',at);assert(s.say[1].length<=34,at+': too much for one balloon')}if(s.cut)face(s.cut[0],s.cut[1],at);if(s.pic)need.add(`tex/cast/${s.pic}.webp`)})}
 for(const l of LIST){assert(TRACKS[l.road],l.road);if(!l.soon)assert(SCENES[l.id]&&CASES.some(c=>c.id===l.id),l.id+' is open but not written')}
 for(const w of Object.values(WHO))need.add(w.img);for(const f of need)assert(await has(f),'missing '+f)
