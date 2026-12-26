@@ -1,14 +1,14 @@
 // Local axes: +X points to the hand (crown), +Y to twelve o'clock,
 // +Z out of the dial. All dimensions below are millimetres.
 import * as T from '../lib/three.module.min.js'
-import {watchOffset} from './hand-style.js'
+import {watchOffset,watchRadius} from './hand-style.js'
 const V=(...v)=>new T.Vector3(...v), TAU=2*Math.PI
 const steel=0, polish=1, dial=2, enamel=3, stripe=4, lume=5, gasket=6, edge=7
 const cache=new Map()
 function build(gold){
  const verts=[],normals=[],codes=[],parts=[],indices=[]
  let part=0
- const R=gold?19:18, radius=gold?26.2:24
+ const R=gold?19:18, radius=watchRadius*1000
  const X=V(1,0,0),Y=V(0,1,0),Z=V(0,0,1)
  function add(g,code,centre,axis=Z,angle=0){
   g.applyQuaternion(new T.Quaternion().setFromAxisAngle(axis,angle))

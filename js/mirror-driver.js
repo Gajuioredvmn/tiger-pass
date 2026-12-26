@@ -5,6 +5,19 @@ import {fetchBuf,parsePack} from './pack.js'
 import {HEAD} from './glsl.js'
 
 const roles=['tsubame','shihu','kitsune','mikado','rusa','okami']
+// Normal head coverage is about 48% of the glass. Extra transparent
+// space lets the silhouette move as the driver leans. Each view uses
+// the physical aspect of its mirror so faces retain their proportions.
+export const portraitSpan=.62
+// Mirror aspect, visible height (metres), horizontal and vertical centre.
+const framing={
+ tsubame:[222/50,.097,.001,.016],
+ shihu:[212/48,.104,.006,.020],
+ kitsune:[218/48,.107,.007,.018],
+ mikado:[218/46,.096,.005,.029],
+ rusa:[236/48,.088,.006,.034],
+ okami:[230/52,.090,.004,.028]
+}
 const assets=new Map()
 export function decodeHead(id,bytes){
  const {h,get}=parsePack(bytes)
@@ -18,7 +31,7 @@ export function decodeHead(id,bytes){
 export function loadHead(id){
  if(!roles.includes(id))return
  if(!assets.has(id)){
-  const pending=fetchBuf('data/mirror/'+id+'.bin?v=91').then(async buf=>{
+  const pending=fetchBuf('data/mirror/'+id+'.bin?v=92').then(async buf=>{
    if(new Uint8Array(buf)[0]===31){
     const stream=new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))
     buf=await new Response(stream).arrayBuffer()
@@ -39,59 +52,79 @@ const sat=x=>Math.min(1,Math.max(0,x))
 const ramp=(a,b,x)=>{const u=sat((x-a)/(b-a));return u*u*(3-2*u)}
 // All channels are functions of the current driver and recorded time.
 // No timers are carried over when the replay changes seats.
-export function expression(o){
+export function expression(o,cab={}){
  const id=o.habit,car=o.car,p=o.posture||{},t=o.driveTime||0
  const i=roles.indexOf(id),at=o.actTime||0
  const shock=sat((p.shock||0)+.9*(p.flinch||0))
  const pressure=Math.max(o.pressure||0,p.pressure||0)
  const focus=sat(.64*(p.brace||0)+.58*pressure+.25*Math.abs(o.steer||0))
  const surprise=sat(shock+pressure*(id==='tsubame'?.64:id==='mikado'?.45:.13))
- const calm=[.24,.13,.29,.16,.21,.27][i]||.15
+ const calm=[.07,.05,.11,.04,.055,.07][i]||.08
  const beat=((t+33+i*.731)%(3.67+i*.14))
  const blink=ramp(.09,.15,beat)*(1-ramp(.17,.27,beat))
- const shut=sat(calm+.21*focus-.46*surprise+.12*(p.release||0))
+ const shut=sat(calm+.16*focus-.42*surprise+.12*(p.release||0))
  const chew=id==='rusa'?car.chewTime||0:id==='shihu'&&o.activity==='meal'?Math.max(0,at-1.35):0
  const cycle=chew*2.15+.052*Math.sin(chew*7)
- const jaw=chew>0?.34*(.5-.5*Math.cos(2*Math.PI*cycle)):0
- const sip=o.activity==='drink'?ramp(.94,1.26,at)*(1-ramp(1.63,1.92,at))*(1-(o.actExit||0)):0
+ const pulse=Math.sin(Math.PI*cycle)**4
+ const jaw=.34*(.5-.5*Math.cos(2*Math.PI*cycle))
+ // Use the solved hand and cup poses. A cut, early return or queued
+ // shift must never leave the face playing a separate gesture.
+ const sip=o.activity==='drink'?cab.toLips||0:0
+ const bite=o.activity==='meal'?cab.toLips||0:0
+ const back=1-ramp(0,.67,o.actExit||0)
+ const reach=(o.activity==='drink'?-1:o.activity==='meal'?1:0)*
+  ramp(0,.40,at)*(1-ramp(.61,1.10,at))*back
+ const pick=cab.pickup||0,spit=cab.cupLift||0,rest=cab.lean||0
+ const cross=Math.sin((cab.phase||0)*Math.PI*.5)
+ const turn=(p.shoulderTurn||0)+.28*(p.twist||0)
+ const shift=cab.reach||0
+ // seatMotion already filters the chest and then the eyes. Only the
+ // residual suspension movement is visible relative to the mirror.
+ const sway=p.eyeRight||0,surge=p.eyeForward||0
+ const roll=(p.roll||0)+.43*(car.rol||0)
+ const pitch=(p.pitch||0)+.36*(car.pit||0)
+ const tilt=.11*pick+.085*spit+.052*Math.abs(reach)+.045*bite-
+   (cab.beverage?.straw?.016:.081)*sip+.022*shift
+ const drop=.008*pick+.006*spit+.003*shift+.002*Math.abs(cross)
+ const glanceDown=pick+spit+.57*Math.abs(reach)
  const ex=car.exhaleTime||0
  const puff=ex>0?ramp(0,.19,ex)*(1-ramp(1.28,2.14,ex)):0
  const release=p.release||0, glance=p.mirror||0
  const smile=[-.22,.54,-.26,.41,-.1,.04][i]||0
  return {
-  blink:shut+(1-shut)*blink,
+  blink:shut+(1-shut)*blink,attention:surprise*(1-blink),
   brow:Math.max(-1,Math.min(1,1.15*surprise+.31*glance-.71*focus+.12*Math.sin(t*2.73))),
-  gaze:Math.tanh(1.1*glance+3.4*(p.anticipate||0)+.34*(o.steer||0)+.08*Math.sin(t*2.1)),
-  jaw:sat(jaw+.56*surprise+.36*sip+.48*puff+.17*release),
+  gaze:Math.tanh(1.1*glance+3.4*(p.anticipate||0)+.34*(o.steer||0)+.08*Math.sin(t*2.1)+.7*reach+.74*pick-.48*rest),
+  down:sat(glanceDown+.28*shift),
+  jaw:sat(jaw+.56*surprise+.36*sip+.52*bite+.48*puff+.17*release+.39*spit),
   smile:smile+.34*release-.42*focus-.27*surprise,
-  nod:.032*jaw+.09*sip+.52*(p.pitch||0)-.07*surprise,
-  yaw:.225+(p.anticipate||0)+.15*glance+.07*(p.twist||0),
-  roll:-(p.roll||0)*.66,
-  x:-.014+.23*(p.eyeRight||0),y:.014+(p.breath||0)-.008*(p.brace||0),
-  scale:1.06+.81*(p.eyeForward||0)
+  nod:.032*jaw+.62*pitch+tilt-.07*surprise+.034*puff,
+  yaw:.13+(p.anticipate||0)+.15*glance+.46*turn+.072*cross+
+    .16*pick+.084*reach+.042*shift-.09*rest,
+  roll:-.79*roll+.035*cross-.036*shift-.033*pick+.046*rest+.004*pulse*(Math.floor(cycle)%2?1:-1),
+  x:-.014+.49*sway+.016*pick+.006*shift-.012*rest+.004*cross,
+  y:.014+(p.breath||0)-.003*(p.brace||0)-drop-.028*pitch+
+    .00165*pulse+.055*(p.roadKick||0),
+  scale:1.06+1.03*surge+.035*pick+.012*spit
  }
 }
 function material(){
  return new T.RawShaderMaterial({
   glslVersion:T.GLSL3,side:T.DoubleSide,
-  uniforms:{face:{value:new T.Vector4()},pose:{value:new T.Vector2()},light:{value:new T.Vector3()}},
+  uniforms:{face:{value:new T.Vector4()},pose:{value:new T.Vector4()},light:{value:new T.Vector3()}},
   vertexShader:HEAD+`
   in vec3 position,normal,lids,jaw,motion;
   in vec4 paint;
   uniform mat4 modelViewMatrix,projectionMatrix;
   uniform vec4 face;
-  uniform vec2 pose;
+  uniform vec4 pose;
   out vec3 color,n;
   void main(){
    vec3 p=position*.00001;
-   float key=paint.a==1.?face.z:paint.a==2.?face.y:pose.x;
+   float key=paint.a==1.?face.z:paint.a==2.?face.y:
+    paint.a==4.?pose.w:paint.a==5.?pose.y:pose.x;
    p+=.00025*(face.x*lids+face.w*jaw+key*motion);
-   // Lip corners move together with the surrounding cheek.
-   vec2 lip=(vec2(abs(p.y),p.z)-vec2(.024,-.061))/vec2(.015,.012);
-   p.z+=pose.y*.008*exp(-dot(lip,lip))*smoothstep(.052,.085,p.x);
-   // Aim the brows inwards under load. Gaze remains independent of lids.
-   if(paint.a==2.)p.z+=.18*min(0.,face.y)*(.040-abs(p.y));
-   if(paint.a==1.)p.y+=.0019*sign(p.y);
+   if(paint.a==1.)p.z-=.003*pose.z*(1.-face.x);
    n=mat3(modelViewMatrix)*normal.yzx;
    color=pow(paint.rgb/255.,vec3(2.2));
    gl_Position=projectionMatrix*modelViewMatrix*vec4(p.yzx,1.);
@@ -103,9 +136,9 @@ function material(){
   void main(){
    vec3 N=normalize(n);
    if(N.z<0.)N=-N;
-   float soft=smoothstep(.08,.22,dot(N,normalize(vec3(light.x,.66,.59))));
+   float soft=smoothstep(-.14,.36,dot(N,normalize(vec3(light.x,.37,.87))));
    float rim=smoothstep(.6,.97,1.-N.z);
-   vec3 ink=mix(vec3(.55,.42,.46),vec3(1.,.97,.94),soft);
+   vec3 ink=mix(vec3(.68,.54,.51),vec3(1.,.99,.96),soft);
    outColor=vec4((color*ink*(1.-.38*rim)+.006)*light.y+light.z*vec3(.14,.067,.018),1.);
   }`
  })
@@ -124,7 +157,7 @@ function stem(){
 }
 export class DriverReflection{
  constructor(){
-  this.target=new T.WebGLRenderTarget(192,144,{generateMipmaps:false})
+  this.target=new T.WebGLRenderTarget(384,144,{generateMipmaps:false})
   this.cam=new T.OrthographicCamera(-.134,.134,.1005,-.1005,.02,1)
   this.cam.position.z=.5
   this.scene=new T.Scene()
@@ -141,33 +174,46 @@ export class DriverReflection{
   this.active=null
   const mesh=loadHead(id)
   if(!mesh?.isBufferGeometry||cab.kit?.id!==id)return
-  const f=expression(o),head=this.head,u=head.material.uniforms
+  if(this.framed!==id){
+   const [aspect,h,x,y]=framing[id],w=h*aspect*portraitSpan
+   const cam=this.cam
+   cam.left=-w/2;cam.right=w/2;cam.top=h/2;cam.bottom=-h/2
+   cam.position.set(x,y,.5)
+   cam.updateProjectionMatrix()
+   this.framed=id
+  }
+  const f=expression(o,cab),head=this.head,u=head.material.uniforms
   head.geometry=mesh
-  head.rotation.set(f.nod,f.yaw,f.roll,'YXZ')
-  head.position.set(f.x,f.y,0)
   head.scale.setScalar(f.scale)
   u.face.value.set(f.blink,f.brow,f.gaze,f.jaw)
-  u.pose.value.set(cab.U.uWindow.value*Math.min(1,(o.car.spd||0)/32),f.smile)
+  u.pose.value.set(cab.U.uWindow.value*Math.min(1,(o.car.spd||0)/32),f.smile,f.down,f.attention)
   const night=cab.U.uNight.value
-  u.light.value.set(.29+.35*cab.U.uSunL.value.x,(.65-.39*night)*(o.rain?.83:1),0)
+  u.light.value.set(.29+.35*cab.U.uSunL.value.x,(.79-.49*night)*(o.rain?.83:1),0)
   // Use the real prop-to-lip contact, including a cancelled handoff.
   const candy=id==='kitsune'
   const prop=candy?cab.snacks?.sweet:id==='okami'?cab.props?.stick:null
   const item=this.item
+  let chin=0
   item.visible=false
   if(cab.mouth&&prop?.visible){
    const contact=item.position.set(candy?.052:-.024,0,0).applyMatrix4(prop.matrix)
-   if(contact.distanceTo(cab.mouth.at)<.013){
+   const gap=contact.distanceTo(cab.mouth.at)
+   chin=1-ramp(.013,.115,gap)
+   if(gap<.013){
     item.visible=true
     const glow=cab.props?.draw?.value||0
     item.material.uniforms.sweet.value=+candy
     item.material.uniforms.hot.value=glow
-    item.position.set(-.006,-.061-.004*f.jaw,.09)
+    item.position.set(-.006,(candy?-.049:-.037)-.004*f.jaw,.09)
     item.rotation.set(0,-.99,candy?-.51:-.21)
     item.scale.set(candy?.86:1-(o.car.burn||0)/.078,candy?.54:1,candy?.54:1)
     if(!candy)u.light.value.z=glow*.42
    }
   }
+  // Tip the chin a little as the hand reaches the mouth. The stem
+  // remains a child of the moving head, including during braking.
+  head.rotation.set(f.nod-.126*chin,f.yaw,f.roll,'YXZ')
+  head.position.set(f.x,f.y+.004*chin,0)
   const old=r.getRenderTarget(),alpha=r.getClearAlpha()
   r.getClearColor(this.clear)
   r.setRenderTarget(this.target)

@@ -228,6 +228,40 @@ for(const [joint,z] of [[0,0],[1,.15],[2,.3]]){
  const offset=Math.hypot(...mean.map((v,j)=>v/vertices-arm[3*joint+j]))
  if(!(offset<.024))throw Error('sleeve missed joint '+joint+' by '+offset)
 }
+// Bone lengths alone cannot catch a sleeve that tapers down to a
+// spindly wrist. Measure the rendered rings, including the watch fit.
+const ringAt=d=>{
+ const ring=[]
+ for(let i=0;i<n;i++){
+  const z=sleeve.position.getZ(i)*k.h.parts.sleeve.sc*.28/.15
+  if(Math.abs(z-d)<.001)ring.push(3*i)
+ }
+ if(ring.length<6)throw Error('missing cross-section '+d)
+ return ring
+}
+const near=ringAt(.0205),middle=ringAt(.1146)
+function diameter(ring){
+ const mean=[0,0,0]
+ for(const i of ring)for(let j=0;j<3;j++)mean[j]+=points[i+j]/ring.length
+ let sum=0
+ for(const i of ring)sum+=Math.hypot(points[i]-mean[0],points[i+1]-mean[1],points[i+2]-mean[2])
+ return 2*sum/ring.length
+}
+for(const habit of ['tsubame','shihu','kitsune','mikado','rusa','okami']){
+ const car={sp:{id:habit},spd:30,beta:0}
+ for(const steer of [0,3.8,-3.8]){
+  for(let i=0;i<60;i++){
+   k.pose({dt:1/60,resetHands:i===0&&steer===0,car,habit,steer,ax:0,ay:0,a:0,b:0})
+   if(i!==0&&i!==16&&i!==59)continue
+   for(const h of [k.p.slL,k.p.slR]){
+    capture(h,n,points)
+    const wrist=diameter(near),forearm=diameter(middle)
+    if(!(wrist>.050&&wrist<.063&&forearm>.061&&forearm<.073&&wrist/forearm>.74))
+     throw Error('wrist taper '+[habit,steer,i,wrist,forearm])
+   }
+  }
+ }
+}
 const report={wristStretch,rings,gaps,contacts,filterClearance,tapped,peak,seat,thumbTotal,thumbMin,thumbBad,worst,min,total,bad,rested,caught,crossed,phase:lockPhase,error:gl.getError()}
 if(contacts!==194||tapped!==2||!(peak>seat+.008&&peak<.085)||!thumbTotal||thumbBad||bad||report.error||!rested||!caught||!crossed||lockPhase!==-2)throw Error(JSON.stringify(report))
 return report

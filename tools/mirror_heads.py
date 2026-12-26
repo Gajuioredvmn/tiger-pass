@@ -1,6 +1,6 @@
 """blender -b --python-exit-code 1 -P tools/mirror_heads.py -- /path/to/cast
 
-Bake rest-space Blender head parts into one indexed draw per driver.
+Bake Study 10 rest-space Blender head parts into one indexed draw per driver.
 Keep the eyelid, gaze, brow, jaw and slipstream shape keys independent.
 """
 from pathlib import Path
@@ -17,47 +17,92 @@ out.mkdir(parents=True, exist_ok=True)
 root = Path(sys.argv[sys.argv.index('--') + 1])
 
 
+def reduce_part(obj):
+    """Collapse the dense brush meshes with their paint and motion attached."""
+    mesh = obj.data
+    n = len(mesh.vertices)
+    keys = mesh.shape_keys.key_blocks if mesh.shape_keys else {}
+    pos = np.empty(3*n, 'f')
+    (keys[0].data if keys else mesh.vertices).foreach_get('co', pos)
+    pos = pos.reshape(-1, 3)
+    mesh.calc_loop_triangles()
+    tri = np.empty(3*len(mesh.loop_triangles), 'i')
+    mesh.loop_triangles.foreach_get('vertices', tri)
+    tri = tri.reshape(-1, 3)
+    # Leave a margin for head pitch, tilt and lateral glances.
+    keep = (pos[:, 2] > 1.50) & (pos[:, 2] < 1.742) & (pos[:, 0] > -.083)
+    tri = tri[keep[tri].any(axis=1)]
+    if not len(tri):
+        return
+    color = np.empty(4*n, 'f')
+    mesh.color_attributes['Pigment'].data.foreach_get('color', color)
+    values = {'color': color.reshape(-1, 4)[:, :3]}
+    motion = next((key for key in ('Gaze', 'Brow', 'Wind', 'Attention', 'Corners') if key in keys), None)
+    for slot, key in [('lids', 'Blink'), ('jaw', 'Jaw'), ('motion', motion)]:
+        if key and key in keys:
+            v = np.empty(3*n, 'f')
+            keys[key].data.foreach_get('co', v)
+            values[slot] = v.reshape(-1, 3) - pos
+
+    # Evaluate a temporary mesh in rest space. Blender transfers the
+    # custom point attributes along the same edge collapses as positions.
+    part = bpy.data.meshes.new('Mirror part')
+    part.from_pydata(pos.tolist(), [], tri.tolist())
+    for slot, value in values.items():
+        attr = part.attributes.new(slot, 'FLOAT_VECTOR', 'POINT')
+        attr.data.foreach_set('vector', value.ravel())
+    temp = bpy.data.objects.new('Mirror LOD', part)
+    bpy.context.scene.collection.objects.link(temp)
+    if n > 1200 and obj.name != 'Glasses':
+        dec = temp.modifiers.new('Mirror', 'DECIMATE')
+        dec.ratio = .24 if n < 6000 else .19
+        if obj.name.startswith('Brush'):
+            dec.ratio = .28
+    evaluated = temp.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+    evaluated.calc_loop_triangles()
+    ix = np.empty(3*len(evaluated.loop_triangles), 'i')
+    evaluated.loop_triangles.foreach_get('vertices', ix)
+    used, idx = np.unique(ix, return_inverse=True)
+    def read(data, key):
+        a = np.empty(len(data)*3, 'f')
+        data.foreach_get(key, a)
+        return a.reshape(-1, 3)[used]
+    p = read(evaluated.vertices, 'co')
+    normal = read(evaluated.vertices, 'normal')
+    for slot in values:
+        values[slot] = read(evaluated.attributes[slot].data, 'vector')
+    bpy.data.objects.remove(temp, do_unlink=True)
+    bpy.data.meshes.remove(part)
+    return p, normal, values, idx, {None: 0, 'Gaze': 1, 'Brow': 2, 'Wind': 3, 'Attention': 4, 'Corners': 5}[motion]
+
+
 def export(driver):
     bpy.ops.wm.open_mainfile(filepath=str(root / (driver + '.blend')), load_ui=False)
     arrays = {key: [] for key in ('position', 'normal', 'paint', 'lids', 'jaw', 'motion', 'index')}
     count = 0
-    for obj in bpy.context.scene.objects:
-        collar = obj.name in ('Neck', 'Rib collar', 'Shoulder yoke', 'Neck piping')
-        if obj.type != 'MESH' or (obj.parent_bone != 'Head' and not collar) or obj.hide_render:
+    for obj in list(bpy.context.scene.objects):
+        if obj.type != 'MESH' or obj.parent_bone != 'Head' or obj.hide_render:
             continue
-        mesh = obj.data
-        mesh.calc_loop_triangles()
-        keys = mesh.shape_keys.key_blocks if mesh.shape_keys else {}
-        verts = keys[0].data if keys else mesh.vertices
-        pos = np.array([v.co[:] for v in verts])
-        normals = np.array([v.normal[:] for v in mesh.vertices])
-
-        def blend(name):
-            if name not in keys:
-                return np.zeros_like(pos)
-            return np.array([v.co[:] for v in keys[name].data]) - pos
-
-        # A vertex may blink and speak simultaneously. The third morph
-        # slot is shared between accessories, pupils and brow meshes.
-        kind = next((j for j, k in enumerate(('Gaze', 'Brow', 'Slipstream'), 1) if k in keys), 0)
-        delta = blend(('', 'Gaze', 'Brow', 'Slipstream')[kind])
-        for mat in mesh.materials:
-            tris = [f.vertices[:] for f in mesh.loop_triangles if mesh.materials[f.material_index] == mat]
-            if collar:
-                tris = [tri for tri in tris if min(pos[k, 2] for k in tri) > 1.35]
-            if not tris:
-                continue
-            used, idx = np.unique(np.asarray(tris).ravel(), return_inverse=True)
-            color = np.array(mat.diffuse_color[:3]) ** (1 / 2.2)
-            arrays['paint'].append(np.tile([*np.rint(255 * color), kind], (len(used), 1)).astype('u1'))
-            rest = pos[used] - [0, 0, 1.635]
-            assert np.abs(rest).max() < .32767
-            arrays['position'].append(np.rint(rest * 100000).astype('<i2'))
-            arrays['normal'].append(np.rint(normals[used] * 127).astype('i1'))
-            for attr, diff in [('lids', blend('Blink')), ('jaw', blend('Jaw')), ('motion', delta)]:
-                arrays[attr].append(np.clip(np.rint(diff[used] * 4000), -127, 127).astype('i1'))
-            arrays['index'].append((idx + count).astype('<u2'))
-            count += len(used)
+        # Inverted hulls rely on back-face culling. The game's two-sided
+        # material would draw them over the skin.
+        if obj.name.endswith(' Ink') or obj.name.startswith('Pressure'):
+            continue
+        part = reduce_part(obj)
+        if part is None:
+            continue
+        pos, normals, values, idx, kind = part
+        color = np.clip(values['color'], 0, 1) ** (1 / 2.2)
+        paint = np.column_stack((np.rint(255*color), np.full(len(pos), kind)))
+        arrays['paint'].append(paint.astype('u1'))
+        rest = pos - [0, 0, 1.635]
+        assert np.abs(rest).max() < .32767
+        arrays['position'].append(np.rint(rest * 100000).astype('<i2'))
+        arrays['normal'].append(np.rint(normals * 127).astype('i1'))
+        for attr in ('lids', 'jaw', 'motion'):
+            delta = values.get(attr, np.zeros_like(pos))
+            arrays[attr].append(np.clip(np.rint(delta * 4000), -127, 127).astype('i1'))
+        arrays['index'].append((idx + count).astype('<u2'))
+        count += len(pos)
     assert 0 < count < 65536
     chunks = bytearray()
     layout = dict(driver=driver)

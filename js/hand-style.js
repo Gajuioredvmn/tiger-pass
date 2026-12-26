@@ -5,12 +5,12 @@
 function look(style,skin,cloth,shape){return {style,skin,cloth,shape}}
 const plain=look(0,[1,1,1],[.0302,.0356,.0528],[1,0,1,0])
 const styles={
- tsubame:look(1,[1.09,1.18,1.24],[.044,.092,.248],[.965,-.39,.96,0]),
- shihu:  look(2,[1.12,1.20,1.21],[.34,.071,.054],[.90,-1.12,.91,.35]),
- kitsune:look(3,[1.18,1.43,1.61],[.125,.083,.16],[.855,-1.52,.90,0]),
- mikado: look(4,[1.09,1.16,1.21],[.079,.167,.156],[.944,-.58,.95,.084]),
+ tsubame:look(1,[1.09,1.18,1.24],[.044,.092,.248],[.965,-.39,1,0]),
+ shihu:  look(2,[1.12,1.20,1.21],[.34,.071,.054],[.90,-1.12,.985,.35]),
+ kitsune:look(3,[1.18,1.43,1.61],[.125,.083,.16],[.855,-1.52,.966,0]),
+ mikado: look(4,[1.09,1.16,1.21],[.079,.167,.156],[.944,-.58,.995,.084]),
  rusa:   look(5,[.73,.69,.62],[.032,.048,.094],[1.036,.42,1.025,.085]),
- okami:  look(6,[.82,.78,.72],[.186,.095,.054],[.985,-.32,.97,.025]),
+ okami:  look(6,[.82,.78,.72],[.186,.095,.054],[.985,-.32,1,.025]),
  // Fitting studies only. These do not register cars or opponents.
  kai:    look(7,[.93,.89,.85],[.021,.021,.026],[1.006,.17,1,.355]),
  kun:    look(8,[1.04,1.05,1.04],[.45,.366,.25],[1.064,.64,1.04,.325])
@@ -20,6 +20,7 @@ export const handProfile=id=>styles[id]??plain
 // Metres from the wrist crease towards the elbow. The bracelet fit,
 // contact shadow and watch centre share the same cross-section.
 export const watchOffset=.036
+export const watchRadius=.0262
 
 // Use the same dimensions and taper on baked and articulated hands.
 // Keep the joint bulges at ~38% and ~62%, preserve the tips and the
@@ -39,7 +40,7 @@ void fitWrist(inout vec3 p,inout vec3 normal,vec3 centre,vec3 axis,bool hand){
  if(r<.005)return;
  vec3 outDir=radial/r;
  float sink=hand?smoothstep(.001,.014,d):1.-smoothstep(-.012,-.001,d);
- float target=handShape.z*(.0223+.0016*smoothstep(.0,.033,d))-.0035*sink;
+ float target=handShape.z*(.026+.0011*smoothstep(.0,.041,d))-.0035*sink;
  p+=outDir*weight*(target-r)*smoothstep(.005,.014,r);
  normal=mix(normal,outDir,weight);
 }
@@ -50,7 +51,7 @@ void seatBracelet(inout vec3 p,mat3 joints){
  vec3 offset=p-joints[0]-axis*d;
  float r=max(.00001,length(offset));
  float band=1.-smoothstep(.012,.032,abs(d-${watchOffset}));
- p+=offset*band*((handStyle==4.?.024:.0262)/r-1.);
+ p+=offset*band*(${watchRadius}/r-1.);
 }
 float skinOffset(float t,float digit,float thumb){
  float joint=exp(-pow(abs(t-.38)*18.,2.))+exp(-pow(abs(t-.62)*23.,2.));
@@ -64,7 +65,10 @@ float bareArm(float d){
 float armWidth(float d){
  float roll=smoothstep(.001,.018,handShape.w);
  float hem=roll*(1.-smoothstep(.001,.014,abs(d-handShape.w-.006)));
- return handShape.z*(1.+.07*hem-bareArm(d)*(.13+.39*(1.-smoothstep(-.015,.011,d)))*(1.-smoothstep(.035,.16,d)));
+ // The wrist seam is already shaped by fitWrist. Taper the exposed
+ // forearm once and keep the rolled hem close to the underlying skin.
+ float taper=.038*bareArm(d)*(1.-smoothstep(.024,.124,d));
+ return handShape.z*(1.+.034*hem-taper);
 }`
 
 export const handFinish=`

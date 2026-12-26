@@ -1,4 +1,5 @@
 import {refineWheelHand,fingerSpace,relief,skinDetail} from './hand-detail.js';
+import {portraitSpan} from './mirror-driver.js';
 import {poseWatch} from './watch.js';
 import {handProfile,handFit,handFinish} from './hand-style.js';
 import {DRAW,cigaretteTilt,makeBreath,poseBreath} from './smoke.js';
@@ -271,7 +272,7 @@ void main(){float padLight=0.;vK=mk==0.?int(aN.w*127.+.5):0;vec3 p=position.xyz*
    // The baked ribbing and dark seam are fabric only. Continue the
    // bare forearm under the hand cap with a rounded wrist section.
    float bare=1.-fabric;
-   float r=.033+.012*smoothstep(.014,.176,foreDist);
+   float r=.036+.010*smoothstep(.014,.176,foreDist);
    vec2 contour=p.xy/max(length(p.xy),.00001)*r*vec2(1.,.92);
    p.xy=mix(p.xy,contour,bare);
    n=mix(n,normalize(vec3(p.xy,-.065*r)),bare);
@@ -693,10 +694,10 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
  else if(vM==9){em=a*mix(.9,.55,uNight);a*=.1;}
  else if(vM==10){a*=1.;}
  if(vM==4){a=uPaint*.7;inside=0.;if(vK==1&&uHoodC>.5){vec2 w=floor(vP.xz*170.);a=vec3(.010+.016*step(1.,mod(w.x+w.y,2.)));}}if(vM==7){vec2 u=vU;float dm=0.;if(u.x>1.5){u.x-=2.;dm=1.;}u.x=1.-u.x;vec3 c=texture(uMir,vec2(u.x,1.-u.y)).rgb;c=min(c,vec3(30.));
-  // Only the interior mirror receives a portrait. Its centre and the
-  // entire separate door mirror keep the unmodified rearward view.
-  if(uHasDriver>.5&&vU.x<.30){
-   vec4 driver=texture(uPortrait,vec2(vU.x/.30,1.-vU.y));
+  // The portrait has a transparent margin for body movement. Door
+  // mirrors use a separate UV range and always sample the road.
+  if(uHasDriver>.5&&vU.x<${portraitSpan}){
+   vec4 driver=texture(uPortrait,vec2(vU.x/${portraitSpan},1.-vU.y));
    c=c*(1.-driver.a)+driver.rgb;
   }
   oC=vec4(c*.92,-1./vZ);return;}
@@ -1332,6 +1333,7 @@ function liftCup(cab,o,m,el,u){
  at.x+=.039*Math.sin(Math.PI*lift);
  at.y+=.033*Math.sin(Math.PI*lift);
  pose.makeRotationZ(.094*lift).multiply(new T.Matrix4().makeRotationX(.31*lift)).setPosition(at);
+ cab.cupLift=lift;
  const grip=ease(.40,.53)*(1-ease(1.64,1.79))*(1-sm(.32,.58,exit))*
    (.74+.14*lift+.12*(o.posture?.brace||0));
  cab.packet.moveCup(pose,t,exit,grip);
@@ -1612,6 +1614,7 @@ function personalProp(cab,o,side,m,u,stage){
  const pose=sipping?drinkPose(cab.beverage,t,exit):snackPose(cab,kind,t,exit);
  const {arm,hand,grip}=pose;
  if(sipping&&arm>=.999)cab.drinkPose=pose.pose;
+ if(sipping||kind==='meal')cab.toLips=pose.draw;
  if(!arm)return;
  const V=(...v)=>new T.Vector3(...v);
  const cuff=sipping?V(.132,-.037,.058):V(-.148,-.049,.023);
@@ -1831,6 +1834,7 @@ export class Cabin{
   }
   if(this.snacks)for(const obj of Object.values(this.snacks))obj.visible=false;
   this.drinkPose=null;
+  this.toLips=this.cupLift=0;
   if(this.props?.cup)this.props.cup.visible=false;
   // A replay cut must not inherit the previous driver's unfinished shift.
   this.cutHands=o.resetHands||this.driverCar!==o.car&&this.driverCar?.sp&&o.car?.sp;
@@ -1898,6 +1902,7 @@ export class Cabin{
   const finalLock=cl(lock,1.62,4.08);
   const picking=o.habit==='rusa'&&o.gesture>0&&!stage&&!this.reach?
    pickupLean(o.gesture,o.exit):0;
+  this.pickup=picking;
   const hand=(side,mesh)=>{
    const over=side===dir;
    const t=cl(stage-(over?0:1),0,1);

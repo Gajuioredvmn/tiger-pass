@@ -71,3 +71,45 @@ car.brk=1
 for(let i=60;i<70;i++)cab.pose({car,habit:'rusa',dt,driveTime:i*dt,steer:.06,reach:0,ax:0,ay:0})
 assert.ok(cab.oneHand<.05)
 console.log('Six mirror rigs, expression timing, wrist continuity, catch, watch and grip habits OK')
+
+// The mirror must use the same seat solution and action phase as the
+// steering hands. Resetting or seeking shouldn't carry over the last face.
+for(const habit of ['tsubame','shihu','kitsune','mikado','rusa','okami']){
+ const car={sp:{id:habit},spd:32,ax:0,ay:0,beta:0,rol:0,pit:0}
+ const frame={car,habit,driveTime:1.5,steer:0}
+ const idle=expression(frame)
+ const step=(i,ay,ax)=>{
+  Object.assign(car,{ax,ay,rol:-.004*ay,pit:-.003*ax})
+  const posture=seatMotion(car,i/60,1/60)
+  return expression({...frame,posture})
+ }
+ let brake,turn,home
+ for(let i=0;i<40;i++)brake=step(i,0,-9)
+ assert.ok(brake.nod>idle.nod+.03&&brake.scale>idle.scale+.025)
+ for(let i=40;i<80;i++)turn=step(i,10,0)
+ assert.ok(turn.x<idle.x-.009&&turn.roll>idle.roll+.02)
+ const reversal=step(80,-10,0)
+ assert.ok(reversal.x<idle.x,'head should follow the shoulders through reversal')
+ for(let i=81;i<120;i++)turn=step(i,-10,0)
+ assert.ok(turn.x>idle.x+.009&&turn.roll<idle.roll-.02)
+ for(let i=120;i<220;i++)home=step(i,0,0)
+ assert.ok(Math.abs(home.x-idle.x)<.0001&&Math.abs(home.roll-idle.roll)<.0001)
+ assert.ok(expression(frame,{phase:-1}).yaw<idle.yaw)
+ assert.ok(expression(frame,{phase:1}).yaw>idle.yaw)
+ assert.ok(expression(frame,{reach:1}).down>0)
+ assert.ok(expression(frame,{lean:1}).x<idle.x)
+ assert.deepEqual(expression(frame),idle)
+}
+const betel={habit:'rusa',car:{},driveTime:3}
+const calm=expression(betel)
+for(const chewTime of [.19,1,12,60]){
+ const chewing=expression({...betel,car:{chewTime}})
+ assert.ok(Math.abs(chewing.y-calm.y)<.002,'chewing must not accumulate head travel')
+}
+assert.ok(expression(betel,{cupLift:1}).jaw>calm.jaw+.3)
+assert.ok(expression(betel,{pickup:1}).down>.9)
+for(const activity of ['meal','drink']){
+ const pose={habit:'shihu',car:{},driveTime:2,activity,actTime:1.3}
+ assert.ok(expression(pose,{toLips:1}).jaw>expression(pose,{toLips:0}).jaw+.3)
+}
+console.log('Six mirrors follow seat load, reversals, reaches, cup and bounded chewing')

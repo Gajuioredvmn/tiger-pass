@@ -374,5 +374,5 @@ export function snackPose(cab,kind,t,exit){
  pinch=s(.3,.49)*(1-s(2.08,2.24));
  const hand=item.clone().multiply(M().makeRotationZ(.34))
   .multiply(M().makeTranslation(.009,.00058,-.00256));
- return {arm,hand,grip:pinch*home,side:1};
+ return {arm,hand,grip:pinch*home,side:1,draw:rise};
 }

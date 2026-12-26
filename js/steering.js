@@ -93,7 +93,9 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
  if(blocked)cab.feeding=false;
  cab.target=blocked?0:feeding?Math.abs(cab.phase)>1?Math.sign(cab.phase)*2:0:
   forward*(demand>second?2:demand>first?1:0);
- const tempo=shifting?4.8:cab.phase*s<0?4.59:clamp((4.03+counter*.71)*(actor?.tempo||1),4.03,4.75);
+ // Give the free hand time to sweep over the other forearm. A
+ // countersteer can still bring it back sooner without slowing the rack.
+ const tempo=shifting?4.8:cab.phase*s<0?4.59:clamp((3.52+counter*1.23)*(actor?.tempo||1),3.52,4.75);
  // Always display the double-support frame before the other hand leaves.
  const stop=cab.target>cab.phase?Math.floor(cab.phase)+1:
             cab.target<cab.phase?Math.ceil(cab.phase)-1:cab.phase;
