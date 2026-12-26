@@ -19,8 +19,8 @@ export class Bends{
   // the hail lies on the grass as well
   const H=(t.pcs||[]).find(p=>p.k===12);if(H){const p=t.pos(H.m,0);sh.uHail.value.set(p.x,p.z,(H.b-H.a)*.5+10,1);}else sh.uHail.value.set(0,0,1,0);}
  add(g,m,ro){if(!g.boundingSphere)g.boundingSphere=new T.Sphere(new T.Vector3(),1e6);const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.renderOrder=ro;this.g.add(q);this.own.push(g,m);return q;}
- // A connected sheet folds over the parapet. Its leading edge lands
- // on the same clock as the tyre impulse, with smaller jets above it.
+ // Foam climbs the rock face in lobes. The faster tops spill over in
+ // separate tongues, then the weight of the water pulls them apart.
  breaker(p,U){
   const g=new T.BufferGeometry(),P=[],A=[],idx=[],n=244,m=20;
   for(let i=0;i<=n;i++){
@@ -41,79 +41,168 @@ export class Bends{
     in vec3 position;in vec4 edge;uniform vec4 uWv;
     out vec2 strip;out float wet;
     void main(){
-     float f=edge.z,u=edge.w,x=f*78.;
-     float ripple=sin(x*1.45)+.44*sin(x*3.8+u*2.);
-     float a=max(0.,uWv.x-.18*(f-.5)-.04*ripple);
+     float f=edge.z,u=edge.w,x=f*float(${p.b-p.a});
+     float pulse=sin(.31*x+.7)+.64*sin(.77*x-1.2)+.37*sin(1.84*x+u);
+     float serration=sin(3.9*x+3.*u)+.51*sin(8.1*x-5.*u);
+     float a=max(0.,uWv.x-.22*(f-.5)+.071*pulse-.026*serration);
      float t=a/${SEA.land};
-     // Advect the crest farther than the foot. It curls over, then
-     // falls back into the lane in the window of the surface impulse.
-     float reach=smoothstep(.12,1.08,t);
-     float tongue=sin(2.1*x-3.*a)+.54*sin(4.7*x+6.*a);
-     float roll=smoothstep(.23,.78,t);
-     float breaker=sin(3.14159*min(1.,t))*(3.78+.84*sin(x*.52)+.39*ripple)*uWv.y;
-     float curl=smoothstep(.64,.99,u);
-     float lip=sin(3.14159*u)*roll;
-     float fall=max(0.,t-1.);
-     float y=-1.28+u*(1.28+breaker)+sin(3.14159*u)*(.97+2.42*reach)
-       +(.16+.23*smoothstep(.56,1.,u))*tongue+.77*lip-15.*fall;
-     float inland=7.68+1.23*sin(x*.36)+.84*ripple;
-     float z=-.29+(u*u*.79+.19*curl+.21*lip)*reach*inland*(.51+.49*uWv.y)
-       +.37*roll*sin(5.*u+.65*x)+.33*curl*tongue;
+     float face=smoothstep(.08,.54,t)*(1.-smoothstep(.75,1.28,t));
+     float run=smoothstep(.32,1.18,t);
+     float crest=(2.86+1.01*pulse+.34*serration)*face*uWv.y;
+     float over=sin(3.14159*u);
+     float breakUp=smoothstep(.30,1.,u);
+     float y=-.42+u*(.93+crest)+over*(.81+1.35*run)
+       +.28*serration*breakUp-18.*max(0.,t-.84)*u*u-6.*max(0.,t-1.);
+     float inland=(6.64+1.14*pulse+.57*serration)*(.51+.49*uWv.y);
+     float z=-.58+u*(.28+run*inland*(.31+.69*u))
+       +.24*over*sin(x*3.1+u*4.-7.*a);
      strip=vec2(x,u);
-     wet=smoothstep(.0,.035,min(f,1.-f))*smoothstep(.06,.27,t)
-       *(1.-smoothstep(1.,1.24,t))*smoothstep(.01,.27,y);
+     wet=smoothstep(0.,.018,min(f,1.-f))*smoothstep(.08,.35,t)
+       *(1.-smoothstep(.94,1.35,t))*smoothstep(.01,.30,y);
      place(position+vec3(edge.x*z,y,edge.y*z));
     }`,
    fragmentShader:FCOM+`
     in vec2 strip;in float wet;uniform vec4 uWv;
     void main(){
      if(wet<.005)discard;
-     vec2 st=vec2(strip.x,strip.y*5.-uWv.x*4.1);
-     vec2 warp=vec2(vns(st*vec2(1.1,.67)),vns(st*1.7+11.))-.5;
-     st+=.38*warp;
-     float lace=.57*vns(st*vec2(2.7,1.6))+.43*vns(st*vec2(9.,3.7));
-     float curl=smoothstep(.54,.92,strip.y+.23*warp.y);
-     vec3 V=normalize(cameraPosition-vW);
+     float u=strip.y;
+     vec2 st=vec2(strip.x,u*4.1-uWv.x*3.8);
+     vec2 curl=vec2(vns(st*vec2(1.21,.92)),vns(st*1.67+11.))-.5;
+     st+=curl*.48;
+     float billow=vns(st*vec2(2.7,1.8));
+     float lace=vns(st*vec2(8.3,6.8));
+     float strings=vns(st*vec2(24.,4.));
+     float bubbles=vns(st*vec2(46.,29.));
+     float froth=.43*billow+.26*lace+.13*strings+.18*bubbles;
+     float cut=1.-smoothstep(.43,.93,u+.65*(.51-froth)-.16*curl.y);
+     float holes=smoothstep(.04+.34*u,.35+.24*u,froth+.18*(1.-u));
+     float a=wet*cut*holes*(1.-smoothstep(.94,1.,u))*smoothstep(1.8,4.65,length(cameraPosition-vW));
+     if(a<.008)discard;
      vec3 N=normalize(cross(dFdx(vW),dFdy(vW))+.0000001);
      if(N.y<0.)N=-N;
-     N=normalize(N+vec3(warp.x,.17,warp.y));
-     float glint=pow(max(0.,1.-abs(dot(N,V))),3.);
-     float bubbles=vns(st*vec2(23.,18.));
-     float threads=vns(st*vec2(14.,1.55));
-     float froth=lace+.28*curl+.16*glint+.23*(bubbles-.5)+.16*(threads-.5);
-     float foam=smoothstep(.56,.94,froth);
-     float torn=strip.y+.19*(.54-lace)+.079*(.5-bubbles);
-     float cut=(1.-smoothstep(.74,.99,torn))*(1.-smoothstep(.9,1.,strip.y));
-     float holes=smoothstep(.32,.60,lace+.18*(1.-curl)+.19*(threads-.5));
-     float a=wet*cut*(.34+.40*foam)*holes*smoothstep(1.35,4.2,length(cameraPosition-vW));
-     if(a<.008)discard;
-     vec3 sea=mix(vec3(.025,.107,.14),vec3(.117,.34,.355),.25+.72*lace);
-     vec3 base=mix(sea,vec3(.76,.85,.87),foam);
-     vec3 light=shI(normalize(N+vec3(0.,1.3,0.)))+.22*uSunCol*(1.-uCast);
-     vec3 c=fogC((base*(.66+.36*bubbles)+vec3(.07,.093,.096)*glint)*light,vW);
+     float scatter=smoothstep(.19,.71,froth+.20*curl.y+.12*u);
+     vec3 foam=mix(vec3(.092,.129,.14),vec3(.72,.805,.86),scatter);
+     vec3 sky=shI(normalize(N*.38+vec3(.0,1.,.0)))+.20*uSunCol*(1.-uCast);
+     vec3 c=fogC(foam*sky*(.58+.32*bubbles+.23*strings),vW);
      oC=vec4(c*a,a);
     }`
   })),46);
  }
+ // The broken crest spreads into a low bore. Sample the banked road so the
+ // foam follows the camber and bends away from the rail with the tarmac.
+ runup(p,U){
+  const g=new T.BufferGeometry(),P=[],A=[],I=[],n=170,m=23,t=this.t;
+  for(let i=0;i<=n;i++){
+   const f=i/n,x=(p.b-p.a)*f,s=p.a+x,left=t.at(t.hl,s),right=t.at(t.hr,s);
+   for(let j=0;j<=m;j++){
+    const d=j/m*(left+right+.36),q=t.pos(s,right+.18-d),k=P.length/3;
+    P.push(q.x,q.y,q.z);A.push(x,d,f,j/m);
+    if(i&&j)I.push(k-m-2,k-1,k,k,k-m-1,k-m-2);
+   }
+  }
+  g.setAttribute('position',new T.Float32BufferAttribute(P,3));
+  g.setAttribute('wash',new T.Float32BufferAttribute(A,4));g.setIndex(I);
+  this.runoff=this.add(g,over(new T.RawShaderMaterial({
+   glslVersion:T.GLSL3,side:T.DoubleSide,uniforms:U,
+   vertexShader:VCOM+`
+    in vec3 position;in vec4 wash;uniform vec4 uWv;
+    out vec2 plane;out float lead,wet,peak;
+    void main(){
+     float x=wash.x,d=wash.y;
+     float age=uWv.x-(${SEA.land}-.66)-.20*(wash.z-.5);
+     float swell=.85*sin(.52*x)+.5*sin(1.23*x-1.7)+.32*sin(3.5*x+1.7*age);
+     float advance=(age*10.8+swell)*uWv.y;
+     float back=max(0.,age-1.14);
+     lead=min(advance,10.8*uWv.y+.36*swell-6.2*back)-d;
+     float margin=min(wash.z,1.-wash.z);
+     wet=smoothstep(.0,.034,margin)*(1.-smoothstep(.91,1.,wash.w))
+       *smoothstep(.0,.35,age)*(1.-smoothstep(1.03,2.51,age))*uWv.y;
+     float ridge=1.-smoothstep(.0,1.10,abs(lead-.34));
+     float ripple=.5+.5*sin(4.*d+1.65*swell-12.8*age+sin(x*4.6));
+     peak=ridge+.49*ripple;
+     float h=.018+wet*(.022+.045*ripple+.139*ridge)*(1.-smoothstep(-.3,.5,-lead));
+     plane=vec2(x,d-6.3*age+5.3*back+2.6*back*back);
+     place(position+vec3(0.,h,0.));
+    }`,
+   fragmentShader:FCOM+`
+    in vec2 plane;in float lead,wet,peak;
+    void main(){
+     if(wet<.008||lead<-.72)discard;
+     vec2 drift=vec2(vns(plane*1.32),vns(plane.yx*1.47+3.))-.5;
+     vec2 flow=plane+drift*.75;
+     float foam=vns(flow*vec2(2.13,1.54));
+     float strand=vns(flow*vec2(9.5,4.51));
+     float fizz=vns(flow*vec2(31.,19.4));
+     float front=lead+.72*(foam-.5)+.44*(strand-.5);
+     float aeration=.38*foam+.33*strand+.29*fizz+.29*peak;
+     // The advancing rim is white. Behind it the wash tears into strands,
+     // with the lane markings visible through the thinner film.
+     float rim=1.-smoothstep(.06,1.36,abs(front-.44));
+     float gaps=smoothstep(.22,.75,foam+.31*drift.x);
+     float mass=mix(.16+.51*gaps,.96,rim);
+     float al=mass*wet*smoothstep(-.14,.24,front)*smoothstep(.30,.69,aeration);
+     if(al<.007)discard;
+     vec3 sky=shI(vec3(0.,1.,0.))+.21*uSunCol*(1.-uCast);
+     vec3 c=sky*mix(vec3(.10,.154,.17),vec3(.68,.77,.81),smoothstep(.27,.78,aeration));
+     oC=vec4(fogC(c*(.72+.45*fizz),vW)*al,al);
+    }`
+  })),45);
+ }
  /** one wave: sheets and rags of water thrown up through the clefts under the road, over the parapet and down on the tarmac. The graphics chip works out where each of them is from its age */
  surf(p){const t=this.t,R=seeded(4711),L=p.b-p.a,P=[],V=[],S=[];this.sp=SPOUTS.map(([q,late,k])=>{const s=p.a+L*q,h=t.at(t.hr,s),o=t.pos(s,h+1.7),th=t.th_(s);return{s,h,late,k,x:o.x,y:t.pos(s,0).y,z:o.z,ix:Math.sin(th),iz:-Math.cos(th),ax:Math.cos(th),az:Math.sin(th)};});
-  for(const o of this.sp)for(let i=0;i<65;i++){const c=(R()+R()+R()-1.5)*1.3,k=R(),e=Math.max(0,1-c*c*.62);// the middle of a spout goes highest
-    const up=(5.5+5.1*e*(.35+.65*Math.sqrt(k)))*Math.sqrt(o.k),along=c*2.6+(R()-.5)*1.8,inl=2.1+6.8*R()*(.4+.6*k),a0=o.late+.02+.42*R()*R();
-    P.push(o.x+o.ax*c*2.5+o.ix*(R()-.5)*1.2,o.y-2.6+1.0*R(),o.z+o.az*c*2.5+o.iz*(R()-.5)*1.2,.11+.215*R());V.push(o.ix*inl+o.ax*along,up,o.iz*inl+o.az*along,.88+1.18*R());S.push(a0,1.56+.55*R(),R(),o.y);}
+  for(const o of this.sp)for(let i=0;i<96;i++){const c=(R()+R()+R()-1.5)*1.3,k=R(),e=Math.max(0,1-c*c*.62);// the middle of a spout goes highest
+    const up=(5.5+5.1*e*(.35+.65*Math.sqrt(k)))*Math.sqrt(o.k),along=c*2.6+(R()-.5)*1.8,inl=1.53+6.9*R()*(.52+.48*k),a0=o.late+.02+.42*R()*R();
+    P.push(o.x+o.ax*c*2.5+o.ix*(R()-.5)*1.2,o.y-2.6+1.0*R(),o.z+o.az*c*2.5+o.iz*(R()-.5)*1.2,.182+.343*R());V.push(o.ix*inl+o.ax*along,up,o.iz*inl+o.az*along,.88+1.18*R());S.push(a0,1.56+.55*R(),R(),o.y);}
+  // Water still spilling back over the parapet after the initial spray.
+  const cascade=seeded(127);
+  for(let i=0;i<136;i++){
+   const f=(i+cascade())/136,s=p.a+L*f,a=t.th_(s),h=t.at(t.hr,s);
+   const o=t.pos(s,h+.28),u=cascade(),burst=.48+.21*f+.18*cascade();
+   const v=1.27+2.7*u,up=5.+3.21*cascade();
+   P.push(o.x,o.y-.56,o.z,.15+.21*cascade());
+   V.push(Math.sin(a)*v,up,-Math.cos(a)*v,.56+.78*u);
+   S.push(burst,1.32+.42*cascade(),cascade(),o.y);
+  }
   const g=new T.InstancedBufferGeometry();g.setAttribute('position',new T.BufferAttribute(QD,2));g.setIndex(QI);for(const[n,a]of[['aP',P],['aV',V],['aS',S]])g.setAttribute(n,new T.InstancedBufferAttribute(new Float32Array(a),4));g.instanceCount=P.length/4;
   const U=this.wu={...this.fx.U,uWv:{value:new T.Vector4(9,0,0,0)}};
   this.breaker(p,U);
+  this.runup(p,U);
   // each sheet is stretched along the way it flies: fingers on the way up, a curtain on the way down
   this.wave=this.add(g,over(new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:VCOM+`in vec2 position;in vec4 aP,aV,aS;uniform vec4 uWv;out vec2 vQ;out vec4 vK;out float vY;
    void main(){float a=uWv.x-aS.x,t=a/aS.y;if(t<0.||t>=1.||uWv.y<=0.){gl_Position=vec4(0,0,2,1);return;}float pw=mix(.80,1.,uWv.y);vec3 v=aV.xyz*vec3(1.,pw,1.);float dr=(1.-exp(-a*.5))/.5;
     vec3 c=aP.xyz+vec3(v.x*dr,v.y*a-4.3*a*a,v.z*dr),w=vec3(v.x*exp(-a*.5),v.y-8.6*a,v.z*exp(-a*.5));float low=c.y-aS.w,sz=aP.w*(1.+aV.w*(1.-exp(-a*1.7)));/* what falls on the road breaks up there */
-    vec3 E=cameraPosition-c;float r=length(E);E/=r;vec3 D=w-E*dot(w,E);float m=length(D);D/=max(m,1e-3);vec3 X=normalize(cross(D,E)+1e-5);float len=sz*(.79+.07*m);if(low<len*.5)c.y+=max(0.,min(len*.5-low,1.2))*step(w.y,0.);
-    vQ=position;vK=vec4(smoothstep(0.,.05,a)*(1.-smoothstep(.45,1.,t))*smoothstep(-3.6,-.9,low)*smoothstep(1.2,4.5,r),t,aS.z,step(0.,w.y));vec3 g=c+X*position.x*sz*.80+D*position.y*len;vY=g.y-aS.w;place(g);}`,
-   fragmentShader:FCOM+`in vec2 vQ;in vec4 vK;in float vY;void main(){float q=vK.z,t=vK.y;vec2 p=vQ;p.x+=.22*(vns(vec2(p.y*1.7+q*9.,q*31.))-.5);float e=1.-smoothstep(.30,1.,length(p*vec2(1.,.86)));if(e<=.002)discard;
-    float n1=vns(vec2(p.x*3.4+q*41.,p.y*1.15-t*2.+q*7.)),n2=vns(vec2(p.x*9.7+q*17.,p.y*2.9-t*4.2)),n3=vns(vec2(p.x*27.+q*63.,p.y*9.-t*9.)),k=(n1*.44+n2*.33+n3*.23)*(.45+.75*e);
-    float th=.16+.34*t,al=smoothstep(th,th+.20,k)*sat(e*2.6)*vK.x*(.32-.18*t)*smoothstep(-.02,.75,vY+.35*(n2-.5));/* solid where it leaves the rock, torn to threads and drops on the way */if(al<.012)discard;
-    vec3 V=normalize(cameraPosition-vW),N=normalize(V*.8+vec3(uSunDir.x*.3,.7,uSunDir.z*.3)+vec3(n2-.5,0.,n1-.5));float bk=pow(max(dot(-V,uSunDir),0.),4.),w=dot(N,uSunDir)*.5+.5,d=smoothstep(th,th+.42,k);
-    vec3 a=mix(vec3(.16,.30,.34),vec3(.62,.75,.79),d*.8+.2*n3);vec3 c=a*(shI(N)*.92+uSunCol*(w*w*.20+bk*.40)*(1.-.7*uCast));c+=beams(vW,N,V,a,.5)+tails(vW,V,a*.5);c=fogC(c,vW);oC=vec4(min(c,vec3(40.))*al,al);}`})),47);
+    vec3 E=cameraPosition-c;float r=length(E);E/=r;vec3 D=w-E*dot(w,E);float m=length(D);D/=max(m,1e-3);vec3 X=normalize(cross(D,E)+1e-5);float len=sz*(.99+.073*m+.82*smoothstep(1.,5.,-w.y));if(low<len*.5)c.y+=max(0.,min(len*.5-low,1.2))*step(w.y,0.);
+    vQ=position;vK=vec4(smoothstep(0.,.05,a)*(1.-smoothstep(.51,1.,t))*smoothstep(-3.6,-.9,low)*smoothstep(1.2,4.5,r),t,aS.z,step(0.,w.y));vec3 g=c+X*position.x*sz*.88+D*position.y*len;vY=g.y-aS.w;place(g);}`,
+   fragmentShader:FCOM+`
+    in vec2 vQ;in vec4 vK;in float vY;
+    void main(){
+     if(vK.x<.002||vY<-.06)discard;
+     float seed=vK.z,t=vK.y;
+     vec2 st=vQ+vec2(55.*seed,13.*seed-t*1.8);
+     vec2 drift=vec2(vns(st*2.9),vns(st*3.42-5.))-.5;
+     vec2 p=vQ+.31*drift;
+     float rim=1.-smoothstep(.16,1.,length(p));
+     if(rim<=.002)discard;
+     st+=.22*drift;
+     float churn=vns(st*vec2(4.4,2.58));
+     float spray=vns(st*vec2(15.6,8.5)-t);
+     float fizz=vns(st*vec2(48.,35.)-t*2.);
+     float density=.38*churn+.29*spray+.33*fizz+.13*drift.y;
+     float a=smoothstep(.49,.86,rim*.70+density*.75)*(.74-.35*t)
+       *vK.x*smoothstep(-.04,.42,vY+.38*(spray-.5))*rim;
+     if(a<.006)discard;
+     float fall=1.-vK.w;
+     float stria=vns(st*vec2(30.,3.)-t*vec2(.0,8.));
+     float depth=smoothstep(.28,.72,density+.135*(stria-.5)+.08*p.y+.27*drift.x);
+     // Shadow under the overturning lip. The steep lines whiten as the
+     // stream shreds into aerated water, leaving the core steel grey.
+     float light=mix(.32,.95,smoothstep(-.42,2.75,vY+.45*drift.y));
+     light*=.82+.17*seed+.16*stria+.20*fall;
+     vec3 bright=shI(vec3(0.,1.,0.))+.20*uSunCol*(1.-.78*uCast);
+     vec3 foam=mix(vec3(.13,.169,.19),vec3(.82,.885,.93),depth);
+     vec3 c=fogC(foam*light*(.65+.59*fizz)*bright,vW);
+     oC=vec4(c*a,a);
+    }`})),47);
   // A fan shares an origin and launch vector. The fine spray separates
   // from the lip first. Low secondary fans bounce off the wet lane.
   // Only the race clock changes per frame, including when seeking a replay.
@@ -127,9 +216,9 @@ export class Bends{
    for(let i=0;i<28;i++){
     const spread=.18+R()*R(),r=R()-.5,drift=along+spread*(R()-.5)*5;
     const cross=inshore+spread*(R()-.5)*5,dy=up+(R()-.5)*spread*5;
-    const radius=.005+.024*Math.pow(R(),4);
+    const radius=.003+.014*Math.pow(R(),5);
     P2.push(foot.x-iz*r,foot.y+(low?.06:.81)+.24*R(),foot.z+ix*r,radius);
-    V2.push(ix*cross-iz*drift,dy,iz*cross+ix*drift,.004+.005*R());
+    V2.push(ix*cross-iz*drift,dy,iz*cross+ix*drift,.003+.004*R());
     S2.push(start+.121*R(),low?1.32:2.34,R(),foot.y);
    }
   }
@@ -165,7 +254,7 @@ export class Bends{
     vec3 tangent=velocity-E*dot(velocity,E);
     float speed=length(tangent);
     vec3 D=tangent/max(.0001,speed),S=cross(D,E);
-    float rad=aP.w+.00125*min(dist,34.);
+    float rad=aP.w+.00105*min(dist,34.);
     float len=rad+.5*speed*aV.w;
     vQ=position;
     vK=vec2(smoothstep(0.,.06,a)*smoothstep(.0,.25,h)*smoothstep(.65,2.4,dist)
@@ -202,6 +291,7 @@ export class Bends{
  /** every frame. o: {clock seconds of the race, car the one you follow, other, at the picture: covered, wet, snow} */
  update(cam,dt,o){const t=this.t,fx=this.fx,sh=this.sh,p=cam.position,c=o.car,s=c?c.s:-999,q=Math.min(dt,.05),now=o.clock||0,go=dt>0;
   if(this.sea){const P=this.sea,w=swell(now,this.W),near=Math.hypot(this.sp[1].x-p.x,this.sp[1].z-p.z)<460;this.crest.visible=this.wave.visible=near&&w.size>0&&w.age<2.7;
+   this.runoff.visible=near&&w.size>0&&w.age>SEA.land-.76&&w.age<SEA.land+2.;
    this.beads.visible=near&&w.size>0&&w.age<3.25;this.wu.uWv.value.set(w.age,w.size,0,0);sh.uTide.value.set(tideAt(now),Math.max(0,w.age-SEA.land));fx.tide=tideAt(now);if(w.n!==this.nw){if(this.nw!==undefined&&w.age<.3&&w.size>0)this.out.push({k:'wave',x:this.sp[1].x,z:this.sp[1].z,r:52,size:w.size});this.nw=w.n;}
    // where it comes down the air stays white for a while
    if(go&&near&&w.size>0&&w.age>SEA.land-.15&&w.age<SEA.land+.75){this.a.m=(this.a.m||0)+q*32;while(this.a.m>1){this.a.m-=1;const o1=this.sp[rnd()*this.sp.length|0],r=(rnd()-.5)*9,d=1.5+rnd()*(o1.h+1.5);fx.puff(o1.x+o1.ax*r+o1.ix*d,o1.y+.25,o1.z+o1.az*r+o1.iz*d,o1.ix*(1+2.5*rnd())+o1.ax*(rnd()-.5)*3,.5+1.4*rnd(),o1.iz*(1+2.5*rnd())+o1.az*(rnd()-.5)*3,.31+.14*rnd(),1.43+.92*rnd(),.46+.47*rnd(),o1.y,[.71,.83,.88],1+.18);}}}

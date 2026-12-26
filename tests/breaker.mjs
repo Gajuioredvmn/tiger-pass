@@ -13,6 +13,7 @@ function build({K,t}){
 const ford=build(await load('beiheng'))
 assert.equal(ford.sea,null)
 assert.equal(ford.beads,undefined)
+assert.equal(ford.runoff,undefined)
 ford.dispose()
 
 const route=await load('suhua')
@@ -28,12 +29,21 @@ function seek(b,clock,position=near){
 }
 const hidden=[false,false,false],active=[true,true,true]
 assert.deepEqual(seek(live,SEA.first-.04),hidden)
+assert.equal(live.runoff.visible,false)
+// Run-up only follows the crest once the water reaches the road, and
+// should follow the same phase after a cut or rewind.
+assert.deepEqual(seek(live,SEA.first+.34),active)
+assert.equal(live.runoff.visible,false)
 assert.deepEqual(seek(live,strike),active)
+assert.equal(live.runoff.visible,true)
 assert.deepEqual(seek(live,strike,{x:near.x+700,z:near.z}),hidden)
+assert.equal(live.runoff.visible,false)
 assert.deepEqual(seek(live,strike+2.3),hidden)
+assert.equal(live.runoff.visible,false)
 assert.deepEqual(seek(live,strike),active)
 assert.deepEqual(seek(replay,strike),active)
-for(const pass of ['wave','crest','beads']){
+assert.equal(live.runoff.visible,true)
+for(const pass of ['wave','crest','beads','runoff']){
  const {geometry,material}=live[pass]
  assert.equal(material.depthWrite,false)
  assert.equal(material.uniforms.uWv,live.wu.uWv)
