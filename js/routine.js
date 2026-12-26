@@ -1,6 +1,6 @@
 // Simulation-clock gestures. Replay stores the action and its local
 // time, including the interrupted part, so a camera cut cannot restart it.
-export const activities=['','drink','pop','meal','beat','cuff','offer','retrieve'];
+export const activities=['','drink','pop','meal','beat','cuff','offer','retrieve','unwrap'];
 const order={
  tsubame:['drink','cuff'],kitsune:['drink','pop','cuff'],
  shihu:['meal','drink','cuff'],mikado:['beat','drink','cuff'],
@@ -77,7 +77,10 @@ export function routine(c,t,h){
  let s=c.routine;
  if(!s||s.reset!==c.resetId||t<s.last){
   s=c.routine={reset:c.resetId,due:id==='rusa'?15:id==='okami'?0:5,quiet:0,i:0};
-  c.activity='';c.actTime=c.actExit=0;
+  // Continue the countdown pose without spawning a second lollipop.
+  if(id==='kitsune'&&c.activity==='unwrap'&&c.actTime>=3.44){
+   s.due=0;s.i=-1;c.activity='pop';c.actTime=1.86;c.actExit=0;
+  }else{c.activity='';c.actTime=c.actExit=0;}
  }
  s.last=t;
  if(c.roadGesture||c.flick)return;

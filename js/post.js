@@ -327,7 +327,12 @@ export class Post{
       float edge=smoothstep(.14,.49,max(abs(cc.x),abs(cc.y)*.80));
       float relative=smoothstep(.002,.036,length(v*vec2(asp,1.)));
       v*=mix(.70,1.20,relative)*(1.-.45*smoothstep(23.,130.,z));
-      v*=mix(.78,1.06,edge)*mix(1.,mix(.18,1.30,edge),inside*smoothstep(16.,40.,weather.z));
+      // Keep the vanishing point steady. Let the actual motion of close
+      // pavement and guardrails reach the sides of the windshield sooner.
+      float nearRoad=(1.-smoothstep(6.,36.,z))*smoothstep(.07,.27,length(cc*vec2(asp,1.)));
+      float sides=smoothstep(.11,.38,max(abs(cc.x),abs(cc.y)*.85));
+      float flow=mix(.24,1.37,max(sides,.85*nearRoad));
+      v*=mix(.78,1.06,edge)*mix(1.,flow,inside*smoothstep(7.,36.,weather.z));
     }
     float vl=length(v*vec2(asp,1.));float limit=.075;if(vl>limit)v*=limit/vl;
     float co=dof.x*clamp((z-dof.y)/max(z,.3),-1.,1.);if(s0.a<0.&&dof.w<.5)co*=.0+abs(co)/(abs(co)+.0001);float ab=abs(co);

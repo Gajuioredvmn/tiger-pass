@@ -238,8 +238,8 @@ export class Game{
   const resetHands=jumped||time<3.45&&(!previous||previous.c!==c||time<previous.time);
   this.lastHands={c,time};
   const driveTime=this.state==='race'?this.race.time:this.state==='replay'?this.pl.t-this.rec.start:this.state==='grid'?this.stT-3.6:0;
-  const activity=!this.race.net&&(this.state==='race'||this.state==='replay')?c.activity:'';
-  return{car:c,activity,actTime:c.actTime||0,actExit:c.actExit||0,rain:!!this.S?.rain,posture:c.posture,handDt:this.handDt,actor:who,habit,gesture,road,exit:c.roadExit||0,resetHands,driveTime,gate:L.gate,row:L.move?.to%2?-1:L.move?1:0,column:L.move?Math.floor((L.move.to-1)/2)-1:null,...state,clock:this.pl?.t||0,cruise:!activity&&!road&&(cruise||!!c.flick),steer:i===0?steeringAngle(c):c.steerA*5.2,a:L.a,b:L.b,reach:L.h,ax:c.ax,ay:c.ay};}
+  const activity=!this.race.net&&(this.state==='grid'||this.state==='race'||this.state==='replay')?c.activity:'';
+  return{car:c,eye:this.v?.cam,activity,actTime:c.actTime||0,actExit:c.actExit||0,rain:!!this.S?.rain,posture:c.posture,handDt:this.handDt,actor:who,habit,gesture,road,exit:c.roadExit||0,resetHands,driveTime,gate:L.gate,row:L.move?.to%2?-1:L.move?1:0,column:L.move?Math.floor((L.move.to-1)/2)-1:null,...state,clock:this.pl?.t||0,cruise:!activity&&!road&&(cruise||!!c.flick),steer:i===0?steeringAngle(c):c.steerA*5.2,a:L.a,b:L.b,reach:L.h,ax:c.ax,ay:c.ay};}
  lamps(i,c,on){const n=this.v.sh.uNight.value;const tn=this.t.kit&&this.t.kit.tun,tun=tn&&c.s>tn[0]+10&&c.s<tn[1]-9;const h=on??(n>.2||tun||this.S.rain||this.v.belt.murk>.3);const it=this.state==='intro'&&this.ig;const fl=i===1&&it?this.fl:0;if(it&&it.k[i]<it.ca[i]){/* key not turned yet, or the starter drags the lamps down */const q=h?(it.k[i]<0?.8:.45):0;const L=this.lev[i];return{headOn:false,head:0,pos:q,tail:q*.6,brake:0,turnL:0,turnR:0,rev:0,fog:0,glow:0,shiftA:L.a,shiftB:L.b,hand:L.h};}const L=this.lev[i];const hz=c.hz?((this.time*1.45)%1<.52?1:0):0;return{headOn:h||fl||(it&&i===1&&this.si===1),head:Math.max(h?(it?.35+.65*sm(0,.30,it.k[i]-it.ca[i]):this.state==='title'&&this.t.kit&&this.t.kit.title?.34:1):0,fl*1.6),pos:h||fl?1:0,tail:h?1:0,brake:c.brk>.05||this.state==='grid'||this.state==='title'&&0?1:0,turnL:hz,turnR:hz,rev:0,fog:h?1:0,glow:sm(330,760,c.brkT?c.brkT[0]:0),shiftA:L.a,shiftB:L.b,hand:L.h};}
  /** seconds since the start, negative before it: the forest train keeps to this clock */
  sinceGo(){const st=this.state,R=this.race;if(st==='intro'&&this.shots){let r=this.sT;for(let i=this.si;i<this.shots.length;i++)r-=this.shots[i].t;return r-3.6;}if(st==='grid')return(R.net?R.net.count():this.stT-.6)-3;return st==='replay'?this.pl.t-(this.rec.start||0):R.time;}
@@ -251,7 +251,8 @@ export class Game{
     else {
      car.roadGesture=car.roadExit=car.flick=0;
      if(st==='grid'){
-      car.routine=null;car.activity='';car.actTime=car.actExit=0;
+      car.routine=null;car.activity=car.sp.id==='kitsune'?'unwrap':'';
+      car.actTime=car.activity?this.stT:0;car.actExit=0;
       car.chewTime=car.sp.id==='rusa'?Math.max(0,this.stT-1.62):0;
       car.passAge=null;car.handRoutine=null;car.bites=car.spits=car.burn=car.ashLength=0;}
     }
@@ -315,7 +316,7 @@ export class Game{
    }
    lb=.10*(st==='coast'?1:0);mb=.35;}
   else if(st==='replay'){focus=this.rf||0;if(this.rin){cam.mode='cockpit';v.cars[focus].pose(poses[focus],0);cam.drive(C[focus],v.cars[focus],handDt,{other:C[1-focus],lean:focus?0:v.cabin.lean});eye=2;}else{const c2=this.dir.step({a:C[focus],b:C[1-focus]},d,cam);cut=cut||c2;}lb=.105;mb=.6;}
-  else if(drive){cam.drive(a,v.cars[0],cam.mode==='cockpit'?handDt:dt,{other:C[1],ex:this.ex||0,lookBack:this.lookBack,lean:v.cabin.lean});eye=cam.mode==='cockpit'?2:0;if(eye)mb=.24+.42*sm(8,36,a.spd);hideDrv=cam.mode==='hood';}
+  else if(drive){cam.drive(a,v.cars[0],cam.mode==='cockpit'?handDt:dt,{other:C[1],ex:this.ex||0,lookBack:this.lookBack,lean:v.cabin.lean});eye=cam.mode==='cockpit'?2:0;if(eye)mb=.23+.56*sm(6,34,a.spd)+.09*sm(34,53,a.spd);hideDrv=cam.mode==='hood';}
   v.cars.forEach((cv,i)=>{if(!cv)return;const on=eye&&i===(st==='replay'?focus:0);cv.u.uEye.value=on?(eye===2?-.20:-.35):-99;cv.parts.driver.visible=!(hideDrv&&i===0);});
   // Jaw motion is felt at the eyes, with the sound locked to each bite.
   const moving=(st==='race'||st==='replay')&&C[focus].roadGesture;

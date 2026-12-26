@@ -820,9 +820,9 @@ function heldHand(cab,kind){
  const rigid=kind==='lighter'||kind==='cup';
  const geo=grips.get(kind);
  const material=new T.RawShaderMaterial({glslVersion:T.GLSL3,side:T.DoubleSide,
-  uniforms:{...cab.U,handStyle:cab.p.handL.material.uniforms.handStyle,handTone:cab.p.handL.material.uniforms.handTone,cloth:{value:new T.Vector3()},pickupArm:{value:new T.Matrix3()},press:{value:0},radiusFit:{value:0},openness:{value:0},digits:{value:new T.Vector4()},opposition:{value:0},warm:{value:0},nutCenter:{value:new T.Vector3()}},
+  uniforms:{...cab.U,handStyle:cab.p.handL.material.uniforms.handStyle,handTone:cab.p.handL.material.uniforms.handTone,cloth:{value:new T.Vector3()},pickupArm:{value:new T.Matrix3()},press:{value:0},radiusFit:{value:0},openness:{value:0},stem:{value:0},digits:{value:new T.Vector4()},opposition:{value:0},warm:{value:0},nutCenter:{value:new T.Vector3()}},
   vertexShader:VCOM+`
-   uniform mat4 uCab;uniform float press,radiusFit,openness;
+   uniform mat4 uCab;uniform float press,radiusFit,openness,stem;
    ${kind==='leaf'?pickupSleeve:kind==='cup'?pickupSleeve+squeezeCup:''}
    ${rigid?'':'in vec3 spread,openNormal;uniform vec4 digits;uniform float opposition;'}
    in vec3 position,normal;in vec4 joint;in vec2 cavity;
@@ -856,6 +856,12 @@ function heldHand(cab,kind){
     flexion=mix(press,tip,smoothstep(.13,.43,joint.x));
     p+=flexion*spread;
     ${kind==='leaf'?`
+    // Close the pads around a 3.44 mm stem. The betel grip leaves
+    // a fruit-sized gap. Keep the palm and digit roots stationary.
+    if(stem>0.&&(id==1||id==5)){
+     vec3 delta=id==1?vec3(-.004,.0094,-.001):vec3(.004,-.00905,0.);
+     p+=delta*smoothstep(.22,.79,joint.x)*stem;
+    }
     // Chord-to-arc correction at mid flexion, in metres, from the
     // fixed-length proximal and distal segments in indexPose.
     if(id==1){
@@ -988,7 +994,7 @@ function hold(cab,kind,m,press,heat,o){
  const hand=cab.props[kind]??=heldHand(cab,kind);
  hand.visible=true;cab.set(hand,m);
  const u=hand.material.uniforms;
- u.press.value=press;u.warm.value=heat;
+ u.press.value=press;u.warm.value=heat;u.stem.value=0;
  if(kind!=='lighter'){
   // On closure the little and ring fingers lead. Thumb opposition finishes
   // last. Keep both pinch pads locked to the baked path until the nut clears.
@@ -1241,17 +1247,33 @@ const stickFrame=new T.Matrix4().makeRotationFromQuaternion(new T.Quaternion()
 export const DRAW={lips:.93,held:1.8,wait:2.85,taken:3.7,home:4.53,end:6.72};
 const leftMirror=new T.Matrix4().makeScale(1,-1,1);
 const lipLocal=new T.Vector3(-.024,0,0).applyMatrix4(stickFrame).applyMatrix4(leftMirror);
-const lipWorld=new T.Vector3(-.012,-.054,.005);
+// The view sits behind the driver's eyes, and moves relative to the
+// seat under load. Fit the mouth to the lower edge of that exact view.
+// Keep the occluded end below the frustum, even when the lens widens.
+function mouthContact(cab,eye){
+ const at=new T.Vector3(-.012,-.054,.005);
+ const axis=new T.Vector3(-.15,.18,-.97).normalize();
+ if(eye?.isPerspectiveCamera){
+  const local=cab.U.uCab.value.clone().invert().multiply(eye.matrixWorld);
+  const depth=eye.near+.014;
+  at.set(-.025,-depth/eye.projectionMatrix.elements[5]-.019,-depth).applyMatrix4(local);
+  axis.set(-.31,.076,-1).transformDirection(local);
+ }
+ return {at,axis};
+}
 function gripBasis(axis,arm){
  const side=arm.clone().cross(axis).normalize();
  return new T.Matrix4().makeBasis(axis,side,axis.clone().cross(side));
 }
-const mouthRotation=new T.Quaternion().setFromRotationMatrix(
- gripBasis(new T.Vector3(-.15,.18,-.97).normalize(),new T.Vector3(-.55,-.83,.2))
- .multiply(gripBasis(smokeDir.clone().applyMatrix4(leftMirror),new T.Vector3(0,0,1)).transpose()));
-const atMouth=new T.Matrix4().makeRotationFromQuaternion(mouthRotation)
- .setPosition(lipWorld.clone().sub(lipLocal.clone().applyQuaternion(mouthRotation)))
- .multiply(leftMirror).multiply(stickFrame);
+function smokeContact({at,axis}){
+ const rotation=new T.Quaternion().setFromRotationMatrix(
+  gripBasis(axis,new T.Vector3(-.55,-.83,.2))
+  .multiply(gripBasis(smokeDir.clone().applyMatrix4(leftMirror),new T.Vector3(0,0,1)).transpose()));
+ const frame=new T.Matrix4().makeRotationFromQuaternion(rotation)
+  .setPosition(at.clone().sub(lipLocal.clone().applyQuaternion(rotation)))
+  .multiply(leftMirror).multiply(stickFrame);
+ return {rotation,frame};
+}
 
 function wheelSmoke(cab,o,m,u,el,stage){
  const t=stage?stage.left*DRAW.held:o.road||0;
@@ -1259,6 +1281,7 @@ function wheelSmoke(cab,o,m,u,el,stage){
  u.pinch.value=0;
  if(!carry)return;
  const held=t>=DRAW.lips&&t<DRAW.taken;
+ const contact=t>0&&t<DRAW.home?smokeContact(cab.mouth):null;
  const back=1-sm(0,1,o.exit||0);
  // Separate the pads only after delivery. Reach with empty fingers and
  // close them on the same point before lifting the filter from the lips.
@@ -1271,9 +1294,9 @@ function wheelSmoke(cab,o,m,u,el,stage){
  if(release>0){
   u.releaseGrip.value=Math.max(u.releaseGrip.value,release);
   const arc=Math.sin(Math.PI*lift);
-  const at=lipLocal.clone().applyMatrix4(m).lerp(lipWorld,lift);
+  const at=lipLocal.clone().applyMatrix4(m).lerp(cab.mouth.at,lift);
   at.x-=(.033+.035*free)*arc;at.z+=.029*arc;at.y+=.049*arc;
-  const q=new T.Quaternion().setFromRotationMatrix(m).slerp(mouthRotation,sm(.08,.94,lift));
+  const q=new T.Quaternion().setFromRotationMatrix(m).slerp(contact.rotation,sm(.08,.94,lift));
   m.makeRotationFromQuaternion(q).setPosition(at.sub(lipLocal.clone().applyQuaternion(q)));
   el.l=el.l.map((x,i)=>mix(x,[-.32,-.30,.15][i],lift));
  }
@@ -1290,7 +1313,7 @@ function wheelSmoke(cab,o,m,u,el,stage){
   m.setPosition(anchor.sub(pivot.transformDirection(m).multiplyScalar(Math.hypot(...cab.rimWrist))));
   u.thumb.value+=.16*Math.abs(snap);
  }
- const frame=held?atMouth:m.clone().multiply(leftMirror).multiply(stickFrame);
+ const frame=held?contact.frame:m.clone().multiply(leftMirror).multiply(stickFrame);
  smokeTrail(cab,o,frame,stage?0:t);
 }
 function smokeTrail(cab,o,frame,t){
@@ -1446,11 +1469,12 @@ function personalProp(cab,o,side,m,u,stage){
  }
  if(!kind||!grips.size)return;
  // The stick stays at the lips through a shift or crossover.
- const held=kind==='pop'&&t>=1.84&&t<=5.56;
+ const held=kind==='pop'&&t>=1.84&&t<=5.56||kind==='unwrap'&&t>=3.44;
  if(!held&&(cab.phase||cab.reach||cab.lean))return;
  const sipping=kind==='drink';
  if(sipping&&(!cab.beverage||cab.beverage.id!==o.habit))return;
- if(!sipping&&kind!=='pop'&&kind!=='meal')return;
+ const candy=kind==='pop'||kind==='unwrap';
+ if(!sipping&&!candy&&kind!=='meal')return;
  if((kind==='meal'?1:-1)!==side)return;
  const pose=sipping?drinkPose(cab.beverage,t,exit):snackPose(cab,kind,t,exit);
  const {arm,hand,grip}=pose;
@@ -1483,6 +1507,9 @@ function personalProp(cab,o,side,m,u,stage){
  if(sipping){
   h.radiusFit.value=cab.beverage.radius;
   h.openness.value=1-grip;
+ }else if(candy){
+  h.stem.value=grip;
+  h.nutCenter.value.set(0,0,.0057);
  }else h.nutCenter.value.set(-.009,-.00058,.00256);
  fitSleeve(h.pickupArm.value,target,side,0,o.posture);
 }
@@ -1493,14 +1520,41 @@ function personalProp(cab,o,side,m,u,stage){
 const sweetFrame=new T.Matrix4().makeRotationFromQuaternion(new T.Quaternion()
  .setFromUnitVectors(new T.Vector3(1,0,0),new T.Vector3(1,.22,-.31).normalize()))
  .setPosition(.013,.057,-.040);
+// At the countdown the right hand takes only the paper. Track the
+// folded sleeve in 3D until it drops below the frame, then regrip.
+function unwrapCandy(film,t,m,u,el){
+ // Keep following the descent after the film has left the frustum.
+ if(!film||t<.84||t>2.65)return;
+ const reach=sm(.88,1.28,t)*(1-sm(2.15,2.62,t));
+ if(!reach)return;
+ const grasp=sm(1.15,1.34,t)*(1-sm(2.09,2.34,t));
+ u.releaseGrip.value=sm(.84,1.03,t)*(1-sm(2.48,2.65,t));
+ u.candy.value=grasp;
+ const V=(...a)=>new T.Vector3(...a);
+ const local=V().setFromMatrixPosition(sweetFrame);
+ const centre=V().setFromMatrixPosition(film.matrix);
+ const path=local.clone().applyMatrix4(m).lerp(centre,reach);
+ path.y+=.038*Math.sin(Math.PI*reach);
+ path.z+=.028*Math.sin(Math.PI*reach);
+ const direction=V(1,0,0).transformDirection(film.matrix);
+ const basis=gripBasis(direction,V(.72,-.65,.38))
+   .multiply(gripBasis(V(1,0,0).transformDirection(sweetFrame),V(0,0,1)).transpose());
+ const twist=sm(1.24,1.57,t)*.37;
+ const q=new T.Quaternion().setFromRotationMatrix(basis)
+   .premultiply(new T.Quaternion().setFromAxisAngle(direction,twist));
+ q.slerp(new T.Quaternion().setFromRotationMatrix(m),1-reach);
+ m.makeRotationFromQuaternion(q).setPosition(path.sub(local.applyQuaternion(q)));
+ el.r=el.r.map((v,i)=>mix(v,[.315,-.275,.13][i],reach));
+}
 function takeRight(cab,o,m,u,el,stage){
  u.pinch.value=u.candy.value=0;
+ if(o.activity==='unwrap')return unwrapCandy(cab.snacks?.film,o.actTime,m,u,el);
  if(!stage||!stage.right)return;
  const candy=o.habit==='kitsune',t=stage.right;
  const item=candy?cab.snacks?.sweet:cab.props?.stick;
  if(!item)return;
  const grip=candy?sweetFrame:stickFrame;
- const mouth=candy?item.matrix:atMouth;
+ const mouth=item.matrix;
  const turn=sm(.05,.46,t)*(1-sm(.60,1.08,t));
  const release=sm(.01,.21,t)*(1-sm(.88,1.12,t));
  const close=sm(.34,.54,t);
@@ -1615,6 +1669,7 @@ export class Cabin{
  /** o: steer (road wheel angle x ratio), a,b lever, reach 0..1 right hand on the lever, ax, ay, dt */
  pose(o){const H=this.h,p=this.p,dt=o.handDt??o.dt;const M=(...a)=>new T.Matrix4(...a),A=new T.Matrix4(),B=new T.Matrix4(),C=new T.Matrix4(),v=new T.Vector3(),w=new T.Vector3();const W=new T.Matrix4().makeTranslation(H.WC[0],H.WC[1]+.044,H.WC[2]).multiply(this.WR);
   this.U.rimInv.value.copy(W).invert();
+  this.mouth=o.habit==='okami'||o.habit==='kitsune'?mouthContact(this,o.eye):null;
   if(o.habit==="rusa")this.packet??=packet(this);
   if(this.packet){
    this.packet.visible=o.habit==="rusa";
@@ -1669,7 +1724,7 @@ export class Cabin{
   // rim until the left has caught it. Queue the shift through the catch.
   const exchange=handoff(o.habit,o.activity,o.actTime);
   const changing=exchange&&(exchange.left<1||exchange.right>0&&o.activity!=='drink');
-  const personal=changing||o.activity==='drink'||o.activity==='meal'||o.activity==='pop'&&(o.actTime<1.85||o.actTime>5.55);
+  const personal=changing||o.activity==='unwrap'||o.activity==='drink'||o.activity==='meal'||o.activity==='pop'&&(o.actTime<1.85||o.actTime>5.55);
   const drawing=personal||o.road<0||o.road>0&&(o.habit==='okami'?(o.road>.21&&o.road<DRAW.held||o.road>DRAW.wait&&o.road<DRAW.home):o.road<3.15);
   const catching=rest>0||this.catchTime>0||drawing;
   transfer(this,s,dt,counter,shifting,catching,actor);

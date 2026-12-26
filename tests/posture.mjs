@@ -1,13 +1,14 @@
 // node tests/posture.mjs
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {Vector3,Group} from '../lib/three.module.min.js'
+import {Vector3,Group,PerspectiveCamera} from '../lib/three.module.min.js'
 import {parsePack,fetchBuf} from '../js/pack.js'
 import {Cabin,decodeGrips,roadsideDriver} from '../js/cabin.js'
 import {seatMotion,passResponse} from '../js/posture.js'
 import {driverCues,driverSample} from '../js/foley.js'
 import {handoff} from '../js/routine.js'
 import {roadHands} from '../js/game.js'
+import {Cams} from '../js/cam.js'
 import {actor} from '../js/rival-cut.js'
 import {Player,Recorder} from '../js/replay.js'
 
@@ -345,3 +346,68 @@ for(const fps of [30,60,120])for(const start of ['drinking','idle','exhaling']){
  assert.equal(drank,start==='drinking')
 }
 console.log('Mouth alignment, distinct right grips and pre-corner returns passed')
+
+// The near edge of a held prop must stay below the picture, even when
+// the driver looks through a drift or leans back under acceleration.
+{
+ const c=car('okami'),cab=new Cabin({},pack,{})
+ const o={car:c,habit:'okami',driveTime:13,dt,steer:0,a:0,b:0,ax:0,ay:0,reach:0}
+ for(const fov of [48,64,74])for(const yaw of [-.56,0,.56])for(const tilt of [-.09,.09]){
+  const eye=new PerspectiveCamera(fov,2.22,.12,9000)
+  eye.position.set(.02+yaw*.08,.045+tilt*.17,.12+tilt*.58)
+  eye.rotation.set(-.11+tilt,yaw,tilt*.31,'YXZ')
+  eye.updateMatrixWorld()
+  for(const action of [{road:2,gesture:2},{activity:'offer',actTime:1.12},{activity:'retrieve',actTime:1.14}]){
+   cab.pose({...o,...action,eye})
+   const stick=cab.props.stick
+   const project=x=>new Vector3(x,0,0).applyMatrix4(stick.matrix).project(eye)
+   assert.ok(stick.visible&&project(-.024).y < -1.05,'visible floating filter')
+   assert.ok(project(.021).y > -1&&project(.068).y<-.34,'tip should stay low and visible')
+  }
+ }
+ const track={at:()=>0,th_:()=>0},view=new Cams(track)
+ view.mode='cockpit'
+ const fov=kph=>{
+  view.reset()
+  Object.assign(c,{spd:kph/4.32,pit:0,rol:0,rw:0,vx:0,vz:0})
+  view.drive(c,{body:new Group()},dt)
+  return view.fov
+ }
+ close(fov(0),48)
+ assert.ok(fov(108)>62&&fov(108)<65)
+ assert.ok(fov(216)>70&&fov(216)<73)
+}
+
+// The empty hand follows the wrapper past the lower edge. Seeking back
+// to the grid after the start must also reconstruct the correct prop.
+{
+ const c=car('kitsune'),cab=new Cabin({},pack,{})
+ const o={car:c,habit:'kitsune',driveTime:0,dt,steer:0,a:0,b:0,ax:0,ay:0,reach:0}
+ let prev
+ for(let i=0;i<=216;i++){
+  const t=i/60
+  cab.pose({...o,activity:'unwrap',actTime:t,actExit:0})
+  const {sweet,film}=cab.snacks
+  if(t>.45&&t<1.5){
+   assert.ok(film.visible&&sweet.visible)
+   const head=new Vector3(.052,0,0).applyMatrix4(sweet.matrix)
+   close(head.distanceTo(new Vector3().setFromMatrixPosition(film.matrix)),0)
+   const grip=new Vector3(0,0,.0057).applyMatrix4(cab.props.leaf.matrix)
+   close(grip.distanceTo(new Vector3().setFromMatrixPosition(sweet.matrix)),0)
+  }
+  if(t>2.4)assert.ok(sweet.visible&&!film.visible)
+  const right=new Vector3().setFromMatrixPosition(cab.p.handR.matrix)
+  if(prev)assert.ok(right.distanceTo(prev)<2.8*dt,'wrapper hand jump at '+t)
+  prev=right
+ }
+ const start=cab.snacks.sweet.matrix.clone()
+ Object.assign(c,{activity:'unwrap',actTime:3.6,actExit:0})
+ roadHands(c,0,dt)
+ assert.equal(c.activity,'pop')
+ cab.pose({...o,activity:c.activity,actTime:c.actTime,actExit:0})
+ assert.ok(!cab.snacks.film.visible&&cab.snacks.sweet.visible)
+ close(new Vector3().setFromMatrixPosition(start).distanceTo(new Vector3().setFromMatrixPosition(cab.snacks.sweet.matrix)),0,1e-4)
+ cab.pose({...o,activity:'unwrap',actTime:1,actExit:0,resetHands:true})
+ assert.ok(cab.snacks.film.visible)
+}
+console.log('Cockpit lens, moving mouth anchor and unwrap through launch passed')

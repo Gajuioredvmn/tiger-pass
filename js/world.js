@@ -130,7 +130,12 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
   float pool=0.,glimmer=1.;
   if(s>uTk.x&&s<uTk.y)slick=0.;
   if(slick>0.){
-   pool=puddle(s,d,level);
+   // The tyre model samples a broad water-depth field. Do not show
+   // its regular lobes as bright decals. Break up just the optical
+   // surface with existing road grain and longitudinal wear.
+   float depth=puddle(s,d,level);
+   float broken=smoothstep(.18,.83,.30*n1+.42*n2+.28*n3);
+   pool=depth*mix(.30,.94,broken)*(1.-.26*wt);
    if(vZ<68.){
     float drained=0.,imprint=0.;
     for(int j=0;j<12;j++){
@@ -155,8 +160,8 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
    glimmer=clamp(.68+.44*n3+.35*ripple*uRain,.36,1.12);
    N=normalize(mix(N,N0,pool*.67)+vec3(rings.x,0.,rings.y)*ripple*pool*uRain*.14);
   }
-  a*=1.-.44*slick-.21*pool;
-  ro=mix(mix(ro,.38+.19*aggregate,slick),.21,pool);
+  a*=1.-.44*slick-.15*pool;
+  ro=mix(mix(ro,.38+.19*aggregate,slick),.31,pool);
   float cloud=smoothstep(.32,.72,vns(vW.xz*.013+vec2(.012,.006)*uTime));
   float foliage=smoothstep(.28,1.24,sin(s*.08)+.52*sin(s*.173))*(1.-uRain);
   sn*=1.-.32*cloud-.46*uRain;
@@ -182,8 +187,8 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
    // Under your feet a wet road is black, toward the horizon it turns to
    // silver: the film takes the light of the sky, more of it the flatter you look.
    vec3 film=shI(normalize(reflected+vec3(0.,.30,0.)))*(.03+.97*fr)*mix(.30,1.,ao);
-   c+=(.46*slick+.80*pool)*bl*glimmer*(1.-.35*wt)*film;
-   c+=(.32*slick+.78*pool)*bl*glimmer*(l2*l2*lampK(vSD.x)*(.24+.68*fr)+
+   c+=(.34*slick+.13*pool)*bl*glimmer*(1.-.35*wt)*film;
+   c+=(.30*slick+.28*pool)*bl*glimmer*(l2*l2*lampK(vSD.x)*(.24+.68*fr)+
       min(.52*beams(vW,N,V,a,.36),vec3(1.5))+tails(vW,N0,a)*.52);
    // Drops burst on the tarmac: a fine dance of specks near the lens, no two in step.
    if(vZ<19.&&uRain>.04&&uSnow<.5){

@@ -160,7 +160,7 @@ export function drinkPose(b,t,exit){
 }
 
 // Small hand-held props are batched by moving part. Dimensions in metres.
-function model(cab,build){
+function model(cab,build,finish=''){
  const xyz=[],normal=[],col=[],indices=[];
  function add(g,paint,x,y,z){
   const tint=new T.Color(paint),a=g.attributes,start=xyz.length/3;
@@ -186,13 +186,14 @@ function model(cab,build){
    void main(){N=mat3(modelMatrix)*normal;paint=color;P=position;
     place((uCab*modelMatrix*vec4(position,1.)).xyz);}`,
   fragmentShader:FCOM+`
-   in vec3 N,paint,P;uniform float night;
+   in vec3 N,paint,P;uniform float night;uniform mat4 uCab;
    void main(){
     vec3 n=normalize(N);
     float d=max(0.,dot(n,normalize(vec3(-.2,.87,.46))));
     float spec=pow(max(0.,dot(n,normalize(vec3(.25,.59,.73)))),44.);
     float grain=vns(P.xy*640.);
     vec3 a=paint*(.39+.57*d)*(.85+.19*grain)+vec3(.42*spec);
+    ${finish}
     oC=vec4(a*(1.-.68*night),-1./vZ);
    }`});
  const mesh=new T.Mesh(g,m);
@@ -206,18 +207,75 @@ function rice(blob,x,y,z,n,r){
    .003,.002,.0019,[0xfff4db,0xe8d6b7,0xf1eada][j%3]);
  }
 }
-// Local +X points from the fingertips to the lips.
+// +X follows the stick, from the grip to the centre of the candy.
+// The thin wall at the open end and the mould seam catch windshield light.
+const headX=.052,headRadius=.0134;
+const candyFinish=`
+ if(paint.g<.5){
+  vec3 eye=normalize(cameraPosition-vW),nw=normalize(mat3(uCab)*n);
+  float rim=1.-max(0.,dot(nw,eye));
+  vec3 r=reflect(-eye,nw);
+  float shine=pow(max(0.,dot(r,normalize(vec3(-.55,.72,.44)))),46.);
+  float edge=pow(1.-abs(n.x),18.);
+  float pulp=vns(P.xz*168.+P.y*60.);
+  vec3 core=mix(vec3(.77,.059,.004),vec3(1.,.48,.025),.48+.39*n.y+.13*pulp);
+  a=core*(.62+.38*d)+vec3(.32,.09,.01)*rim+.09*edge;
+  a+=vec3(.95,.91,.75)*(shine+.13*pow(rim,3.)+.46*spec);
+  a+=vec3(.25,.20,.12)*(1.-smoothstep(.012,.055,abs(r.y-.34)))*smoothstep(.08,.5,d);
+ }`;
 function candy(cab){
- return model(cab,({add,blob,rod})=>{
-  rod(.012,0,0,.0026,.105,0xfff5db);
-  rod(-.003,0,0,.0076,.03,0xdf3051);
-  for(const x of [-.015,-.01,.007])rod(x,0,0,.0078,.0018,0xffbe66);
-  blob(.063,0,0,.016,.016,.016,0xe82643);
-  for(let i=-2;i<=2;i++){
-   const x=i*.0055;
-   add(new T.TorusGeometry(Math.sqrt(.016**2-x*x),.0011,6,24).rotateY(1.571),0xffba69,.063+x,0,0);
+ return model(cab,({add,rod})=>{
+  const start=-.021,end=headX-.009;
+  rod((start+end)*.5,0,0,.00172,end-start,0xfffdf7);
+  rod(start-.00004,0,0,.00110,.00012,0xc6c9c8);
+  add(new T.SphereGeometry(headRadius,36,24),0xff8b19,headX,0,0);
+  add(new T.TorusGeometry(headRadius-.00009,.00032,6,40).rotateY(Math.PI/2),0xff9e23,headX,0,0);
+ },candyFinish);
+}
+
+// Citrus slices around the shoulder, scalloped seal and pleated twist.
+// The print is evaluated in film space, so it follows the paper as it turns.
+const foilFinish=`
+ float phi=atan(P.z,P.y);
+ float u=P.x/.0145;
+ float fold=sin(18.*phi+1.8*u)+.38*sin(31.*phi-u*2.);
+ vec3 ink=vec3(1.,.22,.009);
+ if(u<-.89){
+  ink=vec3(.91,.9,.85)*(.87+.11*sin(7.*phi+u*21.));
+ }else if(u<-.12){
+  float stripe=abs(fract(u*2.7+.4)-.5);
+  ink=mix(vec3(.81,.063,.005),vec3(1.,.55,.033),1.-smoothstep(.055,.13,stripe));
+ }else if(u<.69){
+  vec2 q=vec2(fract(phi*1.27324+.5)-.5,(u-.25)*1.16);
+  float radius=length(q);
+  if(radius<.406){
+   float segments=abs(sin(atan(q.y,q.x)*5.));
+   float pith=1.-smoothstep(.015,.046,segments*radius);
+   pith=max(pith,smoothstep(.317,.34,radius));
+   ink=mix(vec3(1.,.29+.29*radius,.008),vec3(1.,.81,.32),pith);
   }
- });
+  if(length((q-vec2(.34,.32))*vec2(1.,1.9))<.128)ink=vec3(.06,.36,.014);
+ }else{
+  float seal=u+.045*cos(phi*8.);
+  if(seal>.744)ink=vec3(.73,.031,.009);
+  if(seal>.792)ink=vec3(1.,.72,.014);
+ }
+ a=ink*(.52+.48*d+.063*fold)+vec3(.72*spec+.12*pow(abs(fold)*.72,6.));`;
+function wrapper(cab){
+ return model(cab,({add})=>{
+  const film=new T.SphereGeometry(.0145,48,28).rotateZ(-Math.PI/2);
+  const p=film.attributes.position;
+  for(let i=0;i<p.count;i++){
+   const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+   const r=1+.027*Math.cos(18*Math.atan2(z,y)+118*x)*(1-ease(-.012,.009,x));
+   p.setXYZ(i,x,y*r,z*r);
+  }
+  film.computeVertexNormals();
+  add(film,0xff8316,0,0,0);
+  add(new T.CylinderGeometry(.0062,.0024,.012,24).rotateZ(-Math.PI/2),0xfff3da,-.019,0,0);
+  for(let i=0;i<3;i++)add(new T.TorusGeometry(.0031+i*.00084,.00043,5,20)
+   .rotateY(1.43),0xfffaec,-.023+i*.003,0,0);
+ },foilFinish);
 }
 function lunch(cab){
  const tray=model(cab,({box,blob})=>{
@@ -244,48 +302,77 @@ function lunch(cab){
  });
  return {spoon,food,tray};
 }
+// Pinch with the same pads all the way to the lips. Only the wrist
+// tilts as the stick changes from upright to pointing at the driver.
+const stemAxis=V(.84,0,.54).normalize();
+const fingerToStick=V(0,0,.0057);
+function popPose(cab,objects,opening,t,home,off){
+ const sweet=objects.sweet??=candy(cab);
+ const s=(a,b)=>ease(a,b,t);
+ // Unwrap only at the grid. Once driving, use the bare candy.
+ const lift=opening?s(.41,.97):s(.41,.86)*(1-s(6.35,6.78));
+ const rise=opening?s(2.04,2.73):s(.67,1.10)*(1-s(6.17,6.56));
+ const mouth=rise*(opening||t>=1.10&&t<6.17?1:off);
+ const loose=opening?s(2.74,2.95):s(1.1,1.32)*(1-s(5.92,6.16));
+ const point=V(-.171,-.245,-.211).lerp(V(opening?-.052:-.09,-.051,-.193),lift*off);
+ const upright=V(.49,.85,.18).normalize();
+ const axis=upright.clone();
+ if(opening){
+  // Resist the tug on the film, then relax the left wrist.
+  const tug=s(1.36,1.66)*(1-s(1.66,1.96));
+  point.addScaledVector(axis,-.014*tug);
+ }
+ point.lerp(cab.mouth?.at||V(-.012,-.054,.005),mouth);
+ point.y+=.021*Math.sin(Math.PI*mouth);
+ const sway=opening?0:.038*Math.sin(4.1*t)*loose*s(1.86,2.23)*(1-s(5,5.56));
+ axis.lerp(V(.4+sway,-.47,.82),mouth).normalize();
+ const aim=new T.Quaternion().setFromUnitVectors(stemAxis,axis);
+ const grip=point.clone().addScaledVector(axis,-headX);
+ const item=M().makeRotationFromQuaternion(new T.Quaternion().setFromUnitVectors(V(1,0,0),axis));
+ item.setPosition(grip);
+ const hand=M().makeRotationFromQuaternion(aim).setPosition(grip.clone().sub(fingerToStick.clone().applyQuaternion(aim)));
+ sweet.visible=t>.385&&(opening||t<6.79);
+ cab.set(sweet,item);
+ if(opening){
+  const film=objects.film??=wrapper(cab);
+  const twist=s(1.24,1.56),pull=s(1.5,1.87),lower=s(1.88,2.36);
+  // Once free, keep the wrapper on its own path to the console.
+  const centre=point.clone().lerp(V(-.052,-.051,-.193),pull).addScaledVector(upright,.049*pull);
+  centre.x+=.046*pull+.125*lower;
+  centre.y-=.032*pull+.266*lower;
+  centre.z+=.006*pull-.02*lower;
+  const pose=M().makeRotationFromQuaternion(new T.Quaternion().setFromUnitVectors(V(1,0,0),upright))
+   .setPosition(centre).multiply(M().makeRotationX(1.28*twist-.42*lower));
+  pose.scale(V(1-.4*pull,1-.5*pull,1-.29*pull));
+  cab.set(film,pose);
+  film.visible=t>.385&&t<2.36;
+ }
+ const arm=opening?s(0,.39)*(1-s(2.97,3.44)):
+   s(0,.39)*(1-s(1.34,1.84))+s(5.56,5.94)*(1-s(6.78,7.18));
+ return {arm:arm*home,hand,grip:(1-loose)*home,side:-1};
+}
 export function snackPose(cab,kind,t,exit){
- const pop=kind==='pop';
  const objects=cab.snacks??={};
  const s=(a,b)=>ease(a,b,t);
  const home=1-ease(.62,1,exit),off=1-ease(0,.62,exit);
+ if(kind==='pop'||kind==='unwrap')return popPose(cab,objects,kind==='unwrap',t,home,off);
  let item,arm,pinch;
- if(pop){
-  const sweet=objects.sweet??=candy(cab);
-  const rise=s(.47,1.09),lower=s(6.17,6.76);
-  const mouth=rise*(1-lower)*(t>=1.09&&t<6.17?1:off);
-  const loose=s(1.1,1.32)*(1-s(5.92,6.16));
-  const angle=.96*(1-mouth)+.08*Math.sin(4.1*t)*loose;
-  const tip=V(-.193,-.258,-.207).lerp(V(-.012,-.054,.005),mouth);
-  tip.y+=.118*Math.sin(Math.PI*mouth);
-  item=M().makeRotationX(.33*mouth).multiply(M().makeRotationZ(angle))
-    .multiply(M().makeRotationY(-1.13*mouth));
-  item.setPosition(tip.sub(V(.063,0,0).applyMatrix4(item)));
-  sweet.visible=t>.385&&t<6.79;
-  cab.set(sweet,item);
-  arm=(s(0,.39)*(1-s(1.34,1.84))+s(5.56,5.94)*(1-s(6.78,7.18)))*home;
-  pinch=1-loose;
- }else{
-  if(!objects.tray)Object.assign(objects,lunch(cab));
-  const {tray,spoon,food}=objects;
-  const rise=s(.59,1.24)*(1-s(1.39,2.04))*off;
-  const dip=s(.38,.6)*(1-s(.6,.76));
-  const at=V(.108,-.36,-.229);
-  tray.visible=true;
-  cab.set(tray,M().makeRotationX(.105).setPosition(at));
-  const tip=at.clone().add(V(.047,.06-.035*dip,0)).lerp(V(.034,-.067,-.045),rise);
-  tip.y+=.057*Math.sin(Math.PI*rise);
-  item=M().makeRotationZ(-.22+.65*rise).multiply(M().makeRotationY(.41*rise)).multiply(M().makeScale(-1,1,1));
-  item.setPosition(tip.sub(V(.098,0,0).applyMatrix4(item)));
-  spoon.visible=t>.37&&t<2.2;food.visible=t>.58&&t<1.32;
-  cab.set(spoon,item);cab.set(food,item);
-  arm=s(0,.38)*(1-s(2.21,2.6))*home;
-  pinch=s(.3,.49)*(1-s(2.08,2.24));
- }
- // Rotate the stick between the pads without pointing the wrist
- // at the camera. The pickup grip's origin is its pinch point.
- const hand=(pop?M().makeRotationY(-.20).setPosition(V().setFromMatrixPosition(item)):
-    item.clone().multiply(M().makeRotationZ(.34)))
-   .multiply(M().makeTranslation(.009,.00058,-.00256));
- return {arm,hand,grip:pinch*home,side:pop?-1:1};
+ if(!objects.tray)Object.assign(objects,lunch(cab));
+ const {tray,spoon,food}=objects;
+ const rise=s(.59,1.24)*(1-s(1.39,2.04))*off;
+ const dip=s(.38,.6)*(1-s(.6,.76));
+ const at=V(.108,-.36,-.229);
+ tray.visible=true;
+ cab.set(tray,M().makeRotationX(.105).setPosition(at));
+ const tip=at.clone().add(V(.047,.06-.035*dip,0)).lerp(V(.034,-.067,-.045),rise);
+ tip.y+=.057*Math.sin(Math.PI*rise);
+ item=M().makeRotationZ(-.22+.65*rise).multiply(M().makeRotationY(.41*rise)).multiply(M().makeScale(-1,1,1));
+ item.setPosition(tip.sub(V(.098,0,0).applyMatrix4(item)));
+ spoon.visible=t>.37&&t<2.2;food.visible=t>.58&&t<1.32;
+ cab.set(spoon,item);cab.set(food,item);
+ arm=s(0,.38)*(1-s(2.21,2.6))*home;
+ pinch=s(.3,.49)*(1-s(2.08,2.24));
+ const hand=item.clone().multiply(M().makeRotationZ(.34))
+  .multiply(M().makeTranslation(.009,.00058,-.00256));
+ return {arm,hand,grip:pinch*home,side:1};
 }
