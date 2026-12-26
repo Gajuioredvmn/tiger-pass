@@ -59,6 +59,7 @@ const hunt={K:null,said:{},fails:0,
   else if(e.k==='bump'){siren.ram(2+e.v*.12);buzz(60);ui.pop('撞到桶子！','bad');}
   else if(e.k==='miss'){ui.pop('閃過！','hot');snd.whoosh&&snd.whoosh(.13,.32,e.side);}
   else if(e.k==='dash'){siren.dash();buzz([20,20,40]);}
+  else if(e.k==='last'){ui.pop('最後一下！','big hot');siren.ram(1.4);buzz([30,40,30,40,30]);hunt.radio('last');}
   else if(e.k==='lean')hunt.line('lean');
   else if(e.k==='clang'){siren.clang(e.v);buzz([20,30,20]);ui.pop('鏗！撞到鐵架','bad');hunt.radio('clang');if(Math.random()<.6)hunt.line('clang');}
   else if(e.k==='slam'){siren.ram(3+e.v);buzz([50,30,90]);ui.pop(pick(['撞牆！','轟！','再來！']),'big hot');hunt.line('slam');hunt.radio('slam');}

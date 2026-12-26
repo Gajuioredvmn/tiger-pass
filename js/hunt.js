@@ -56,12 +56,14 @@ export class Hunt{
   if(this.phase==='chase'&&gap<o.near)this.see();
   /* 路邊的事：他先衝過去，東西飛起來，你從中間穿過去 */while(this.on&&this.spots.length&&p.s>this.spots[0].s-52){const q=this.spots.shift();this.emit('spot',{kind:q.k,s:q.s,side:q.side||1});}
   this.roll(dt);
-  if(this.on){if(this.clock<=0)this.lose('time');else if(r.s>R.t.finish-90)this.lose('road');}
+  if(this.on){if(this.clock<=0){/* 只差一下的時候，再給八秒 */if(!this.last&&this.phase==='fight'&&this.hp<.22&&Math.abs(gap)<36){this.last=1;this.clock=8;this.emit('last',{});}else this.lose('time');}else if(r.s>R.t.finish-90)this.lose('road');}
   if(this.phase==='stop'){if(p.spd<.5&&r.spd<.5)this.held+=dt;if(this.held>.35||this.t-this.at>9){this.phase='held';this.emit('held');}}}
  see(){this.phase='fight';this.clock=Math.max(this.clock*.5,0)+this.o.t2;this.seenAt=this.t;this.mv.next=1.4;this.emit('seen',{at:this.t});}
  /** 撞在哪裡，哪裡就凹：車尾、左邊、右邊、車頭 */
  crush(c,h,x){if(!Number.isFinite(h.x+h.z)||!c.hurt)return;const dx=h.x-c.x,dz=h.z-c.z,s=Math.sin(c.psi),k=Math.cos(c.psi),f=dx*k+dz*s,q=-dx*s+dz*k,i=f<-1.25?0:f>1.35?3:q<0?1:2;c.hurt[i]=Math.min(1,c.hurt[i]+x);}
- hurt(x,h){const was=this.hp;this.crush(this.R.r,h,x*1.9);if(!h.wall)this.crush(this.R.p,h,x*.28);this.hp=Math.max(0,this.hp-x);this.emit('ram',{v:h.v,x:h.x,z:h.z,d:was-this.hp,wall:h.wall?1:0,hp:this.hp});
+ /** 快沒時間、快沒路的時候，他的車也快撐不住了 */
+ late(){const r=this.R.r,left=(this.R.t.finish-90-r.s)/Math.max(12,r.spd);return 1+.6*sm(20,4,Math.min(this.clock,left));}
+ hurt(x,h){x*=this.phase==='fight'?this.late():1;const was=this.hp;this.crush(this.R.r,h,x*1.9);if(!h.wall)this.crush(this.R.p,h,x*.28);this.hp=Math.max(0,this.hp-x);this.emit('ram',{v:h.v,x:h.x,z:h.z,d:was-this.hp,wall:h.wall?1:0,hp:this.hp});
   while(this.left.length&&this.hp<=this.left[0].at&&this.hp>0){const j=this.left.shift();this.toss(j);}
   if(this.hp<=0){this.hp=0;this.phase='stop';this.at=this.t;this.held=0;this.vp=undefined;this.ahead=this.R.p.s>this.R.r.s+1.5;this.stat.left=this.clock;this.play.end&&this.play.end(this);const r=this.R.r;this.sideTo=r.d>0?1:-1;this.spinTo=r.d>this.R.p.d?1:-1;/* he goes round, not off */r.r+=(h.x!==undefined?Math.sign((h.x-r.x)*-Math.sin(r.psi)+(h.z-r.z)*Math.cos(r.psi))||1:1)*-1.5;this.R.phase='after';this.R.winner=0;this.R.fin=[this.R.time,0];this.d=0;this.emit('bust',{v:h.v,x:h.x,z:h.z});}}
  lose(why){this.phase='lost';this.at=this.t;this.vp=this.R.p.spd;this.d=0;this.R.phase='after';this.R.winner=1;this.emit('lost',{why});}
