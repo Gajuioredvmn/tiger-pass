@@ -6,7 +6,7 @@ export const EYE={tsubame:[-.40,1.088],kitsune:[-.38,1.062],okami:[-.38,1.138],s
 /* y: how far the view leans to the nose; w, ff: how fast it comes round; x, lw: how far the car moves across the picture; r: tilt; */export const SW={y:.32,w:5.2,ff:.50,x:.50,lw:3.4,r:.0024};
 /* the driver's eyes. go: how far they turn from the nose to the way the car really moves; w: how quickly they come round; ff: how soon they turn along with a steady bend; st: how much of the dive they take out */
 /* x, y, z: where the lens sits against the eyes (a little behind and above them, as in a photograph taken over the wheel); lp, yw: how far it looks down and towards the middle of the car; f0, f1: field of view standing, and what speed adds */
-export const FP={x:-.12,y:.05,z:.02,lp:-.105,yw:.055,f0:48,f1:7,go:.36,w:11,ff:7,st:.65};
+export const FP={x:-.12,y:.05,z:.02,lp:-.105,yw:.055,f0:48,f1:18,go:.36,w:11,ff:7,st:.65};
 export const SEAT=-.27;/* the driver sits this far to the left of the middle of the car */
 export class Cams{
  constructor(track){this.FP=FP;this.t=track;this.mode='chase';this.p={x:0,y:0,z:0};this.q={x:0,y:0,z:0};this.fov=58;this.roll=0;this.yaw=null;this.ph=null;this.dist=4.6;this.kick=0;this.shake=0;this.time=0;this.dof=[0,10];this.ylag=null;this.look=0;this.body=null;this.gx=0;this.gy=0;this.sw=0;this.lx=0;this.dk=0;this.ka=0;this.kdS=0;this.vs=null;this.rl=0;}
@@ -73,7 +73,14 @@ export class Cams{
    const dy=Math.atan(T.at(T.g,c.s))-c.pit;this.dv=(this.dv||0)+(cl(dy,-.09,.09)-(this.dv||0))*Math.min(1,dt*12);const lp=(hood?-.055:FP.lp-.016*sm(2,12,-this.gx))+this.dv*FP.st;
    const f=w(Math.cos(lk+(hood?0:FP.yw)),lp,Math.sin(lk+(hood?0:FP.yw)),0);Object.assign(this.p,p);this.q.x=p.x+f.x*10;this.q.y=p.y+f.y*10;this.q.z=p.z+f.z*10;
    // the lens lets go of speed slowly, as it does behind the car: a touch of the brake is no wall
-   if(this.vs===null)this.vs=sp;this.vs+=(sp-this.vs)*Math.min(1,dt*(sp<this.vs?1.5:5));this.fov=(hood?62:FP.f0)+(hood?20:FP.f1)*Math.pow(cl(this.vs/50,0,1.05),1.15)+cl(this.gx*.25,-.4,2.5)+this.kick*.8+this.dk*2.5+2.1*this.slipView;
+   if(this.vs===null)this.vs=sp;
+   const rate=sp<this.vs?1.5:5;
+   this.vs+=(sp-this.vs)*(hood?Math.min(1,dt*rate):1-Math.exp(-dt*rate));
+   // Bring nearby guardrails into peripheral vision early. Level off
+   // before the dashboard and the mirrors become too small to read.
+   const speedLens=hood?62+20*Math.pow(cl(this.vs/50,0,1.05),1.15):
+    FP.f0+FP.f1*Math.tanh(Math.max(0,this.vs-3)/34);
+   this.fov=speedLens+cl(this.gx*.25,-.4,2.5)+this.kick*.8+this.dk*2.5+2.1*this.slipView;
    this.rl+=(-c.rol*.40-cl(this.gy*.0012,-.02,.02)-this.rl)*Math.min(1,dt*6);this.roll=this.rl+.022*lean+settle*.021;if(!hood)this.dof=[.003*h.focus,cl(gap,4,16)];}
   return this;}
  /** the driver turns his head: yaw to the right, pitch up */

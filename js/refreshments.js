@@ -6,20 +6,87 @@ const ease=(a,b,x)=>T.MathUtils.smoothstep(x,a,b);
 // Per-kit vertex runs for the removable drink only. Leave the retaining
 // rings, mounts and vents on the original shell. No changes to the pack.
 export const cups={
- // first, end, base (mm), grip radius, height to lip
- tsubame:[33404,38309,-480,-373,-599,33,150],
- kitsune:[32215,33104,-448,-368,-578,26,105],
- shihu:[25865,31241,-414,-356,-566,35,166],
- mikado:[34534,35423,-415,-344,-576,26,105],
- rusa:[24759,25608,-416,-355,-570,29,150],
- okami:[28702,34213,-452,-378,-578,30,79]
+ // first, end, base (mm), grip radius
+ tsubame:[33404,38309,-480,-373,-599,33],
+ kitsune:[32215,33104,-448,-368,-578,26],
+ shihu:[25865,31241,-414,-356,-566,35],
+ mikado:[34534,35423,-415,-344,-576,26],
+ rusa:[24759,25608,-416,-355,-570,29],
+ okami:[28702,34213,-452,-378,-578,30]
 };
+// Millimetres in the cup frame. The two cans already have opened
+// pull tabs. Locate the hole, not the centre of the can or the ring.
+const tops={
+ tsubame:{end:37997,from:[1,94,1],tip:[24,158,15],width:3.5},
+ shihu:{end:31140,from:[8,115,3],tip:[25,169,16],width:5},
+ okami:{end:28702,from:[4,119,3],tip:[17,179,19],width:4},
+ rusa:{end:25251,tip:[0,146,0]},
+ kitsune:{tip:[0,103,10]},mikado:{tip:[0,103,10]}
+};
+function openTop(cab,id,top){
+ if(!top.end)return null;
+ return model(cab,({add,blob,box})=>{
+  const tube=(y1,y2,r1,r2,paint,open=false)=>add(
+   new T.CylinderGeometry(r2*.001,r1*.001,(y2-y1)*.001,40,1,open),paint,0,(y1+y2)*.0005,0);
+  if(id==='okami'){
+   // Diluted longan honey in a ribbed amber tumbler, prepared before
+   // the drive. There is no raw honey jar in the driver's hand.
+   tube(0,6,26,30,0x433021);
+   tube(6,111,30,33,0xbb5b11);
+   for(let i=0;i<10;i++){
+    const y=11+9*i,r=30.5+i*.27;
+    tube(y,y+2,r+.6,r+.6,0xe0902b);
+   }
+   tube(38,84,32,33,0xf6ddad);
+   for(const y of [39,81])tube(y,y+2,33.2,33.2,0x64391b);
+   for(let i=0;i<7;i++){
+    const a=i*Math.PI*2/7;
+    add(new T.CylinderGeometry(.008,.008,.002,6).rotateX(1.571).rotateY(a),
+      0xbb6617,.033*Math.sin(a),.061,.033*Math.cos(a));
+   }
+   tube(106,111,33.5,34,0xffbd50);
+   tube(111,118,35,35,0x342e25);
+   tube(118,122,35,32,0x635448);
+   tube(122,123,30,30,0xf6ce81);
+   tube(123,126,12,11,0x352722);
+  }
+  if(id==='rusa'){
+   // The loop cap has been taken off. Show the recessed bore, rolled
+   // lip and thread of the steel flask instead of drinking through it.
+   tube(116,121,21,22,0x1a2426);
+   tube(121,141,21,21,0x5f6968,true);
+   for(const y of [123,128,133,138])tube(y,y+2,22,22,0xb5bcb4,true);
+   tube(141,146,22,20,0xd9deda,true);
+   tube(122,146,17,18,0x3c4649,true);
+   tube(122,124,18,18,0x110c09);
+   add(new T.RingGeometry(.018,.020,40).rotateX(-Math.PI/2),0xe8eceb,0,.146,0);
+   return;
+  }
+  const start=V(...top.from).multiplyScalar(.001),end=V(...top.tip).multiplyScalar(.001);
+  const axis=end.clone().sub(start),len=axis.length(),r=top.width*.001;
+  const q=new T.Quaternion().setFromUnitVectors(V(0,1,0),axis.normalize());
+  const stripe=(lo,hi,paint,rad=r)=>{
+   const pos=start.clone().addScaledVector(axis,(lo+hi)*.5);
+   add(new T.CylinderGeometry(rad,rad,hi-lo,18,1,true).applyQuaternion(q),paint,...pos.toArray());
+  };
+  for(let i=0;i<10;i++)stripe(len*i/10,len*(i+1)/10,id==='shihu'?0xa60e1e:i%2?0xfff6df:id==='okami'?0xe39822:0xc94d72);
+  stripe(len-.012,len,0x40170c,.77*r);
+  add(new T.RingGeometry(.77*r,r,18).rotateX(-Math.PI/2).applyQuaternion(q),0xffebc8,...end.toArray());
+  add(new T.CircleGeometry(.78*r,18).rotateX(-Math.PI/2).applyQuaternion(q),0x160d09,
+    ...end.clone().addScaledVector(axis,-.010).toArray());
+ });
+}
+
 export function separateDrink(cab,id){
  const old=cab.beverage;
- if(old){cab.g.remove(old.mesh);old.mesh.geometry.dispose();cab.beverage=null;}
+ if(old){
+  cab.g.remove(old.mesh);old.mesh.geometry.dispose();
+  if(old.top){cab.g.remove(old.top);old.top.geometry.dispose();old.top.material.dispose();}
+  cab.beverage=null;
+ }
  const profile=cups[id];
  if(!profile)return;
- const [first,end,x,y,z,r,height]=profile,shell=cab.p.shell,geo=shell.geometry;
+ const [first,end,x,y,z,r]=profile,shell=cab.p.shell,geo=shell.geometry;
  const pos=geo.attributes.position,sc=shell.material.uniforms.sc.value;
  if(pos.count<end)return;
  // A new kit must not accidentally animate a different part.
@@ -27,9 +94,12 @@ export function separateDrink(cab,id){
   const d=Math.hypot(pos.getX(i)*sc-x*.001,pos.getZ(i)*sc-z*.001);
   if(d>.051||Math.abs(pos.getY(i)*sc-y*.001-.084)>.108)return;
  }
+ const info=tops[id],cut=info.end??end;
  const cup=[],trim=[],index=geo.index.array;
  for(let j=0;j<index.length;j+=3){
-  const i=index[j],out=i>=first&&i<end?cup:trim;
+  const i=index[j];
+  if(i>=cut&&i<end)continue;
+  const out=i>=first&&i<end?cup:trim;
   out.push(i,index[j+1],index[j+2]);
  }
  const part=new T.BufferGeometry();
@@ -38,8 +108,14 @@ export function separateDrink(cab,id){
  const mesh=new T.Mesh(part,shell.material);
  mesh.frustumCulled=mesh.matrixAutoUpdate=mesh.matrixWorldAutoUpdate=mesh.visible=false;
  mesh.layers.mask=shell.layers.mask;mesh.renderOrder=shell.renderOrder;cab.g.add(mesh);
- cab.beverage={id,mesh,base:V(x*.001,y*.001,z*.001),radius:r*.001,height:height*.001,
-  original:geo.index,empty:new T.BufferAttribute(new index.constructor(trim),1)};
+ const base=V(x*.001,y*.001,z*.001),top=openTop(cab,id,info);
+ const empty=new T.BufferAttribute(new index.constructor(trim),1);
+ const original=top?new T.BufferAttribute(new index.constructor(trim.concat(cup)),1):geo.index;
+ geo.setIndex(original);
+ cab.beverage={id,mesh,base,radius:r*.001,top,original,empty,
+  lip:V(...info.tip).multiplyScalar(.001),straw:!!info.from,
+  parked:M().setPosition(base),local:M().makeTranslation(-base.x,-base.y,-base.z)};
+ showDrink(cab,null);
 }
 export function showDrink(cab,pose){
  const b=cab.beverage;
@@ -49,7 +125,11 @@ export function showDrink(cab,pose){
   shell.geometry.setIndex(visible?b.empty:b.original);
   b.mesh.visible=visible;
  }
- if(visible)cab.set(b.mesh,pose.clone().multiply(M().makeTranslation(-b.base.x,-b.base.y,-b.base.z)));
+ if(visible)cab.set(b.mesh,pose.clone().multiply(b.local));
+ if(b.top){
+  b.top.visible=shell.visible;
+  cab.set(b.top,pose||b.parked);
+ }
 }
 
 // The palm and cup use a single moving frame. Lift clear of the rings
@@ -63,10 +143,10 @@ export function drinkPose(b,t,exit){
  const tilt=ease(1.04,1.33,t)*(1-ease(1.39,1.68,t))*off;
  const grip=ease(.37,.50,t)*(1-ease(2.14,2.27,t))*(1-ease(.58,.75,exit));
  const seat=b.base;
- const offset=V(-.054,-.033,-.103);
- const turn=M().makeRotationZ(-.09*draw-(b.id==='shihu'?.14:.52)*tilt)
-  .multiply(M().makeRotationX(.11*draw+.44*tilt));
- const lip=V(0,b.height,b.radius*.67).applyMatrix4(turn);
+ const offset=V(-.008,-.056,-.027);
+ const turn=M().makeRotationZ(-.06*draw-(b.straw?.06:.26)*tilt)
+  .multiply(M().makeRotationX(.08*draw+(b.straw?.07:.91)*tilt));
+ const lip=b.lip.clone().applyMatrix4(turn);
  const p=seat.clone();
  p.y+=up*.106;
  p.z+=.064*up;
@@ -75,7 +155,7 @@ export function drinkPose(b,t,exit){
  p.x-=.062*arc;p.y+=.061*arc;p.z+=.114*arc;
  const pose=turn.setPosition(p);
  const hand=pose.clone().multiply(M().makeRotationY(1.12-.84*draw))
-  .multiply(M().makeScale(-1,1,1)).multiply(M().makeTranslation(0,b.id==='okami'?-.014:.01,0));
+  .multiply(M().makeScale(-1,1,1)).multiply(M().makeTranslation(0,.01,0));
  return {pose,hand,arm,grip,draw};
 }
 

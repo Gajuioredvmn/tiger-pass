@@ -46,7 +46,8 @@ export function roadHands(c,now,dt,dry=true){
   Math.abs(c.r||0)<.32&&Math.abs(c.steerA)<.09;
  if(calm&&now>=h.check){
   h.check=now+.075;
-  const tr=c.tr,dist=c.spd*(cupRun?(active?.23:1.08):active?.40:1.6);
+  const horizon=smoke?1.6:cupRun?(active?.23:1.08):(active?.40:1.6);
+  const tr=c.tr,dist=c.spd*horizon;
   h.bend=false;
   if(tr?.k)for(let d=0;d<=dist;d+=4){
    if(Math.abs(tr.at(tr.k,c.s+d))>Math.max(.008,6/(c.spd*c.spd))){
@@ -63,7 +64,7 @@ export function roadHands(c,now,dt,dry=true){
    const prev=c.flick;
    c.flick+=dt;
    if(prev<1.88&&c.flick>=1.88)c.ashLength=0;
-   if(c.flick>=2.55){c.flick=0;h.ashDue=0;}
+   if(c.flick>=2.55){c.flick=0;h.ashDue=0;c.routine.due=Math.max(c.routine.due,now+1.15);}
   }else{
    if(c.flick>=1.88||now>=h.due-3)h.ashDue=0;
    c.flick=0;
@@ -73,6 +74,10 @@ export function roadHands(c,now,dt,dry=true){
  // Once delivered, the cigarette stays at the lips through a bend.
  // Finish releasing it, then wait for a clear stretch to take it back.
  const t=c.roadGesture;
+ if(smoke&&active&&t<DRAW.lips&&h.bend&&calm&&!c.roadExit){
+  c.roadGesture=Math.min(DRAW.lips,t+dt*2.15);
+  return;
+ }
  if(smoke&&t>=DRAW.lips&&t<=DRAW.wait){
   h.quiet=calm&&!h.bend?h.quiet+dt:0;
   if(t<DRAW.wait||h.quiet<.42){
@@ -100,18 +105,21 @@ export function roadHands(c,now,dt,dry=true){
   c.roadGesture=c.roadExit=0;
   return;
  }
+ // After the catch, the hand is home but exhalation can still occupy
+ // two seconds. Let the next corner claim that hand immediately.
+ const finishDraw=smoke&&t>=DRAW.home&&calm&&h.bend;
  h.quiet+=dt;
- if(h.quiet<.42)return;
+ if(!finishDraw&&h.quiet<.42)return;
  const cup=!smoke&&!h.ready;
  // Give the cross-console reach the same duration as at the grid.
- c.roadGesture+=dt*(cup?-1.27:smoke||t<1.17?1:1.45);
+ if(!finishDraw)c.roadGesture+=dt*(cup?-1.27:smoke||t<1.17?1:1.45);
  // Commit only at contact. Aborted reaches are retried without
  // consuming a second roll or adding another wad to the cup.
  if(!smoke){
   if(t> -1.29&&c.roadGesture<=-1.29){c.spits++;c.chewTime=0;}
   if(t<1.62&&c.roadGesture>=1.62){c.bites++;c.chewTime=dt;}
  }
- if(Math.abs(c.roadGesture)<(cup?2.24:smoke?DRAW.end:3.32))return;
+ if(!finishDraw&&Math.abs(c.roadGesture)<(cup?2.24:smoke?DRAW.end:3.32))return;
  c.roadGesture=0;
  if(smoke&&dry)h.ashDue=now+3;
  h.ready=cup;
@@ -307,7 +315,7 @@ export class Game{
    }
    lb=.10*(st==='coast'?1:0);mb=.35;}
   else if(st==='replay'){focus=this.rf||0;if(this.rin){cam.mode='cockpit';v.cars[focus].pose(poses[focus],0);cam.drive(C[focus],v.cars[focus],handDt,{other:C[1-focus],lean:focus?0:v.cabin.lean});eye=2;}else{const c2=this.dir.step({a:C[focus],b:C[1-focus]},d,cam);cut=cut||c2;}lb=.105;mb=.6;}
-  else if(drive){cam.drive(a,v.cars[0],cam.mode==='cockpit'?handDt:dt,{other:C[1],ex:this.ex||0,lookBack:this.lookBack,lean:v.cabin.lean});eye=cam.mode==='cockpit'?2:0;if(eye)mb=.24+.38*sm(18,49,a.spd);hideDrv=cam.mode==='hood';}
+  else if(drive){cam.drive(a,v.cars[0],cam.mode==='cockpit'?handDt:dt,{other:C[1],ex:this.ex||0,lookBack:this.lookBack,lean:v.cabin.lean});eye=cam.mode==='cockpit'?2:0;if(eye)mb=.24+.42*sm(8,36,a.spd);hideDrv=cam.mode==='hood';}
   v.cars.forEach((cv,i)=>{if(!cv)return;const on=eye&&i===(st==='replay'?focus:0);cv.u.uEye.value=on?(eye===2?-.20:-.35):-99;cv.parts.driver.visible=!(hideDrv&&i===0);});
   // Jaw motion is felt at the eyes, with the sound locked to each bite.
   const moving=(st==='race'||st==='replay')&&C[focus].roadGesture;

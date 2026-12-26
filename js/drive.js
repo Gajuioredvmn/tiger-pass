@@ -106,20 +106,45 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  const sr=su===0?.84:su===2?1.16:1;if(back)C.r*=Math.max(0,1-dt*8);else C.r+=(cl(r,-4.4,4.4)-C.r)*Math.min(1,dt*(Math.abs(r)<Math.abs(C.r)&&r*C.r>=0?DR.yr:DR.yl)*sr*(H.nose+.33*bite*(A.mag||0)*(1-H.nose)));
  // ---- the mass follows ------------------------------------------------------------------------------------------------
  const sg=sl<0?-1:1,x=b/DR.b1;let aL=mix(aG*Math.min(1,b/(DR.b0*H.lag)),aS*(x<1?x*(1.45-.45*x*x):1)*(1-(1-DR.bi)*(1-sm(.08,DR.bt,C.kT))*C.bi),K)+K*.6*H.pull*Math.max(0,C.fd/m)*Math.sin(b);
- // Holding over 90% steering for .40 s under power starts a mild slide.
- // The rear can step out while the front still pulls round the bend.
- // Previously that transition dumped most of the front cornering force.
+ // An assisted turn can start running wide before the power slide starts.
+ // Use the same steering demand on both sides of that transition. The
+ // path may only tighten when the driver is steering into the slip.
+ const assist=A.mag&&ss===sg?sm(.16,.60,as):0;
+ const hard=lock*lock,wide=out/Math.max(1,V);
  if(C.powerSlide&&sl*ss>0){
-  // Retain some lateral grip from the loaded outside tyre as the rear
-  // breaks loose. Both budgets include standing water and surface slip.
-  const frontBite=mix(aG,aS,.28)*sm(.012,.082,b)*lock;
+  // Keep the loaded front tyre pulling as the rear breaks loose. Both
+  // budgets already include standing water and surface contamination.
+  const reserve=.28+.2*assist*sm(.04,.18,wide);
+  const frontBite=mix(aG,aS,reserve)*sm(.012,.082,b)*lock;
   aL+=K*Math.max(0,frontBite-aL);
  }
- // too fast for this bend, wheel in and tail out: the slide itself takes the speed off and brings the car round
- const ov=C.ov=A.lim*K*C.bm*sm(DR.h0,DR.h1,V/vb)*sm(.08,.30,b)*(sl*ss>0?1:0)*mix(DR.hb,1,sm(.1,.7,C.brk));aL*=1+DR.hx*ov;
- // the edge of the road: sliding tyres dig in a little harder on the way out, and let it run a little on the way in
- if(A.lim>0&&V>5&&K>.05){const he=wrap(hv-t.th_(S))*sg,d=sg>0?C.loc.d:-C.loc.d,T=.5,q=S+V*.30,ri=t.lim(q,sg>0)-d-p.W/2-.25,ro=t.lim(q,sg<0)+d-p.W/2-.30-p.L*.30*Math.sin(b),x1=V*Math.sin(he)*T+.5*(aL-V*V*t.at(t.k,S+V*.25)*sg)*T*T;
-  C.bi+=(1-sm(.2,1.4,-x1-ro+.7)-C.bi)*Math.min(1,dt*12);if(x1>ri)aL*=1-A.lim*K*.9*sm(0,1,x1-ri);else if(-x1>ro)aL*=1+A.lim*K*DR.net*sm(0,1.2,-x1-ro)*(1-sm(1.04,1.22,V/vb));}
+ // Share one cornering and speed-scrub budget with the drift. Do not
+ // add two independent boosts when the rear starts to slide.
+ const push=assist?Math.min(1,A.mag*(.80*assist+.60*hard))*sm(.008,.09,b)*sm(0,.094,wide):0;
+ const ov=C.ov=A.lim*Math.max(K*sm(.08,.30,b),push)*C.bm*sm(DR.h0,DR.h1,V/vb)*(sl*ss>0?1:0)*mix(DR.hb,1,sm(.1,.7,C.brk));
+ aL*=1+DR.hx*ov;
+ if(A.lim>0&&V>5&&(K>.05||assist>0)){
+  const he=wrap(hv-t.th_(S))*sg,d=sg*C.loc.d,side=V*Math.sin(he);
+  const T=.5,q=S+V*.30,ri=t.lim(q,sg>0)-d-p.W/2-.25;
+  const ro=t.lim(q,sg<0)+d-p.W/2-.30-p.L*.30*Math.sin(b);
+  const x1=side*T+.5*(aL-V*V*t.at(t.k,S+V*T*.5)*sg)*T*T;
+  C.bi+=(1-sm(.2,1.4,-x1-ro+.7)-C.bi)*Math.min(1,dt*12);
+  // A deliberate tight line can use more of the inside lane. Restore
+  // the full lookahead if the car is pointing across the lane.
+  const h=T-.14*lock*assist*(1-sm(.38,.57,he));
+  const inward=h===T?x1:side*h+.5*(aL-V*V*t.at(t.k,S+V*h*.5)*sg)*h*h;
+  if(inward>ri){
+   aL*=1-A.lim*Math.max(K,assist)*.9*sm(0,1,inward-ri);
+  }else{
+   // Predict outside clearance before the extra grip is applied so
+   // the correction does not switch itself off on the following tick.
+   const sweep=p.L*.5*(.36+.64*hard+(C.powerSlide?.8*K*lock:0))*sm(.015,.13,-he);
+   const risk=-x1-ro+assist*(.5*T*T*Math.max(0,aL-aG)+sweep);
+   const catchUp=assist*(.8+.2*hard)*sm(.005,.14,-he)*(1-.7*sm(.04,.45,C.hydro||0));
+   const extra=Math.max(K*(1-sm(1.04,1.22,V/vb)),catchUp);
+   aL*=1+A.lim*DR.net*extra*sm(0,1.2+.4*assist,risk);
+  }
+ }
  // up against a barrier: it carries the car along, the tyres do not push on into it
  {const th=t.th_(S),rc=t.lim(S,sg>0)-(sg>0?C.loc.d:-C.loc.d)-p.W*.465-p.L*.47*Math.abs(Math.sin(C.psi-th));C.gl=0;if(rc<.30&&wrap(hv-th)*sg>-.06){const q=1-sm(0,.30,rc);C.gl=aL*q;aL-=C.gl;}}/* gl: what the barrier takes, and what rubbing along it costs */
  aL*=1+.39*trail-.10*overload;

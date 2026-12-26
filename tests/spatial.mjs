@@ -24,7 +24,21 @@ const frame=(cam,focus=0)=>{
  assert.equal(params.ear,focus)
  return params.c
 }
+// Music cannot mask the engine if the first gesture came before bank loading.
+let radio
+s.radio={gain:{setTargetAtTime:v=>radio=v}}
+s.want=['okami','rusa']
+frame(cam)
+assert.equal(radio,0)
+s.voices=['okami','rusa']
 const [driver,left]=frame(cam)
+assert.ok(radio>0&&radio<=.16)
+const indoor=radio
+s.frame(cs,cam,'chase',1/60,{focus:0})
+assert.ok(radio>0&&radio<indoor)
+s.frame(cs,cam,'cockpit',1/60,{focus:0,mute:true})
+assert.equal(radio,0)
+frame(cam)
 assert.ok(driver.pan>0&&driver.tail<0&&driver.gear>0)
 assert.ok(left.pan<-.5&&left.tail<-.5&&left.tyrePan<-.5&&left.dop>1)
 cs[1].z=8

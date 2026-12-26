@@ -13,7 +13,15 @@ S.rubber=S.opt.rubber;
 function layout(){const w=innerWidth,h=innerHeight,rot=h>w&&coarse;app.classList.toggle('rot',rot);inp.o.rot=rot;const W=rot?h:w,HH=rot?w:h;const u=cl(Math.min(W/844,HH/390)*(desk?.80:1),.62,2.3);app.style.setProperty('--u',u.toFixed(3));ui.u=u;ui.W=W;ui.H=HH;inp.steerR=60*u;if(g.v.world)g.v.resize(W,HH,Math.min(3,devicePixelRatio||1));if(ui.car)ui.startHud(ui.car,desk);}
 addEventListener('resize',()=>{layout();setTimeout(layout,250);});addEventListener('orientationchange',()=>setTimeout(layout,300));
 // ---- audio unlock on the first gesture ----
-const unlock=async()=>{if(snd.busy||snd.ok)return snd.ctx&&snd.ctx.resume();snd.busy=true;await snd.start();snd.level('music',S.opt.vmus);snd.level('car',S.opt.vcar);snd.bank(0,S.car);snd.bank(1,g.rv);snd.busy=false;snd.air();song.prep(S.opt.station).catch(()=>{});};
+const unlock=async()=>{if(snd.busy||snd.ok)return snd.ctx&&snd.ctx.resume();snd.busy=true;
+ try{
+  await snd.start();
+  if(!snd.ctx)return;
+  snd.level('music',S.opt.vmus);snd.level('car',S.opt.vcar);
+  snd.bank(0,S.car);snd.bank(1,g.rv);
+  snd.air();song.prep(S.opt.station).catch(()=>{});
+ }finally{snd.busy=false;}
+};
 for(const e of['pointerup','keydown','touchend'])addEventListener(e,()=>unlock(),{passive:true});
 // menus stay quiet: relay clicks, a rubber stamp, a car door. The engines are off until you set out
 const sfx={sign:()=>snd.tick(.86),stamp:()=>{snd.play('thud',{v:.30,r:.95});snd.play('wood',{v:.10,r:1.1});},tick:()=>snd.tick(),pen:()=>snd.play('tick',{v:.13,r:1.1}),spray:()=>snd.hiss(),door:()=>snd.play('door',{v:.22}),flash:()=>{},
@@ -88,7 +96,13 @@ function replaySeat(i,inside){
 g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.classList.remove('pal');}
   // the key is out in the menus and when the film opens; it is in and turned everywhere else
   {const v=s==='title'||s==='garage'||s==='intro'?0:1;snd.engine(0,v);snd.engine(1,v);}
-  if(s==='grid')box.clear();if(s==='intro'){ui.show('film');song.stop();snd.bank(0,S.car);snd.bank(1,g.rv);}
+  if(s==='grid'){
+   box.clear();
+   // A retry or a direct start can skip the intro that normally selects both motors.
+   if(snd.want?.[0]!==S.car)snd.bank(0,S.car);
+   if(g.rv&&snd.want?.[1]!==g.rv)snd.bank(1,g.rv);
+  }
+  if(s==='intro'){ui.show('film');song.stop();snd.bank(0,S.car);snd.bank(1,g.rv);}
   else if(s==='grid'){ui.show('hud');ui.startHud(g.race.p,desk);modeSetup();{const kt=inp.kind==='key'||desk&&!coarse,all=(kt?KEYTIPS:TIPS)[S.mode],k=g.t.kit,own=k&&(kt?k.keytips:k.tips);tips=own?[all[0],...own[S.mode]]:all.slice();}if(S.seen>3)tips=[];sinceSay=0;g.cam.mode=S.cam||'chase';g.v.panels.on=S.opt.comic??2;if(snd.ctx)song.play({from:'intro',lead:3.6}).catch(()=>{});try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{});}catch(e){}}
   else if(s==='finish'){ui.show();song.jump('end');buzz([30,60,90]);}
   else if(s==='result'){if(g.duel&&g.duel.stage!=='room')g.duel.stage='done';const R=g.race,won=R.winner===0;const k=S.track==='tiger'?S.mode:S.track+'.'+S.mode;let nb=false;if(R.fin[0]&&!R.gapWin&&(!S.best[k]||R.fin[0]<S.best[k])){S.best[k]=+R.fin[0].toFixed(3);nb=true;}if(won&&p!=='replay'&&!pal.vs)S.wins[R.o.level]++;save();ui.result(R,S.best[k],pal.vs);ui.show('result');pal.slip();setTimeout(()=>sfx.stamp(),650);if(!g.duel)pal.free();}
@@ -133,7 +147,7 @@ function frame(t){requestAnimationFrame(frame);if(!running)return;const ms=t-las
  const dt=cl(ms/1000,.001,timed?.10:.05);try{tick(dt);}catch(e){if(errs++<3)console.error(e);}if(st==='race')box.push(dt,g.race.p,inp,ms,AR.show);if(!calm&&st!=='garage'){const p=g.race.p;g.v.adapt(ms,ms<34&&(p.kd>.2||p.brk>.05||p.wallT>0));}}
 function tick(dt){const st=g.state,a=g.src[0];inp.poll(dt,a.spd||0);for(const c of inp.take())act(c);const I=g.I;I.st=inp.st;I.thr=inp.thr;I.brk=inp.brk;I.hb=inp.hb;g.step(dt,I);
  if(autoSeat&&g.state==='replay'&&g.pl.t>=g.rec.start){autoSeat=false;replaySeat(0,false)}
- if(g.state==='garage')shop.draw(dt);else g.draw(dt);snd.controls(g,I,dt);const s2=g.state,hall=s2==='garage'&&shop.on;if(s2==='grid'||s2==='race')present(dt);song.tick();{const H=g.v.panels&&g.v.panels.heel;snd.focus(H&&H.ph<3&&(H.hold||H.rep)&&(s2==='race'||s2==='replay'));}const c=hall?shop.cam:g.cam;cvx.x=(c.p.x-cvx.px)/dt;cvx.z=(c.p.z-cvx.pz)/dt;cvx.px=c.p.x;cvx.pz=c.p.z;const far=Math.hypot(cvx.x,cvx.z)>120;const drv=s2==='race'||s2==='grid';const cab=s2==='intro'&&g.shots&&g.shots[g.si]&&g.shots[g.si].cab;snd.frame(hall?[shop.ear||g.src[0],null]:s2==='title'||s2==='garage'?[g.src[0],null]:g.src,c,drv?c.mode:cab||g.rin&&s2==='replay'?'cockpit':'cine',dt,{focus:s2==='replay'&&g.rin?g.rf||0:0,near:s2==='intro'&&!cab?g.si===0?[.95,.5]:[.45,.45]:null,cvx:far?0:cvx.x,cvz:far?0:cvx.z,mute:s2==='result',by:drv?passing(g.src[0]):null,tod:S.tod,tun:g.t.kit&&g.t.kit.tun,place:g.t.kit&&g.t.kit.amb,hush:g.v.belt.murk,wet:g.v.wet,train:g.v.train&&!['title','garage','result','load'].includes(s2)?g.v.train:null,horn:g.v.train?g.v.train.horn():null,hall:hall?.40:null,air:hall?.07:s2==='title'||s2==='garage'?.30:s2==='intro'?.13:s2==='result'?.12:.12*cl(1-(g.src[0].spd||0)/14,0,1)});}
+ if(g.state==='garage')shop.draw(dt);else g.draw(dt);snd.controls(g,I,dt);const s2=g.state,hall=s2==='garage'&&shop.on;if(s2==='grid'||s2==='race')present(dt);song.tick();{const H=g.v.panels&&g.v.panels.heel;snd.focus(H&&H.ph<3&&(H.hold||H.rep)&&(s2==='race'||s2==='replay'));}const c=hall?shop.cam:g.cam;cvx.x=(c.p.x-cvx.px)/dt;cvx.z=(c.p.z-cvx.pz)/dt;cvx.px=c.p.x;cvx.pz=c.p.z;const far=Math.hypot(cvx.x,cvx.z)>120;const drv=s2==='race'||s2==='grid';const cab=s2==='intro'&&g.shots&&g.shots[g.si]&&g.shots[g.si].cab;snd.frame(hall?[shop.ear||g.src[0],null]:s2==='title'||s2==='garage'?[g.src[0],null]:g.src,c,drv?c.mode:cab||g.rin&&s2==='replay'?'cockpit':'cine',dt,{focus:s2==='replay'&&g.rin?g.rf||0:0,near:s2==='intro'&&!cab?g.si===0?[.95,.5]:[.45,.45]:null,cvx:far?0:cvx.x,cvz:far?0:cvx.z,mute:s2==='result',by:drv?passing(g.src[0]):null,tod:S.tod,tun:g.t.kit&&g.t.kit.tun,place:g.t.kit&&g.t.kit.amb,hush:g.v.belt.murk,wet:g.v.wet,train:g.v.train&&!['title','garage','result','load'].includes(s2)?g.v.train:null,horn:g.v.train?g.v.train.horn():null,hall:hall?.40:null,air:hall?.07:s2==='title'||s2==='garage'?.30:s2==='intro'?.13:s2==='result'?.12:.065+.055*cl(1-(g.src[0].spd||0)/28,0,1)});}
 // how close the roadside is on either hand and how far apart its posts, trunks or joints stand: the ear reads speed from it
 const BY={n:[0,0],p:[4,4]},GAPS={rail:2,pipe:2.5,bridge:2.4,tunnel:9,wall:5,rock:3.4,block:3,bank:4.2,curb:4,house:3.6};
 function passing(c){const t=g.t;if(!t||!c||!(c.spd>8))return null;for(let q=0;q<2;q++){const R=q===1,ty=t.typeAt(c.s,R),d=t.lim(c.s,R)-(R?c.d:-c.d)-c.sp.W/2;BY.n[q]=Math.exp(-Math.max(0,d)/1.7)*(ty==='tunnel'?1.15:ty==='bank'||ty==='curb'?.75:1);BY.p[q]=GAPS[ty]||4;}return BY;}

@@ -17,8 +17,8 @@ tr.kit=kit
 const line=new Line(tr,JSON.parse(await read('line.json')))
 // Five bends on each side. Measure where the car goes, not just body yaw.
 const stations=[-1553,-3811,-2717,-813,-3379,2561,1699,1819,3221,661]
-function turn(c,rain,kph,axis,seconds=.5){
- let total=0
+function turn(c,rain,kph,axis){
+ const result=[]
  for(const station of stations){
   const sign=Math.sign(station)
   c.reset(Math.abs(station),0,kph/(3.6*AR.show))
@@ -28,22 +28,30 @@ function turn(c,rain,kph,axis,seconds=.5){
   c.gear=kph<75?2:kph<118?3:4
   const start=c.psi
   const controls={st:axis*sign,thr:.8,brk:0,hb:0}
-  for(let j=0;j<Math.round(seconds/DT);j++)c.step(DT,controls)
-  assert.ok(sign*steeringAngle(c)>0,'wheel must not reverse under load')
-  const delta=Math.atan2(c.vz,c.vx)-start
-  total+=sign*Math.atan2(Math.sin(delta),Math.cos(delta))
+  let scraped=false
+  for(let j=1;j<=Math.round(.86/DT);j++){
+   c.step(DT,controls)
+   scraped ||= !!c.scr
+   if(j!==Math.round(.5/DT)&&j!==Math.round(.86/DT))continue
+   assert.ok(sign*steeringAngle(c)>0,'wheel must not reverse under load')
+   const delta=Math.atan2(c.vz,c.vx)-start
+   result.push({station,seconds:j*DT,scraped,heading:sign*Math.atan2(Math.sin(delta),Math.cos(delta))})
+  }
  }
- return total*180/Math.PI/stations.length
+ return result
 }
 for(const car of Object.keys(CARS))for(const rain of [true,false]){
  const {p}=new Race(tr,line,{car,rival:'tsubame',mode:'normal',rain})
  for(const kph of [60,85,102,120,140,160]){
   const [medium,high,full]=[.6,.85,1].map(st=>turn(p,rain,kph,st))
-  assert.ok(full>=Math.max(medium,high),JSON.stringify({car,rain,kph,medium,high,full}))
-  if(kph===85&&rain)console.log(car,'85 km/h wet',full.toFixed(2),'degrees')
+  // Compare each individual bend at entry and after the slide has
+  // started. A full-lock test cannot pass by bouncing off the rail.
+  full.forEach(({station,seconds,scraped,heading},i)=>{
+   const label=JSON.stringify({car,rain,kph,station,seconds,heading,medium:medium[i],high:high[i]})
+   assert.ok(!scraped && !high[i].scraped,label)
+   assert.ok(heading>=Math.max(medium[i].heading,high[i].heading),label)
+  })
  }
- // Hold past the automatic slide transition and test the tunnel exit.
- assert.ok(turn(p,rain,102,1,.86)>=turn(p,rain,102,.85,.86),car+' sustained steering')
  if(rain){
   const exit=kit.tun[1]
   p.reset(exit-9,0,25)

@@ -6,7 +6,26 @@ const cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3
 export class Sound{
  constructor(){this.ok=false;this.vol={master:.9,car:1,sfx:1,music:.55};this.buf={};this.wet=0;this.muffle=0;this.t=0;this.scr=0;this.on=[0,0];this.eng=new Map();}
  /** crashes, clicks and scrapes for everybody, and the engines of the cars about to race; any other engine is fetched when its car is chosen */
- async load(ids=[]){try{this.pk=parsePack(await fetchBuf('data/snd.png'));await Promise.all([...new Set(ids)].map(id=>this.motor(id)));}catch(e){this.pk=null;}}
+ async load(ids=[]){
+  // The first tap and the three sound packs can arrive in any order.
+  // Never discard a decoded pack because a different engine is offline.
+  this.samples??=fetchBuf('data/snd.png').then(bytes=>{
+   this.pk=parsePack(bytes);
+   this.decodeEffects();
+  }).catch(e=>{this.samples=null;console.warn('sound effects',e);});
+  await Promise.all([this.samples,...[...new Set(ids)].map(id=>Promise.resolve(this.motor(id)).catch(e=>console.warn('engine',id,e)))]);
+ }
+ decodeEffects(){
+  const c=this.ctx;
+  if(!c||!this.pk||this.effectsReady)return;
+  for(const k in this.pk.h.one){
+   const [a,g]=this.pk.h.one[k],d=this.decode(a,g);
+   const b=c.createBuffer(1,d.length,this.pk.h.fs);
+   b.copyToChannel(d,0);
+   this.buf[k]=b;
+  }
+  this.effectsReady=true;
+ }
  motor(id){if(!CARS[id])return null;let p=this.eng.get(id);if(!p){p=fetchBuf(`data/snd/${id}.png`).then(b=>{const k=parsePack(b);this.eng.set(id,k);return k;}).catch(e=>{this.eng.delete(id);throw e;});this.eng.set(id,p);}return p;}
  /** what is still on its way, or null */
  pend(){const p=(this.want||[]).map(id=>id&&this.eng.get(id)).filter(p=>p&&p.then);return p.length?Promise.all(p).catch(()=>{}):null;}
@@ -17,7 +36,9 @@ export class Sound{
   this.car=G(this.vol.car,this.master);this.sfx=G(this.vol.sfx,this.master);
   // Start the headphone impulse-response loader before the first short cue.
   this.front=point(c,this.sfx,[0,0,-1])||this.sfx;
-  this.mf=c.createBiquadFilter();this.mf.type='lowpass';this.mf.frequency.value=20000;this.mf.Q.value=.8;this.mf.connect(this.master);this.mus=G(this.vol.music,this.mf);this.amb=G(.0,this.master);
+  this.mf=c.createBiquadFilter();this.mf.type='lowpass';this.mf.frequency.value=20000;this.mf.Q.value=.8;this.mf.connect(this.master);// Keep the saved slider independent of the in-car radio trim.
+  this.radio=G(0,this.mf);
+  this.mus=G(this.vol.music,this.radio);
   const lp=(f,d)=>{const b=c.createBiquadFilter();b.type='lowpass';b.frequency.value=f;b.Q.value=.6;b.connect(d);return b;};this.f0=lp(18000,this.car);this.f1=lp(18000,this.car);this.f2=lp(18000,this.car);
   const cv=c.createConvolver();cv.normalize=false;cv.buffer=this.ir(1.5,.62,1);this.tun=G(0,cv);cv.connect(this.car);const cv2=c.createConvolver();cv2.normalize=false;cv2.buffer=this.ir(1.5,.33,0);this.val=G(0,cv2);cv2.connect(this.car);for(const f of[this.f0,this.f1,this.f2]){f.connect(this.tun);f.connect(this.val);}this.sfx.connect(this.tun);
   // Independent early reflections, before the long valley reverb.
@@ -32,7 +53,7 @@ export class Sound{
    fetch('data/'+name+'.wav').then(r=>r.arrayBuffer()).then(b=>c.decodeAudioData(b))
     .then(b=>this.buf[name]=b).catch(()=>console.warn('Missing foley',name));
   }
-  if(!this.pk)return;for(const k in this.pk.h.one){const[a,g]=this.pk.h.one[k];const d=this.decode(a,g);const b=c.createBuffer(1,d.length,this.pk.h.fs);b.copyToChannel(d,0);this.buf[k]=b;}
+  this.decodeEffects();
   try{const u=new URL('./synth-worklet.js',import.meta.url);u.search=new URL(import.meta.url).search;try{await c.audioWorklet.addModule(u);}catch(e){const s=await(await fetch(u)).text();await c.audioWorklet.addModule(URL.createObjectURL(new Blob([s],{type:'text/javascript'})));}
    const n=this.n=new AudioWorkletNode(c,'touge-synth',{numberOfInputs:0,numberOfOutputs:3,outputChannelCount:[2,2,2]});n.connect(this.f0,0);n.connect(this.f1,1);n.connect(this.f2,2);this.ready();}catch(e){console.warn('audio worklet',e);try{await this.plain();}catch(e2){console.warn('audio',e2);}}}
  ready(){this.ok=true;if(this.want)this.want.forEach((w,i)=>w&&this.bank(i,w));}
@@ -42,7 +63,7 @@ export class Sound{
  async plain(){const c=this.ctx,g=globalThis;g.sampleRate=c.sampleRate;g.AudioWorkletProcessor=class{constructor(){this.port={postMessage(){}};}};let K=null;g.registerProcessor=(n,k)=>{K=k;};await import('./synth-worklet.js');const syn=new K(),n=c.createScriptProcessor(2048,1,6),B=128;const o=[0,1,2].map(()=>[new Float32Array(B),new Float32Array(B)]);n.onaudioprocess=e=>{const L=e.outputBuffer.length;for(let k=0;k<L;k+=B){for(const q of o){q[0].fill(0);q[1].fill(0);}syn.process([],o);for(let i=0;i<6;i++)e.outputBuffer.getChannelData(i).set(o[i>>1][i&1],k);}};const sp=c.createChannelSplitter(6);n.connect(sp);[this.f0,this.f1,this.f2].forEach((f,i)=>{const m=c.createChannelMerger(2);sp.connect(m,i*2,0);sp.connect(m,i*2+1,1);m.connect(f);});this.pl=n;this.n={port:{postMessage:m=>syn.port.onmessage({data:m})}};this.ready();}
  // synthetic impulse responses: concrete tube / open valley with a far slap
  ir(len,g,tube){const c=this.ctx,n=Math.floor(len*c.sampleRate),b=c.createBuffer(2,n,c.sampleRate);for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);let l=0,l2=0;for(let i=0;i<n;i++){const t=i/c.sampleRate;const e=tube?Math.exp(-t*4.4)*(1-Math.exp(-t*160)):Math.exp(-t*4.6)*(.10+.9*Math.exp(-((t-.21-ch*.05)**2)/.0016)+.6*Math.exp(-((t-.47+ch*.07)**2)/.004));const k=tube?.42*Math.exp(-t*1.4)+.05:.16;const x=Math.random()*2-1;l+=(x-l)*k;l2+=(l-l2)*.02;d[i]=(l-l2)*e*g*(tube?.34:.55);}if(tube)for(let k=1;k<26;k++){const i=Math.floor((.0052*k*(.72+.56*Math.random())+.002+ch*.0007)*c.sampleRate);d[i]+=(Math.random()<.5?-1:1)*.30*Math.exp(-k*.11)*g;}}return b;}
- bank(i,id){(this.want=this.want||[])[i]=id;const P=this.motor(id);if(!P)return;if(P.then){P.then(()=>{if(this.want[i]===id)this.bank(i,id);}).catch(e=>console.warn('engine',id,e));return;}if(!this.ok||!this.pk)return;const E=P.h.eng[id],e=CARS[id].eng;const L=(q,c)=>{const d=this.decode(q[0],q[1],P);return{d,n:d.length,c};};const b=E.map(r=>({r:r.r,e1:L(r.e1,r.c),e0:L(r.e0,r.c),i1:L(r.i1,r.c),i0:L(r.i0,r.c)}));const g=P.h.ign&&P.h.ign[id];this.n.port.postMessage({t:'bank',i,b,turbo:e.turbo>0,cyl:e.type==='t6'?6:4,red:8000,ign:g?{d:this.decode(g.d[0],g.d[1],P),tx:g.tx,ph:g.ph}:null});this.n.port.postMessage({t:'run',i,v:this.on[i]});}
+ bank(i,id){(this.want=this.want||[])[i]=id;const P=this.motor(id);if(!P)return;if(P.then){P.then(()=>{if(this.want[i]===id)this.bank(i,id);}).catch(e=>console.warn('engine',id,e));return;}if(!this.ok)return;const E=P.h.eng[id],e=CARS[id].eng;const L=(q,c)=>{const d=this.decode(q[0],q[1],P);return{d,n:d.length,c};};const b=E.map(r=>({r:r.r,e1:L(r.e1,r.c),e0:L(r.e0,r.c),i1:L(r.i1,r.c),i0:L(r.i0,r.c)}));const g=P.h.ign&&P.h.ign[id];this.n.port.postMessage({t:'bank',i,b,turbo:e.turbo>0,cyl:e.type==='t6'?6:4,red:8000,ign:g?{d:this.decode(g.d[0],g.d[1],P),tx:g.tx,ph:g.ph}:null});this.n.port.postMessage({t:'run',i,v:this.on[i]});(this.voices??=[])[i]=id;}
  /** 0 = the key is out, 1 = running */
  engine(i,v){if(this.on[i]===v)return;this.on[i]=v;this.send({t:'run',i,v});}
  /** turn the key: the starter works against the compression, the engine catches, flares and settles. Returns the moment it catches (s) */
@@ -91,6 +112,14 @@ export class Sound{
  /** every frame: cs = car-like states, cam = {p,q}, view = chase|hood|cockpit|cine */
  frame(cs,cam,view,dt,o={}){if(!this.ok)return;const c=this.ctx,now=c.currentTime;const cvx=o.cvx||0,cvz=o.cvz||0;const inside=view==='cockpit',hood=view==='hood',focus=o.focus||0;const P=[];
   this.seat=inside?focus:-1;
+  // Fade up only once the selected engine has been delivered. Lower the
+  // radio outside the car, and leave headroom for tyres and gear changes.
+  if(this.radio){
+   const ready=this.on[focus]&&this.voices?.[focus]&&this.voices[focus]===this.want[focus];
+   const speed=cs[focus]?.spd||0;
+   const trim=ready&&!o.mute?(inside?.16:.065)*(1-.30*sm(9,37,speed)):0;
+   this.radio.gain.setTargetAtTime(trim,now,.13);
+  }
   if(this.beds)for(const {nodes,k} of this.beds){
    const {x,y,z}=cam.p;
    const height=k==='day'?6:k==='night'?-1:0;
@@ -105,7 +134,7 @@ export class Sound{
    this.dopplers??=[1,1];
    const dop=this.dopplers[i]=own?1:this.dopplers[i]+(pitch-this.dopplers[i])*.54;
    // behind the car you hear the exhaust, ahead of it the intake
-   const cs_=Math.cos(a.psi),sn=Math.sin(a.psi);const fr=cl(-(dx*cs_+dz*sn)/D*.5+.5,0,1);const mx=own?(inside?.72:hood?.62:.16):.05+.6*fr;let vol=own?(inside?.72:hood?.78:.92):cl(1.25/(1+D/6.5),0,.95);if(!own&&i!==focus&&view!=='cine')vol*=.92;if(o.near)vol=Math.max(vol,o.near[i]);const air=own||o.near&&o.near[i]?1:cl(1.05-D/170,.10,1);
+   const cs_=Math.cos(a.psi),sn=Math.sin(a.psi);const fr=cl(-(dx*cs_+dz*sn)/D*.5+.5,0,1);const mx=own?(inside?.72:hood?.62:.16):.05+.6*fr;let vol=own?(inside?.94:hood?.78:.92):cl(1.25/(1+D/6.5),0,.95);if(!own&&i!==focus&&view!=='cine')vol*=.92;if(o.near)vol=Math.max(vol,o.near[i]);const air=own||o.near&&o.near[i]?1:cl(1.05-D/170,.10,1);
    const gear=direction(source(.31,.34,-.42));
    const windPan=direction(source(2,cl((a.beta||0)*2,-1,1),.15));
    const w=a.w;const sf=Math.max(w[0].skid,w[1].skid),sr=Math.max(w[2].skid,w[3].skid);const onr=1-Math.max(w[0].sf.rough,w[2].sf.rough)*.85;let sv=0;for(let k=0;k<4;k++){const q=w[k];sv=Math.max(sv,Math.abs((q.om||0)*.3-(q.vl||0))*.5+Math.abs(Math.sin(a.beta||0))*a.spd);}
@@ -117,10 +146,10 @@ export class Sound{
    const slip=Math.abs(a.beta||0);
    const warning=.115*sm(5,13,Math.abs(a.ay||0))*sm(7,18,a.spd);
    const howl=sm(.07,.56,slip)*sm(6,19,a.spd);
-   const lo=o.dead?0:cl((a.load??(a.thr*1.1))*1.05,0,1)*(a.shT>0?.25:1);P.push({rpm:a.rpm,lo,vol:vol*(o.mute?0:1),pan,tail,gear,windPan,rear,mx,boost:a.boost||0,thr:a.thr,spd:a.spd,wr:(a.fwd||a.spd)/a.sp.Rw,tyrePan,skf:Math.max(sf,warning)*onr,skr:Math.max(sr*(.84+.23*howl),howl*.87)*onr*(1+.6*Math.exp(-(a.kT??9)*6)),sv:Math.min(16,sv),dop,air,whine:(inside?1:.35)*(1+(a.sp.tune?.weight||0)*.6),hook:a.hook||0,road:Math.max(w[0].sf.rough,w[2].sf.rough),wind:o.hall!=null?.22:(inside?.50:1)*(1+.32*cl((a.spd-22)/36,0,1)),pipe:a.sp.tune?.pipe||0});}
-  this.n.port.postMessage({t:'p',c:P,ear:focus,by:o.by&&!o.mute?{n:o.by.n.map(v=>v*(inside?.55:1)),p:o.by.p}:null});
-  const a=cs[focus]||cs[0];const set=(p,v,k=.06)=>p.setTargetAtTime(v,now,k);set(this.f0.frequency,inside?(focus?2600:4300):hood?9000:17000);
-  set(this.f1.frequency,inside?(focus?4300:2600):16000);set(this.f2.frequency,inside?2400:14000);
+   const lo=o.dead?0:cl((a.load??(a.thr*1.1))*1.05,0,1)*(a.shT>0?.25:1);P.push({rpm:a.rpm,lo,vol:vol*(o.mute?0:1),pan,tail,gear,windPan,rear,mx,boost:a.boost||0,thr:a.thr,spd:a.spd,wr:(a.fwd||a.spd)/a.sp.Rw,tyrePan,skf:Math.max(sf,warning)*onr,skr:Math.max(sr*(.84+.23*howl),howl*.87)*onr*(1+.6*Math.exp(-(a.kT??9)*6)),sv:Math.min(16,sv),dop,air,whine:(inside?1:.35)*(1+(a.sp.tune?.weight||0)*.6),hook:a.hook||0,road:Math.max(w[0].sf.rough,w[2].sf.rough),wind:o.hall!=null?.22:(inside?.82:1)*(1+.32*cl((a.spd-22)/36,0,1)),pipe:a.sp.tune?.pipe||0});}
+  this.n.port.postMessage({t:'p',c:P,ear:focus,by:o.by&&!o.mute?{n:o.by.n.map(v=>v*(inside?.84:1)),p:o.by.p}:null});
+  const a=cs[focus]||cs[0];const set=(p,v,k=.06)=>p.setTargetAtTime(v,now,k);set(this.f0.frequency,inside?(focus?2800:5800):hood?9000:17000);
+  set(this.f1.frequency,inside?(focus?5800:2800):16000);set(this.f2.frequency,inside?3800:14000);
   const T=cam.p;const cs0=o.camS??a.s;const tk=o.tun,tin=o.hall!=null?o.hall:tk?sm(tk[0]+2,tk[0]+26,cs0)*(1-sm(tk[1]-22,tk[1]+6,cs0)):0;const cut=o.cliff??.35;set(this.tun.gain,tin*(inside?.23:.36),tin>.5?.105:.24);set(this.val.gain,(1-tin)*(.10+.22*cut)*(inside?.25:1),.2);
   if(this.echo&&a.tr?.typeAt)for(const e of this.echo){
    const right=e.side>0,type=a.tr.typeAt(cs0,right);
@@ -132,7 +161,7 @@ export class Sound{
    set(e.filter.frequency,building?5400:rock?3600:rail?2850:1300,.12);
    set(e.gain.gain,(1-tin)*(inside?.46:1)*(building?.145:rock?.12:rail?.062:.038)/(1+.066*range),.095);
   }
-  if(this.am){const l=(o.air||0)*(inside?.4:1),q=o.tod,dry=o.wet?.16:1;/* birds and crickets sit out the rain */if(this.am.day)set(this.am.day.gain,l*dry*(q==='day'?1:q==='dusk'?.4:0),.5);if(this.am.night)set(this.am.night.gain,l*dry*(q==='night'?1:q==='dusk'?.55:0)*(o.place==='wind'?.25:1),.5);const wood=o.place==='wood',bd=wood?'wind':o.place,hu=(1-.65*(o.hush||0))*dry;if(wood){/* birds in the forest; the cloud swallows them */if(this.am.day)set(this.am.day.gain,l*1.2*hu*(q==='day'||q==='fog'?1:q==='dusk'?1.15:0),.5);}if(bd)this.bed(bd);for(const k of['sea','wind']){const g=this.am[k];if(g)set(g.gain,bd!==k?0:wood?(l*.55+(o.mute?0:.010)*(inside?.3:1)):k==='sea'?(l*1.15+(o.mute?0:.045)*(inside?.35:1))*cl(1.28-cam.p.y/185,.42,1.2)*(1-.75*tin):l*1.25+(o.mute?0:.018)*(inside?.3:1),.5);}}
+  if(this.am){const l=(o.air||0)*(inside?.62:1),q=o.tod,dry=o.wet?.16:1;/* birds and crickets sit out the rain */if(this.am.day)set(this.am.day.gain,l*dry*(q==='day'?1:q==='dusk'?.4:0),.5);if(this.am.night)set(this.am.night.gain,l*dry*(q==='night'?1:q==='dusk'?.55:0)*(o.place==='wind'?.25:1),.5);const wood=o.place==='wood',bd=wood?'wind':o.place,hu=(1-.65*(o.hush||0))*dry;if(wood){/* birds in the forest; the cloud swallows them */if(this.am.day)set(this.am.day.gain,l*1.2*hu*(q==='day'||q==='fog'?1:q==='dusk'?1.15:0),.5);}if(bd)this.bed(bd);for(const k of['sea','wind']){const g=this.am[k];if(g)set(g.gain,bd!==k?0:wood?(l*.55+(o.mute?0:.010)*(inside?.3:1)):k==='sea'?(l*1.15+(o.mute?0:.045)*(inside?.35:1))*cl(1.28-cam.p.y/185,.42,1.2)*(1-.75*tin):l*1.25+(o.mute?0:.018)*(inside?.3:1),.5);}}
   if(o.train||this.rl)this.rail(o.train,cam,inside,!!o.mute||!o.train,o.horn,set);
   // barrier grinding
   const scraping=a;

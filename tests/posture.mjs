@@ -6,6 +6,7 @@ import {parsePack,fetchBuf} from '../js/pack.js'
 import {Cabin,decodeGrips,roadsideDriver} from '../js/cabin.js'
 import {seatMotion,passResponse} from '../js/posture.js'
 import {driverCues,driverSample} from '../js/foley.js'
+import {handoff} from '../js/routine.js'
 import {roadHands} from '../js/game.js'
 import {actor} from '../js/rival-cut.js'
 import {Player,Recorder} from '../js/replay.js'
@@ -268,11 +269,24 @@ for(const id of ['kitsune','shihu','mikado','tsubame','rusa','okami']){
   const {activity,actExit,actTime}=c
   if(!activity)continue
   actions.add(activity)
-  if(actTime<dt*1.1||activity==='drink'||activity==='meal'||activity==='pop'){
+  if(actTime<dt*1.1||handoff(id,activity,actTime)||activity==='drink'||activity==='meal'||activity==='pop'){
    cab.pose({car:c,activity,actTime,actExit,habit:id,dt,driveTime:t,steer:0,a:0,b:0,ax:0,ay:0,reach:0})
    if(activity==='drink'){
     const held=actTime>1&&actTime<1.42
     if(held){
+     if(actTime>1.26){
+      const tip=b.lip.clone().applyMatrix4(cab.drinkPose)
+      close(tip.distanceTo(new Vector3(-.008,-.056,-.027)),0)
+     }
+     if(id==='okami'||id==='kitsune'){
+      const candy=id==='kitsune',item=candy?cab.snacks.sweet:cab.props.stick
+      const hand=cab.p.handR
+      assert.ok(item.visible)
+      close(hand.material.uniforms[candy?'candy':'pinch'].value,1)
+      close(hand.material.uniforms[candy?'pinch':'candy'].value,0)
+      const local=new Vector3().setFromMatrixPosition(item.matrix).applyMatrix4(hand.matrix.clone().invert())
+      assert.ok(local.distanceTo(candy?new Vector3(.013,.057,-.040):new Vector3(.042,.04093,-.03994))<.013)
+     }
      lifted=true
      assert.ok(b.mesh.visible&&cab.props.cup.visible)
      checkBones(cab.props.cup)
@@ -303,3 +317,31 @@ for(const id of ['kitsune','shihu','mikado','tsubame','rusa','okami']){
  assert.ok(seen.has(signature)&&seen.has('drink'))
 }
 console.log('Six removable drinks, independent betel cup, snacks and recorded actions passed')
+
+// Approach the same bend from a normal grip, a sip or an exhale.
+for(const fps of [30,60,120])for(const start of ['drinking','idle','exhaling']){
+ const c=car('okami')
+ c.tr={k:[],at:(_,s)=>s>=126&&s<154?.028:0}
+ let drank=false,checked=0
+ for(let j=0;j<8*fps;j++){
+  const t=j/fps
+  c.s=t*c.spd
+  c.steerA=c.tr.at(null,c.s)?.18:0
+  roadHands(c,t,1/fps)
+  if(start!=='drinking')c.routine.due=100
+  if(start==='exhaling'&&j===3*fps){
+   c.roadGesture=4.6
+   c.handRoutine.due=t
+   c.handRoutine.quiet=.5
+  }
+  if(c.activity==='drink')drank=true
+  if(c.s>=122&&c.s<154){
+   const stage=handoff('okami',c.activity,c.actTime)
+   assert.ok(stage&&stage.left===1&&stage.right===0,'both hands back before turn '+[fps,start,t,c.activity,c.actTime])
+   checked++
+  }
+ }
+ assert.ok(checked>fps)
+ assert.equal(drank,start==='drinking')
+}
+console.log('Mouth alignment, distinct right grips and pre-corner returns passed')
