@@ -86,6 +86,8 @@ export function routine(c,t,h){
  }
  s.last=t;
  if(c.roadGesture||c.flick)return;
+ // Wait for the wrist to leave the door before starting a new pickup.
+ if(!c.activity&&c.response&&t-c.response.pressAt<.84)return;
  const active=c.activity,kind=active||list[s.i%list.length];
  const held=active==='pop'&&c.actTime>=1.1&&c.actTime<=5.65;
  const urgent=c.scr||c.hs||c.shT>0||c.brk>.22||Math.abs(c.beta)>.115||
@@ -105,6 +107,9 @@ export function routine(c,t,h){
  }
  // Finish the cup -> fresh roll sequence before an optional drink or cuff.
  if(!active&&id==='rusa'&&c.spits>c.bites&&c.spits<BETEL.rolls)return;
+ // The first drink can wait for the short ventilation cycle after
+ // lighting up. Offering the cigarette before a corner still wins.
+ if(!active&&id==='okami'&&c.response&&!c.response.used&&t<c.response.due+3.2)return;
  if(t<s.due)return;
  if(!active){
   if(c.handRoutine?.ashDue&&t>=c.handRoutine.ashDue-(kind==='drink'?9:1)&&t<c.handRoutine.due-3)return;

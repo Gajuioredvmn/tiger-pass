@@ -85,6 +85,7 @@ export function separateDrink(cab,id){
   cab.beverage=null;
  }
  const profile=cups[id];
+ cab.p.shell.material.uniforms.milk.value=0;
  if(!profile)return;
  const [first,end,x,y,z,r]=profile,shell=cab.p.shell,geo=shell.geometry;
  const pos=geo.attributes.position,sc=shell.material.uniforms.sc.value;
@@ -95,6 +96,7 @@ export function separateDrink(cab,id){
   if(d>.051||Math.abs(pos.getY(i)*sc-y*.001-.084)>.108)return;
  }
  const info=tops[id],cut=info.end??end;
+ shell.material.uniforms.milk.value=+(id==='shihu');
  const cup=[],trim=[],index=geo.index.array;
  for(let j=0;j<index.length;j+=3){
   const i=index[j];
@@ -117,16 +119,24 @@ export function separateDrink(cab,id){
   parked:M().setPosition(base),local:M().makeTranslation(-base.x,-base.y,-base.z)};
  showDrink(cab,null);
 }
-export function showDrink(cab,pose){
+export function showDrink(cab,pose,p,draw=0){
  const b=cab.beverage;
  if(!b)return;
  const shell=cab.p.shell,visible=!!pose;
+ const tea=shell.material.uniforms.tea.value;
+ tea.set(p?.sloshX||0,p?.sloshZ||0,p?.pearlX||0,p?.pearlZ||0);
  if(visible!==b.mesh.visible){
   shell.geometry.setIndex(visible?b.empty:b.original);
   b.mesh.visible=visible;
  }
  if(visible)cab.set(b.mesh,pose.clone().multiply(b.local));
  if(b.top){
+  if(b.straw){
+   const tube=b.top.material.uniforms.straw.value;
+   const free=.013*(1-ease(.23,.94,draw));
+   tube.set((p?.strawX||0)*free,(p?.strawZ||0)*free,
+    .001*(tops[b.id].from[1]+2),.001*tops[b.id].tip[1]);
+  }
   b.top.visible=shell.visible;
   cab.set(b.top,pose||b.parked);
  }
@@ -135,7 +145,7 @@ export function showDrink(cab,pose){
 // The palm and cup use a single moving frame. Lift clear of the rings
 // vertically, go around the wheel and bring the lip to the lower edge
 // of the field of view before tilting. Reverse the order on release.
-export function drinkPose(b,t,exit){
+export function drinkPose(b,t,exit,lips){
  const arm=ease(0,.43,t)*(1-ease(2.19,2.64,t))*(1-ease(.66,1,exit));
  const off=1-ease(0,.66,exit);
  const up=ease(.46,.76,t)*(1-ease(1.9,2.18,t))*off;
@@ -143,9 +153,9 @@ export function drinkPose(b,t,exit){
  const tilt=ease(1.04,1.33,t)*(1-ease(1.39,1.68,t))*off;
  const grip=ease(.37,.50,t)*(1-ease(2.14,2.27,t))*(1-ease(.58,.75,exit));
  const seat=b.base;
- const offset=V(-.008,-.056,-.027);
+ const offset=lips?.clone()||V(-.008,-.056,-.027);
  const turn=M().makeRotationZ(-.06*draw-(b.straw?.06:.26)*tilt)
-  .multiply(M().makeRotationX(.08*draw+(b.straw?.07:.91)*tilt));
+  .multiply(M().makeRotationX((lips&&b.straw?.26:.08)*draw+(b.straw?.07:.91)*tilt));
  const lip=b.lip.clone().applyMatrix4(turn);
  const p=seat.clone();
  p.y+=up*.106;
@@ -154,7 +164,7 @@ export function drinkPose(b,t,exit){
  const arc=Math.sin(draw*Math.PI);
  p.x-=.062*arc;p.y+=.061*arc;p.z+=.114*arc;
  const pose=turn.setPosition(p);
- const hand=pose.clone().multiply(M().makeRotationY(1.12-.84*draw))
+ const hand=pose.clone().multiply(M().makeRotationY(1.12-(lips?2.32:.84)*draw))
   .multiply(M().makeScale(-1,1,1)).multiply(M().makeTranslation(0,.01,0));
  return {pose,hand,arm,grip,draw};
 }
@@ -180,11 +190,15 @@ function model(cab,build,finish=''){
  for(const [key,v] of Object.entries({position:xyz,normal,color:col}))g.setAttribute(key,new T.Float32BufferAttribute(v,3));
  g.setIndex(indices);
  const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,side:T.DoubleSide,
-  uniforms:{uCab:cab.U.uCab,night:cab.U.uNight||{value:0}},
+  uniforms:{uCab:cab.U.uCab,night:cab.U.uNight||{value:0},straw:{value:new T.Vector4(0,0,0,0)}},
   vertexShader:VCOM+`
-   uniform mat4 uCab;in vec3 position,normal,color;out vec3 N,paint,P;
+   uniform mat4 uCab;uniform vec4 straw;in vec3 position,normal,color;out vec3 N,paint,P;
    void main(){N=mat3(modelMatrix)*normal;paint=color;P=position;
-    place((uCab*modelMatrix*vec4(position,1.)).xyz);}`,
+    if(straw.w>0.){
+     float h=max(0.,(P.y-straw.z)/(straw.w-straw.z));
+     P.xz+=straw.xy*h*h;
+    }
+    place((uCab*modelMatrix*vec4(P,1.)).xyz);}`,
   fragmentShader:FCOM+`
    in vec3 N,paint,P;uniform float night;uniform mat4 uCab;
    void main(){
@@ -325,7 +339,11 @@ function popPose(cab,objects,opening,t,home,off){
  point.lerp(cab.mouth?.at||V(-.012,-.054,.005),mouth);
  point.y+=.021*Math.sin(Math.PI*mouth);
  const sway=opening?0:.038*Math.sin(4.1*t)*loose*s(1.86,2.23)*(1-s(5,5.56));
- axis.lerp(V(.4+sway,-.47,.82),mouth).normalize();
+ // In the side view, the lips close around the stick behind the
+ // sphere. Keep it below the nose while the driver looks into the turn.
+ const toward=cab.lips?V(.21+sway,.11,.972):V(.4+sway,-.47,.82);
+ axis.lerp(toward,mouth).normalize();
+ if(cab.lips)point.addScaledVector(axis,.016*mouth);
  const aim=new T.Quaternion().setFromUnitVectors(stemAxis,axis);
  const grip=point.clone().addScaledVector(axis,-headX);
  const item=M().makeRotationFromQuaternion(new T.Quaternion().setFromUnitVectors(V(1,0,0),axis));
@@ -361,10 +379,10 @@ export function snackPose(cab,kind,t,exit){
  const {tray,spoon,food}=objects;
  const rise=s(.59,1.24)*(1-s(1.39,2.04))*off;
  const dip=s(.38,.6)*(1-s(.6,.76));
- const at=V(.108,-.36,-.229);
+ const support=cab.lap||M().makeRotationX(.105).setPosition(.108,-.36,-.229);
  tray.visible=true;
- cab.set(tray,M().makeRotationX(.105).setPosition(at));
- const tip=at.clone().add(V(.047,.06-.035*dip,0)).lerp(V(.034,-.067,-.045),rise);
+ cab.set(tray,support);
+ const tip=V(.047,.06-.035*dip,0).applyMatrix4(support).lerp(cab.lips||V(.034,-.067,-.045),rise);
  tip.y+=.057*Math.sin(Math.PI*rise);
  item=M().makeRotationZ(-.22+.65*rise).multiply(M().makeRotationY(.41*rise)).multiply(M().makeScale(-1,1,1));
  item.setPosition(tip.sub(V(.098,0,0).applyMatrix4(item)));
@@ -372,7 +390,11 @@ export function snackPose(cab,kind,t,exit){
  cab.set(spoon,item);cab.set(food,item);
  arm=s(0,.38)*(1-s(2.21,2.6))*home;
  pinch=s(.3,.49)*(1-s(2.08,2.24));
- const hand=item.clone().multiply(M().makeRotationZ(.34))
-  .multiply(M().makeTranslation(.009,.00058,-.00256));
- return {arm,hand,grip:pinch*home,side:1,draw:rise};
+ // Roll the handle onto the thumb and the underside of the index
+ // without moving the bowl, so the food still lands at the lips.
+ const handle=V(-.00471,-.00023,.00031);
+ const hand=item.clone().multiply(M().makeRotationZ(.2685))
+  .multiply(M().makeRotationY(.1544)).multiply(M().makeRotationX(-.0215))
+  .multiply(M().makeTranslation(-handle.x,-handle.y,-handle.z));
+ return {arm,hand,handle,grip:pinch*home,side:1,draw:rise};
 }

@@ -1,3 +1,6 @@
+import {toggleWindow,windowRequested} from './driver-response.js';
+import {loadActor} from './driver-model.js';
+import {project} from './space.js';
 import {steeringPulse} from './steering.js';
 // Glue: boot, loop, menus, race presentation, saving
 import {Game,DEF} from './game.js';import {UI,fmt} from './ui.js';import {Input} from './input.js';import {Sound,Song} from './audio.js';import {MODES} from './race.js';import {LEVELS} from './ai.js';import {RIVALS,TIPS,KEYTIPS,MODEN,VER} from './story.js';import {Box} from './box.js';import {TRACKS} from './tracks.js';import {note} from './gates.js';import {CARS,AR} from './cars.js';import {Select} from './select.js';import {Duel} from './duel.js';import {SITE,shut} from './radio.js';import {Garage} from './garage.js';import {Comic} from './comic.js';import {HuntUI} from './huntui.js';import {Siren} from './siren.js';import {CASES,WHO} from './cases.js';import {Saga} from './saga.js';
@@ -36,7 +39,11 @@ Object.assign(ui.cb,{sfx:k=>sfx[k]&&sfx[k](),
  /** another road: draw the curtain, fetch it, open on the same sheet */
  async road(id){if(busy_)return;busy_=1;running=false;ui.prog(0,TRACKS[id].n+'，路上');ui.l.classList.add('on');try{await g.road(id,p=>ui.prog(p));layout();shop.relight();for(let i=0;i<2;i++)tick(.016);save();}catch(e){console.error(e);ui.prog(0,'路不通：'+(e.message||e)+'。重新整理再試一次');busy_=0;return;}ui.l.classList.remove('on');busy_=0;last=performance.now();if(!running){running=true;}return true;},
  opt(k){const O=S.opt;if(k==='vmus')snd.ctx&&snd.level('music',O.vmus);else if(k==='vcar')snd.ctx&&snd.level('car',O.vcar);else if(k==='station'){song.stop();song.load(O.station).then(()=>song.prep(O.station)).then(()=>{if(g.state==='race'&&!paused)song.play({from:'riff'});}).catch(()=>{});}else if(k==='steer'){inp.o.steer=O.steer;$('#steer').classList.toggle('btn',O.steer==='btn');if(O.steer==='tilt')inp.askTilt().then(ok=>{if(!ok){O.steer='slide';inp.o.steer='slide';ui.settings();}});}else if(k==='sens')inp.o.sens=O.sens;else if(k==='mb')g.o.mb=O.mb;else if(k==='comic')g.v.panels.on=O.comic;else if(k==='rubber'){S.rubber=O.rubber;if(g.race)g.race.o.rubber=O.rubber;}else if(k==='qual'&&O.qual!=='auto'&&g.v.setQuality)g.v.setQuality(O.qual);save();},
- start(){pal.vs=null;save();unlock();S.seen++;const w=[g.v.fit(),snd.pend()].filter(Boolean);if(!w.length)return g.intro();const f=Promise.race([Promise.all(w),new Promise(r=>setTimeout(r,8000))]);let ok=0;f.then(()=>{ok=1;ui.l.classList.remove('on');g.intro();});setTimeout(()=>{if(!ok){ui.prog(.5,CARS[S.car].name.split(' ')[0]+'，整理車內');ui.l.classList.add('on');}},280);},skip(){if(g.state==='intro'){g.si=99;g.sT=99;}},
+ start(walk=false){pal.vs=null;save();unlock();S.seen++;
+  let figure=null;
+  const model=walk===true&&Promise.resolve(loadActor(S.car,true)).then(a=>{figure=a;});
+  const w=[g.v.fit(),snd.pend(),model].filter(Boolean);if(!w.length)return g.intro();const f=Promise.race([Promise.all(w),new Promise(r=>setTimeout(r,8000))]);let ok=0;f.then(()=>{ok=1;ui.l.classList.remove('on');if(figure)g.boarding(figure);else g.intro();});setTimeout(()=>{if(!ok){ui.prog(.5,CARS[S.car].name.split(' ')[0]+'，整理車內');ui.l.classList.add('on');}},280);},skip(){if(g.state==='intro'){g.si=99;g.sT=99;}},
+ vent(){if((g.state==='race'||g.state==='grid')&&!g.race.net){toggleWindow(g.race.p);pause(false);}},
  resume(){pause(false);},retry(){pause(false);if(g.dr)g.retry();else if(g.hu)hunt.go(hunt.K);else begin();},quit(){pause(false);if(g.dr){ui.cb.dquit();return;}if(g.hu){ui.cb.hquit();return;}song.stop();if(g.race.net||g.duel)pal.hang();ui.cb.home();},
  call:(h,c)=>pal.call(h,c),hang:()=>pal.hang(),share:()=>pal.share(),yes:v=>pal.set(v),laid:()=>pal.laid(),mine:()=>pal.mine(),
  again(){if(g.duel){pal.set(!g.duel.me.ready);return;}if(pal.gone){pal.gone=0;song.stop();g.title();sel.open('rival');return;}pal.vs=null;song.stop();begin();},watch(){if(g.book)book.close();g.replay();},book(){openBook();},rexit(){g.v.fx.clear();g.src=g.race.cars;g.ts=1;g.result();},rfocus(b){autoSeat=false;g.rf=g.rf?0:1;g.dir.sh=null;b.textContent=g.rf?'看自己':'看對手';},rcam(b){autoSeat=false;g.rin=!g.rin;b.textContent=g.rin?'車外':'車內';g.v.cut=true;},rslow(b){g.ts=g.ts<.9?1:.3;b.textContent=g.ts<.9?'正常速度':'慢動作';}});
@@ -76,6 +83,10 @@ const saga=new Saga({g,ui,S,save,snd,siren,buzz,sfx:k=>sfx[k]&&sfx[k](),play:K=>
 /* one bend over and over (單練): in from the road book, out to the road book */
 Object.assign(ui.cb,{drill(i){save();unlock();S.seen++;const w=[g.v.fit(),snd.pend()].filter(Boolean);const go=()=>{ui.l.classList.remove('on');g.drill(i);};if(!w.length)return go();ui.prog(.5,'把車開到彎前面');ui.l.classList.add('on');Promise.race([Promise.all(w),new Promise(r=>setTimeout(r,8000))]).then(go);},
  dprev(){g.dr&&g.turn(-1);},dnext(){g.dr&&g.turn(1);},dquit(){const D=g.dr;if(!D)return;song.stop();g.title();sel.open('road');sel.book.open(S.track,D.i);}});
+inp.bindWalking($('#board .walkStick'));
+$('#board .boardAct').addEventListener('click',()=>g.board?.use());
+$('#board .boardView').addEventListener('click',()=>g.board?.inspect());
+$('#board .boardSkip').addEventListener('click',()=>g.board?.skip());
 const sel=new Select($('#ui'),g,ui,ui.cb,{coarse,rot:()=>app.classList.contains('rot'),play:(k,o)=>snd.play(k,o),swish:()=>snd.whoosh&&snd.whoosh(.045,.26),gear:d=>{snd.play('detent',{v:.55,r:d>0?.94:1.05});setTimeout(()=>snd.play('gate',{v:.36,r:d>0?1:.92}),150);buzz(9);}});
 // ---- the workshop: its page, its camera and its sounds (garage.js) ----
 const shop=new Garage(g,ui,{sfx:k=>sfx[k]&&sfx[k](),snd,inp,buzz,change:(k,key)=>ui.cb.change(k,key),leave:()=>ui.cb.gardone()});
@@ -115,7 +126,10 @@ const pal={gone:0,key:'',vs:null,
 let menu_=false;
 function pause(p){// two phones: the race goes on for the other one, so the sheet lies over a car that rolls
  if(g.race&&g.race.net||menu_){if(p&&!(g.state==='race'||g.state==='grid'))return;menu_=p;ui.s.pause.classList.toggle('pal',p);ui.s.pause.querySelector('h2').textContent=p?'朋友還在跑':'暫停';if(p)ui.show('hud','pause');else if(g.state==='race'||g.state==='grid')ui.show('hud');return;}
- if(p===paused)return;if(p&&!(g.state==='race'||g.state==='grid'))return;paused=p;ui.s.pause.querySelector('[data-a=quit]').textContent=g.dr?'回路書':g.hu?'回桌邊':'回山頂';snd.pause(p);if(p){ui.show('hud','pause');ui.notebook(box,`第 ${VER} 版｜${MODEN[S.mode][0]}｜${CARS[S.car].name.split(' ')[0]}｜${{cockpit:'第一人稱',chase:'車後',far:'遠一點',hood:'引擎蓋'}[g.cam.mode]}｜${inp.kind==='key'?'鍵盤':inp.kind==='pad'?'手把':{slide:'滑動',btn:'左右鍵',tilt:'傾斜'}[S.opt.steer]}`);}else{ui.show('hud');last=performance.now();}}
+ if(p===paused)return;if(p&&!(g.state==='race'||g.state==='grid'))return;paused=p;
+ if(p)ui.s.pause.querySelector('[data-a=vent]').textContent=
+  (windowRequested(g.race.p)?'關側窗':'開側窗')+(desk?'  G':'');
+ ui.s.pause.querySelector('[data-a=quit]').textContent=g.dr?'回路書':g.hu?'回桌邊':'回山頂';snd.pause(p);if(p){ui.show('hud','pause');ui.notebook(box,`第 ${VER} 版｜${MODEN[S.mode][0]}｜${CARS[S.car].name.split(' ')[0]}｜${{cockpit:'第一人稱',chase:'車後',far:'遠一點',hood:'引擎蓋'}[g.cam.mode]}｜${inp.kind==='key'?'鍵盤':inp.kind==='pad'?'手把':{slide:'滑動',btn:'左右鍵',tilt:'傾斜'}[S.opt.steer]}`);}else{ui.show('hud');last=performance.now();}}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if((g.state==='race'||g.state==='grid')&&!g.race.net)pause(true);else snd.pause(true);}else if(!paused)snd.pause(false);});
 function modeSetup(){const m=S.mode,M=MODES[m];const auto=S.auto??M.auto;inp.o.autoThr=M.autoThr;inp.o.full=m!=='expert';$('#steer').classList.toggle('btn',S.opt.steer==='btn');ui.s.hud.classList.remove('m-easy','m-normal','m-expert');ui.s.hud.classList.add('m-'+(M.autoThr?'easy':auto?'normal':'expert'));const t=$('#touch');t.classList.toggle('on',coarse||inp.kind==='touch');t.classList.toggle('at',M.autoThr);t.classList.toggle('auto',auto&&!M.autoThr);inp.o.sens=S.opt.sens;inp.o.steer=S.opt.steer;if(S.opt.steer==='tilt'){inp.tilt.z=inp.tilt.raw||0;}
  // where a small panel may sit without covering a control: between the steering thumb and the pedals
@@ -130,7 +144,7 @@ function replaySeat(i,inside){
 }
 g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.classList.remove('pal');}
   // the key is out in the menus and when the film opens; it is in and turned everywhere else
-  {const v=s==='title'||s==='garage'||s==='intro'||s==='saga'?0:1;snd.engine(0,v);snd.engine(1,v);}
+  {const v=s==='title'||s==='garage'||s==='intro'||s==='board'||s==='saga'?0:1;snd.engine(0,v);snd.engine(1,v);}
   if(s!=='race'&&s!=='bust')hud.stop();
   if(s==='grid'||s==='race'&&(g.dr||g.hu)){
    box.clear();
@@ -138,7 +152,8 @@ g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.cla
    if(snd.want?.[0]!==S.car)snd.bank(0,S.car);
    if(g.rv&&snd.want?.[1]!==g.rv)snd.bank(1,g.rv);
   }
-  if(s==='intro'){ui.show('film');song.stop();snd.bank(0,S.car);snd.bank(1,g.rv);}
+  if(s==='board'){ui.show('board');song.stop();ui.walkHint(g.board,desk?'key':inp.kind);}
+  else if(s==='intro'){ui.show('film');song.stop();snd.bank(0,S.car);snd.bank(1,g.rv);}
   else if(s==='race'&&g.hu){ui.s.hud.classList.remove('drill');ui.show('hud');ui.startHud(g.race.p,desk);modeSetup();hud.start(g.hu);tips=[];sinceSay=0;g.cam.mode=S.cam||'chase';g.v.panels.on=Math.min(0,S.opt.comic??2);/* 這時候畫面上已經有無線電、喊話、鈑金，狀聲詞先收起來 */if(snd.ctx)song.play({from:'riff',lead:.1}).catch(()=>{});hunt.radio('go');try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{});}catch(e){}}
   else if(s==='bust'||s==='lost'){}
   else if(s==='grid'||s==='race'&&g.dr){ui.s.hud.classList.toggle('drill',!!g.dr);ui.show('hud');ui.startHud(g.race.p,desk);modeSetup();{const kt=inp.kind==='key'||desk&&!coarse,all=(kt?KEYTIPS:TIPS)[S.mode],k=g.t.kit,own=k&&(kt?k.keytips:k.tips);tips=own?[all[0],...own[S.mode]]:all.slice();}if(S.seen>3||g.dr)tips=[];sinceSay=0;g.cam.mode=S.cam||'chase';g.v.panels.on=S.opt.comic??2;if(snd.ctx)song.play({from:g.dr?'sabi':'intro',lead:g.dr?.2:3.6}).catch(()=>{});try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{});}catch(e){}}
@@ -153,6 +168,15 @@ g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.cla
  sfx(k){sfx[k]&&sfx[k]();},
  drill(D){ui.plate.clear();const G=g.t.kit.gates;ui.s.hud.querySelector('.dl span').textContent=`${G[D.i].n}　第 ${D.n} 趟`;},
  alone(why){if(pal.vs)pal.vs.alone=true;ui.tip(why==='bye'?'朋友離開了，電腦接手他的車':'朋友斷線了，電腦接手他的車',5200);},
+ boarding(name,p){
+  const at=project(g.cam,p.x,p.y,p.z);
+  const hit=(sample,v,r,d=0)=>snd.play(sample,{v,r,d,at});
+  if(name==='latch'){hit('detent',.32,.94);hit('gate',.17,.85,.05);}
+  if(name==='step'){hit('thud',.09,1.65);hit('lift',.048,.73,.014);}
+  if(name==='mat'){hit('thud',.068,1.18);}
+  if(name==='seat'){hit('thud',.15,.89);hit('press',.14,.65,.018);}
+  if(name==='close'){hit('door',.46,1);buzz(12);}
+ },
  ign(i){return snd.ignite(i,i?g.rv:S.car);},
  ev(e){const st=g.state;const view=st==='race'||st==='grid'?g.cam.mode:st==='replay'&&g.rin?'cockpit':'cine';if(st!=='title')snd.event(e,g.src,g.cam,view);if(e.t==='hunt'){hunt.ev(e);return;}if(st!=='race')return;const R=g.race;
   // the bends that have to be conquered: written down, stamped on the plate, felt in the hand
@@ -183,20 +207,38 @@ function present(dt){const R=g.race,p=R.p;ui.hud(R,dt,{grid:g.state==='grid',t:g
  {const h=p.hs,w=!!(h&&h.go&&!h.auto&&h.tg&&Math.abs(p.rpm/h.tg-1)<.05);if(w&&!hot_){snd.play('clink',{v:.09,r:2.1});buzz(14);}hot_=w;}
  ui.tickSpeech(dt);
 }
-const box=new Box();window.G_BUSY=()=>!!g.duel||['grid','race','finish','coast','bust','lost'].includes(g.state);let last=0,odd=0,errs=0,hot_=false,need_=false,rum_=0,lamp_=0;const cvx={x:0,z:0,px:0,pz:0};
+const box=new Box();window.G_BUSY=()=>!!g.duel||['board','grid','race','finish','coast','bust','lost'].includes(g.state);let last=0,odd=0,errs=0,hot_=false,need_=false,rum_=0,lamp_=0;const cvx={x:0,z:0,px:0,pz:0};
 function frame(t){requestAnimationFrame(frame);if(!running)return;const ms=t-last;last=t;if(paused||document.hidden)return;if(sel.cover){inp.poll(.03,0);inp.take();return;}const st=g.state;const calm=st==='title'&&!sel.on||st==='garage'&&!shop.busy||st==='result';if(calm&&coarse){odd^=1;if(odd)return void(last=t-ms);}
  // The race already substeps at 240 Hz. Dropping elapsed time after
  // 50 ms turned e.g. a 15 Hz wet race into 75% speed on a slow phone.
  const timed=st==='race'||st==='grid'||st==='replay';
  const dt=cl(ms/1000,.001,timed?.10:.05);try{tick(dt);}catch(e){if(errs++<3)console.error(e);}if(st==='race')box.push(dt,g.race.p,inp,ms,AR.show);if(!calm&&st!=='garage'&&!g.book){const p=g.race.p;g.v.adapt(ms,ms<34&&(p.kd>.2||p.brk>.05||p.wallT>0));}}
-function tick(dt){const st=g.state,a=g.src[0];inp.poll(dt,a.spd||0);for(const c of inp.take())act(c);const I=g.I;I.st=inp.st;I.thr=inp.thr;I.brk=inp.brk;I.hb=inp.hb;g.step(dt,I);
+function tick(dt){const st=g.state,a=g.src[0];inp.poll(dt,a.spd||0);for(const c of inp.take())act(c);const I=g.I;I.st=inp.st;I.thr=inp.thr;I.brk=inp.brk;I.hb=inp.hb;
+ if(g.board){g.board.move(...inp.walking());ui.walkHint(g.board,inp.kind==='touch'&&desk?'key':inp.kind);}
+ g.step(dt,I);
  if(autoSeat&&g.state==='replay'&&g.pl.t>=g.rec.start){autoSeat=false;replaySeat(0,false)}
  saga.frame(dt);if(g.state==='garage')shop.draw(dt);else if(saga.tab)saga.tb.draw(dt);else g.draw(dt);snd.controls(g,I,dt);const s2=g.state,hall=s2==='garage'&&shop.on;if(s2==='grid'||s2==='race')present(dt);song.tick();{const B=g.hv&&g.hv.beacon,a=g.src[0],on=!!(g.hu&&B&&B.on&&['race','bust','lost'].includes(g.state)&&!hunt.hush);if(on||siren.g){const c=g.cam.p;siren.frame(on,g.state==='race'&&g.cam.mode==='cockpit',Math.hypot(a.x-c.x,a.y-c.y,a.z-c.z),paused);}}{const H=g.v.panels&&g.v.panels.heel;snd.focus(H&&H.ph<3&&(H.hold||H.rep)&&(s2==='race'||s2==='replay'));}const c=hall?shop.cam:g.cam;cvx.x=(c.p.x-cvx.px)/dt;cvx.z=(c.p.z-cvx.pz)/dt;cvx.px=c.p.x;cvx.pz=c.p.z;const far=Math.hypot(cvx.x,cvx.z)>120;const drv=s2==='race'||s2==='grid';const cab=s2==='intro'&&g.shots&&g.shots[g.si]&&g.shots[g.si].cab;snd.frame(hall?[shop.ear||g.src[0],null]:s2==='title'||s2==='garage'?[g.src[0],null]:g.src,c,drv?c.mode:cab||g.rin&&s2==='replay'?'cockpit':'cine',dt,{focus:s2==='replay'&&g.rin?g.rf||0:0,near:s2==='intro'&&!cab?g.si===0?[.95,.5]:[.45,.45]:null,cvx:far?0:cvx.x,cvz:far?0:cvx.z,mute:s2==='result'||saga.tab||!!g.book&&!g.book.loud(),by:drv?passing(g.src[0]):null,tod:S.tod,tun:g.t.kit&&g.t.kit.tun,place:g.t.kit&&g.t.kit.amb,hush:g.v.belt.murk,wet:g.v.wet,sk:!!(g.t&&g.t.pa),ear:g.v.gorge?g.v.gorge.ear:g.v.bends?g.v.bends.ear:null,bends:g.v.bends||null,ride:!['title','garage','result','load'].includes(s2),train:g.v.train&&!['title','garage','result','load'].includes(s2)?g.v.train:null,horn:g.v.train?g.v.train.horn():null,hall:hall?.40:null,air:hall?.07:saga.tab?.05:s2==='title'||s2==='garage'?.30:s2==='intro'?.13:s2==='result'?.12:Math.max(.065+.055*cl(1-(g.src[0].spd||0)/28,0,1),.62*(g.v.bends?g.v.bends.gusty:0))});}
 // how close the roadside is on either hand and how far apart its posts, trunks or joints stand: the ear reads speed from it
 const BY={n:[0,0],p:[4,4]},GAPS={rail:2,pipe:2.5,bridge:2.4,tunnel:9,wall:5,rock:3.4,block:3,bank:4.2,curb:4,house:3.6};
 function passing(c){const t=g.t;if(!t||!c||!(c.spd>8))return null;for(let q=0;q<2;q++){const R=q===1,ty=t.typeAt(c.s,R),d=t.lim(c.s,R)-(R?c.d:-c.d)-c.sp.W/2;BY.n[q]=Math.exp(-Math.max(0,d)/1.7)*(ty==='tunnel'?1.15:ty==='bank'||ty==='curb'?.75:1);BY.p[q]=GAPS[ty]||4;}return BY;}
-function act(a){const st=g.state;if(st==='garage'){if(a==='pause')shop.esc();return;}if(st==='intro'&&(a==='ok'||a==='pause')){ui.cb.skip();return;}if(a==='pause'){pause(!(paused||menu_));return;}if(a==='cam'&&(st==='race'||st==='grid')){const M=['cockpit','chase','far','hood'];g.cam.mode=S.cam=M[(M.indexOf(g.cam.mode)+1)%4];g.cam.reset();g.v.cut=true;save();return;}if(st==='race'){if(a==='up')g.race.p.shift(1,true);else if(a==='down')g.race.p.shift(-1,true);else if(a==='heel1')g.race.p.heel(true);else if(a==='heel0')g.race.p.heel(false);else if(a==='reset')g.race.respawn(0);else if(a==='nos'&&g.race.hunt)g.race.hunt.dash();}if(st==='result'&&a==='ok')ui.cb.again();}
-addEventListener('keydown',e=>{if(e.code==='Escape'&&paused){pause(false);}});
+function act(a){const st=g.state;
+ if(st==='board'){
+  if(a==='ok'||a==='up'||a==='nos')g.board.use();
+  if(a==='cam')g.board.inspect();
+  if(a==='pause')g.board.skip();
+  return;
+ }
+ if(a==='vent'){ui.cb.vent();return;}
+ if(st==='garage'){if(a==='pause')shop.esc();return;}if(st==='intro'&&(a==='ok'||a==='pause')){ui.cb.skip();return;}if(a==='pause'){pause(!(paused||menu_));return;}if(a==='cam'&&(st==='race'||st==='grid')){const M=['cockpit','chase','far','hood'];g.cam.mode=S.cam=M[(M.indexOf(g.cam.mode)+1)%4];g.cam.reset();g.v.cut=true;save();return;}if(st==='race'){if(a==='up')g.race.p.shift(1,true);else if(a==='down')g.race.p.shift(-1,true);else if(a==='heel1')g.race.p.heel(true);else if(a==='heel0')g.race.p.heel(false);else if(a==='reset')g.race.respawn(0);else if(a==='nos'&&g.race.hunt)g.race.hunt.dash();}if(st==='result'&&a==='ok')ui.cb.again();}
+// A paused race stops polling Input. Handle its shortcuts before they
+// enter that queue, or the next frame immediately reverses the command.
+addEventListener('keydown',e=>{
+ if(!paused||!['Escape','KeyP','KeyG'].includes(e.code))return;
+ e.preventDefault();e.stopImmediatePropagation();
+ if(e.repeat)return;
+ if(e.code==='KeyG')ui.cb.vent();
+ else pause(false);
+},true);
 // a phone laid aside: the channel is given up when the page goes for good
 addEventListener('pagehide',()=>{if(g.duel)g.duel.say({k:'bye'});});
 // the phone can take the picture away (memory, another app): say so and start again on a tap

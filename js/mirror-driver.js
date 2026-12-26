@@ -2,6 +2,7 @@
 // separate, small depth buffer and is sampled only by the centre glass.
 import * as T from '../lib/three.module.min.js'
 import {fetchBuf,parsePack} from './pack.js'
+import {loadActor,portraitVS} from './driver-model.js'
 import {HEAD} from './glsl.js'
 
 const roles=['tsubame','shihu','kitsune','mikado','rusa','okami']
@@ -18,6 +19,12 @@ const framing={
  rusa:[236/48,.088,.006,.034],
  okami:[230/52,.090,.004,.028]
 }
+// The six skull centres differ. Keep the eyes on the rear-window
+// horizon and the original viewing angle when changing seats.
+const mirrorFit={
+ tsubame:[.82,.010],shihu:[.82,.005],kitsune:[.84,.013],
+ mikado:[.80,.018],rusa:[.80,.021],okami:[.88,.027]
+}
 const assets=new Map()
 export function decodeHead(id,bytes){
  const {h,get}=parsePack(bytes)
@@ -28,15 +35,26 @@ export function decodeHead(id,bytes){
  mesh.setIndex(new T.BufferAttribute(get(h.index),1))
  return mesh
 }
-export function loadHead(id){
+export function loadHead(id,retry=false){
  if(!roles.includes(id))return
- if(!assets.has(id)){
-  const pending=fetchBuf('data/mirror/'+id+'.bin?v=92').then(async buf=>{
-   if(new Uint8Array(buf)[0]===31){
-    const stream=new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))
-    buf=await new Response(stream).arrayBuffer()
+ const prev=assets.get(id)
+ if(!assets.has(id)||retry&&(!prev||prev.isBufferGeometry&&!prev.userData.driver)){
+  const pending=Promise.resolve(loadActor(id,retry)).then(async actor=>{
+   let mesh=actor?.face
+   if(!mesh&&prev?.isBufferGeometry)mesh=prev
+   if(!mesh){
+    // Offline fallback for clients retaining only the last mirror kit.
+    let buf=await fetchBuf('data/mirror/'+id+'.bin?v=92')
+    if(new Uint8Array(buf)[0]===31){
+     const stream=new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))
+     buf=await new Response(stream).arrayBuffer()
+    }
+    mesh=decodeHead(id,buf)
+    for(const key of ['position','normal','lids','jaw','motion']){
+     const a=mesh.attributes[key].array
+     for(let i=0;i<a.length;i+=3){const y=a[i+1];a[i+1]=a[i+2];a[i+2]=-y}
+    }
    }
-   const mesh=decodeHead(id,buf)
    assets.set(id,mesh)
    return mesh
   }).catch(e=>{
@@ -58,12 +76,14 @@ export function expression(o,cab={}){
  const shock=sat((p.shock||0)+.9*(p.flinch||0))
  const pressure=Math.max(o.pressure||0,p.pressure||0)
  const focus=sat(.64*(p.brace||0)+.58*pressure+.25*Math.abs(o.steer||0))
- const surprise=sat(shock+pressure*(id==='tsubame'?.64:id==='mikado'?.45:.13))
+ const r=car?.response||{}
+ const surprise=(id==='okami'?.45:id==='rusa'?.62:1)*sat(shock+pressure*(id==='tsubame'?.64:id==='mikado'?.45:.13))
  const calm=[.07,.05,.11,.04,.055,.07][i]||.08
  const beat=((t+33+i*.731)%(3.67+i*.14))
- const blink=ramp(.09,.15,beat)*(1-ramp(.17,.27,beat))
- const shut=sat(calm+.16*focus-.42*surprise+.12*(p.release||0))
- const chew=id==='rusa'?car.chewTime||0:id==='shihu'&&o.activity==='meal'?Math.max(0,at-1.35):0
+ const blink=Math.max(r.blink||0,ramp(.09,.15,beat)*(1-ramp(.17,.27,beat)))
+ const squint=id==='okami'?.35*(r.apex||0):id==='kitsune'?.21-.35*(r.drift||0):0
+ const shut=sat(calm+squint+.16*focus-.42*surprise+.12*(p.release||0))
+ const chew=p.stopChew?0:id==='rusa'?car.chewTime||0:id==='shihu'&&o.activity==='meal'?Math.max(0,at-1.35):0
  const cycle=chew*2.15+.052*Math.sin(chew*7)
  const pulse=Math.sin(Math.PI*cycle)**4
  const jaw=.34*(.5-.5*Math.cos(2*Math.PI*cycle))
@@ -93,20 +113,21 @@ export function expression(o,cab={}){
  const ex=car.exhaleTime||0
  const puff=ex>0?ramp(0,.19,ex)*(1-ramp(1.28,2.14,ex)):0
  const release=p.release||0, glance=p.mirror||0
- const smile=[-.22,.54,-.26,.41,-.1,.04][i]||0
+ const smile=([-.22,.54,-.26,.41,-.1,.04][i]||0)-(id==='shihu'?.46*(r.tension||0):0)
+ const button=cab.press||0
  return {
   blink:shut+(1-shut)*blink,attention:surprise*(1-blink),
-  brow:Math.max(-1,Math.min(1,1.15*surprise+.31*glance-.71*focus+.12*Math.sin(t*2.73))),
-  gaze:Math.tanh(1.1*glance+3.4*(p.anticipate||0)+.34*(o.steer||0)+.08*Math.sin(t*2.1)+.7*reach+.74*pick-.48*rest),
-  down:sat(glanceDown+.28*shift),
-  jaw:sat(jaw+.56*surprise+.36*sip+.52*bite+.48*puff+.17*release+.39*spit),
+  brow:Math.max(-1,Math.min(1,1.15*surprise+.31*glance-(id==='kitsune'?.37*(r.drift||0):0)-.71*focus+.12*Math.sin(t*2.73))),
+  gaze:Math.tanh(1.1*glance+3.4*(p.anticipate||0)+.34*(o.steer||0)+.08*Math.sin(t*2.1)+.7*reach+.74*pick-.48*rest-.42*button),
+  down:sat(glanceDown+.28*shift+.25*button),
+  jaw:sat(jaw+.56*surprise*(1-(r.hold||0))+.36*sip+.52*bite+.48*puff+.17*release+.39*spit),
   smile:smile-.72*eating*sip+.34*release-.42*focus-.27*surprise,
   nod:-.13*eating+.032*jaw+.62*pitch+tilt-.07*surprise+.034*puff,
   yaw:.13+(p.anticipate||0)+.15*glance+.46*turn+.072*cross+
-    .16*pick+.084*reach+.042*shift-.09*rest,
+    .16*pick+.084*reach+.042*shift-.09*rest-.06*button,
   roll:-.79*roll+.035*cross-.036*shift-.033*pick+.046*rest+.004*pulse*(Math.floor(cycle)%2?1:-1),
   x:-.014+.49*sway+.016*pick+.006*shift-.012*rest+.004*cross,
-  y:.014+.012*eating+(p.breath||0)-.003*(p.brace||0)-drop-.028*pitch+
+  y:.014+.012*eating+(p.breath||0)-.003*(p.brace||0)-.25*(p.shoulderLift||0)-drop-.028*pitch+
     .00165*pulse+.055*(p.roadKick||0),
   scale:1.06-.05*eating+1.03*surge+.035*pick+.012*spit
  }
@@ -114,23 +135,17 @@ export function expression(o,cab={}){
 function material(){
  return new T.RawShaderMaterial({
   glslVersion:T.GLSL3,side:T.DoubleSide,
-  uniforms:{face:{value:new T.Vector4()},pose:{value:new T.Vector4()},light:{value:new T.Vector3()}},
-  vertexShader:HEAD+`
-  in vec3 position,normal,lids,jaw,motion;
-  in vec4 paint;
+  uniforms:{fit:{value:new T.Vector2(1,0)},face:{value:new T.Vector4()},pose:{value:new T.Vector4()},light:{value:new T.Vector3()}},
+  vertexShader:HEAD+portraitVS+`
   uniform mat4 modelViewMatrix,projectionMatrix;
-  uniform vec4 face;
-  uniform vec4 pose;
+  uniform vec2 fit;
   out vec3 color,n;
   void main(){
-   vec3 p=position*.00001;
-   float key=paint.a==1.?face.z:paint.a==2.?face.y:
-    paint.a==4.?pose.w:paint.a==5.?pose.y:pose.x;
-   p+=.00025*(face.x*lids+face.w*jaw+key*motion);
-   if(paint.a==1.)p.z-=.003*pose.z*(1.-face.x);
-   n=mat3(modelViewMatrix)*normal.yzx;
+   vec3 p=facePosition()*fit.x;
+   p.y+=fit.y;
+   n=mat3(modelViewMatrix)*vec3(-normal.z,normal.y,normal.x);
    color=pow(paint.rgb/255.,vec3(2.2));
-   gl_Position=projectionMatrix*modelViewMatrix*vec4(p.yzx,1.);
+   gl_Position=projectionMatrix*modelViewMatrix*vec4(-p.z,p.y,p.x,1.);
   }`,
   fragmentShader:HEAD+`
   in vec3 color,n;
@@ -259,6 +274,7 @@ export class DriverReflection{
   }
   const f=expression(o,cab),head=this.head,u=head.material.uniforms
   head.geometry=mesh
+  u.fit.value.fromArray(mesh.userData.driver?mirrorFit[id]:[1,0])
   head.scale.setScalar(f.scale)
   u.face.value.set(f.blink,f.brow,f.gaze,f.jaw)
   u.pose.value.set(cab.U.uWindow.value*Math.min(1,(o.car.spd||0)/32),f.smile,f.down,f.attention)

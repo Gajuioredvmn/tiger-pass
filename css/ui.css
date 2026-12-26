@@ -520,3 +520,35 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
 #lost q{position:absolute;right:calc(var(--sr) + 16.4em);top:calc(var(--st) + 1.2em);quotes:none;max-width:15em;background:#fffdf4;color:#14151a;border:.16em solid #14151a;border-radius:1.6em;padding:.5em 1em .56em;font:800 1.7em/1.35 Got,GB}
 #lost q::after{content:"";position:absolute;right:1.2em;bottom:-.74em;border:.44em solid transparent;border-top:.8em solid #14151a;border-bottom:0;transform:skewX(-24deg)}
 #scene .sk::before{content:"";position:absolute;inset:-1em -1.2em}
+
+/* Optional walk-up at the start line */
+#sel .walk,.boardAct{position:absolute;bottom:calc(var(--sb) + 1.2em);height:6.8em;display:flex;align-items:center;justify-content:center;gap:.56em;color:#ffcc51;background:#17191e;clip-path:polygon(1.8em 0,100% 0,calc(100% - 1.8em) 100%,0 100%)}
+#sel .walk{z-index:3;right:calc(var(--sr) + 18.2em);width:min(14.2em,calc(43.4% - 18.45em - var(--sr)));border-bottom:.31em solid #ffb32f}
+#sel .walk[hidden]{display:none}
+#sel .walk svg{width:2.65em;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;fill:none}
+#sel .walk circle{fill:currentColor;stroke:none}
+#sel .walk span{font:800 1.76em/1 Got,GB;white-space:nowrap}
+#sel .walk:active,.boardAct:active{transform:scale(.96)}
+#board{color:#fff}
+#board .hint{position:absolute;top:calc(var(--st) + 1.6em);left:calc(var(--sl) + 1.7em);background:linear-gradient(90deg,#101216db,#1012169e 79%,#10121600);padding:.7em 4em .85em 1em;border-left:.36em solid var(--amber);text-shadow:0 .12em .2em #111}
+#board .hint b{display:block;letter-spacing:.03em;font:400 2em/1.5 Dela,GB}
+#board .hint small{font:800 1.25em/1.5 Got,GB;color:#ffebbd}
+#board .boardAct{right:calc(var(--sr) + 1.4em);min-width:15em;height:6em;padding:0 2.8em;color:#181818;background:#ffc448}
+#board .boardAct span{font:400 2.2em/1 Dela,GB}
+#board.on .boardView{right:calc(var(--sr) + 5.55em)}
+#board .boardView[aria-pressed=true]{color:#ffcd55}
+#board .boardSkip,#board .boardView{position:absolute;right:calc(var(--sr) + .65em);top:calc(var(--st) + .55em);font:800 1.7em/1 Got,GB;text-shadow:0 1px 3px #000;padding:.68em 1em;background:#11151ac9;border:.08em solid #fff4;border-radius:.15em}
+#board .walkStick{position:absolute;bottom:calc(var(--sb) + 2.7em);left:calc(var(--sl) + 3em);width:11.6em;height:11.6em;background:#0c101454;border:.22em solid #fff9;border-radius:50%;display:grid;place-items:center;touch-action:none}
+#board .walkStick::before{content:"";position:absolute;inset:.66em;border:.34em dashed #fff3;border-radius:50%}
+#board .walkStick i{width:4.85em;height:4.85em;border:.15em solid #fffa;background:#fff7e2ba;border-radius:50%;box-shadow:0 .3em .8em #0004}
+#board.on .walkStick{pointer-events:auto}
+#board:is([data-phase=sit],[data-phase=auto]) :is(.hint,.boardAct,.boardView),#board[data-phase=sit] .walkStick{visibility:hidden;opacity:0;pointer-events:none}
+#board[data-phase=near] .boardAct{background:var(--red);color:white}
+#board[data-input=key] .walkStick,#board[data-input=pad] .walkStick{opacity:.28}
+@media(max-aspect-ratio:3/2) and (orientation:landscape),(max-width:620px) and (orientation:landscape){
+ #sel .walk svg{display:none}#sel .walk span{font-size:1.52em}
+}
+
+#pause.pal [data-a=vent]{display:none}
+#pause:not(.pal) .lst button{padding-block:.405em}
+#pause [data-a=vent]{color:#9a3a20}

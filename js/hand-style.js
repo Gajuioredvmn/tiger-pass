@@ -82,8 +82,8 @@ vec3 matchSkin(vec3 a,vec2 mm,float nail,float back,float joint,float grain){
  if(handStyle==2.)a=mix(a,vec3(.59,.25,.19),nail*.34);
  if(handStyle==3.)a=mix(a,vec3(.78,.51,.43),nail*.34);
  if(handStyle==5.||handStyle==6.){
-  float sun=handStyle==6.?1.:.55;
-  float spots=smoothstep(.76,.89,vns(mm*.28))*back;
+  float sun=handStyle==6.?.53:.31;
+  float spots=smoothstep(.79,.95,vns(mm*.30))*back;
   float line=abs(mm.x+8.+5.*sin(mm.y*.073)+1.7*sin(mm.y*.165));
   float vein=(1.-smoothstep(.5,2.4,line))*back;
   a*=1.-sun*(vec3(.32,.075,.065)*vein+vec3(.23,.34,.38)*spots);

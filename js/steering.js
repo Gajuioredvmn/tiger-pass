@@ -7,32 +7,44 @@ const smooth=(a,b,v)=>{
 };
 const tick=1/120;
 const mix=(a,b,u)=>a+(b-a)*u;
+// A critically damped release retains tendon velocity between samples.
+// The same motor works on forward and reverse loads without a cut on
+// sign changes. A speed limit only constrains the visual steering shaft.
+function damp(p,name,target,w,h){
+ const velocity=name+'V',x=p[name]-target,k=p[velocity]+w*x,e=Math.exp(-w*h);
+ p[name]=target+(x+k*h)*e;
+ p[velocity]=(p[velocity]-w*k*h)*e;
+}
 function advance(p,goal,slip,canFeed,h){
- // Retain lateral load briefly as the tyres hook up. At the apex the
- // hands are still pulling. Only an unwinding column can start a feed.
+ const sign=Math.sign(p.angle),turn=Math.abs(p.angle);
+ // Store corner load through the instant the rear tyres straighten.
+ // A dead band avoids opening again as the rack settles on centre.
  p.memory=Math.max(slip,p.memory*Math.exp(-h*5.4));
- const sign=Math.sign(p.angle);
- const unloading=canFeed&&p.memory>.14&&Math.abs(p.angle)>.16&&
-  (p.angle-goal)*sign>.028&&sign*p.speed<.65;
+ const left=(p.angle-goal)*sign;
+ const unloading=canFeed&&p.memory>.14&&turn>.135&&left>.026&&sign*p.speed<.62;
  if(unloading){
-  p.open=Math.max(.45,p.memory);
-  p.hold=.032;
+  if(!p.guide||p.glide<.08)p.guide=sign;
+  p.open=Math.max(.46,p.memory,p.glide*.98);
+  p.hold=.024;
  }else p.hold=Math.max(0,p.hold-h);
  const loose=canFeed&&p.hold>0?p.open:0;
- const old=p.glide;
- p.glide=mix(old,loose,1-Math.exp(-h*(loose>old?36:18)));
- // A light guide at the rim even with the pads open. As column speed
- // falls the opposite palm takes the load and the fingers wrap again.
+ // The guiding palm follows the free one by about 30 ms. Only catch
+ // when the feed ends, never in response to noise in the slip angle.
+ damp(p,'glide',loose,loose>p.glide?66:32,h);
+ damp(p,'sweep',p.glide,56,h);
+ if(loose){
+  p.charge=Math.max(p.charge,p.glide);
+  p.catchAge=0;
+ }else p.catchAge+=h;
+ const age=p.catchAge;
+ const pressure=p.charge*smooth(.005,.083,age)*(1-smooth(.085,.275,age));
+ if(age>.28)p.charge=0;
+ damp(p,'grab',pressure,57,h);
  const omega=54-22*p.glide,delta=p.angle-goal,k=p.speed+omega*delta;
  const decay=Math.exp(-omega*h);
  const angle=goal+(delta+k*h)*decay;
  p.speed=clamp((p.speed-omega*k*h)*decay,-17,17);
  p.angle+=clamp(angle-p.angle,-17*h,17*h);
- // Do not swap guiding hands halfway through an S bend.
- if(unloading&&(!p.guide||old<.16))p.guide=sign;
- const caught=Math.max(0,old-p.glide);
- p.grab=Math.min(1,p.grab*Math.exp(-h*12)+caught*1.94);
- p.sweep=mix(p.sweep,p.glide,1-Math.exp(-h*29));
 }
 
 // Carry a fixed-step history per driver. Interpolate the scalar joint
@@ -43,9 +55,11 @@ export function wheelMotion(cab,o,dt,canFeed){
  const target=o.steer+(body?.roadKick||0);
  const slip=smooth(.056,.205,Math.abs(car?.beta||0))*smooth(5,15,car?.spd||0);
  if(!cab.column||cab.cutHands||dt===0){
-  const pose={angle:cab.st,speed:0,glide:0,sweep:0,hold:0,memory:0,guide:0,grab:0,open:0};
+  const pose={angle:cab.st,speed:0,glide:0,sweep:0,hold:0,memory:0,guide:0,grab:0,open:0,sweepV:0,glideV:0,grabV:0,charge:0,catchAge:0};
   cab.column={pose,before:{...pose},acc:0,goal:target};
-  cab.spreadGrip=0;cab.feedAge=0;cab.travelSpeed=0;cab.feeding=false;cab.rebase=null;
+  cab.spreadGrip=cab.feedAge=cab.travelSpeed=cab.feedVelocity=cab.phaseSpeed=0;
+  cab.slidingTurn=cab.finishCross=cab.feeding=false;
+  cab.rebase=null;
  }
  const state=cab.column,{pose,before}=state;
  const span=Math.min(dt,.1);
@@ -64,7 +78,7 @@ export function wheelMotion(cab,o,dt,canFeed){
  cab.stVelocity=mix(pose.speed,before.speed,u);
  cab.glide=mix(pose.glide,before.glide,u);
  cab.grab=mix(pose.grab,before.grab,u);
- cab.guide=pose.guide;
+ cab.guide=cab.spreadGrip>0&&cab.rebase?cab.rebase.side:pose.guide;
  cab.sweep=mix(pose.sweep,before.sweep,u);
 }
 
@@ -78,18 +92,26 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
  // After two exchanges the wrists are back on their own sides. On
  // release unwrap the half turn in grip space, leaving both hands
  // exactly where they were. Never cross back over a free-spinning rim.
- if(Math.abs(cab.phase)===2&&cab.glide>.14&&cab.phase*cab.guide>0){
+ if(Math.abs(cab.phase)===2&&(cab.finishCross||cab.glide>.14&&cab.phase*cab.guide>0)){
+  cab.guide=Math.sign(cab.phase);cab.finishCross=false;
   cab.travel-=cab.guide*Math.PI;
-  cab.phase=cab.target=0;
-  cab.rebase={angle:cab.guide*Math.max(.1,Math.abs(s)),travel:cab.travel};
+  cab.phase=cab.target=cab.phaseSpeed=0;
+  cab.rebase={side:cab.guide,angle:cab.guide*Math.max(.1,Math.abs(s)),travel:cab.travel};
   cab.spreadGrip=1;
   cab.feedAge=0;
-  cab.travelSpeed=0;
+  cab.travelSpeed=cab.feedVelocity;
  }
- const feeding=cab.glide>.13||cab.spreadGrip>.26;
+ // A return after the second hand has left the wheel must finish that
+ // crossing, even when tyre grip returns before the hand lands.
+ cab.finishCross=Math.abs(cab.phase)>1&&!blocked&&(cab.finishCross||cab.glide>.13);
+ const feeding=cab.glide>.13||cab.spreadGrip>.26||cab.finishCross;
  // Once the column starts sliding, follow a fraction of the remaining
  // rotation, never the old closed-hand angle one half-turn away.
- if(feeding&&Math.abs(cab.phase)<=1)cab.feeding=true;
+ if(feeding&&!cab.feeding){
+  cab.feeding=true;
+  // Unwrapping changes the offset, never the speed of the hand.
+  cab.travelSpeed=clamp(cab.feedVelocity,-4.8,4.8);
+ }
  if(blocked)cab.feeding=false;
  cab.target=blocked?0:feeding?Math.abs(cab.phase)>1?Math.sign(cab.phase)*2:0:
   forward*(demand>second?2:demand>first?1:0);
@@ -99,16 +121,32 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
  // Always display the double-support frame before the other hand leaves.
  const stop=cab.target>cab.phase?Math.floor(cab.phase)+1:
             cab.target<cab.phase?Math.ceil(cab.phase)-1:cab.phase;
+ // Do not switch back to dry steering speed midway through a catch.
+ if(cab.column.pose.memory>.06||cab.feeding)cab.slidingTurn=true;
+ else if(cab.phase===cab.target)cab.slidingTurn=false;
+ const drift=cab.slidingTurn&&!blocked;
  for(let t=Math.min(.1,dt);t>1e-9;t-=tick){
-  const h=Math.min(t,tick);
-  const release=cab.target===0&&!blocked?cab.glide:0;
-  const speed=(tempo+2.04*Math.cos(Math.PI*cab.phase)**4)*(1-.50*release);
-  cab.phase+=clamp(stop-cab.phase,-h*speed,h*speed);
+  const h=Math.min(t,tick),prior=cab.travel;
+  const distance=stop-cab.phase;
+  if(distance){
+   const endEase=Math.cos(Math.PI*cab.phase)**4;
+   const rate=cab.feeding&&stop===0?1.83:cab.finishCross?2.24:
+    drift?2.31+.4*endEase:tempo+2.04*endEase;
+   const step=rate*Math.sign(distance);
+   // The grip arc is flat at integer phases. Between them the hand is
+   // airborne: brake before reversing and never coast past the next pad.
+   if(Number.isInteger(cab.phase))cab.phaseSpeed=step;
+   const effort=(shifting?55:28)*h;
+   cab.phaseSpeed+=clamp(step-cab.phaseSpeed,-effort,effort);
+   const next=cab.phase+h*cab.phaseSpeed;
+   cab.phase=cab.phaseSpeed>=0?Math.min(Math.floor(cab.phase)+1,next):
+                                Math.max(Math.ceil(cab.phase)-1,next);
+  }else cab.phaseSpeed=0;
   const stage=Math.abs(cab.phase),dir=Math.sign(cab.phase)||forward||1;
-  const min=1.14*smooth(0,.78,stage)+.48*smooth(1,2,stage);
+  const min=1.14*smooth(0,.92,stage)+.48*smooth(1,2,stage);
   const max=1.36+1.10*smooth(0,1,stage)+1.62*smooth(1,2,stage);
   const wanted=dir*clamp(dir*s,min,max);
-  if(cab.feeding&&stage<=1){
+  if(cab.feeding){
    // The wrist coasts towards the catch rather than locking to the
    // wheel in a single frame. Integrate the damped solution exactly.
    // During a half-turn rebase, stay near the new material point until
@@ -116,20 +154,25 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
    const free=Math.max(cab.glide,cab.sweep);
    const base=cab.rebase;
    const coast=base?base.travel*clamp(s/base.angle,0,1):wanted;
-   const target=base?mix(wanted,coast,Math.max(cab.spreadGrip,free)):wanted;
-   const omega=32-17*free;
-   const delta=cab.travel-target, k=cab.travelSpeed+omega*delta;
+   const target=base?mix(wanted,coast,Math.max(cab.spreadGrip,free)):
+    cab.finishCross?dir*clamp(dir*cab.travel,1.99,3.92):wanted;
+   // Limit spring acceleration when a reversal changes the target by
+   // a large angle. Small corrections retain their original response.
+   const delta=cab.travel-target;
+   const omega=Math.min(31-17*free,Math.sqrt(68/Math.max(1e-4,Math.abs(delta))));
+   const k=cab.travelSpeed+omega*delta;
    const decay=Math.exp(-omega*h);
    const displacement=target+(delta+k*h)*decay-cab.travel;
    const speed=(cab.travelSpeed-k*omega*h)*decay;
    const cap=10-5*free;
    cab.travel+=clamp(displacement,-cap*h,cap*h);
    cab.travelSpeed=clamp(speed,-cap,cap);
-   if(!feeding&&Math.abs(cab.travel-wanted)<.004&&Math.abs(speed)<.13)cab.feeding=false;
+   if(!feeding&&Math.abs(cab.travel-wanted)<.00035&&Math.abs(speed)<.012)cab.feeding=false;
   }else{
    cab.feeding=false;cab.rebase=null;
    cab.travel+=clamp(wanted-cab.travel,-11*h,11*h);
   }
+  cab.feedVelocity=(cab.travel-prior)/h;
   if(cab.spreadGrip){
    cab.feedAge+=h;
    cab.spreadGrip=1-smooth(0,.40,cab.feedAge);

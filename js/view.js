@@ -1,3 +1,4 @@
+import {prepareSeat,showSeat} from './seated-driver.js';
 import {DriverReflection,loadHead} from './mirror-driver.js';
 // Everything on screen: asset loading, the shared scene, lighting rig, effects, post, and quality scaling
 import * as T from '../lib/three.module.min.js';
@@ -21,10 +22,33 @@ export class View{
   await this.lay(K);await step(.96);
   this.cpk=new Map();this.due=new Map();for(const id of new Set([this.first||'tsubame',this.second||'kitsune']))this.cpk.set(id,pk(carFile(id)));this.gauge=new Gauge();this.cm=carMaterials(sh,{sg:this.sg,gauge:this.gauge.t,decal:await tx('tex/decals.webp',1,1,0,4)});this.fx=new FX(sh,vt.leaf,this.q.smoke);this.fx.litter(K);scene.add(this.fx.g);this.rouse(K);this.st0={spd:0};this.fx.g.traverse(m=>m.layers.enable(2));
   this.manga=new Manga(ren);this.manga.load(pk('data/sets.png'),await tx('tex/shoe.webp',0,1,0,4));this.panels=new Panels(this,this.manga,{sfx:await tx('tex/sfx.webp',0,1),eyes:await tx('tex/eyes.webp',0,1)});
-  this.reflection=new DriverReflection();this.mrt=new T.WebGLRenderTarget(512,116,{type:T.HalfFloatType,format:T.RGBAFormat,minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false,depthBuffer:true,samples:this.q.ms>2?4:0});this.trim=await trimArray(ren,this.fl.get(TRIM));this.fl.delete(TRIM);this.cabin=new Cabin(sh,pk('data/cabin.png'),{face:null,mirror:this.mrt.texture,trim:this.trim});this.kits=new Map();await this.dressCabin(this.first||'tsubame');scene.add(this.cabin.g);sky.mesh.layers.enable(3);this.panels.warm();await step(.98);}
+  this.reflection=new DriverReflection();this.mrt=new T.WebGLRenderTarget(512,116,{type:T.HalfFloatType,format:T.RGBAFormat,minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false,depthBuffer:true,samples:this.q.ms>2?4:0});this.trim=await trimArray(ren,this.fl.get(TRIM));this.fl.delete(TRIM);const cabinPack=pk('data/cabin.png');
+  this.seats=[0,1].map(()=>new Cabin(sh,cabinPack,{face:null,mirror:this.mrt.texture,trim:this.trim}));
+  this.cabin=this.seats[0];this.kits=new Map();await this.dressCabin(this.first||'tsubame');this.seats.forEach(seat=>scene.add(seat.g));sky.mesh.layers.enable(3);this.panels.warm();await step(.98);}
  /** the inside of the car you drive: fetched the first time you pick it, kept afterwards */
- async dressCabin(id){loadHead(id);this.want=id;let k=this.kits.get(id);if(!k){k=(async()=>{const f=kitFiles(id),miss=f.filter(u=>!(this.fl||new Map()).has(u));if(miss.length)await this.fetchAll(miss);return openKit(id,u=>{const b=this.fl.get(u);this.fl.delete(u);return b;});})();this.kits.set(id,k);k.catch(()=>this.kits.delete(id));}
-  k=await k;if(this.want!==id)return;putCloth(this.r,this.trim,await this.cloth(k));this.cabin.dress(k);}
+ kitFor(id){loadHead(id);let k=this.kits.get(id);if(!k){k=(async()=>{const f=kitFiles(id),miss=f.filter(u=>!(this.fl||new Map()).has(u));if(miss.length)await this.fetchAll(miss);return openKit(id,u=>{const b=this.fl.get(u);this.fl.delete(u);return b;});})();this.kits.set(id,k);k.catch(()=>this.kits.delete(id));}
+  return k;}
+ async dressCabin(id){
+  this.want=id;
+  const seat=this.cabin,k=await this.kitFor(id);
+  if(this.want!==id||seat!==this.cabin)return;
+  await this.cloth(k);
+  if(this.want!==id||seat!==this.cabin)return;
+  putCloth(this.r,this.trim,k);seat.dress(k);
+ }
+ prepareRival(id){
+  // Story vehicles such as the lorry only have an exterior model.
+  if(!EYE[id]){this.rivalFit=null;return;}
+  const seat=this.seats[1];
+  const p=this.kitFor(id).then(k=>{
+   if(this.wish[1]!==id)return;
+   seat.dress(k);seat.tune(this.cars[1]?.cfg?.tune);
+  }).catch(e=>console.warn('rival kit',e)).finally(()=>{
+   if(this.rivalFit===p)this.rivalFit=null;
+  });
+  this.rivalFit=p;
+  return p;
+ }
  /** the two cloths of a car share a place in the stack, so they are put back when you come back to it */
  async cloth(k){if(!k.cloth&&this.clothOf!==k.id){const u=kitFiles(k.id)[2];if(!this.fl.has(u))await this.fetchAll([u]);const b=this.fl.get(u);this.fl.delete(u);k.cloth=await Promise.all([0,1].map(i=>createImageBitmap(new Blob([b],{type:'image/webp'}),0,i*512,512,512,{premultiplyAlpha:'none',colorSpaceConversion:'none'})));}this.clothOf=k.id;return k;}
  roadFiles(K){const d=K.dir;return[...['world.png','veg.png','props.png','lm_day.webp','lm_dusk.webp','lm_night.webp','lm_ao.webp','lm2.webp','fx.png','gates.png'].map(f=>d+f),K.signs,...K.files,...(K.plain?['plain.png','plain.webp','glow.webp'].map(f=>d+f):[]),...(K.train?[d+'train.png']:[]),...(K.gorge?[d+'river.png']:[]),...(needScree(K)?SCREE:[]),...(K.land?['land.png','nd.webp','gm.webp','fn.webp','fc.webp',...[0,1,2].flatMap(i=>[`lx${i}_a.webp`,`lx${i}_n.webp`]),...(K.leaf?['leaf.webp','leaf_n.webp','imp.webp','imp_n.webp']:[]),...(K.skies||[]).map(s=>`sky_${s}.webp`),...(K.sea?['shore.webp','wave.webp']:[])].map(f=>d+f):[])];}
@@ -54,9 +78,16 @@ export class View{
  /** take the old road up, fetch and lay another */
  async road(id,prog){const K=TRACKS[id];await this.fetchAll(this.roadFiles(K),p=>prog&&prog(p*.9));const old=[...Object.values(this.world.g),this.veg.group,this.props.group,...(this.plain?[this.plain.group]:[])];for(const g of old){this.scene.remove(g);g.traverse(m=>{if(m.geometry)m.geometry.dispose();if(m.userData&&m.userData.g)for(const q of m.userData.g)q&&q.dispose();if(m.material)(Array.isArray(m.material)?m.material:[m.material]).forEach(q=>q.dispose());});}for(const k of['uPos','uLt'])this.veg.U[k].value.dispose();if(this.plain)this.plain.dispose();if(this.train){this.scene.remove(this.train.g,this.wood.g);this.train.dispose();this.wood.dispose();this.train=this.wood=null;}if(this.gorge){this.scene.remove(this.gorge.g);this.gorge.dispose();this.gorge=null;}if(this.bends){this.scene.remove(this.bends.g);this.bends.dispose();this.bends=null;}for(const t of this.own)t.dispose();this.pack=null;await new Promise(r=>setTimeout(r,0));await this.lay(K);this.rig.first=true;this.skyDirty=true;prog&&prog(1);}
  /** the cabin belongs to whichever driver you ride with */
- wear(i){const c=this.cars[i];if(!c||!this.cabin)return;this.worn=i;const q=new T.Color(PAINTS[c.cfg.paint??0][1]);this.cabin.U.uPaint.value.set(q.r,q.g,q.b);this.cabin.tune(c.cfg.tune);if(this.want!==c.id){const f=this.fitting=this.dressCabin(c.id).catch(e=>{console.warn('cabin',c.id,e);if(this.want===c.id)this.want=null;}).then(()=>{if(this.fitting===f)this.fitting=null;});}}
+ wear(i){const c=this.cars[i];if(!c||!this.cabin)return;if(this.worn!==i)this.mt=1;this.worn=i;this.cabin=this.seats[i];const q=new T.Color(PAINTS[c.cfg.paint??0][1]);this.cabin.U.uPaint.value.set(q.r,q.g,q.b);this.cabin.tune(c.cfg.tune);if(this.want!==c.id||this.cabin.kit?.id!==c.id){const f=this.fitting=this.dressCabin(c.id).catch(e=>{console.warn('cabin',c.id,e);if(this.want===c.id)this.want=null;}).then(()=>{if(this.fitting===f)this.fitting=null;});}}
  /** null, or a promise that settles when the inside of the chosen car is in place (after eight seconds at the latest, whatever the network does) */
- fit(){const p=[this.fitting,...this.due.values()].filter(Boolean);return p.length?Promise.race([Promise.all(p),new Promise(r=>setTimeout(r,8000))]):null;}
+ fit(){
+  const p=[this.fitting,this.rivalFit,...this.due.values()].filter(Boolean);
+  for(const id of new Set(this.wish)){
+   const head=loadHead(id,true);
+   if(head?.then)p.push(head);
+  }
+  return p.length?Promise.race([Promise.all(p),new Promise(r=>setTimeout(r,8000))]):null;
+ }
  /** the body of a car, fetched when it is first wanted; the others come in quietly behind the title */
  body(id){if(this.cpk.has(id))return null;let p=this.due.get(id);if(!p){p=fetchBuf(carFile(id)).then(b=>{this.cpk.set(id,parsePack(b));}).finally(()=>this.due.delete(id));this.due.set(id,p);}return p;}
  async rest(ids){for(const id of ids)try{await this.body(id);}catch(e){return;}}
@@ -64,7 +95,7 @@ export class View{
  async faceOf(id){const P=this.panels;if(!P||this.eyed===id)return;this.eyed=id;P.face(null);if(!id)return;const u=`tex/eyes_${id}.webp`;try{await this.fetchAll([u]);const t=await this.io().tx(u,0,1);if(this.eyed!==id){t.dispose();return;}this.r.initTexture(t);P.face(t,id);}catch(e){if(this.eyed===id)this.eyed=undefined;console.warn('eyes',id,e);}}
  setCar(i,id,cfg){let c=this.cars[i];(this.wish||(this.wish=[]))[i]=id;
   if(!this.cpk.has(id)){const p=this.body(id);p.then(()=>{if(this.wish[i]!==id||this.cars[i]?.id===id)return;const v=this.cars[i]?.g.visible;const n=this.setCar(i,id,cfg);if(v===false)n.g.visible=false;this.cut=true;}).catch(e=>console.warn('car',id,e));if(c)return c;}
-  if(!c||c.id!==id){if(c){this.scene.remove(c.g);}c=this.cars[i]=new CarView(id,this.cpk.get(id),this.cm,i);this.scene.add(c.g);}c.config(cfg||{});c.g.traverse(m=>{m.layers.enable(2);m.layers.enable(3);});c.cfg=cfg||{};if(i===0)this.wear(0);c.u.uEnv.value=this.rig.cube.texture;c.u.uMip.value=this.rig.mips;return c;}
+  if(!c||c.id!==id){if(c){c.roadSeat?.dispose();this.scene.remove(c.g);}c=this.cars[i]=new CarView(id,this.cpk.get(id),this.cm,i);this.scene.add(c.g);}c.config(cfg||{});c.g.traverse(m=>{m.layers.enable(2);m.layers.enable(3);});c.cfg=cfg||{};if(i===0)this.wear(0);else this.prepareRival(id);c.u.uEnv.value=this.rig.cube.texture;c.u.uMip.value=this.rig.mips;return c;}
  /** rain: the hour under a closed sky. Its photograph is fetched the first time it rains; until then the clouds are drawn */
  tod(n,rain=false){this.todN=n;this.wet=!!rain;if(rain&&!this.texs.rain)this.shut();this.P=applyTOD(n,this.sh,this.sky,this.post,this.info,this.texs,this.kit,this.wet);this.rig.first=true;this.skyDirty=true;this.tl={sat:this.P.grade.sat,con:this.P.grade.con,expo:this.P.exp};this.belt.set(this.P);}
  shut(){return this._sh||(this._sh=(async()=>{const u='tex/sky_rain.webp';try{await this.fetchAll([u]);const t=await this.io().tx(u,1,1,T.RepeatWrapping);this.r.initTexture(t);this.texs.rain=t;if(this.wet&&!(this.shop&&this.shop.on))this.tod(this.todN,true);}catch(e){this._sh=null;console.warn('sky',e);}})());}
@@ -123,9 +154,9 @@ export class View{
   }
  }
  /** first-person cabin: pose it, light it, and refresh the mirror every other frame */
- inside(k,cv,s,dt){const K=this.cabin,b=cv.body.matrixWorld.elements,E=EYE[cv.id];const X=new T.Vector3(b[0],b[1],b[2]).normalize(),Y=new T.Vector3(b[4],b[5],b[6]).normalize(),Z=new T.Vector3(b[8],b[9],b[10]).normalize();const S=Math.hypot(b[0],b[1],b[2]);const m=this._cm||(this._cm=new T.Matrix4());const p=new T.Vector3(b[12],b[13],b[14]).addScaledVector(X,E[0]).addScaledVector(Y,E[1]).addScaledVector(Z,SEAT);m.makeBasis(Z,Y,X.clone().negate());m.setPosition(p);K.place(m);K.pose({...k,eye:this.seatCam??k.eye,dt});const U=K.U,u=cv.u;U.uEnv.value=this.rig.cube.texture;U.uMip.value=this.rig.mips;U.uTrk.value.copy(u.uTrk.value);U.uTrk2.value.copy(u.uTrk2.value);const n=this.sh.uNight.value;U.uK.value.set(1,1,n*.9,s.brake*n);this.cabin.live.step(k.car,this.time,this.sh.uNight.value);K.p.wiper.visible=!(this.post.U.motor.value.y>0);/* in the rain the moving blades belong to the wet glass */
+ inside(k,cv,s,dt){const K=this.cabin,b=cv.body.matrixWorld.elements,E=EYE[cv.id];const X=new T.Vector3(b[0],b[1],b[2]).normalize(),Y=new T.Vector3(b[4],b[5],b[6]).normalize(),Z=new T.Vector3(b[8],b[9],b[10]).normalize();const S=Math.hypot(b[0],b[1],b[2]);const m=this._cm||(this._cm=new T.Matrix4());const p=new T.Vector3(b[12],b[13],b[14]).addScaledVector(X,E[0]).addScaledVector(Y,E[1]).addScaledVector(Z,SEAT);m.makeBasis(Z,Y,X.clone().negate());m.setPosition(p);K.place(m);K.pose({...k,eye:this.seatCam??k.eye,dt});cv.u.uWindow.value=K.U.uWindow.value;const U=K.U,u=cv.u;U.uEnv.value=this.rig.cube.texture;U.uMip.value=this.rig.mips;U.uTrk.value.copy(u.uTrk.value);U.uTrk2.value.copy(u.uTrk2.value);const n=this.sh.uNight.value;U.uK.value.set(1,1,n*.9,s.brake*n);this.cabin.live.step(k.car,this.time,this.sh.uNight.value);K.p.wiper.visible=!(this.post.U.motor.value.y>0);/* in the rain the moving blades belong to the wet glass */
   this.reflection.draw(this.r,K,k);
-  this.mt=(this.mt||0)+1;if(this.mt%2&&!this.cut)return;const c=K.mcam;c.position.copy(p).addScaledVector(X,-.55).addScaledVector(Y,.08).addScaledVector(Z,-SEAT);c.up.copy(Y);c.lookAt(c.position.x-X.x*10+Y.x*-.35,c.position.y-X.y*10+Y.y*-.35,c.position.z-X.z*10+Y.z*-.35);c.updateMatrixWorld();c.matrixWorldInverse.copy(c.matrixWorld).invert();const r=this.r;cv.g.visible=false;const all=this.world.g;r.setRenderTarget(this.mrt);r.setClearColor(0,1);r.clear(true,true,false);r.render(this.scene,c);cv.g.visible=true;K.U.uMir.value=this.post.wetMirror(this.mrt);}
+  this.mt=(this.mt||0)+1;if(this.mt%2&&!this.cut&&K.U.uMir.value)return;const c=K.mcam;c.position.copy(p).addScaledVector(X,-.55).addScaledVector(Y,.08).addScaledVector(Z,-SEAT);c.up.copy(Y);c.lookAt(c.position.x-X.x*10+Y.x*-.35,c.position.y-X.y*10+Y.y*-.35,c.position.z-X.z*10+Y.z*-.35);c.updateMatrixWorld();c.matrixWorldInverse.copy(c.matrixWorld).invert();const r=this.r;cv.g.visible=false;const all=this.world.g;r.setRenderTarget(this.mrt);r.setClearColor(0,1);r.clear(true,true,false);r.render(this.scene,c);cv.g.visible=true;K.U.uMir.value=this.post.wetMirror(this.mrt);}
  /** into the workshop; built when somebody first drives in */
  async drive(tod,prog){const S=this.shop||(this.shop=new Shop(this));await S.load(prog);S.enter(tod);return S;}
  /** one picture of the workshop with your car in it. The road stays where it is, unseen */
@@ -136,16 +167,56 @@ export class View{
   const PV=this._pv||(this._pv=new T.Matrix4());PV.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);if(this.cut){this.pPV.copy(PV);this.cut=false;}U.iPV.value.copy(PV).invert();U.pPV.value.copy(this.pPV);U.cam.value.copy(cam.position);cam.getWorldDirection(U.camF.value);
   U.mb.value=.18;U.sunS.value.z=0;U.inside.value=0;U.weather.value.set(0,0,0,0);U.motor.value.set(0,0,0,0);U.surge.value.set(0,0,9,0);U.brine.value.set(0,0);U.sprayHit.value.set(0,0,9);U.plume.value=U.roadWet.value=U.exposure.value=U.lightning.value=0;U.tm.value=(this.time*60)%997;post.render(null);this.pPV.copy(PV);}
  /** cs: [{car state for CarView.pose, vis, headOn, tailK, ...}] */
- frame(cs,dt,o={}){if(this.quiet){/* the comic runs up to a moment unseen: cars, smoke and hands move, nothing is drawn */cs.forEach((q,i)=>{const cv=this.cars[i];if(cv&&q)cv.pose(q,dt);});this.time+=dt;this.fx.update(dt);if(o.cabin&&this.cabin){const i=o.focus||0;if(this.worn!==i)this.wear(i);this.cabin.pose({...o.cabin,eye:this.cam,dt});}this.pPV.multiplyMatrices(this.cam.projectionMatrix,this.cam.matrixWorldInverse);return;}
+ frame(cs,dt,o={}){
+  if(this.quiet){
+   // A comic shot seeks to a point just before the panel. Wind both
+   // drivers forward too, so neither starts with a cold wrist solver.
+   const focus=o.cabin?(o.focus??0):-1;
+   cs.forEach((q,i)=>{
+    const cv=this.cars[i],seat=this.seats?.[i],input=o.drivers?.[i];
+    if(!cv)return;
+    if(input&&seat?.kit?.id===cv.id&&i!==focus){
+     prepareSeat(cv,seat,input,this.sh,false);
+     if(q)q.steerIn=seat.st;
+    }
+    if(q)cv.pose(q,dt);
+   });
+   this.time+=dt;
+   this.fx.update(dt);
+   if(o.cabin&&this.cabin){
+    if(this.worn!==focus)this.wear(focus);
+    this.cabin.pose({...o.cabin,eye:this.cam,dt});
+   }
+   this.pPV.multiplyMatrices(this.cam.projectionMatrix,this.cam.matrixWorldInverse);
+   return;
+  }
   this.r.info.reset();const sh=this.sh,rig=this.rig,C=this.cars,cam=this.cam,post=this.post,U=post.U;this.time+=dt;
   // a comic page covers the whole screen: nothing behind it needs drawing
   if(o.game&&this.panels&&this.panels.covers()){cs.forEach((s,i)=>{if(C[i]&&s)C[i].pose(s,dt);});this.fx.update(dt);this.panels.tiles(o.game);this.r.setRenderTarget(null);this.r.setClearColor(0,1);this.r.clear(true,true,false);this.panels.draw(o.game,this.pw,this.ph);this.cut=true;return;}
 sh.uTime.value=this.time;const night=sh.uNight.value;if(this.belt.step(cam.position.y))this.skyDirty=true;
-  cs.forEach((s,i)=>{const cv=C[i];if(!cv)return;cv.g.visible=!!s&&s.vis!==false;if(!s||!cv.g.visible){rig.head(i,cv,false);sh.uTailK.value.setComponent(i,0);sh.uBlob.value[i].y=-999;this.veg.wind(i,{x:0,y:-999,z:0},0);return;}
+  const watched=o.cabin?(o.focus??0):-1;
+  if(this.seats&&this.worn!==(watched>0?1:0))this.wear(watched>0?1:0);
+  cs.forEach((s,i)=>{const cv=C[i];if(!cv)return;
+   const seat=this.seats?.[i],input=o.drivers?.[i];
+   // Exclude last frame's pose from depth-only car geometry and
+   // reflection probes. The real driver returns in the colour pass.
+   showSeat(cv,seat,false);
+   if(!i&&o.hideDrv&&cv.parts.driver)cv.parts.driver.visible=false;
+   if(input&&seat&&seat.kit?.id===cv.id){
+    prepareSeat(cv,seat,input,sh,i===watched);
+    if(i!==watched)s.steerIn=seat.st;
+   }else cv.u.uWindow.value=0;
+   cv.g.visible=!!s&&s.vis!==false;if(!s||!cv.g.visible){rig.head(i,cv,false);sh.uTailK.value.setComponent(i,0);sh.uBlob.value[i].y=-999;this.veg.wind(i,{x:0,y:-999,z:0},0);return;}
    cv.pose(s,dt);const dx=s.x-cam.position.x,dz=s.z-cam.position.z,dd=Math.hypot(dx,dz)*Math.tan(cam.fov*.00873)/.55;cv.setLod(o.lod??(dd<(cv.lod===0?19:16)?this.q.lod:dd<(cv.lod===2?48:55)?1:2));cv.shLod=o.shLod??(dd<16?1:2);rig.head(i,cv,s.head>.3,s.head);rig.tail(i,cv,(s.tail*.32+s.brake*1.5)*Math.pow(this.wet?Math.max(night,.5):night,2.6));/* on a wet road the lamps show by day as well */rig.blob(i,cv);this.veg.wind(i,{x:s.x,y:s.y,z:s.z},s.spd||0);});
   const main=C[o.focus??0]&&C[o.focus??0].g.visible?(o.focus??0):C.findIndex(c=>c&&c.g.visible);
   if(main>=0){this.veg.ring(C[main].g.position);if(!o.noShadow)rig.shadows(C.map(c=>c&&c.g.visible&&c.g.position.distanceTo(cam.position)<120?c:null));if(this.skyDirty){rig.skyCube(this.sky,C[main].g.position);this.skyDirty=false;}// Refresh one cube face between mirror frames, even in the cockpit.
    if(o.cabin&&!o.cut&&this.mt%(this.qn==='low'?4:2)!==0)C.forEach(c=>c&&(c.u.uEnv.value=rig.cube.texture));else if(!o.noReflect)rig.reflect(this.scene,C[main],C[1-main],o.fullReflect);else C.forEach(c=>c&&(c.u.uEnv.value=rig.cube.texture));}
+  for(let i=0;i<C.length;i++){
+   const cv=C[i],seat=this.seats?.[i];
+   if(!cv?.g.visible||!cv.roadSeat||i===watched||!i&&o.hideDrv||o.drivers?.[i]?.habit!==cv.id||seat?.kit?.id!==cv.id)continue;
+   const distance=cam.position.distanceTo(cv.g.position)*Math.tan(cam.fov*.00873);
+   if(cv.lod<2&&distance<(this.qn==='low'?8:13))showSeat(cv,seat,true,rig,cs[i]);
+  }
   if(this.reflection)this.reflection.active=null;
   let cab=0;if(this.cabin){const K=this.cabin;K.g.visible=false;if(o.cabin){const i=cab=o.focus&&C[o.focus]?o.focus:0;if(this.worn!==i)this.wear(i);this.inside(o.cabin,C[i],cs[i],dt);for(const k of['handR','handL','slR','slL'])K.p[k].visible=o.hands!==false;if(K.watch&&o.hands===false)K.watch.visible=false;}}
   this.fx.update(dt);this.cull();if(this.train){const W=this.wood,c=cs[o.focus??0]||cs[0],own=o.cabin?o.focus??0:-1;W.begin();this.train.draw(cam,night,this.belt.murk,this.time,W);W.frame(cam,{tod:this.todN,wet:this.wet,murk:this.belt.murk,dt,fx:this.fx,at:c||{x:0,y:0,z:0,s:0},cars:cs.map((s,i)=>s&&C[i]&&C[i].g.visible?{cv:C[i],head:s.head||0,tail:s.tail||0,brake:s.brake||0,own:i===own}:null).filter(Boolean)});this.fx.pink=W.pink;}if(this.gorge){const c=cs[o.focus??0]||cs[0];this.gorge.update(cam,dt,{s:c?c.s:0,fx:this.fx,wet:this.wet});}if(this.bends){const i=o.focus??0;this.bends.update(cam,dt,{clock:this.clock??this.time,car:cs[i]||cs[0],other:cs[i]&&cs[1-i]&&cs[1-i].vis!==false?cs[1-i]:null,wet:this.wet,cut:o.cut||this.cut});}this.plain&&this.plain.update(cam,this.time,this.q,post.h);this.veg.update(cam,this.q.far,o.cut);const rc=this.r.info.render;this.pre={c:rc.calls,t:rc.triangles};this.r.info.reset();this.r.setRenderTarget(post.rt);this.r.setClearColor(0,1/300);this.r.clear(true,true,false);const ck=o.cabin&&this.cabin;this.fx.U.uBoxK.value=ck?1:0;if(ck){this.fx.U.uBox.value.copy(ck.U.uCab.value).invert();ck.g.visible=true;C[cab].nose(true);}

@@ -122,9 +122,9 @@ export class Post{
      if(abs(d.x)<.01)return c;
      float side=((d.x<0.?-.545:1.085)-p.x)/d.x;
      vec3 door=p+d*side;
-     float drop=d.x<0.?windowDrop*.41:0.;
+     float drop=d.x<0.?windowDrop*.415:0.;
      if(side<=0.||side>z+.025||door.y<-.18||door.y>.26-drop||
-        door.z<door.y-.865||door.z>.36)return c;
+        door.y+drop>(door.z+1.045)*.988-.18||door.z>.36)return c;
      vec2 glass=vec2(door.z,door.y+drop);
      if(d.x>0.&&brine.y>0.){
       // Wind drives sea water aft along the passenger pane. The top

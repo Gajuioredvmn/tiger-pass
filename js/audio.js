@@ -138,7 +138,8 @@ export class Sound{
    // behind the car you hear the exhaust, ahead of it the intake
    const cs_=Math.cos(a.psi),sn=Math.sin(a.psi);const fr=cl(-(dx*cs_+dz*sn)/D*.5+.5,0,1);const mx=own?(inside?.72:hood?.62:.16):.05+.6*fr;let vol=own?(inside?.94:hood?.78:.92):cl(1.25/(1+D/6.5),0,.95);if(!own&&i!==focus&&view!=='cine')vol*=.92;if(o.near)vol=Math.max(vol,o.near[i]);const air=own||o.near&&o.near[i]?1:cl(1.05-D/170,.10,1);
    const gear=direction(source(.31,.34,-.42));
-   const windPan=direction(source(2,cl((a.beta||0)*2,-1,1),.15));
+   const pane=inside&&own?a.glassOpen||0:0;
+   const windPan=direction(source(2-1.82*pane,cl((a.beta||0)*2,-1,1)-.88*pane,.15));
    const w=a.w;const sf=Math.max(w[0].skid,w[1].skid),sr=Math.max(w[2].skid,w[3].skid);const onr=1-Math.max(w[0].sf.rough,w[2].sf.rough)*.85,hf=onr*squeal(a,w[0],w[1]),hr=onr*squeal(a,w[2],w[3]);let sv=0;for(let k=0;k<4;k++){const q=w[k];sv=Math.max(sv,Math.abs((q.om||0)*.3-(q.vl||0))*.5+Math.abs(Math.sin(a.beta||0))*a.spd);}
    // Normal loads shift the contact sound, independently from engine pan.
    const left=w[0].Fz+w[2].Fz,right=w[1].Fz+w[3].Fz;
@@ -148,7 +149,7 @@ export class Sound{
    const slip=Math.abs(a.beta||0);
    const warning=.115*sm(5,13,Math.abs(a.ay||0))*sm(7,18,a.spd);
    const howl=sm(.07,.56,slip)*sm(6,19,a.spd);
-   const lo=o.dead?0:cl((a.load??(a.thr*1.1))*1.05,0,1)*(a.shT>0?.25:1);P.push({rpm:a.rpm,lo,vol:vol*(o.mute?0:1),pan,tail,gear,windPan,rear,mx,boost:a.boost||0,thr:a.thr,spd:a.spd,wr:(a.fwd||a.spd)/a.sp.Rw,tyrePan,skf:Math.max(sf,warning)*hf,skr:Math.max(sr*(.84+.23*howl),howl*.87)*hr*(1+.6*Math.exp(-(a.kT??9)*6)),sv:Math.min(16,sv),dop,air,whine:(inside?1:.35)*(1+(a.sp.tune?.weight||0)*.6),hook:a.hook||0,road:Math.max(w[0].sf.rough,w[2].sf.rough),wind:o.hall!=null?.22:(inside?.82:1)*(1+.32*cl((a.spd-22)/36,0,1)),pipe:a.sp.tune?.pipe||0});}
+   const lo=o.dead?0:cl((a.load??(a.thr*1.1))*1.05,0,1)*(a.shT>0?.25:1);P.push({rpm:a.rpm,lo,vol:vol*(o.mute?0:1),pan,tail,gear,windPan,rear,mx,boost:a.boost||0,thr:a.thr,spd:a.spd,wr:(a.fwd||a.spd)/a.sp.Rw,tyrePan,skf:Math.max(sf,warning)*hf,skr:Math.max(sr*(.84+.23*howl),howl*.87)*hr*(1+.6*Math.exp(-(a.kT??9)*6)),sv:Math.min(16,sv),dop,air,whine:(inside?1:.35)*(1+(a.sp.tune?.weight||0)*.6),hook:a.hook||0,road:Math.max(w[0].sf.rough,w[2].sf.rough),wind:o.hall!=null?.22:(inside?.82+.39*pane:1)*(1+.32*cl((a.spd-22)/36,0,1)),pipe:a.sp.tune?.pipe||0});}
   this.n.port.postMessage({t:'p',c:P,ear:focus,by:o.by&&!o.mute?{n:o.by.n.map(v=>v*(inside?.84:1)),p:o.by.p}:null});
   const a=cs[focus]||cs[0];const set=(p,v,k=.06)=>p.setTargetAtTime(v,now,k);set(this.f0.frequency,inside?(focus?2800:5800):hood?9000:17000);
   set(this.f1.frequency,inside?(focus?5800:2800):16000);set(this.f2.frequency,inside?3800:14000);
@@ -383,11 +384,11 @@ export class Sound{
   if(e.t==='driver'){
    const key='driver-'+e.sound;
    this.buf[key]??=driverSample(this.ctx,e.sound);
-   const volume={chew:.51,gasp:.31,sip:.34,spit:.49,catch:.28,set:.35,lift:.28,ash:.32,leather:.24,cloth:.18,drop:.27,inhale:.16,exhale:.21};
+   const volume={window:.29,chew:.51,gasp:.31,sip:.34,spit:.49,catch:.28,set:.35,lift:.28,ash:.32,leather:.24,cloth:.18,drop:.27,inhale:.16,exhale:.21};
    const air=e.sound==='inhale'||e.sound==='exhale';
    if(air)this.breathSource?.stop();
    const head=air||e.sound==='gasp'||e.sound==='sip';
-   const pos=head?[e.pan*.4,-.07,-.13]:e.sound==='ash'?ear(-.68,-.15,-.27):
+   const pos=e.sound==='window'?ear(-.55,-.23,-.21):head?[e.pan*.4,-.07,-.13]:e.sound==='ash'?ear(-.68,-.15,-.27):
     e.sound==='spit'||e.sound==='drop'?ear(.105,-.1,-.245):
     e.sound==='lift'||e.sound==='set'?ear(e.pan,e.pan<0?-.31:-.44,e.pan<0?-.57:-.23):ear(e.pan,-.23,-.36);
    const source=this.play(key,{at:pos,v:e.gain*volume[e.sound],pan:e.pan,r:air?1:.96+.08*Math.random()});

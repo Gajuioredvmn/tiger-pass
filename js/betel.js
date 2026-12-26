@@ -74,6 +74,14 @@ function pulp(count=1){
 }
 export const cupSeat=new T.Vector3(.278,-.492,-.220);
 
+// The cup is inclined towards the mouth. Include the tilt in the
+// trajectory so the droplets descend in world space, clearing the rim.
+export const cupTilt=.19;
+export function spitPath(f){
+ const run=(1-f)**1.28;
+ return new T.Vector3(-.108*run,.19+.017*f-.151*f*f,.204*run-.012);
+}
+
 // Exposed roll on the near end of the open pack, beside the cup.
 const tray=new T.Vector3(.304,-.492,-.184);
 export const topRoll=tray.clone().add(new T.Vector3(.046,.082,.056));
@@ -191,12 +199,7 @@ export function packet(cab){
   float glint=pow(max(0.,dot(n,normalize(vec3(.1,1.,.12)))),32.);
   oC=vec4(paint*light*(.85+.25*vns(p.xz*210.))+glint*(.03+.09*ripple),-1./vZ);`,false,true);
  const wad=add(pulp(),lit);
- // Short bursts of juice and loose fibres travel from below the eye to
- // the liquid surface, clearing the near wall before they fall.
- const path=f=>{
-  const run=(1-f)**1.32;
-  return new T.Vector3(-.108*run,.14+.22*f-.304*f*f,.204*run-.012);
- };
+
  // Vary the release time, length and width so there is never a solid
  // arc from the mouth to the cup. Batch the drops into a single draw.
  const drops=new T.BufferGeometry(),verts=[],faces=[];
@@ -225,7 +228,7 @@ export function packet(cab){
   settled.geometry.setDrawRange(0,visible*settled.geometry.index.count/BETEL.rolls);
   const held=Math.min(1,Math.max(0,(-t-.41)/.53),Math.max(0,(1.78+t)/.42));
   surface.value.set((posture?.sloshX||0)-.094*held,
-    (posture?.sloshZ||0)+.31*held,total*.0026);
+    (posture?.sloshZ||0)+cupTilt*held,total*.0026);
   if(settled.visible)cab.set(settled,lip.matrix);
  };
  function flow(t){
@@ -234,7 +237,7 @@ export function packet(cab){
    const size=f<=0||f>=1?0:.00148+.00079*Math.sin(i*7.4);
    for(let j=0;j<=5;j++){
     const u=j/5,r=size*Math.sin(u*Math.PI);
-    const pos=path(Math.min(1,Math.max(0,f+(u-.5)*size*48)));
+    const pos=spitPath(Math.min(1,Math.max(0,f+(u-.5)*size*48)));
     pos.x+=.004*Math.sin(i*17);
     for(let k=0;k<6;k++)points.setXYZ(i*36+j*6+k,pos.x+r*Math.cos(k*Math.PI/3),
      pos.y+r*Math.sin(k*Math.PI/3),pos.z-r*Math.sin(k*Math.PI/3));
@@ -250,7 +253,7 @@ export function packet(cab){
   juice.material.uniforms.hit.value=t-BETEL.land;
   wad.visible=t>=BETEL.release;
   if(wad.visible){
-   const pos=path(fall),s=surface.value;
+   const pos=spitPath(fall),s=surface.value;
    pos.y+=fall*fall*(s.z+s.x*pos.x+s.y*pos.z);
    cab.set(wad,pose.clone().multiply(new T.Matrix4().setPosition(pos))
     .multiply(new T.Matrix4().makeRotationZ(-.4+fall*3.7)));
@@ -261,6 +264,9 @@ export function packet(cab){
    cab.set(jet,pose);
   }
  };
+ // The side camera sees the vessel and its contents travel together.
+ // Leave the open packet on the centre console.
+ group.held=[lip,wall,juice,settled,wad,jet];
  group.moveCup(new T.Matrix4().setPosition(cupSeat),0,0);
  group.contents(null,null,0);
  cab.g.add(group);

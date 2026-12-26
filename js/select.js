@@ -85,11 +85,12 @@ export class Select{
   const e=this.e=H(`<div class="scr" id="sel" data-p="road"><div class="bg"><i></i><i></i></div>
    <section class="pg road"><canvas class="rib"></canvas><div class="slab"><div class="nm"><span></span><h2></h2></div><p class="tag"></p><div class="nums"></div><p class="best"></p><button class="bends" aria-label="關卡彎路書"><span><b></b>關卡彎</span><div class="ms"></div></button></div><div class="hours" role="group" aria-label="時段"></div><div class="strip"></div></section>
    <section class="pg car"><div class="shade"></div><div class="cinfo"><b class="lat"></b><p class="cls"></p><div class="nums"></div><div class="bars"></div><p class="blurb"></p></div><button class="tune"><svg viewBox="0 0 40 40"><path d="M33 8a9 9 0 0 1-12 11L10 32a4 4 0 0 1-6-6l13-11A9 9 0 0 1 28 3l-5 6 2 6 6 1z"/></svg>改車</button><div class="cams" role="group" aria-label="視角"></div><div class="mode" role="group" aria-label="開法"></div><button class="peek"></button><p class="look">手指滑動，轉頭看</p><div class="shelf" role="group" aria-label="六台車"></div></section>
-   <section class="pg rival"><div class="rays"></div><div class="face"><div class="p"><i></i><i></i></div><div class="me"></div><div class="nm"><b></b><small></small></div><u></u></div><div class="strips" role="group" aria-label="七位對手"></div><aside><p class="q"></p><div class="lv"></div><p class="who"></p><p class="how"></p><div class="ty"></div></aside><div class="sum"></div></section>
+   <section class="pg rival"><div class="rays"></div><div class="face"><div class="p"><i></i><i></i></div><div class="me"></div><div class="nm"><b></b><small></small></div><u></u></div><div class="strips" role="group" aria-label="七位對手"></div><aside><p class="q"></p><div class="lv"></div><p class="who"></p><p class="how"></p><div class="ty"></div></aside><div class="sum"></div><button class="walk" aria-label="步行上車" title="步行上車 (B)"><svg viewBox="0 0 24 24"><circle cx="14" cy="4" r="2.5"/><path d="m7 11 2-3 4-1 3 5 3 1m-6-6-2 7-5 7m5-7 4 2 2 5"/></svg><span>步行上車</span></button></section>
    <header><button class="bk" aria-label="返回"></button><div class="gate"></div><div class="st"><b>1</b><span>選路</span></div></header><button class="chan"><i></i><span></span></button>
    <button class="go"><i></i><b>2</b><span>選車</span></button><div class="wipe"><i></i><i></i><i></i></div></div>`);
   root.append(e);ui.s.sel=e;const $=q=>e.querySelector(q);this.$=$;
   this.rb=new Ribbon($('.rib'));this.gate=new Gate($('.gate'),i=>this.shift(i));$('.bk').addEventListener('click',()=>this.shift(PG.indexOf(this.p)-1));$('.go').addEventListener('click',()=>this.shift(PG.indexOf(this.p)+1));
+  $('.walk').addEventListener('click',()=>this.shift(3,true));
   this.radio=new Radio($('.rival'),{call:(h,c)=>cb.call(h,c),hang:()=>cb.hang(),share:()=>cb.share(),duel:()=>g.duel||null},opt);this.pal=false;$('.chan').addEventListener('click',()=>this.shift(2));
   $('.peek').addEventListener('click',()=>this.peek(!this.ins));
   this.book=new Book($('.road'),{S:()=>g.S,play:(k,o)=>opt.play(k,o),drill:i=>this.drill(i),duel:()=>g.duel});$('.bends').addEventListener('click',()=>this.book.open(this.pick));
@@ -98,7 +99,7 @@ export class Select{
   let d=null;const X=v=>this.o.rot()?v.clientY:v.clientX,Y=v=>this.o.rot()?-v.clientX:v.clientY;
   e.addEventListener('pointerdown',v=>{if(v.target.closest('button'))return;d={x:X(v),l:X(v),y:Y(v)};});e.addEventListener('pointermove',v=>{if(!d)return;const x=X(v);if(this.p==='car'){g.held=1;if(this.ins){const L=g.gaze;if(L){L.ty-=(x-d.l)*.0042;L.tp+=(Y(v)-d.y)*.0032;}d.y=Y(v);}else g.spin=(g.spin||0)-(x-d.l)*.0085;}d.l=x;});
   const up=v=>{if(!d)return;const m=d.l-d.x;d=null;g.held=0;if(this.p==='road'&&!this.book.on&&Math.abs(m)>42)this.next(m<0?1:-1);};e.addEventListener('pointerup',up);e.addEventListener('pointercancel',up);
-  addEventListener('keydown',v=>{if(!this.on||this.busy)return;const k=v.code;if(this.book.on){if(k==='Escape'||k==='Backspace')this.book.shut();else if(k==='ArrowDown'||k==='ArrowRight')this.book.pick((this.book.i+1)%GATES[this.pick].length);else if(k==='ArrowUp'||k==='ArrowLeft')this.book.pick((this.book.i+GATES[this.pick].length-1)%GATES[this.pick].length);else if(k==='Enter'||k==='Space')this.drill(this.book.i);else return;v.preventDefault();return;}if(k==='ArrowRight'||k==='KeyD')this.next(1);else if(k==='ArrowLeft'||k==='KeyA')this.next(-1);else if(k==='ArrowDown'||k==='KeyS')this.next(1,1);else if(k==='ArrowUp'||k==='KeyW')this.next(-1,1);else if(k==='Enter'||k==='Space')this.shift(PG.indexOf(this.p)+1);else if(k==='Escape'||k==='Backspace')this.shift(PG.indexOf(this.p)-1);else return;v.preventDefault();});
+  addEventListener('keydown',v=>{if(!this.on||this.busy)return;const k=v.code;if(this.book.on){if(k==='Escape'||k==='Backspace')this.book.shut();else if(k==='ArrowDown'||k==='ArrowRight')this.book.pick((this.book.i+1)%GATES[this.pick].length);else if(k==='ArrowUp'||k==='ArrowLeft')this.book.pick((this.book.i+GATES[this.pick].length-1)%GATES[this.pick].length);else if(k==='Enter'||k==='Space')this.drill(this.book.i);else return;v.preventDefault();return;}if(k==='ArrowRight'||k==='KeyD')this.next(1);else if(k==='ArrowLeft'||k==='KeyA')this.next(-1);else if(k==='ArrowDown'||k==='KeyS')this.next(1,1);else if(k==='ArrowUp'||k==='KeyW')this.next(-1,1);else if(k==='KeyB'&&this.p==='rival'&&!this.pal)this.shift(3,true);else if(k==='Enter'||k==='Space')this.shift(PG.indexOf(this.p)+1);else if(k==='Escape'||k==='Backspace')this.shift(PG.indexOf(this.p)-1);else return;v.preventDefault();});
  }
  get S(){return this.g.S;}
  /** the 3D picture is hidden behind these two pages: nothing to draw */
@@ -109,12 +110,12 @@ export class Select{
  open(p='road'){this.on=true;if(this.g.duel)this.pal=true;this.busy=0;this.pick=this.S.track;this.p=p;this.e.dataset.p=p;this.gate.at=PG.indexOf(p);this.gate.put(this.gate.P[this.gate.at]);this.ui.show('sel');this.fill();this.loop();}
  leave(){this.on=false;const g=this.g;g.sel=null;g.fadeK=1;const U=g.v.post.U;if(U.ttl)U.ttl.value.y=0;g.v.cars[1]&&(g.v.cars[1].g.visible=true);}
  /** gear 0..2 are the pages, 3 is the road, -1 or 4 (R) the way back */
- async shift(i){if(this.busy)return;const at=PG.indexOf(this.p),D=this.g.duel;if(i===at)return;if(i<0||i===4){this.gate.to(4);this.o.gear(-1);this.busy=1;setTimeout(()=>{this.leave();this.cb.home();},210);return;}
+ async shift(i,walk=false){if(this.busy)return;const at=PG.indexOf(this.p),D=this.g.duel;if(i===at)return;if(i<0||i===4){this.gate.to(4);this.o.gear(-1);this.busy=1;setTimeout(()=>{this.leave();this.cb.home();},210);return;}
   if(i===3&&this.pal){if(at===2){this.set_();return;}i=2;}/* against a friend one says "ready" on the last page, and the race starts when both have */
   if(i===0&&D&&!D.host){this.hint('路線由開頻道的人選');return;}
   this.busy=1;this.gate.to(i);this.o.gear(i>at?1:-1);
   if(at===0&&!await this.commit()){this.busy=0;this.gate.to(0);return;}
-  if(i===3){this.wipe(1);setTimeout(()=>{this.leave();this.cb.start();},260);return;}
+  if(i===3){this.wipe(1);setTimeout(()=>{this.leave();this.cb.start(walk);},260);return;}
   this.wipe(i>at?1:-1);setTimeout(()=>{this.p=PG[i];this.e.dataset.p=this.p;this.fill();this.busy=0;},190);}
  /** the road is fetched when you leave the first page */
  async commit(){const S=this.S;if(TRACKS[this.pick].soon){this.nope();return false;}if(this.pick!==S.track){const ok=await this.cb.road(this.pick);if(!ok)return false;}else if(this.g.v.todN!==S.tod||!!this.g.race.o.rain!==!!S.rain)this.cb.change('tod');this.cb.save();this.cb.laid&&this.cb.laid();return true;}
@@ -127,7 +128,7 @@ export class Select{
  /** something changed on the line: redraw what shows it */
  air(){const D=this.g.duel,c=this.$('.chan');c.classList.toggle('on',!!D&&this.p!=='rival');if(D){c.classList.toggle('live',D.both);c.querySelector('span').textContent='頻道 '+(D.code||'----');}
   if(!this.on||this.p!=='rival')return;if(D&&!this.pal){this.setRival(PAL);return;}if(this.pal){this.radio.draw();this.goTxt();this.total();}}
- goTxt(){const D=this.g.duel,e=this.e,go=this.$('.go');const r=!!(D&&D.both&&D.me.ready);this.$('.go span').textContent=!this.pal?'上路':r?'等朋友':'準備好了';e.classList.toggle('last',this.p==='rival');e.classList.toggle('idle',this.p==='rival'&&this.pal&&!(D&&D.both));e.classList.toggle('held',this.p==='rival'&&this.pal&&r);}
+ goTxt(){this.$('.walk').hidden=this.pal;const D=this.g.duel,e=this.e,go=this.$('.go');const r=!!(D&&D.both&&D.me.ready);this.$('.go span').textContent=!this.pal?'上路':r?'等朋友':'準備好了';e.classList.toggle('last',this.p==='rival');e.classList.toggle('idle',this.p==='rival'&&this.pal&&!(D&&D.both));e.classList.toggle('held',this.p==='rival'&&this.pal&&r);}
  nope(){const b=this.$('.strip .on');b&&(b.classList.remove('no'),void b.offsetWidth,b.classList.add('no'));this.o.play('thud',{v:.22,r:1.4});}
  wipe(d){const w=this.$('.wipe');w.classList.remove('r','l');void w.offsetWidth;w.classList.add(d>0?'r':'l');this.o.swish();}
  next(d,alt){const S=this.S,W=(a,v)=>a[(a.indexOf(v)+d+a.length)%a.length];if(this.p==='road'){if(alt)this.setHour(W(this.hours(),S.tod));else this.setRoad(W(Object.keys(TRACKS),this.pick));}else if(this.p==='car'){if(alt)this.setMode(W(['easy','normal','expert'],S.mode));else this.setCar(W(Object.keys(CARS),S.car),d);}else this.setRival(((this.pal?PAL:S.level)+d+PAL+1)%(PAL+1));}

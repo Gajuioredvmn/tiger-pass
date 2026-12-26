@@ -288,7 +288,10 @@ for(const id of ['kitsune','shihu','mikado','tsubame','rusa','okami']){
       close(hand.material.uniforms[candy?'candy':'pinch'].value,1)
       close(hand.material.uniforms[candy?'pinch':'candy'].value,0)
       const local=new Vector3().setFromMatrixPosition(item.matrix).applyMatrix4(hand.matrix.clone().invert())
-      assert.ok(local.distanceTo(candy?new Vector3(.013,.057,-.040):new Vector3(.042,.04093,-.03994))<.013)
+      // The new, narrower pinch seats the filter 12 mm inside the pads.
+      const grip=candy?new Vector3(.023,.048,-.031):
+       new Vector3(.029,.016,-.030).addScaledVector(new Vector3(1,.35,-.68).normalize(),.012)
+      close(local.distanceTo(grip),0)
      }
      lifted=true
      assert.ok(b.mesh.visible&&cab.props.cup.visible)

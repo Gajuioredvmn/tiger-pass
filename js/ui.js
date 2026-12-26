@@ -30,7 +30,7 @@ export class UI{
   A('garage','');/* builds itself: garage.js */
   A('how',`<div class="paper"><div class="hd"><h2>山道走法</h2></div><div class="body">${HOW.map(([a,b])=>`<div class="tip"><b>${a}</b><p>${b}</p></div>`).join('')}<div class="keys"><b>鍵盤</b>　<kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> 或 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 開車　<kbd>空白鍵</kbd> 手煞　<kbd>E</kbd> 升檔　按住 <kbd>Q</kbd> 補油、放開降檔　<kbd>C</kbd> 視角　<kbd>R</kbd> 拉回路上　<kbd>Esc</kbd> 暫停<br><b>手把</b>　RT 油門、LT 煞車、A 手煞、RB 升檔、按住 LB 補油降檔、Y 視角<br><small class="cred">北宜公路的道路形狀參考 © OpenStreetMap 貢獻者。素材：樹木、岩石、地面、天空取自 Poly Haven 與 ambientCG（CC0）。分鏡裡的運動鞋改自 Shopify 的模型（CC BY 4.0），手部模型來自 WebXR Input Profiles（MIT）。引擎聲、輪胎聲與〈虎口 156〉為本作自製；蟲鳴、鳥聲、按鍵、關門與撞擊錄音取自 OpenGameArt（CC0）。</small></div></div></div>`).querySelector('.hd').append(this.back(()=>this.cb.home()));
   A('set',`<div class="paper"><div class="hd"><h2>設定</h2></div><div class="body rows"></div></div>`).querySelector('.hd').append(this.back(()=>this.cb.setdone()));
-  A('pause',`<div class="paper"><div class="hd"><h2>暫停</h2></div><div class="lst"><button data-a="resume">繼續開</button><button data-a="retry">重來一次</button><button data-a="pset">設定</button><button data-a="quit">回山頂</button></div><p class="pn">兩個人的比賽停不下來。<br>放開手，車子就自己滑，回來再踩油門。<br>按「回山頂」會離開頻道，電腦會接手你的車陪朋友跑完。</p><div class="box"><h3>行車紀錄　剛才 <i></i> 秒</h3><canvas></canvas><p></p></div></div>`).querySelectorAll('.lst button').forEach(b=>b.addEventListener('click',()=>{this.cb.sfx('tick');this.cb[b.dataset.a]();}));this.s.pause.classList.add('sheet');this.s.how.classList.add('sheet');this.s.set.classList.add('sheet');
+  A('pause',`<div class="paper"><div class="hd"><h2>暫停</h2></div><div class="lst"><button data-a="resume">繼續開</button><button data-a="vent">開側窗</button><button data-a="retry">重來一次</button><button data-a="pset">設定</button><button data-a="quit">回山頂</button></div><p class="pn">兩個人的比賽停不下來。<br>放開手，車子就自己滑，回來再踩油門。<br>按「回山頂」會離開頻道，電腦會接手你的車陪朋友跑完。</p><div class="box"><h3>行車紀錄　剛才 <i></i> 秒</h3><canvas></canvas><p></p></div></div>`).querySelectorAll('.lst button').forEach(b=>b.addEventListener('click',()=>{this.cb.sfx('tick');this.cb[b.dataset.a]();}));this.s.pause.classList.add('sheet');this.s.how.classList.add('sheet');this.s.set.classList.add('sheet');
   // --- hud ---
   const U=A('hud',`<canvas id="map" width="220" height="220"></canvas><div class="gap"><div class="w"></div><div class="v"></div></div><div class="nerve"><span>動搖</span><i></i></div><canvas id="tach" width="380" height="380"></canvas><div class="spd"><b>0</b><i>km/h</i></div><div class="say"><span></span></div><div class="dr"></div><div class="bend"></div><div class="dl"><button data-a="dprev" aria-label="上一個彎"><b>◀</b></button><span></span><button data-a="dnext" aria-label="下一個彎"><b>▶</b></button><button data-a="dquit"><b>回路書</b></button></div><div class="tipbar"></div><div class="pop"></div><div class="count"></div>
    <div id="touch"><div id="steer">${ARR('la')}${ARR('ra')}</div><div class="pedal" id="pbrk">${PED(102,114,4,3,'煞車')}</div><div class="pedal" id="pthr">${PED(86,170,3,6,'油門')}</div><div class="rb" id="hbr"><span>手煞</span></div><div class="rb" id="sup"><span>＋檔</span></div><div class="rb" id="sdn"><span>－檔</span></div></div>
@@ -41,8 +41,34 @@ export class UI{
   A('replay',`<div class="rec">重播</div><div class="rb2"><button data-a="rfocus">看對手</button><button data-a="rcam">車內</button><button data-a="rslow">慢動作</button><button data-a="rexit">離開</button></div>`).querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>this.cb[b.dataset.a](b)));
   {const c=A('comic',`<div class="leaf"></div><div class="tray"><button data-a="bprev">上一頁</button><span class="pg"></span><button data-a="bnext">下一頁</button><i></i><button data-a="bkeep">存這一頁</button><button data-a="bfilm">看重播</button><button data-a="bexit">離開</button></div>`);c.querySelectorAll('button').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();this.cb.sfx('tick');this.cb[b.dataset.a](b);}));this.leaf=c.querySelector('.leaf');this.leaf.addEventListener('pointerup',()=>this.cb.btap());this.pg=c.querySelector('.pg');}
   A('lost',`<i class="me"></i><div class="paper"><h2>讓他跑了</h2><p></p><small></small></div><q></q><div class="btns"><button class="okb" data-a="hagain">再追一次</button><button class="ln" data-a="hquit">先不追了</button></div>`).querySelectorAll('.btns button').forEach(b=>b.addEventListener('click',()=>{this.cb.sfx('tick');this.cb[b.dataset.a]();}));
+
+  A('board',`<div class="hint"><b>走到駕駛座</b><small>WASD　移動　／　E　上車</small></div>
+   <div class="walkStick" aria-label="移動"><i></i></div>
+   <button class="boardAct" data-a="walk"><span>自動上車</span></button>
+   <button class="boardView" data-a="viewBoard" aria-pressed="false">看角色</button>
+   <button class="boardSkip" data-a="skipBoard">略過</button>`);
   A('film',`<button id="skip">略過</button>`).querySelector('button').addEventListener('click',()=>this.cb.skip());
   this.face={};this.last={};}
+ walkHint(w,kind){
+  const b=this.s.board,phase=w.enter?'sit':w.auto?'auto':w.inspecting?'portrait':w.near?'near':'far';
+  if(b.dataset.phase===phase&&b.dataset.input===kind&&b.dataset.car===w.car.id)return;
+  b.dataset.car=w.car.id;
+  b.dataset.phase=phase;b.dataset.input=kind;
+  const see=b.querySelector('.boardView');
+  see.textContent=w.inspecting?'回到背後':'看角色';
+  see.setAttribute('aria-pressed',String(w.inspecting));
+  if(w.inspecting){
+   b.querySelector('b').textContent=RIVALS.find(r=>r.car===w.car.id)?.n||'駕駛';
+   b.querySelector('small').textContent=kind==='key'?'A D　轉動　／　W S　遠近　／　C　返回':
+    (kind==='pad'?'左搖桿':'搖桿')+'左右轉動，上下拉近或拉遠';
+   b.querySelector('.boardAct span').textContent='自動上車';
+   return;
+  }
+  b.querySelector('b').textContent=w.near?'坐進駕駛座':'走到駕駛座';
+  b.querySelector('small').textContent=kind==='pad'?'左搖桿　移動　／　Y　看角色　／　A　上車':
+    kind==='key'?'WASD　移動　／　C　看角色　／　E　上車':'拖動左側搖桿，或點右下角自動上車';
+  b.querySelector('.boardAct span').textContent=w.near?'上車':'自動上車';
+ }
  back(f){const b=H('<button class="back">返回</button>');b.style.position='static';b.style.order=9;b.addEventListener('click',()=>{this.cb.sfx('tick');f();});return b;}
  /** the hours go by other names on some roads */tn(t){const k=TRACKS[this.g.S.track];return k&&k.todn&&k.todn[t]||TODN[t];}
  route(){const k=TRACKS[this.g.S.track]||TRACKS.tiger;this.s.title.querySelector('.route').innerHTML=`${k.route} <b>${k.km} KM</b> <span>落差 ${k.drop} M</span>`;}

@@ -1,52 +1,15 @@
 // Serve the repository root and run await (await import('./tests/grip.js')).checkGrip()
 // in the browser console. Capture the actual vertex shader's cabin-space output.
-export async function checkGrip(){
+// Pass true to exercise the six Blender variants and the smoking pinch.
+export async function checkGrip(studio=false){
 const {Cabin,DRAW}=await import('../js/cabin.js'),{fetchBuf,parsePack}=await import('../js/pack.js')
 const k=new Cabin({},parsePack(await fetchBuf(new URL('../data/cabin.png',import.meta.url).href)),{})
 const gl=document.createElement('canvas').getContext('webgl2')
-const p=gl.createProgram()
-for(const [kind,source] of [[gl.VERTEX_SHADER,k.p.handL.material.vertexShader],[gl.FRAGMENT_SHADER,'precision highp float;out vec4 o;void main(){o=vec4(1.);}']]){
- const sh=gl.createShader(kind)
- gl.shaderSource(sh,'#version 300 es\n'+source)
- gl.compileShader(sh)
- if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh))
- gl.attachShader(p,sh)
-}
-gl.transformFeedbackVaryings(p,['vP'],gl.INTERLEAVED_ATTRIBS)
-gl.linkProgram(p)
-if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p))
-gl.useProgram(p)
-function bind(attrs){
-for(const [name,a] of Object.entries(attrs)){
- const loc=gl.getAttribLocation(p,name);if(loc<0)continue
- gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
- gl.bufferData(gl.ARRAY_BUFFER,Float32Array.from(a.array,x=>a.normalized?x/(a.array instanceof Int8Array?127:255):x),gl.STATIC_DRAW)
- gl.enableVertexAttribArray(loc)
- gl.vertexAttribPointer(loc,a.itemSize,gl.FLOAT,false,0,0)
-}
-}
-const attrs=k.p.handL.geometry.attributes
-bind(attrs)
-const count=attrs.position.count
-const target=gl.createBuffer(),data=new Float32Array(count*3)
-gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER,target)
-gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER,data.byteLength,gl.STREAM_READ)
-gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,target)
-gl.enable(gl.RASTERIZER_DISCARD)
-function capture(h,count,data){
-  for(let [name,u] of Object.entries({...h.material.uniforms,modelMatrix:{value:h.matrix}})){
-   let loc=gl.getUniformLocation(p,name)
-   if(!loc)continue
-   let z=u.value
-   if(typeof z==='number')gl.uniform1f(loc,z)
-   else if(z.isMatrix4)gl.uniformMatrix4fv(loc,false,z.elements)
-   else if(z.isMatrix3)gl.uniformMatrix3fv(loc,false,z.elements)
-   else {const a=z.toArray();gl['uniform'+a.length+'fv'](loc,a)}
-  }
-  gl.beginTransformFeedback(gl.POINTS)
-  gl.drawArrays(gl.POINTS,0,count)
-  gl.endTransformFeedback()
-  gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER,0,data)
+const {attrs,bind,count,data,capture}=feedback(gl,k.p.handL)
+if(studio){
+ const {loadHands}=await import('../js/hand-mesh.js')
+ await loadHands()
+ return study(k,gl,bind,capture,DRAW)
 }
 
 let min=1,bad=0,total=0,thumbMin=1,worst,thumbBad=0,thumbTotal=0
@@ -276,4 +239,139 @@ for(const habit of ['tsubame','shihu','kitsune','mikado','rusa','okami']){
 const report={wristStretch,rings,gaps,contacts,filterClearance,tapped,peak,seat,thumbTotal,thumbMin,thumbBad,worst,min,total,bad,rested,caught,crossed,phase:lockPhase,error:gl.getError()}
 if(contacts!==194||tapped!==2||!(peak>seat+.008&&peak<.085)||!thumbTotal||thumbBad||bad||report.error||!rested||!caught||!crossed||lockPhase!==-2)throw Error(JSON.stringify(report))
 return report
+}
+
+function study(k,gl,bind,capture,DRAW){
+ const names=['tsubame','shihu','kitsune','mikado','rusa','okami']
+ const sc=k.h.parts.hand.sc
+ let count,out,open,min=1,contacts=0,clearance=1,padMin=1,padMax=0
+ const rim=[1,1],tap=[]
+ // Transform feedback includes the normal-driven soft tissue, final
+ // finger overlap correction, rim pressure and animated thumb.
+ function check(hand,filter=false,flick=false){
+  capture(hand,count,out)
+  const m=k.U.rimInv.value.elements
+  const stick=filter&&k.props.stick.matrix.elements
+  const gaps=[1,1,1]
+  for(let j=0;j<out.length;j+=3){
+   const x=out[j],y=out[j+1],z=out[j+2]
+   const at=n=>m[n]*x+m[n+4]*y+m[n+8]*z+m[n+12]
+   const d=Math.hypot(Math.hypot(at(0),at(1))-k.h.RR,at(2))
+   min=Math.min(min,d)
+   if(!stick)continue
+   const sy=open.getY(j/3)*sc,sz=open.getZ(j/3)*sc
+   const a=x-stick[12],b=y-stick[13],c=z-stick[14]
+   const depth=Math.max(-.024,Math.min(.068,a*stick[0]+b*stick[1]+c*stick[2]))
+   const r=Math.hypot(a-depth*stick[0],b-depth*stick[1],c-depth*stick[2])
+   if(sy>=.044&&sz<=.025)gaps[2]=Math.min(gaps[2],r)
+   if(sz<-.028){
+    const finger=sy>.012?1:0
+    gaps[finger]=Math.min(gaps[finger],r)
+    if(sy<-.016){
+     const i=+(sy<-.042)
+     rim[i]=Math.min(rim[i],d)
+    }
+   }
+  }
+  if(stick){
+   const axis=k.U.rimInv.value.clone().multiply(k.props.stick.matrix).elements
+   for(let j=-24;j<=68;j++){
+    const at=n=>axis[n+12]+.001*j*axis[n]
+    clearance=Math.min(clearance,Math.hypot(Math.hypot(at(0),at(1))-k.h.RR,at(2)))
+   }
+   padMin=Math.min(padMin,gaps[0],gaps[1])
+   padMax=Math.max(padMax,gaps[0],gaps[1])
+   contacts++
+   if(flick)tap.push(gaps[2])
+  }
+ }
+ for(const [i,habit] of names.entries()){
+  const car={sp:{id:habit},spd:22,brk:0,steerA:0,beta:0}
+  const pose=(extra={})=>k.pose({habit,dt:1/60,driveTime:14,car,steer:0,ax:0,ay:0,a:0,b:0,...extra})
+  pose({resetHands:true})
+  const g=k.p.handL.geometry
+  if(g.userData.driverStyle!==i+1||g!==k.p.handR.geometry)throw Error('wrong hands '+habit)
+  for(let j=0;j<gl.getParameter(gl.MAX_VERTEX_ATTRIBS);j++)gl.disableVertexAttribArray(j)
+  bind(g.attributes)
+  open=g.attributes.aP3
+  count=open.count
+  out=new Float32Array(count*3)
+  gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER,out.byteLength,gl.STREAM_READ)
+  // Do both sides, the top hand moving over and the rim slipping back.
+  for(let j=0;j<240;j++){
+   const steer=j<36?3.74:j<100?-3.74:j<155?0:j<194?1.75:0
+   pose({steer})
+   if(j%4&&habit!=='okami')continue
+   check(k.p.handL,habit==='okami')
+   check(k.p.handR)
+  }
+  if(habit!=='okami')continue
+  for(let j=-25;j<294;j++){
+   const road=Math.max(0,j/60)
+   pose({road,gesture:road||null,steer:.46*Math.sin((j-395)/10)})
+   check(k.p.handL,road<DRAW.lips||road>=DRAW.taken)
+  }
+  // A cut can be less than 150 ms from the preceding sample and must
+  // still restore the sill pose before the ash leaves the filter.
+  for(const phase of [1.4,1.79,1.88,2.15]){
+   car.flick=phase
+   pose({cruise:true,resetHands:true})
+   check(k.p.handL,true,true)
+  }
+ }
+ const error=gl.getError()
+ const report={count,min,contacts,clearance,padMin,padMax,rim,tap,error}
+ if(error||!(min>.01749&&contacts===397&&clearance>.0215&&padMin>.0038&&padMax<.0048)
+     ||rim.some(d=>!(d<.021))||!(tap[0]>.016&&tap[1]>.008&&tap[2]>.00365&&tap[2]<.0048&&tap[3]>.016))
+  throw Error(JSON.stringify(report))
+ return report
+}
+
+// Read the post-deformation XYZ with the actual hand material.
+export function feedback(gl,mesh){
+const p=gl.createProgram()
+for(const [kind,source] of [[gl.VERTEX_SHADER,mesh.material.vertexShader],[gl.FRAGMENT_SHADER,'precision highp float;out vec4 o;void main(){o=vec4(1.);}']]){
+ const sh=gl.createShader(kind)
+ gl.shaderSource(sh,'#version 300 es\n'+source)
+ gl.compileShader(sh)
+ if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh))
+ gl.attachShader(p,sh)
+}
+gl.transformFeedbackVaryings(p,['vP'],gl.INTERLEAVED_ATTRIBS)
+gl.linkProgram(p)
+if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p))
+gl.useProgram(p)
+function bind(attrs){
+for(const [name,a] of Object.entries(attrs)){
+ const loc=gl.getAttribLocation(p,name);if(loc<0)continue
+ gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
+ gl.bufferData(gl.ARRAY_BUFFER,Float32Array.from(a.array,x=>a.normalized?x/(a.array instanceof Int8Array?127:255):x),gl.STATIC_DRAW)
+ gl.enableVertexAttribArray(loc)
+ gl.vertexAttribPointer(loc,a.itemSize,gl.FLOAT,false,0,0)
+}
+}
+const attrs=mesh.geometry.attributes
+bind(attrs)
+const count=attrs.position.count
+const target=gl.createBuffer(),data=new Float32Array(count*3)
+gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER,target)
+gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER,data.byteLength,gl.STREAM_READ)
+gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,target)
+gl.enable(gl.RASTERIZER_DISCARD)
+function capture(h,count,data){
+  for(let [name,u] of Object.entries({...h.material.uniforms,modelMatrix:{value:h.matrix}})){
+   let loc=gl.getUniformLocation(p,name)
+   if(!loc)continue
+   let z=u.value
+   if(typeof z==='number')gl.uniform1f(loc,z)
+   else if(z.isMatrix4)gl.uniformMatrix4fv(loc,false,z.elements)
+   else if(z.isMatrix3)gl.uniformMatrix3fv(loc,false,z.elements)
+   else {const a=z.toArray();gl['uniform'+a.length+'fv'](loc,a)}
+  }
+  gl.beginTransformFeedback(gl.POINTS)
+  gl.drawArrays(gl.POINTS,0,count)
+  gl.endTransformFeedback()
+  gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER,0,data)
+}
+return {attrs,bind,count,data,capture}
 }

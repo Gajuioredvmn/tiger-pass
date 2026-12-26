@@ -20,8 +20,8 @@ export function cigaretteTilt(p){
  const side=(p.right||0)-.74*(p.eyeRight||0);
  const dive=(p.forward||0)-.75*(p.eyeForward||0);
  return {
-  yaw:.145*Math.tanh(22*side+2.4*(p.twist||0)),
-  pitch:.105*Math.tanh(-25*dive-6*(p.belt||0)+11*(p.breath||0)+2*(p.roadKick||0))
+  yaw:.145*Math.tanh(22*side+2.4*(p.twist||0)+.31*(p.sloshX||0)),
+  pitch:.105*Math.tanh(-25*dive-6*(p.belt||0)+11*(p.breath||0)+2*(p.roadKick||0)+.34*(p.sloshZ||0))
  };
 }
 

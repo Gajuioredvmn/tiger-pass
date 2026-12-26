@@ -6,7 +6,7 @@ export function driverCues(prev,cab,car,clock,gesture,emit){
  const t=gesture||0,f=car.flick||0;
  const phase=cab.phase,reach=cab.reach,rest=cab.lean;
  const contact=car.sp.id==='okami'&&exchangeAtLips(handoff('okami',car.activity,car.actTime));
- const current={car,contact,pull:car.lipDraw||0,cloud:car.exhaleTime||0,reset:car.resetId,clock,t,f,phase,reach,rest,
+ const current={car,window:cab.U?.uWindow?.value||0,contact,pull:car.lipDraw||0,cloud:car.exhaleTime||0,reset:car.resetId,clock,t,f,phase,reach,rest,
   activity:car.activity,act:car.actTime||0,shock:car.posture?.shock||0,grab:cab.grab||0,wheel:cab.st,adjust:cab.gripAdjust||0,exit:car.roadExit||0,relief:car.posture?.release||0,slide:0};
  if(!prev||prev.car!==car||prev.reset!==car.resetId||clock<=prev.clock||
     clock-prev.clock>.15){
@@ -17,6 +17,10 @@ export function driverCues(prev,cab,car,clock,gesture,emit){
  }
  const id=car.sp.id,road=car.roadGesture||0;
  const cue=(sound,pan=0,gain=1)=>emit({t:'driver',sound,pan,gain});
+ const speed=(current.window-prev.window)/(clock-prev.clock);
+ const dir=Math.abs(speed)>.1?Math.sign(speed):0;
+ current.motor=dir;
+ if(dir&&dir!==prev.motor&&prev.motor!==undefined)cue('window',-.77,.78);
  const cross=at=>prev.t<at&&t>=at&&t-prev.t<.4;
  if(!contact&&!prev.contact&&prev.relief<.31&&current.relief>=.31&&!t&&!f&&(car.brk||0)<.08&&
     clock-(prev.breath??-9)>2.7){
@@ -35,7 +39,7 @@ export function driverCues(prev,cab,car,clock,gesture,emit){
    if(hit(2.17))cue('set',-.55,.74);
   }
   if(car.activity==='meal'&&hit(.56))cue('lift',.27,.51);
-  if(car.activity==='beat'&&Math.floor(current.act*2.1+.14)!==Math.floor(prev.act*2.1+.14))cue('catch',.28,.38);
+  if(car.activity==='beat'&&(car.posture?.pressure||0)<.34&&!car.response?.hold&&Math.floor(current.act*2.1+.14)!==Math.floor(prev.act*2.1+.14))cue('catch',.28,.38);
   if(car.activity==='cuff'&&hit(.22))cue('cloth',.27);
  }
  if(id==='okami'){
@@ -81,7 +85,7 @@ export function driverCues(prev,cab,car,clock,gesture,emit){
 // Short filtered noise bursts and damped plastic resonances. Cached
 // mono buffers use the same SFX bus and pan law as the steering clicks.
 export function driverSample(ctx,kind){
- const seconds={chew:.241,spit:.34,catch:.113,gasp:.62,sip:.44,leather:.19,cloth:.31,ash:.087,lift:.155,set:.22,drop:.16,inhale:1.37,exhale:2.32}[kind];
+ const seconds={window:.49,chew:.241,spit:.34,catch:.113,gasp:.62,sip:.44,leather:.19,cloth:.31,ash:.087,lift:.155,set:.22,drop:.16,inhale:1.37,exhale:2.32}[kind];
  const rate=24000,b=ctx.createBuffer(1,Math.ceil(rate*seconds),rate);
  const data=b.getChannelData(0);
  let seed=37141,high=0,low=0,air=0;
@@ -92,7 +96,12 @@ export function driverSample(ctx,kind){
   const rasp=high-low,soft=low-air;
   const env=Math.sin(Math.PI*u);
   let sample;
-  if(kind==='chew'){
+  if(kind==='window'){
+   // Door relay, then a damped regulator under load.
+   const rot=t*1090-12*Math.exp(-t*26)-14*Math.exp((t-seconds)*27);
+   sample=(.21*Math.sin(rot)+.12*Math.sin(2*rot)+.25*soft+.18*air)*
+    Math.min(1,t*17,(seconds-t)*11)+(.69*rasp+.43*Math.sin(3520*t))*Math.exp(-85*t);
+  }else if(kind==='chew'){
    // Dry fibre snap, a softer second compression and a wet release.
    const crunch=Math.exp(-28*t)+.63*Math.exp(-68*Math.abs(t-.047))+.39*Math.exp(-69*Math.abs(t-.086));
    sample=(1.12*rasp+1.48*soft)*crunch+.42*soft*env+

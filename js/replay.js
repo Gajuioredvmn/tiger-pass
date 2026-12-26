@@ -1,12 +1,14 @@
+import {recordedResponse} from './driver-response.js';
 import {activities,BETEL} from './routine.js';
 import {separateCars} from './sim.js';
 // Records both cars at 60 Hz and plays them back as sim-shaped objects, so cameras, effects and sound work unchanged
-export const STRIDE=73;const F=STRIDE,HZ=60;const wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a;};
+export const STRIDE=73+recordedResponse.length;const F=STRIDE,HZ=60;const wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a;};
 export class Recorder{
  constructor(max=330){this.cap=max*HZ;this.a=[new Float32Array(this.cap*F),new Float32Array(this.cap*F)];this.n=0;this.acc=0;this.ev=[];this.on=false;}
  clear(){this.n=0;this.acc=0;this.ev.length=0;this.on=true;}
  step(dt,cars){if(!this.on)return;this.acc+=dt;while(this.acc>=1/HZ&&this.n<this.cap){this.acc-=1/HZ;for(let i=0;i<2;i++)this.write(this.a[i],this.n*F,cars[i]);this.n++;}}
  write(A,o,c){
+  for(let j=0;j<recordedResponse.length;j++)A[o+73+j]=c.response?.[recordedResponse[j]]||0;
   A[o+72]=c.lipDraw||0;
   A[o+71]=c.exhaleTime||0;
   A[o+67]=Math.max(0,activities.indexOf(c.activity));
@@ -38,6 +40,8 @@ export class Player{
  c.activity=activities[A[o+67]];
  const snap=A[o+67]!==A[p+67]||A[p+68]<A[o+68]||A[p+69]<A[o+69];
  c.actTime=snap?A[o+68]:L(68);c.actExit=snap?A[o+69]:L(69);
+ c.response??={};
+ for(let j=0;j<recordedResponse.length;j++)c.response[recordedResponse[j]]=L(73+j);
  c.lipDraw=L(72);
  c.exhaleTime=A[o+71]>0&&A[p+71]>=A[o+71]?L(71):A[o+71];
  c.chewTime=A[o+70]>0&&A[p+70]>=A[o+70]?L(70):A[o+70];
