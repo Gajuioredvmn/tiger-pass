@@ -29,9 +29,18 @@ vec3 ground(vec3 P,vec3 n,float open,inout vec3 N,out float ro){vec2 p=P.xz;floa
  a*=.62+.5*n3*n2+.18*n1;{float g2=smoothstep(.30,.72,vns(p*.55+3.)*.55+vns(p*2.3)*.35+n1*.22);a=mix(a,mix(vec3(.034,.056,.016),vec3(.070,.088,.026),n3)*(.55+.9*vns(p*7.)),g2*.66*(1.-rk));}
  if(uTs.z>.5){vec2 tq=(p-vec2(380.,860.))/640.;if(tq.x>0.&&tq.x<1.&&tq.y>0.&&tq.y<1.){float t=texture(uTea,tq).r*(1.-rk);a=mix(a,mix(vec3(.115,.058,.030),vec3(.060,.058,.022),smoothstep(.3,.8,n2*.6+n3*.4))*(.65+.6*n3),t*.92);}}return a;}
 `;
+/* walls of stone are not painted on: the eye slides down between the stones, each keeps the sun off the joint beside it (tex/height.webp: rock, blocks, squared stones) */
+const RELIEF=`uniform sampler2D uHt;
+vec2 sink(vec2 u,float sc,int k,float dep,vec3 V,vec3 n,vec3 t,vec3 up,inout float cav,inout float sunK){
+ vec2 w=fwidth(u)*512.;float lod=max(0.,log2(max(w.x,w.y))),near=1.-smoothstep(14.,30.,vZ);dep*=near/sc;float vn=max(dot(V,n),.22);vec2 st=vec2(-dot(V,t),dot(V,up))/vn*dep/7.;
+ float z=0.,h=1.-textureLod(uHt,u,lod)[k],h0=h;vec2 q=u;for(int i=0;i<7;i++){if(z>=h)break;h0=h-z;q+=st;z+=1./7.;h=1.-textureLod(uHt,q,lod)[k];}
+ float a=h-z,b=h0,f=z>0.?clamp(a/min(a-b,-1e-4),0.,1.):0.;q-=st*f;h=textureLod(uHt,q,lod)[k];cav=mix(1.,.40+.72*smoothstep(.02,.62,h),near);
+ float ln=dot(uSunDir,n);if(ln>.04){vec2 sd=vec2(dot(uSunDir,t),-dot(uSunDir,up))/max(ln,.25)*dep;float s=0.;for(int i=1;i<4;i++){float e=float(i)*.24;s=max(s,textureLod(uHt,q+sd*e,lod)[k]-h-e);}sunK=1.-near*.85*smoothstep(.0,.22,s);}
+ return q;}
+`;
 export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
  const g={road:new T.Group(),strip:new T.Group(),terrain:new T.Group()};
- const U=Object.assign({},sh,{uA:{value:arrA},uN:{value:arrN},uLMs:lm.s,uLMa:lm.a,uLM2:lm.l,uFx:{value:fx},uTea:{value:lm.tea},uSg:lm.sg},lm.pl?{uPl:{value:lm.pl.map},uGl:{value:lm.pl.glow},uSkyT:lm.pl.sky.uSkyT,uSkyR:lm.pl.sky.uSkyR,uSkyK:lm.pl.sky.uSkyK,uShift:lm.pl.sky.uShift,uF0:{value:new T.Vector4(...lm.pl.f0)}}:{},lm.ld?{uNd:{value:lm.ld.nd},uGm:{value:lm.ld.gm},uNr:{value:new T.Vector4(...lm.ld.nr,0)}}:{},lm.ld?floodU(lm.ld.flood):{});/* what is not tarmac: paving.js */const SF=paving(lm.surf,{land:lm.ld?.kind,scree:lm.scree});const ld=lm.ld,AUT=ld&&ld.kind==='bh',GRD=ld?LAND[ld.kind]:GROUND,MUD=ld&&ld.kind==='mn',DAMP=ld&&ld.kind==='al';
+ const U=Object.assign({},sh,{uA:{value:arrA},uN:{value:arrN},uLMs:lm.s,uLMa:lm.a,uLM2:lm.l,uFx:{value:fx},uTea:{value:lm.tea},uSg:lm.sg},lm.hgt?{uHt:{value:lm.hgt}}:{},lm.pl?{uPl:{value:lm.pl.map},uGl:{value:lm.pl.glow},uSkyT:lm.pl.sky.uSkyT,uSkyR:lm.pl.sky.uSkyR,uSkyK:lm.pl.sky.uSkyK,uShift:lm.pl.sky.uShift,uF0:{value:new T.Vector4(...lm.pl.f0)}}:{},lm.ld?{uNd:{value:lm.ld.nd},uGm:{value:lm.ld.gm},uNr:{value:new T.Vector4(...lm.ld.nr,0)}}:{},lm.ld?floodU(lm.ld.flood):{});/* what is not tarmac: paving.js */const SF=paving(lm.surf,{land:lm.ld?.kind,scree:lm.scree});const ld=lm.ld,AUT=ld&&ld.kind==='bh',GRD=ld?LAND[ld.kind]:GROUND,MUD=ld&&ld.kind==='mn',DAMP=ld&&ld.kind==='al';
  const VS=VCOM+`in vec4 position;in vec4 aN;in vec2 aS;out vec3 vN;out vec3 vSD;flat out int vM;
  void main(){vec3 w=(modelMatrix*vec4(position.xyz,1.)).xyz;float s0=modelMatrix[0][3];vN=aN.xyz;vM=int(aN.w*127.+.5);vSD=vec3(s0+aS.x*.004,aS.y*.004,position.w*.004);place(w);}`;
  const spans=(lm.bridges||[]).map(([a,b])=>`if(s>=${a}.&&s<${b}.)deck=s-${a}.;`).join('');
@@ -225,13 +234,13 @@ ${SF?`   if(water>.01){// running water: on one side it shows the cliff, on the 
   }
   if(sheet>.01)c+=sheet*bl*mix(shI(vec3(0.,1.,0.)),uFogA,.5)*(.03+.30*pow(1.-sat(dot(N,V)),3.));
   c+=l2*l2*lampK(vSD.x)*(a/PI*2.2+fr*.015)*bl;c+=(beams(vW,N,V,a,ro)+tails(vW,N0,a))*smoothstep(.0,.36,bl);fin(c,vW);}`});
- const strip=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,side:T.DoubleSide,vertexShader:VS,fragmentShader:FCOM+SURF+GRD+`in vec3 vN;in vec3 vSD;flat in int vM;
+ const strip=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,side:T.DoubleSide,vertexShader:VS,fragmentShader:FCOM+SURF+GRD+(lm.hgt?RELIEF:'')+`in vec3 vN;in vec3 vSD;flat in int vM;
  void main(){if(beyondRange(vW,uRange.w)||holed(vW))discard;vec2 vL=lmUV(vSD.xy);float s=vSD.x,d=vSD.y,h=vSD.z;vec3 n=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(dot(n,V)<0.&&vM!=2)n=-n;vec3 N=n,a;float ro=.9;vec3 l2=texture(uLM2,vL).rgb;float ao=texture(uLMa,vL).r;
   vec3 T1=normalize(vec3(dFdx(vW)*dFdy(s)-dFdy(vW)*dFdx(s)));vec2 uv=vec2(s,-h);float n1=vns(vec2(s*.21,h*.6)),n2=vns(vec2(s*1.3,h*1.7)),dk=1.;
   if(vM==2${MUD?'||vM==4':''}){vec4 fx=texture(uFx,vec2(s*uTk.z,.25));a=ground(vW,n,${ld?'0.':'fx.r*1.4-.5'},N,ro);}
   else{float L=0.,sc=2.4,ns=.8;vec2 u=uv;if(vM==3){L=5.;sc=2.9;ns=1.15;}else if(vM==4){L=${ld?"14.":"4."};sc=${ld?"6.2":"4.6"};ns=1.25;}else if(vM==5){L=6.;sc=2.1;ns=1.2;}else if(vM==6){L=7.;sc=3.6;ns=.6;}
-   u/=sc;a=texture(uA,vec3(u,L)).rgb;vec3 q=texture(uN,vec3(u,L)).rgb;ro=q.z*.9+.05;vec2 g=q.xy*2.-1.;
-   vec3 up=abs(n.y)>.9?normalize(cross(n,vec3(1,0,0))):normalize(vec3(0,1,0)-n*n.y);vec3 tt=cross(up,n);N=normalize(n+(tt*g.x+up*g.y)*ns);
+   u/=sc;float cav=1.,sunK=1.;${lm.hgt?`int hk=vM==3?1:vM==5?0:vM==4&&L<4.5?2:-1;if(hk>=0&&vZ<30.){vec3 y1=normalize(vec3(0,1,0)-n*n.y);u=sink(u,sc,hk,hk==2?.20:hk==1?.10:.08,V,n,normalize(T1-n*dot(n,T1)),y1,cav,sunK);}`:''}a=texture(uA,vec3(u,L)).rgb*cav;vec3 q=texture(uN,vec3(u,L)).rgb;ro=q.z*.9+.05;vec2 g=q.xy*2.-1.;
+   vec3 up=abs(n.y)>.9?normalize(cross(n,vec3(1,0,0))):normalize(vec3(0,1,0)-n*n.y);vec3 tt=cross(up,n);N=normalize(n+(tt*g.x+up*g.y)*ns);dk=sunK;
    if(vM==1||vM==3){ // rain streaks, moss, dirt at the foot
      float st=smoothstep(.45,.9,vns(vec2(s*2.1,h*.22+3.))*.7+n1*.45);a*=1.-.42*st*step(.3,abs(h)+.5*float(vM==3));a=mix(a,vec3(.032,.045,.016)*(.6+n2),sat(smoothstep(${DAMP?'.36,.70':'.52,.85'},n1*.7+n2*.45-${DAMP?'.07':'.12'}*abs(h)))*${DAMP?'.86':'.72'});a=mix(a,a*vec3(.62,.53,.42),smoothstep(.7,.0,h)*.55*float(vM==3));
      if(vM==3){float jt=min(abs(fract(s/8.)-.5)*8.,99.);a*=1.-.5*smoothstep(.03,.012,abs(jt-4.)*1.);}}
@@ -240,7 +249,7 @@ ${SF?`   if(water>.01){// running water: on one side it shows the cliff, on the 
    ${ld?"if(vM==4)a*=ROCKC;":""}if(vM==4){a=mix(a,a*vec3(.45,.6,.3),smoothstep(.45,.8,n1*.6+n.y*.6)*.75);float w=smoothstep(.6,.85,vns(vec2(s*.8,h*.13+9.)));a*=1.-.35*w;ro-=.25*w;}
    ${DAMP?"if(vM==5||vM==4){/* a wall in the clouds never dries: cushions of moss in every joint, more toward the top and wherever it lies back */float mo=smoothstep(.34,.66,vns(vec2(s*.9,h*1.3))*.45+vns(vec2(s*3.1,h*3.7)+7.)*.30+n1*.35+.16*n.y);a=mix(a,mix(vec3(.026,.046,.012),vec3(.072,.104,.026),n2)*(.5+.9*vns(vec2(s*13.,h*15.))),mo*.80);}":''}if(vM==6){a*=.55+.45*smoothstep(.2,2.6,h);a=mix(a,vec3(.5,.5,.47),smoothstep(1.32,1.30,h)*smoothstep(.45,.47,h)*0.);a*=1.-.35*smoothstep(.5,.9,n1);}
   }
-  ${ld?'if(vM!=2)snowOn(a,ro,N,n,vW,.45,step(.6,n.y));':''}float sn=dap(texture(uLMs,vL).r,vW,vZ);vec3 c=a*shI(N)*ao*mix(.82,1.,sat(n.y*.5+.6))*carAO(vW);c+=uSunCol*sn*carShadow(vW)*lit(uSunDir,N,V,a,ro,.035);
+  ${ld?'if(vM!=2)snowOn(a,ro,N,n,vW,.45,step(.6,n.y));':''}float sn=dap(texture(uLMs,vL).r,vW,vZ)*dk;vec3 c=a*shI(N)*ao*mix(.82,1.,sat(n.y*.5+.6))*carAO(vW);c+=uSunCol*sn*carShadow(vW)*lit(uSunDir,N,V,a,ro,.035);
   c+=l2*l2*lampK(vSD.x)*a/PI*2.2;c+=beams(vW,N,V,a,ro)+tails(vW,N,a);${MUD?'if(vM==2||vM==4)c+=a*flood(vW,N);':''}fin(c,vW);}`});
  const terr=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:VCOM+`in vec4 position;in vec4 aN;in vec4 aL;out vec3 vN;out vec4 vLt;out float vFw;void main(){vFw=aN.w;vec3 w=(modelMatrix*vec4(position.xyz,1.)).xyz;vN=aN.xyz;vLt=aL;place(w);}`,
  fragmentShader:ld?FCOM+SURF+GRD+TERR:FCOM+SURF+(lm.pl?'#define PLAIN\n'+PLF:'')+GROUND+`in vec3 vN;in vec4 vLt;in float vFw;void main(){vec3 n=normalize(vN),N;float ro;vec3 V=normalize(cameraPosition-vW);vec3 a=ground(vW,n,${lm.pl?'mix(-.35,.80,max(-vFw,0.))':'-.35'},N,ro);

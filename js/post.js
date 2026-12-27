@@ -4,12 +4,25 @@ import {HEAD} from './glsl.js';import {WIPE} from './fx.js';
 const QV=HEAD+`in vec3 position;out vec2 vU;void main(){vU=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`;
 const Q=(fs,u)=>new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:QV,fragmentShader:HEAD+`in vec2 vU;out highp vec4 o;`+fs,uniforms:u,depthTest:false,depthWrite:false});
 export class Post{
- constructor(r,samples){this.r=r;this.samples=samples;this.scene=new T.Scene();this.cam=new T.Camera();const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array([-1,-1,0,3,-1,0,-1,3,0]),3));this.q=new T.Mesh(g);this.q.frustumCulled=false;this.scene.add(this.q);this.mip=[];
+ constructor(r,samples,shade){this.r=r;this.samples=samples;/* the soft shade between things (occlude) */this.shade=!!shade;this.scene=new T.Scene();this.cam=new T.Camera();const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array([-1,-1,0,3,-1,0,-1,3,0]),3));this.q=new T.Mesh(g);this.q.frustumCulled=false;this.scene.add(this.q);this.mip=[];
+  // What stands close to something else keeps the open sky away from it: the foot of a wall, under an awning, between the leaves, beneath a car.
+  // Worked out at half size from the distances in the alpha channel. ry*: the ray through a point of the picture, one metre deep.
+  this.aoU={tS:{value:null},px:{value:new T.Vector2()},ry0:{value:new T.Vector3()},ryx:{value:new T.Vector3()},ryy:{value:new T.Vector3()},reach:{value:new T.Vector4(.10,.10,1.9,150)}};
+  this.ao=Q(`uniform sampler2D tS;uniform vec2 px;uniform vec3 ry0,ryx,ryy;uniform vec4 reach;
+   vec3 at(vec2 u){float a=abs(textureLod(tS,u,0.).a);return(ry0+ryx*u.x+ryy*u.y)/max(a,1.5e-4);}
+   void main(){float a0=abs(textureLod(tS,vU,0.).a),z=1./max(a0,1.5e-4);if(z>reach.w){o=vec4(1.,a0,0.,1.);return;}
+    vec3 P=at(vU),l=P-at(vU-vec2(px.x,0.)),r=at(vU+vec2(px.x,0.))-P,d=P-at(vU-vec2(0.,px.y)),t=at(vU+vec2(0.,px.y))-P;
+    vec3 X=dot(l,l)<dot(r,r)?l:r,Y=dot(d,d)<dot(t,t)?d:t,N=normalize(cross(X,Y));if(dot(N,P)>0.)N=-N;
+    float R=clamp(z*reach.x,reach.y,reach.z),turn=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    vec2 e=vec2(R/(z*length(ryx)),R/(z*length(ryy)));float sum=0.;
+    for(int i=0;i<10;i++){float q=(float(i)+turn)/10.,g=(float(i)+turn)*2.39996;vec3 v=at(vU+vec2(cos(g),sin(g))*e*q)-P;float dd=dot(v,v)+1e-5,f=max(0.,1.-dd/(R*R*1.6));sum+=max(0.,dot(N,v)*inversesqrt(dd)-.10)*f;}
+    o=vec4(max(0.,1.-sum*.235)*1.,a0,0.,1.);}`,this.aoU);
+  this.aoB=Q(`uniform sampler2D t;uniform vec2 px;void main(){vec2 c=textureLod(t,vU,0.).rg;float s=0.,w=0.;for(int y=0;y<4;y++)for(int x=0;x<4;x++){vec2 q=textureLod(t,vU+(vec2(float(x),float(y))-1.5)*px,0.).rg;float k=1./(1e-3+min(1.,abs(q.g/max(c.g,1.5e-4)-1.)*7.));s+=q.r*k;w+=k;}o=vec4(s/w,c.g,0.,1.);}`,{t:{value:null},px:{value:new T.Vector2()}});
   this.down=Q(`uniform sampler2D t;uniform vec2 px;uniform float th;vec3 S(vec2 u){vec3 c=min(max(texture(t,u).rgb,0.),vec3(40.));return c;}void main(){vec3 a=S(vU+px*vec2(-1,-1)),b=S(vU+px*vec2(1,-1)),c=S(vU+px*vec2(-1,1)),d=S(vU+px*vec2(1,1)),e=S(vU);
    if(th>0.){vec4 w=1./(1.+vec4(max(a.r,max(a.g,a.b)),max(b.r,max(b.g,b.b)),max(c.r,max(c.g,c.b)),max(d.r,max(d.g,d.b))));vec3 s=(a*w.x+b*w.y+c*w.z+d*w.w)/dot(w,vec4(1.));float l=max(s.r,max(s.g,s.b));s*=smoothstep(th*.35,th*1.6,l);o=vec4(s,1.);}else o=vec4((a+b+c+d)*.2+e*.2,1.);}`,{t:{value:null},px:{value:new T.Vector2()},th:{value:0}});
   this.up=Q(`uniform sampler2D t,b;uniform vec2 px;uniform float k;void main(){vec3 s=texture(t,vU+px*vec2(-1,0)).rgb*2.+texture(t,vU+px*vec2(1,0)).rgb*2.+texture(t,vU+px*vec2(0,1)).rgb*2.+texture(t,vU+px*vec2(0,-1)).rgb*2.+texture(t,vU+px*vec2(-1,-1)).rgb+texture(t,vU+px*vec2(1,-1)).rgb+texture(t,vU+px*vec2(-1,1)).rgb+texture(t,vU+px*vec2(1,1)).rgb;o=vec4(texture(b,vU).rgb+s/12.*k,1.);}`,{t:{value:null},b:{value:null},px:{value:new T.Vector2()},k:{value:1}});
-  this.U={peripheral:{value:0},roadSpan:{value:1},fall:{value:new T.Vector4(0,-1,0,8.6)},fell:{value:new T.Vector3()},rainAhead:{value:0},brine:{value:new T.Vector2()},surge:{value:new T.Vector4()},roadWet:{value:0},exposure:{value:0},sprayHit:{value:new T.Vector3()},runoffCars:{value:new T.Vector4()},sideFlow:{value:0},beadMap:{value:null},caps:{value:null},motor:{value:new T.Vector4()},waterMap:{value:null},lightning:{value:0},plume:{value:0},wiper:{value:new T.Vector3()},shell0:{value:new T.Matrix4()},shell1:{value:new T.Matrix4()},windowDrop:{value:0},runoff:{value:0},weather:{value:new T.Vector4()},cabInv:{value:new T.Matrix4()},inside:{value:0},printPass:{value:0},tN:{value:null},ttl:{value:new T.Vector4(0,0,0,0)},tS:{value:null},tB:{value:null},tP:{value:null},px:{value:new T.Vector2()},ink:{value:0},shp:{value:.66},expo:{value:1},bl:{value:.06},iPV:{value:new T.Matrix4()},pPV:{value:new T.Matrix4()},cam:{value:new T.Vector3()},camF:{value:new T.Vector3()},mb:{value:0},dof:{value:new T.Vector4(0,10,.0,0)},tm:{value:0},sat:{value:1},con:{value:1},lift:{value:new T.Vector3()},tint:{value:new T.Vector3(1,1,1)},vig:{value:.35},ca:{value:0},grain:{value:.03},fade:{value:1},lb:{value:0},asp:{value:1.8},zone:{value:0},sunS:{value:new T.Vector4()},sunC:{value:new T.Vector3()},pnl:{value:new T.Vector4(0,0,0,0)},pnlS:{value:0},flash:{value:0}};
-  this.fin=Q(`uniform sampler2D tS,tB,tP;uniform vec2 px;uniform float roadSpan,peripheral,ink,shp,expo,bl,mb,tm,sat,con,vig,ca,grain,fade,lb,asp,zone,pnlS,flash;uniform mat4 iPV,pPV;uniform vec3 cam,camF,lift,tint,sunC;uniform mat4 cabInv,shell0,shell1;uniform vec4 motor;uniform sampler2D waterMap,caps,beadMap;uniform float sideFlow;uniform vec4 runoffCars;uniform float roadWet,exposure;uniform vec3 sprayHit;uniform vec4 surge;uniform vec2 brine;uniform float rainAhead;uniform float lightning;uniform vec3 wiper;uniform float plume,windowDrop;uniform float runoff,inside,printPass;uniform vec4 weather;uniform vec4 dof,sunS,pnl,ttl;uniform sampler2D tN;uniform vec4 fall;uniform vec3 fell;/* what falls, as the lens meets it: direction, speed; how far it has come, how thick, snow */
+  this.U={tA:{value:null},aoK:{value:0},peripheral:{value:0},roadSpan:{value:1},fall:{value:new T.Vector4(0,-1,0,8.6)},fell:{value:new T.Vector3()},rainAhead:{value:0},brine:{value:new T.Vector2()},surge:{value:new T.Vector4()},roadWet:{value:0},exposure:{value:0},sprayHit:{value:new T.Vector3()},runoffCars:{value:new T.Vector4()},sideFlow:{value:0},beadMap:{value:null},caps:{value:null},motor:{value:new T.Vector4()},waterMap:{value:null},lightning:{value:0},plume:{value:0},wiper:{value:new T.Vector3()},shell0:{value:new T.Matrix4()},shell1:{value:new T.Matrix4()},windowDrop:{value:0},runoff:{value:0},weather:{value:new T.Vector4()},cabInv:{value:new T.Matrix4()},inside:{value:0},printPass:{value:0},tN:{value:null},ttl:{value:new T.Vector4(0,0,0,0)},tS:{value:null},tB:{value:null},tP:{value:null},px:{value:new T.Vector2()},ink:{value:0},shp:{value:.66},expo:{value:1},bl:{value:.06},iPV:{value:new T.Matrix4()},pPV:{value:new T.Matrix4()},cam:{value:new T.Vector3()},camF:{value:new T.Vector3()},mb:{value:0},dof:{value:new T.Vector4(0,10,.0,0)},tm:{value:0},sat:{value:1},con:{value:1},lift:{value:new T.Vector3()},tint:{value:new T.Vector3(1,1,1)},vig:{value:.35},ca:{value:0},grain:{value:.03},fade:{value:1},lb:{value:0},asp:{value:1.8},zone:{value:0},sunS:{value:new T.Vector4()},sunC:{value:new T.Vector3()},pnl:{value:new T.Vector4(0,0,0,0)},pnlS:{value:0},flash:{value:0}};
+  this.fin=Q(`uniform sampler2D tA;uniform float aoK;uniform sampler2D tS,tB,tP;uniform vec2 px;uniform float roadSpan,peripheral,ink,shp,expo,bl,mb,tm,sat,con,vig,ca,grain,fade,lb,asp,zone,pnlS,flash;uniform mat4 iPV,pPV;uniform vec3 cam,camF,lift,tint,sunC;uniform mat4 cabInv,shell0,shell1;uniform vec4 motor;uniform sampler2D waterMap,caps,beadMap;uniform float sideFlow;uniform vec4 runoffCars;uniform float roadWet,exposure;uniform vec3 sprayHit;uniform vec4 surge;uniform vec2 brine;uniform float rainAhead;uniform float lightning;uniform vec3 wiper;uniform float plume,windowDrop;uniform float runoff,inside,printPass;uniform vec4 weather;uniform vec4 dof,sunS,pnl,ttl;uniform sampler2D tN;uniform vec4 fall;uniform vec3 fell;/* what falls, as the lens meets it: direction, speed; how far it has come, how thick, snow */
    float h2(vec2 p){p=fract(p*vec2(.1031,.1030)+.137);p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
    // Every drop runs down a straight line past the lens. Three sheets of them lie on cylinders round that direction: they hang upright
    // while you stand, and come out of the vanishing point when you drive. Lengths in metres; pa: the angle of one pixel.
@@ -459,7 +472,13 @@ export class Post{
     }
     else{c=S(u);vec3 n4=(S(u+vec2(px.x,0.))+S(u-vec2(px.x,0.))+S(u+vec2(0.,px.y))+S(u-vec2(0.,px.y)))*.25;vec3 hi=c-n4;c=max(c+clamp(hi*shp,-.10,.10),0.);if(ca>0.){vec2 d=cc*r2*ca;c.r=S(u+d).r*.6+c.r*.4;c.b=S(u-d).b*.6+c.b*.4;}}
     c=c/max(1.-max(c.r,max(c.g,c.b))*.25,.02);
-    if(z<88.)c*=relief(u,z);
+    if(aoK>0.){if(z<150.){
+     // four neighbours of the half-size picture, those of the same surface count
+     vec2 h=px;float s=0.,w=0.;for(int i=0;i<4;i++){vec2 q=textureLod(tA,u+h*vec2(float(i&1)*2.-1.,float(i>>1)*2.-1.)*.75,0.).rg;float k=1./(2e-3+min(1.,abs(q.g*z-1.)*6.));s+=q.r*k;w+=k;}
+     float k=mix(1.,s/w,aoK*(1.-smoothstep(70.,150.,z)));{float top=max(c.r,max(c.g,c.b));k=mix(k,1.,max(smoothstep(1.1,3.4,top)*.75,.45*(1.-smoothstep(.010,.055,top))));}
+     // shade is lit by the sky: it loses its warm part first
+     c*=vec3(k,mix(k,1.,.035),mix(k,1.,.085));}}
+    else if(z<88.)c*=relief(u,z);
     c+=texture(tB,u).rgb*bl;
     if(sunS.z>0.){vec2 d=(sunS.xy-u);float vs=0.;vec2 q=u;for(int i=0;i<10;i++){q+=d/14.*(1.+n*.0)*(i==0?n:1.);vs+=step(abs(texture(tS,q).a),3.4e-4)*(1.-float(i)/12.);}float g=exp(-dot(d*vec2(asp,1.),d*vec2(asp,1.))*2.6);float halo=exp(-dot(d,d)*38.);
     c+=sunC*vs*(.145*g+.056*halo)*sunS.z*(1.-weather.x);}
@@ -527,7 +546,7 @@ export class Post{
     o=vec4(c,1.);}`,this.U);
   this.fin.uniforms.tS=this.U.tS;}
  size(w,h){this.w=w;this.h=h;const o={type:T.HalfFloatType,format:T.RGBAFormat,minFilter:T.LinearFilter,magFilter:T.LinearFilter,generateMipmaps:false,depthBuffer:false,stencilBuffer:false};this.rt?.dispose();this.mip.forEach(m=>{m.d.dispose();m.u?.dispose();});this.mip=[];
-  this.rt=new T.WebGLRenderTarget(w,h,{...o,depthBuffer:true,samples:this.samples});let a=Math.max(8,Math.round(w/2)),b=Math.max(8,Math.round(h/2));for(let i=0;i<6;i++){this.mip.push({w:a,h:b,d:new T.WebGLRenderTarget(a,b,o),u:i<5?new T.WebGLRenderTarget(a,b,o):null});a=Math.max(4,a>>1);b=Math.max(4,b>>1);}}
+  this.rt=new T.WebGLRenderTarget(w,h,{...o,depthBuffer:true,samples:this.samples});this.aoT?.forEach(t=>t.dispose());this.aoT=this.shade?[0,1].map(()=>new T.WebGLRenderTarget(Math.round(w/2),Math.round(h/2),{...o,format:T.RGFormat})):null;let a=Math.max(8,Math.round(w/2)),b=Math.max(8,Math.round(h/2));for(let i=0;i<6;i++){this.mip.push({w:a,h:b,d:new T.WebGLRenderTarget(a,b,o),u:i<5?new T.WebGLRenderTarget(a,b,o):null});a=Math.max(4,a>>1);b=Math.max(4,b>>1);}}
  // Keep the live rear camera separate from the dry mirror texture.
  wetMirror(source){
   if(!this.U.caps.value||this.U.motor.value.w<=0)return source.texture;
@@ -549,6 +568,9 @@ export class Post{
   return this.mirrorTarget.texture;
  }
  pass(m,t){this.q.material=m;this.r.setRenderTarget(t);this.r.render(this.scene,this.cam);}
+ /** how closed in every point is, half size: worked out, then smoothed over the grain of the sampling */
+ occlude(){const A=this.aoU,[a,b]=this.aoT,U=this.U,m=this.m_||(this.m_=[new T.Vector4(),new T.Vector3(),new T.Vector3(),new T.Vector3()]),ray=(x,y,o)=>{const q=m[0].set(x*2-1,y*2-1,1,1).applyMatrix4(U.iPV.value);o.set(q.x/q.w,q.y/q.w,q.z/q.w).sub(U.cam.value);return o.divideScalar(o.dot(U.camF.value));};
+  A.ry0.value.copy(ray(0,0,m[1]));A.ryx.value.copy(ray(1,0,m[2])).sub(m[1]);A.ryy.value.copy(ray(0,1,m[3])).sub(m[1]);A.tS.value=this.rt.texture;A.px.value.set(1/a.width,1/a.height);this.pass(this.ao,a);const B=this.aoB.uniforms;B.t.value=a.texture;B.px.value.set(1/a.width,1/a.height);this.pass(this.aoB,b);U.tA.value=b.texture;U.aoK.value=this.shadeK??1;}
  bloom(th){let s=this.rt.texture,pw=this.w,ph=this.h;const D=this.down.uniforms,U=this.up.uniforms;this.mip.forEach((m,i)=>{D.t.value=s;D.px.value.set(1/pw,1/ph);D.th.value=i?0:th;this.pass(this.down,m.d);s=m.d.texture;pw=m.w;ph=m.h;});let t=s;for(let i=this.mip.length-2;i>=0;i--){const m=this.mip[i],n=this.mip[i+1];U.t.value=t;U.b.value=m.d.texture;U.px.value.set(1/n.w,1/n.h);U.k.value=.92;this.pass(this.up,m.u);t=m.u.texture;}this.U.tB.value=t;}
  render(target){
   if(this.U.motor.value.w>0&&this.U.inside.value>.5&&!this.U.caps.value){
@@ -556,5 +578,5 @@ export class Post{
    caps.wrapS=caps.wrapT=T.RepeatWrapping;
    this.U.caps.value=caps;
   }
-  this.bloom(1.1);this.U.tS.value=this.rt.texture;this.U.px.value.set(1/this.w,1/this.h);this.U.asp.value=this.w/this.h;this.pass(this.fin,target||null);}
+  this.bloom(1.1);this.U.tS.value=this.rt.texture;this.U.aoK.value=0;if(this.aoT)this.occlude();this.U.px.value.set(1/this.w,1/this.h);this.U.asp.value=this.w/this.h;this.pass(this.fin,target||null);}
 }

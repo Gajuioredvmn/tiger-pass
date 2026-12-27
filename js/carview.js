@@ -474,7 +474,7 @@ export function carMaterials(sh,tex){
     cc*=.88-.32*valance;
    }
    vec4 rl=roadLight(vW);float sn=rl.x*(uSelf>.5?selfShadow(vW,N):1.);float sky=mix(.35,1.,rl.y);float nv=abs(dot(N,V))+.001;vec3 R=reflect(-V,N);
-   vec3 c=a*shI(N)*mix(ao,ao*.55+.45,inn*step(-90.,uEye))*sky*(1.+inn*(step(-90.,uEye)*(1.35-1.25*uNight)-.30));vec3 L=uSunDir;float nl=dot(N,L);
+   /* in the shade of a house or a wood the paint goes quiet: pale cars above all */float shade=(m==0||m==1)&&uOpt.w<1.5?mix(1.-.30*(1.-uNight),1.,sn):1.;vec3 c=a*shade*shI(N)*mix(ao,ao*.55+.45,inn*step(-90.,uEye))*sky*(1.+inn*(step(-90.,uEye)*(1.35-1.25*uNight)-.30));vec3 L=uSunDir;float nl=dot(N,L);
    if(nl>0.){vec3 H=normalize(L+V);float nh=sat(dot(N,H)),al=ro*ro;float F=pow(1.-sat(dot(L,H)),5.);vec3 s=(sp+(1.-sp)*F)*min(ggx(nh,al)*vis(nl,nv,al),4.);c+=uSunCol*sn*nl*(a/PI+s);if(cc>0.)c+=uSunCol*sn*nl*cc*(.05+.95*F)*min(ggx(nh,.026)*vis(nl,nv,.08),5.)*.45;}
    float fr=pow(max(1.-nv,0.),5.);float so=mix(sat(ao*1.5-.15),1.,.15);c+=env(R,ro*1.05)*(sp+(max(vec3(1.-ro),sp)-sp)*fr)*so*(m==3?0.:1.)*(1.-.72*inn);if(cc>0.){
      bool paint=m==0||m==1;
@@ -526,7 +526,7 @@ export function carMaterials(sh,tex){
        c+=vec3(.045,.057,.076)*side*shoulder*sky*mix(1.,.16,uNight)*(.28+fr)*open;
 
      }
-     c=c*(1.-cc*(.05+.60*fr))+coat*cc*(.105+.84*fr)*so*mix(.55,1.,sky);
+     c=c*(1.-cc*(.05+.60*fr))+coat*mix(1.,shade,.6)*cc*(.105+.84*fr)*so*mix(.55,1.,sky);
    }
    vec3 ll=lampLight(vW)*ik;c+=ll*(a/PI*2.2+(sp+.04*cc)*.35)*(.35+.65*sat(N.y))*ao;
    c+=carBeams(N,V,a,ro,cc)*(1.-.94*inn);
