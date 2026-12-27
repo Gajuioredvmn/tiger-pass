@@ -31,12 +31,30 @@ export class Input{
    const y=t==='up'?0:(p.y-b.y-b.h*.5)/r;
    const d=Math.hypot(x,y),s=d<.1?0:1/Math.max(1,d);
    this.walk.side=x*s;this.walk.forward=-y*s;
+   el.classList?.toggle('running',d>=.84);
    el.firstElementChild.style.transform=`translate(${r*x*s}px,${r*y*s}px)`;
   },true);
  }
  /** on foot: the left thumb walks from wherever it lands, a finger on the right turns the head */
  bindStroll(l,r){this.walk=this.walk||{side:0,forward:0};this.turned={x:0,y:0};let o=null,q=null;const knob=l.firstElementChild;
-  this.pad(l,(t,p)=>{if(t==='down'){const b=this.box(l);o={x:p.x,y:p.y,r:Math.max(34,b.h*.21)};knob.style.left=(p.x-b.x)+'px';knob.style.top=(p.y-b.y)+'px';l.classList.add('on')}if(t==='up'||!o){o=null;this.walk.side=this.walk.forward=0;l.classList.remove('on');return}const x=(p.x-o.x)/o.r,y=(p.y-o.y)/o.r,d=Math.hypot(x,y),s=d<.12?0:1/Math.max(1,d);this.walk.side=x*s;this.walk.forward=-y*s;knob.style.setProperty('--x',x*s*o.r+'px');knob.style.setProperty('--y',y*s*o.r+'px')},true);
+  this.pad(l,(t,p)=>{
+   if(t==='down'){
+    const b=this.box(l);
+    // The full throw is the visible radius in either phone orientation.
+    // The touch area above and below the stick can be much taller.
+    o={x:p.x,y:p.y,r:Math.max(1,this.box(knob).w*.5)};
+    knob.style.left=(p.x-b.x)+'px';knob.style.top=(p.y-b.y)+'px';l.classList.add('on')
+   }
+   if(t==='up'||!o){
+    o=null;this.walk.side=this.walk.forward=0;
+    l.classList.remove('on','running');return
+   }
+   const x=(p.x-o.x)/o.r,y=(p.y-o.y)/o.r,d=Math.hypot(x,y),s=d<.12?0:1/Math.max(1,d);
+   this.walk.side=x*s;this.walk.forward=-y*s;
+   l.classList.toggle('running',d>=.84);
+   knob.style.setProperty('--x',x*s*o.r*.58+'px');
+   knob.style.setProperty('--y',y*s*o.r*.58+'px')
+  },true);
   this.pad(r,(t,p)=>{if(t==='up'){q=null;return}if(t==='move'&&q){this.turned.x+=(p.x-q.x)*.0062;this.turned.y+=(p.y-q.y)*-.0042}q={x:p.x,y:p.y}},true)}
  looking(){const t=this.turned,k=[(t?.x||0)+(this.lookX||0)*.05,(t?.y||0)-(this.lookY||0)*.03];if(t)t.x=t.y=0;return k}
  walking(){

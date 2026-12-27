@@ -56,10 +56,13 @@ export function guideGrip(cab,m,u,lever=0){
  if(tmp.lengthSq()<.0001)tmp.set(e[12],e[13],0)
  tmp.normalize()
  const component=(1-cab.h.RR/r)*(e[12]*tmp.x+e[13]*tmp.y)+e[14]*tmp.z
- const peel=smoothstep(d,0,.025)*(1-smoothstep(d,.048,.093))
+ // Ease out the *actual* roll after limiting it. Scaling an uncapped
+ // correction first holds the wrist at its stop, then drops it all at
+ // once on a fast reach. Preserve the close-contact roll at the rim.
+ const peel=smoothstep(d,0,.025),away=1-smoothstep(d,.030,.123)
  // In the back row of the gate the knob itself gets close to the
  // leather. As the fingers close around it, it owns the palm pivot.
- const offset=Math.min(.043,Math.max(0,.025-component)*peel)*(1-smoothstep(lever,.39,.88))
+ const offset=Math.min(.043,Math.max(0,.025-component)*peel)*away*(1-smoothstep(lever,.39,.88))
  if(offset>0){
   // Roll about the wrist crease. The wrist, forearm and upper arm
   // keep their original trajectory through the release and the catch.

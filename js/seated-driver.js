@@ -149,7 +149,7 @@ export class RoadSeat{
    [...cab.g.children,...cab.packet.held]:cab.g.children
   for(const src of group){
    if(!src.isMesh||!src.visible||src===this.pane||skip.has(src))continue
-   if(src===cab.beverage?.top&&!cab.beverage.mesh.visible)continue
+   if(src===cab.beverage?.rack||src===cab.beverage?.top&&!cab.beverage.mesh.visible)continue
    if(src===cab.packet||src.material.uniforms?.hiddenHand?.value>.5)continue
    let copy=this.links.get(src)
    if(!copy){

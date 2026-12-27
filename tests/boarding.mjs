@@ -5,6 +5,7 @@ import * as T from '../lib/three.module.min.js'
 import {CarView,carMaterials} from '../js/carview.js'
 import {fetchBuf,parsePack} from '../js/pack.js'
 import {Boarding} from '../js/boarding.js'
+import {OnFoot} from '../js/onfoot.js'
 import {decodeActor} from '../js/driver-model.js'
 import {onDoor} from '../js/car-door.js'
 import {sharedUniforms} from '../js/env.js'
@@ -71,12 +72,63 @@ for(const id of ids){
  assert.ok(rolls>60&&worstSlip<.002&&worstLift<.001,id+' toe roll and sole contact')
  assert.ok(walker.enter,id+' approach')
  walker.dispose()
- const sounds=[]
+ // Sample the actual take-off / landing events during a run. Give
+ // the driver enough straight pavement for more than two cycles.
+ const contacts=[]
+ const runner=new Boarding(view,actor,(name,p,shoe)=>{
+  assert.ok(name==='step'&&finite(p)&&shoe.id===id)
+  const foot=runner.steps[+(shoe.side>0)]
+  near(foot.p.y,foot.rest.y+foot.footprint(0),.0001)
+  near(foot.roll,0)
+  assert.ok(shoe.force>=.3&&shoe.force<=1)
+  contacts.push(shoe)
+ })
+ runner.confine=()=>{}
+ runner.clearance=()=>9
+ runner.street({g:0,k:0},.5,.6,false,0,.5)
+ let flight=0
+ for(let i=0;i<180;i++){
+  runner.move(1,0,1)
+  runner.step(1/60)
+  runner.pose()
+  if(runner.steps.every(h=>h.p.y-h.rest.y>1e-5))flight++
+ }
+ assert.ok(flight>12&&runner.run>.97,id+' visible run')
+ assert.ok(contacts.length>=7&&contacts.length<=11)
+ for(const [i,c] of contacts.entries()){
+  assert.ok(c.floor==='wet'&&c.side===(i%2?-1:1))
+  if(i>=2)assert.ok(c.pace>.88)
+ }
+ runner.dispose()
+ const sounds=[],landings=[]
  const old=cv.parts.driver.visible
- const b=new Boarding(view,actor,(s,p)=>{assert.ok(finite(p));sounds.push(s)})
+ const b=new Boarding(view,actor,(s,p,shoe)=>{assert.ok(finite(p));sounds.push(s);if(shoe)landings.push(shoe)})
  const {joints:j,lengths}=actor
  const m=b.figure.m
  const point=(i,k=0)=>j[i][k].clone().applyMatrix4(m[i])
+ // Check the animated shoes, not just the ankles. The planted toes
+ // and the head must both fit when the driver's weight crosses the sill.
+ const lens=new T.PerspectiveCamera(48,20/9,.005,100),tip=new T.Vector3()
+ const clip=new T.Matrix4(),footClip=new T.Matrix4()
+ const checkFrame=(actorView,cam)=>{
+  const bones=actorView.figure.m
+  lens.fov=cam.fov
+  lens.updateProjectionMatrix()
+  lens.position.copy(cam.p)
+  lens.lookAt(cam.q)
+  lens.updateMatrixWorld(true)
+  clip.multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse).multiply(actorView.group.matrix)
+  tip.copy(actor.centre).applyMatrix4(bones[4])
+  tip.y+=actor.crown
+  assert.ok(tip.applyMatrix4(clip).y<.94,id+' crown out of shot')
+  if(actorView.elapsed>=3)return
+  for(const i of [0,1]){
+   footClip.multiplyMatrices(clip,bones[i?13:7])
+   let y=1
+   for(const sole of soles[i])y=Math.min(y,tip.copy(sole).applyMatrix4(footClip).y)
+   assert.ok(y>-.96,id+' sole cut off at '+actorView.elapsed+': '+y)
+  }
+ }
  const paint=()=>{
   let camera={}
   b.draw(camera)
@@ -132,11 +184,11 @@ for(const id of ids){
  for(let i=0;i<270&&!b.enter;i++)b.step(1/40)
  assert.ok(b.near&&b.enter&&!b.inspecting&&!b.portrait)
  near(b.pos.distanceTo(b.start),0)
- const startCues=sounds.length
+ const startCues=sounds.length,firstShoe=landings.length
  let travel=0,peak=0,worst=0,last,reach=0,roof=-1,plant=0,hinge=0
  let apron,split=0
  while(!b.done){
-  paint()
+  checkFrame(b,paint())
   let d=b.door.spec,t=b.elapsed,h=actor.centre.clone().applyMatrix4(m[4])
   if(id==='shihu'){
    // A continuous skirt stretches over the raised knee before the
@@ -149,6 +201,10 @@ for(const id of ids){
    split=Math.max(split,Math.abs(x-y))
    if(apron)assert.ok(apron.sub(drape.value).length()<.125,'abrupt apron movement')
    apron=drape.value.clone()
+  }
+  for(const i of [10,16]){
+   const angle=point(i,1).sub(point(i)).angleTo(point(i).sub(point(i-1)))
+   assert.ok(angle<.61,id+' wrist during entry '+angle)
   }
   if(t>.4&&t<.74)reach=Math.max(reach,point(16).distanceTo(onDoor(d,d.handle,b.angle)))
   if(h.z>-d.width+.086)roof=Math.max(roof,h.y+actor.crown-cv.geo.cab[2])
@@ -174,6 +230,7 @@ for(const id of ids){
   assert.ok(apron.y>apron.x&&apron.w>apron.z)
  }
  assert.deepEqual(sounds.slice(startCues),['latch','step','step','step','mat','seat','close'])
+ assert.deepEqual(landings.slice(firstShoe).map(c=>[c.side,c.floor]),[[-1,'dry'],[1,'dry'],[-1,'dry'],[1,'mat']])
  assert.ok(peak>.96&&travel<2.025,'single arc and quiet latch')
  assert.ok(worst<.042&&hinge<.05,id+' limb jump '+worst+' / '+hinge)
  assert.ok(plant<.002,id+' lost its footing '+plant)
@@ -207,4 +264,45 @@ for(const id of ids){
  assert.ok(other.angle>.18)
  other.skip();other.dispose()
  assert.ok(!cv.boarding&&!other.group.parent&&!other.door.group.parent)
+ // The exit is a separate motion with contact cues in exit order.
+ const flat={...view,track:{land:{y:()=>0,sd:()=>100,kind:()=>0},locateFull:()=>({s:0,d:0}),at:()=>2,pos:()=>({y:0})}}
+ for(const skip of [false,true]){
+  const events=[],feet=[]
+  const driver=new OnFoot(flat,actor,(cue,p,shoe)=>{
+   events.push(cue)
+   if(shoe){
+    assert.ok(finite(p)&&shoe.id===id&&shoe.floor==='wet')
+    feet.push(shoe.side)
+   }
+  },{car:{sp:{L:4.3},x:0,y:.5,z:0}})
+  driver.street({g:0,k:0},.78,.85,false,0,.5)
+  let previous,stepMax=0
+  for(let frame=0;frame<420&&driver.leaving;frame++){
+   if(skip&&frame===3){driver.skip();assert.ok(!driver.hurry)}
+   if(skip&&frame===72){driver.skip();assert.equal(driver.hurry,1)}
+   driver.step(1/60)
+   const camera={}
+   driver.draw(camera,1/60)
+   if(driver.leaving)checkFrame(driver,camera)
+   const at=(n,q=0)=>actor.joints[n][q].clone().applyMatrix4(driver.figure.m[n])
+   const now=[6,7,9,10,12,13,15,16].map(n=>at(n))
+   if(!skip&&previous)for(let i=0;i<now.length;i++)stepMax=Math.max(stepMax,now[i].distanceTo(previous[i]))
+   previous=now
+   if(driver.leaving)for(const i of [10,16]){
+    const bend=at(i,1).sub(at(i)).angleTo(at(i).sub(at(i-1)))
+    assert.ok(bend<.61,id+' exit wrist '+bend)
+   }
+  }
+  assert.ok(!driver.leaving&&!driver.enter&&driver.angle===0)
+  assert.ok(stepMax<.05,id+' exit joint jump '+stepMax)
+  const u=driver.figure.U
+  near(u.settling.value.length(),0);near(u.carpal.value.length(),0)
+  near(u.shelter.value,0)
+  if(skip)assert.deepEqual(events,['latch','out'])
+  else{
+   assert.deepEqual(events,['latch','rise','step','step','step','step','close','step','out'])
+   assert.deepEqual(feet,[-1,1,-1,1,-1])
+  }
+  driver.dispose()
+ }
 }

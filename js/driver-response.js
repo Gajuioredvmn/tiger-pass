@@ -43,18 +43,52 @@ function motor(s,c,now,dt,rain){
  // pass. Only water against the glass calls for an emergency close.
  const danger=soaked||s.hold>.42
  // shT ends when the gear engages, before the hand reaches the rim.
- if(c.shT||c.hs)s.stickUntil=now+.69
+ // A queued shift must wait for the crossing wrist or window hand,
+ // then travel to the lever, engage the gear and return to the rim.
+ // Reserve that time on the simulation clock, independent of the renderer.
+ const crossed=Math.abs(c.steerA||0)>.075||Math.abs(c.beta||0)>.075
+ if(crossed)s.lastTurn=now
+ if(c.shT||c.hs){
+  // On a fast reversal the rack can be straight before the hands are.
+  const pad=crossed?.42:now-s.lastTurn<.32?.18:0
+  s.stickUntil=now+.69
+  s.handFree=Math.max(s.handFree||0,s.stickUntil+pad)
+ }
+ // A pending lever cannot start its travel while one hand is busy.
+ // Count the lever stroke from the release of the prop, even if the
+ // transmission has already engaged the new gear by then.
+ if(c.shT||c.hs||s.queuedLever){
+  const busy=c.activity!=='beat'&&c.activity!=='cuff'&&
+   !handsAtRim(c.sp.id,c.activity,c.actTime,c.roadGesture)
+  s.queuedLever=busy||s.button>.01||now<s.switchUntil
+  if(s.queuedLever)s.handFree=Math.max(s.handFree,now+.73)
+ }
  // Let the right hand make a small correction during a tap without
  // yanking the left wrist back. Keep both hands for a slide or braking.
  const tapping=now-s.pressAt<.81
- const free=(!s.stickUntil||now>=s.stickUntil)&&handsAtRim(c.sp.id,c.activity,c.actTime,c.roadGesture,tapping)
+ // The transmission can finish while the wrist is still returning from
+ // the lever or the far rim. Do not commit a click during that return.
+ const settling=c.windowChoice?!!c.routine&&now-s.lastTurn<.19:now<c.routine?.switchReady
+ const landed=!(now<s.handFree||settling)
+ const free=landed&&handsAtRim(c.sp.id,c.activity,c.actTime,c.roadGesture,tapping)
  const extended=!!c.windowChoice||tapping
  const handsSafe=free&&!c.roadExit&&!c.flick&&!c.shT&&!c.scr&&!soaked&&
   Math.abs(c.steerA||0)<(tapping?.059:extended?.044:.032)&&
   Math.abs(c.beta||0)<(extended?.093:.08)&&Math.abs(c.r||0)<(extended?.33:.29)&&
   ((c.brk||0)<(extended?.16:.11)||speed<.7)&&Math.abs(c.ay||0)<(extended?7:5.6)
- const calm=!danger&&handsSafe
  const request=c.windowChoice||0
+ // Before a dry draw, queue the same switch as an ordinary window request.
+ // Leave time for the pane to clear the elbow before tapping off ash.
+ const ash=c.sp.id==='okami'&&c.handRoutine?.ashDue
+ if(ash&&!rain&&!request&&!soaked){
+  if(!s.open)s.due=Math.min(s.due,ash-1.45)
+  else s.until=Math.max(s.until,ash+2.86)
+ }
+ const closing=request?request<0:s.open&&!c.flick&&now>=s.until-.31
+ // A driver resting an elbow on a lowered window has to bring it in
+ // before touching the switch. Record that intent for both cameras.
+ if(!closing&&s.open&&s.pos>.6&&(c.cruise||c.calm>.5||c.flick))s.elbowUntil=now+.27
+ const calm=!danger&&handsSafe&&!(closing&&now<s.elbowUntil)
  // Wait for a hand, even after a string of hairpins. The only
  // motor-only close is the anti-splash response. Manual taps queue
  // the same hand movement while the race continues.
@@ -71,7 +105,7 @@ function motor(s,c,now,dt,rain){
    s.lowerAt=now+.32
   }
  }else if(s.open){
-  if(soaked||now>=s.until&&calm&&!c.roadGesture){
+  if(soaked||now>=s.until&&calm&&!c.roadGesture&&!c.flick){
    s.open=false
    s.pressAt=soaked?-10:now
    s.lowerAt=now+(soaked?0:.32)
@@ -99,7 +133,10 @@ function motor(s,c,now,dt,rain){
  const hand=pulse(now-s.pressAt,.32,.43,.81)
  // A brief spring return if a shift/turn interrupts the press.
  s.button=Math.max(hand,s.button-dt*6.8)
- s.seal=soaked||request<0||!s.open&&hand>0?1:0
+ // The switch springs back faster than the wrist. Reserve the return
+ // even when a sharp correction has just cancelled the voltage pulse.
+ if(s.button>0)s.switchUntil=Math.max(s.switchUntil||0,now+s.button/3.2+.025)
+ s.seal=soaked||closing||!s.open&&(hand>0||s.pos>0)?1:0
  const waiting=now<s.lowerAt&&!soaked
  // Latch the height with the switch. A queued close while cornering
  // must not turn the rain opening into a full opening first.

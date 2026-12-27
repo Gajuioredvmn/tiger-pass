@@ -1,14 +1,12 @@
 // 自己下車走一走：把車停好，按「下車」，人開門、把腳跨出來、站直；一根拇指走路，鏡頭跟在背後；回到車邊再坐進去
-// Getting out of one's own car and going for a walk. The driver, his steps and the way he gets in are those of boarding.js: getting out is the same film run backwards. Here: the town around him (what is solid, how high the ground is, who drives there) and the camera behind his back
+// The town, collision surface and follow camera for the player on foot.
 import * as T from '../lib/three.module.min.js'
-import {Boarding,clock,cues,finish} from './boarding.js'
+import {Boarding,exitClock,exitCues,leaveDuration,finish} from './boarding.js'
 import {onDoor} from './car-door.js'
 import {Solids} from './solid.js'
 const PI=Math.PI,cl=(v,a,b)=>v<a?a:v>b?b:v,wrap=a=>{while(a>PI)a-=2*PI;while(a<-PI)a+=2*PI;return a},sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x)}
 const V=(...a)=>new T.Vector3(...a),M=()=>new T.Matrix4(),Q=()=>new T.Quaternion(),ONE=V(1,1,1),UP=V(0,1,0)
 const A={},B={},N={x:0,z:0}
-/** backwards every sound is another one: what shut the door now opens it */
-const BACK={close:'latch',latch:'close',mat:'step',step:'step'}
 /** a mountain road: he can walk as far as the rail, the ditch or the rock */
 const LOW={rail:1,pipe:1,curb:1,bridge:1,stone:1,plaza:1}
 class Verge{constructor(t){this.t=t;this.o={};this.p={}}
@@ -32,7 +30,7 @@ class Verge{constructor(t){this.t=t;this.o={};this.p={}}
 export const placeOf=t=>t.land||t.verge_||(t.verge_=new Verge(t))
 export class OnFoot extends Boarding{
  /** o: car (sim.js), traffic(): the other cars, folk */
- constructor(view,actor,event,o){super(view,actor,event);this.o=o;this.land=placeOf(view.track);this.enter=true;this.leaving=true;this.elapsed=finish;let t=4;while(clock(t,this.car.id)<finish&&t<9)t+=.01;this.left=t
+ constructor(view,actor,event,o){super(view,actor,event);this.o=o;this.land=placeOf(view.track);this.enter=true;this.leaving=true;this.elapsed=finish;this.left=leaveDuration(this.car.id)
   const p=o.car.sp;this.hull={x0:-p.L/2,x1:p.L/2,w:this.door.spec.width+.01}
   this.M=M();this.up=0;this.q0=Q();this.q1=Q();this.at_=V();this.follow=0;this.cy=0;this.cp=-.10;this.quiet=9;this.pan_=0;this.cd=2.9;this.ey=null
   this.body={man:1,x:o.car.x,y:o.car.y-(o.car.zcg||.5),z:o.car.z,psi:0,vx:0,vz:0,spd:0,sp:{L:.6,W:.6,m:80,id:'*'}};this.settle();this.frame();if(o.stand)this.stood(o.stand)}
@@ -40,7 +38,13 @@ export class OnFoot extends Boarding{
  stood([x,z,a]){this.leaving=this.enter=false;this.elapsed=0;this.up=1;this.follow=1;this.frame();this.pos.set(x,0,z);this.yaw=a;for(const s of this.steps){s.p.copy(s.rest).applyAxisAngle(UP,a).add(this.pos);s.yaw=a}this.cy=this.psi-a;this.track(0)}
  /** the light of the street, where he stands */
  light(sh){this.stand={value:new T.Vector4(0,0,0,0)};return{...sh,uStand:this.stand}}
- settle(){this.pos.copy(this.start);this.velocity.set(0,0,0);this.yaw=0;for(const s of this.steps){s.p.copy(s.rest).add(this.start);s.yaw=0;s.roll=0;s.push=0}this.swing=this.landing=null;this.stride=this.run=this.jog=this.phase=0;this.next=1}
+ settle(){this.pos.copy(this.start);this.velocity.set(0,0,0);this.yaw=0;for(const s of this.steps){s.p.copy(s.rest).add(this.start);s.yaw=0;s.roll=0;s.push=0}this.swing=this.landing=null;this.stride=this.run=this.jog=this.phase=0;this.next=1
+  // Skipping can miss the last frame where the seated pose releases.
+  const u=this.figure.U
+  u.carpal.value.set(0,0);u.settling.value.set(0,0);u.shelter.value=0
+  if(u.satchel)u.satchel.value=0
+  if(u.sitCloth)u.sitCloth.value=0
+ }
  /** the frame he lives in: the car's while he holds on to it, an upright one when he walks */
  get space(){return this.M||this.car.body.matrixWorld}
  frame(){const m=this.car.body.matrixWorld,k=this.up*this.up*(3-2*this.up);m.decompose(this.at_,this.q0,ONE.set(1,1,1));ONE.set(1,1,1);const e=m.elements;this.psi=Math.atan2(e[2],e[0]);if(k>0){this.q1.setFromAxisAngle(UP,-this.psi);this.q0.slerp(this.q1,k)}this.M.compose(this.at_,this.q0,ONE)}
@@ -56,8 +60,11 @@ export class OnFoot extends Boarding{
  look(dx,dy){this.cy=wrap(this.cy+dx);this.cp=cl(this.cp+dy,-.75,.42);this.quiet=0}
  inspect(){}
  /** seen that often enough */
- skip(){if(this.enter&&!this.leaving||this.leaving&&this.left<3.6)this.hurry=1}
- use(){if(!this.enter&&!this.done){this.auto=true;this.waitReleased=true;this.runUp=this.far>3.2}}
+ skip(){
+  // Debounce the touch that opened the door. Once the skip prompt
+  // appears it must work for every driver, whatever their exit duration.
+  if(this.enter&&(!this.leaving||this.age>=.45))this.hurry=1
+ }
  // ---- hooks of boarding.js -------------------------------------------------------------------------------------------------------------
  /** where to go next on the way to the door, round the car if need be */
  goal(){const p=this.pos,h=this.hull,s=this.start,w=h.w+.16,hit=(a,b)=>{for(let k=1;k<16;k++){const u=k/16,x=a.x+(b.x-a.x)*u,z=a.z+(b.z-a.z)*u;if(x>h.x0-.16&&x<h.x1+.16&&Math.abs(z)<w)return true}return false};if(!hit(p,s))return s
@@ -79,10 +86,25 @@ export class OnFoot extends Boarding{
  onDeck(x,z){const t=this.view.track,o=t.locateFull(x,z,this.lo||(this.lo={}));return Math.abs(o.d)<=(o.d>0?t.at(t.hr,o.s):t.at(t.hl,o.s))}
  // ---- time -----------------------------------------------------------------------------------------------------------------------------
  advance(dt){this.frame();if(this.land.look)this.land.look(this.view.props&&this.view.props.group,this.body.x,this.body.z);this.up=cl(this.up+dt*(this.leaving||this.enter?-1.6:1.25),0,1)
-  if(this.hurry){if(this.leaving)this.left=0;else{this.done=true;return}this.hurry=0}
-  if(this.leaving){this.age+=dt;const last=this.elapsed;this.left=Math.max(0,this.left-dt*1.25);const t=this.elapsed=clock(this.left,this.car.id);for(const[time,cue,side]of cues)if(last>time&&t<=time&&BACK[cue])this.sound(BACK[cue],side?this.ground_(side):onDoor(this.door.spec,this.door.spec.handle,this.angle));if(this.left<=0){this.elapsed=0;this.door.set(0);this.angle=0;this.leaving=false;this.enter=false;this.settle();this.cy=this.psi;this.event('out')}this.track();return}
+  if(this.hurry&&!this.leaving){this.done=true;return}
+  if(this.leaving){
+   this.age+=dt
+   const last=this.elapsed
+   this.left=this.hurry?0:Math.max(0,this.left-dt)
+   const t=this.elapsed=exitClock(leaveDuration(this.car.id)-this.left,this.car.id)
+   if(!this.hurry)for(const [time,cue,side] of exitCues){
+    if(last<=time||t>time)continue
+    const point=side?this.ground[+(side>0)].position:
+     cue==='rise'?this.end.clone().add(V(0,-.57,0)):onDoor(this.door.spec,this.door.spec.handle,this.angle)
+    this.sound(cue,point,side,cue==='step'&&time>1?.87:.51)
+   }
+   if(!this.left){
+    this.hurry=0;this.elapsed=0;this.door.set(0);this.angle=0
+    this.leaving=this.enter=false;this.settle();this.cy=this.psi;this.event('out')
+   }
+   this.track();return
+  }
   super.advance(dt);if(this.enter&&!this.told){this.told=1;this.entryTime=0;this.event('in')}this.quiet+=dt;this.track(dt)}
- ground_(side){return this.ground_v=this.group.children[side>0?2:1].position.clone()}
  track(dt){const b=this.body,w=this.world(this.pos.x,this.pos.z);if(dt>0&&!this.enter){const v=this.velocity,c=Math.cos(this.psi),s=Math.sin(this.psi);b.vx=c*v.x-s*v.z;b.vz=s*v.x+c*v.z}else b.vx=b.vz=0;b.x=w.x;b.z=w.z;b.y=b.yb=this.high(w.x,w.z);b.spd=Math.hypot(b.vx,b.vz);b.psi=this.psi-this.yaw;const t=this.view.track,o=t.locateFull(w.x,w.z,this.lo||(this.lo={}));this.stand.value.set(t.raw?t.raw(o.s):o.s,o.d,this.up,0)}
  // ---- the lens -------------------------------------------------------------------------------------------------------------------------
  draw(cam,dt=.016){this.frame();super.draw(cam);const p0=cam.p,q0=cam.q,f0=cam.fov,walk=!this.enter;this.follow=cl(this.follow+dt*(walk&&!(this.auto&&this.far<1.3)?.85:-1.1),0,1)

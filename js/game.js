@@ -36,7 +36,7 @@ export function roadHands(c,now,dt,dry=true){
  h.last=now;
  // A crossing hand needs the full sweep to return to its side.
  // Use the simulated steering column so both seats and replays agree.
- if(id==='rusa'&&Math.abs(steeringAngle(c))>.97)h.crossUntil=now+.42;
+ if(id==='rusa'&&Math.abs(steeringAngle(c))>.97)h.crossUntil=Math.max(now+.22,c.routine?.catching||0);
  const active=!!c.roadGesture,smoke=id==='okami';
  if(smoke){
   // The normal draw, a corner and a drink can all take the filter
@@ -83,7 +83,8 @@ export function roadHands(c,now,dt,dry=true){
  // Reserve just the approach to the cup or packet. Recheck the road
  // during the reach, rather than needing a long straight after every bend.
  const committed=!smoke&&active&&!c.roadExit;
- const calm=c.spd>(cup?5:8)&&!c.scr&&!c.shT&&!c.hs&&
+ const lifting=committed&&c.roadGesture>=.44&&c.roadGesture<BETEL.bite;
+ const calm=c.spd>(cup?5:8)&&!c.scr&&(!c.shT||lifting)&&!c.hs&&
   c.brk<(smoke?.14:committed?.55:.26)&&Math.abs(c.beta)<(smoke?.085:committed?.155:.13)&&
   Math.abs(c.r||0)<(smoke?.32:committed?.68:.58)&&Math.abs(c.steerA)<(smoke?.09:committed?.169:.152);
  if(calm&&now>=h.check){
@@ -100,7 +101,8 @@ export function roadHands(c,now,dt,dry=true){
  // Lower the window and rest the forearm before tapping off ash.
  // A shift or a bend always takes precedence, including on the return.
  if(smoke&&h.ashDue&&now>=h.ashDue){
-  const clear=dry&&!(c.windowChoice<0)&&calm&&!h.bend&&Math.abs(c.steerA)<.058&&Math.abs(c.beta)<.055&&
+  const lowered=!Number.isFinite(c.response?.vent)||c.response.vent>.8&&!c.response.seal;
+  const clear=dry&&lowered&&!(c.windowChoice<0)&&calm&&!h.bend&&Math.abs(c.steerA)<.058&&Math.abs(c.beta)<.055&&
     Math.abs(c.r||0)<.20&&c.brk<.075;
   if(clear&&now<h.due-3){
    const prev=c.flick;
@@ -123,17 +125,26 @@ export function roadHands(c,now,dt,dry=true){
  if(smoke&&t>=DRAW.lips&&t<=DRAW.wait){
   if(t>=DRAW.held&&reservedForWindow(c,now)){h.quiet=0;return;}
   h.quiet=calm&&!h.bend?h.quiet+dt:0;
-  if(t<DRAW.wait||h.quiet<.42){
+  if(t<DRAW.wait||h.quiet<.42||now<c.response?.handFree){
    // A sudden reversal needs both grips within a quarter second.
    const hurry=(!calm||h.bend)&&t<DRAW.held;
    c.roadGesture=hurry?Math.min(DRAW.held,t+dt*3.5):Math.min(DRAW.wait,t+dt);
    return;
   }
  }
+ // Finish closing the lips on a roll that is already at the mouth.
+ // A pending gear change waits for the fingers to come home.
+ if(lifting&&t>=1.04&&(!calm||h.bend||c.shT)){
+  c.roadGesture=Math.min(BETEL.bite,t+dt*2.45);
+  if(c.roadGesture===BETEL.bite&&c.spits>c.bites){
+   c.bites++;c.chewTime=dt;h.ready=false;
+  }
+  return;
+ }
  if((!calm||h.bend||c.roadExit)&&!(smoke&&t>=DRAW.home)){
   h.quiet=0;
   if(!active)return;
-  c.roadExit=Math.min(1,c.roadExit+dt/.24);
+  c.roadExit=Math.min(1,c.roadExit+dt/(cup?.28:.24));
   if(c.roadExit<1)return;
   if(smoke&&t>DRAW.wait){
    c.roadGesture=t<DRAW.taken?DRAW.wait:DRAW.home;
@@ -154,7 +165,8 @@ export function roadHands(c,now,dt,dry=true){
  if(!finishDraw&&h.quiet<(smoke?.42:h.ready?.12:.48))return;
  // The right hand may leave the lever for the cup after the detent.
  // For a left-handed pickup it must be back on the rim first.
- if(!active&&!smoke&&(now<h.crossUntil||now<c.response?.stickUntil))return;
+ const readyAt=cup?c.response?.stickUntil:c.response?.handFree??c.response?.stickUntil;
+ if(!active&&(now<readyAt||!smoke&&now<h.crossUntil))return;
  // Let the player see the liquid and fibres land before lowering the cup.
  if(!smoke){
   // Keep the unhurried reach on a clear stretch. If a bend delayed
@@ -170,7 +182,7 @@ export function roadHands(c,now,dt,dry=true){
  // consuming a second roll or adding another wad to the cup.
  if(!smoke){
   if(t> -BETEL.release&&c.roadGesture<=-BETEL.release&&c.spits===c.bites){
-   c.spits++;c.chewTime=0;h.ready=true;
+   c.spits++;c.chewTime=0;h.ready=true;h.emptySince=now;
   }
   if(t<BETEL.bite&&c.roadGesture>=BETEL.bite&&c.spits>c.bites){
    c.bites++;c.chewTime=dt;h.ready=false;
@@ -245,15 +257,15 @@ export class Game{
  get canAlight(){const p=this.race&&this.race.p,O=this.ro;return!!(O&&this.state==='race'&&!this.foot&&!this.alighting&&(p.tr.root||!(this.t.kit||{}).city)&&!this.t.deck?.[p.s|0]&&p.spd<.6&&!O.sunk&&!O.lift&&!(O.fly>0)&&this.v.cpk.has(p.sp.id))}
  async alight(){if(!this.canAlight)return false;const p=this.race.p,g=placeOf(this.v.track);g.look&&g.look(this.v.props&&this.v.props.group,p.x,p.z);const c=Math.cos(p.psi),s=Math.sin(p.psi),w=p.sp.W/2;for(const[x,z]of[[-.35,.85],[.5,.95],[-.35,1.25],[-.9,.6]])if(g.sd(p.x+c*x+s*(w+z),p.z+s*x-c*(w+z))<.22){this.emit('note','左邊太貼了，車門開不了，往右停一點');return false}
   this.alighting=true;let a=null;try{a=await loadActor(p.sp.id)}catch(e){console.warn('actor',e)}this.alighting=false;if(!a||!this.canAlight)return false;
-  {/* no clock runs while he stretches his legs */const q=this.race.trial&&this.race.trial[0];if(q&&q.in){q.in=null;q.i++}}this.seatView=this.cam.mode;this.cam.mode='chase';this.v.cars[0].pose(poseOf(p,0,this.lamps(0,p)),0);this.v.cars[0].g.updateMatrixWorld(true);this.foot=new OnFoot(this.v,a,(n,q)=>this.emit('foot',n,q),{car:p,traffic:()=>this.tf||(this.v.lots&&this.v.lots.on?this.v.lots.tf:null),folk:this.v.folk});this.v.cut=true;this.emit('foot','go');return true}
+  {/* no clock runs while he stretches his legs */const q=this.race.trial&&this.race.trial[0];if(q&&q.in){q.in=null;q.i++}}this.seatView=this.cam.mode;this.cam.mode='chase';this.v.cars[0].pose(poseOf(p,0,this.lamps(0,p)),0);this.v.cars[0].g.updateMatrixWorld(true);this.foot=new OnFoot(this.v,a,this.emit.bind(this,'foot'),{car:p,traffic:()=>this.tf||(this.v.lots&&this.v.lots.on?this.v.lots.tf:null),folk:this.v.folk});this.v.cut=true;this.emit('foot','go');return true}
  /** 從天上落下來的時候，他就站在自己停好的車旁邊 */
- stand(a){const O=this.ro,p=this.race&&this.race.p;if(!O||!a||this.state!=='race'||!this.v.cpk.has(p.sp.id)||!(p.tr.root||!(this.t.kit||{}).city))return false;p.vx=p.vz=p.r=p.spd=0;this.seatView=this.S.cam||'chase';const g=placeOf(this.v.track);g.look&&g.look(this.v.props&&this.v.props.group,p.x,p.z);this.v.cars[0].pose(poseOf(p,0,this.lamps(0,p)),0);this.v.cars[0].g.updateMatrixWorld(true);this.foot=new OnFoot(this.v,a,(n,q)=>this.emit('foot',n,q),{car:p,traffic:()=>this.tf||(this.v.lots&&this.v.lots.on?this.v.lots.tf:null),folk:this.v.folk,stand:[-2.35,-1.75,.35]});this.foot.home=true;this.v.cut=true;this.emit('foot','stand');return true}
+ stand(a){const O=this.ro,p=this.race&&this.race.p;if(!O||!a||this.state!=='race'||!this.v.cpk.has(p.sp.id)||!(p.tr.root||!(this.t.kit||{}).city))return false;p.vx=p.vz=p.r=p.spd=0;this.seatView=this.S.cam||'chase';const g=placeOf(this.v.track);g.look&&g.look(this.v.props&&this.v.props.group,p.x,p.z);this.v.cars[0].pose(poseOf(p,0,this.lamps(0,p)),0);this.v.cars[0].g.updateMatrixWorld(true);this.foot=new OnFoot(this.v,a,this.emit.bind(this,'foot'),{car:p,traffic:()=>this.tf||(this.v.lots&&this.v.lots.on?this.v.lots.tf:null),folk:this.v.folk,stand:[-2.35,-1.75,.35]});this.foot.home=true;this.v.cut=true;this.emit('foot','stand');return true}
  /** 直接回到車上（走太遠、離開這個地方） */
  offFoot(back=false){if(!this.foot)return;this.foot.dispose();this.foot=null;if(this.tf)this.tf.foot=null;this.cam.mode=this.seatView||this.S.cam||'chase';this.cam.reset();this.v.cut=true;if(back)this.emit('foot','seated')}
  boarding(actor){
   if(!actor||this.pal||actor.id!==this.S.car||!this.v.cpk.has(actor.id))return this.intro();
   this.setup(this.S.tod);
-  this.board=new Boarding(this.v,actor,(name,p)=>this.emit('boarding',name,p));
+  this.board=new Boarding(this.v,actor,this.emit.bind(this,'boarding'));
   this.board.street(this.now,this.now.r,this.now.w,this.v.P?.snow,
    this.v.sh.uNight.value,this.v.sh.uSunDir.value.y);
   this.go('board');
@@ -319,7 +331,10 @@ export class Game{
    // Let the left hand regrip first. While the palm is closing around
    // the knob, keep the selector in its old gate.
    L.h=1;
-   if(seat&&seat.reach<.96&&m.time===0)return L;
+   if(seat&&seat.reach<.96&&m.time===0){
+    if(seat.phase)m.delayed=true;
+    return L;
+   }
    if(m.event&&inside&&this.state==='race'){
     this.v.panels?.gripShift(this,m.event);
     m.event=null;
@@ -332,7 +347,9 @@ export class Game{
    L.b=mix(m.b,col(m.to),sm(.062,.124,t));
    if(prev<.162&&t>=.162&&(this.state==='race'||this.state==='replay'))
     this.emit('ev',{t:'detent',w:i,dir:row(m.to)});
-   if(t>=(seat?.34:.255))L.move=null;
+   // When a crossover delayed contact, release just after the
+   // detent instead of resting on the knob for another tenth.
+   if(t>=(m.delayed?.23:seat?.34:.255))L.move=null;
   }else{
    L.h=c.hs||own?1:0;
    if(seat&&c.hs&&seat.reach<.96)return L;
@@ -695,8 +712,9 @@ export class Game{
   if(st==='intro'&&cab)cab={...drivers[0],...cab};
   const inside=(drive?cam.inside:cam.mode==='cockpit')&&(drive||st==='replay'&&this.rin);
   if(v.train){const c=C[focus]||a;v.train.step(d,{st,t:this.sinceGo(),s:this.t.up?this.t.L-c.s:c.s,v:c.spd||0});}
-  if(st==='board'&&!this.board.enter){
-   this.board.street(now,rain,U.roadWet.value,v.P?.snow,v.sh.uNight.value,
+  const pedestrian=st==='board'?this.board:this.foot;
+  if(pedestrian){
+   pedestrian.street(now,rain,U.roadWet.value,v.P?.snow,v.sh.uNight.value,
     v.sh.uSunDir.value.y,U.thunder>=0,!!v.train?.blow?.length,cover);
   }
   if(this.hv)this.hv.update(st==='title'||st==='garage'?0:d,this.hu?this.race.hunt:null,C,{seat:eye===2&&drive});

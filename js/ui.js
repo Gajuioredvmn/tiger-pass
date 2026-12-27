@@ -59,7 +59,24 @@ export class UI{
   A('film',`<button id="skip">略過</button>`).querySelector('button').addEventListener('click',()=>this.cb.skip());
   this.face={};this.last={};}
  /** on foot: how far the car is and which way, and the button that brings him back into it */
- footHint(w,cam){const f=this.s.foot,far=w.far,st=w.leaving||w.enter?'busy':w.auto?'auto':far<5.5?'near':far<30?'mid':'far';if(f.dataset.st!==st){f.dataset.st=st;f.querySelector('.fin b').textContent=st==='far'?'直接回車上':st==='busy'?'跳過':'上車'}const m=Math.round(far);f.classList.toggle('by',far<5.5);if(far>=5.5&&this.fm!==m){this.fm=m;f.querySelector('.fcar span').textContent='車子 '+m+' 公尺'}const a=w.world(w.start.x,w.start.z,{}),b=w.world(w.pos.x,w.pos.z,{});f.querySelector('.fcar i').style.transform='rotate('+((Math.atan2(a.z-b.z,a.x-b.x)-w.cy)*57.3|0)+'deg)'}
+ footHint(w,input='touch'){
+  const f=this.s.foot,far=w.far;
+  const st=w.leaving||w.enter?'busy':w.auto?'auto':far<5.5?'near':far<30?'mid':'far';
+  if(f.dataset.input!==input)f.dataset.input=input;
+  if(f.dataset.st!==st){
+   f.dataset.st=st;
+   f.querySelector('.fin b').textContent=st==='far'?'直接回車上':st==='mid'?'跑回車邊':st==='busy'?'跳過':st==='auto'?'停下':'上車'
+  }
+  f.classList.toggle('by',far<5.5);
+  if(far<5.5||st==='busy')return;
+  const m=Math.round(far);
+  if(this.fm!==m){
+   this.fm=m;
+   f.querySelector('.fcar span').textContent='車子 '+m+' 公尺'
+  }
+  const a=w.world(w.start.x,w.start.z,{}),b=w.world(w.pos.x,w.pos.z,{});
+  f.querySelector('.fcar i').style.transform='rotate('+((Math.atan2(a.z-b.z,a.x-b.x)-w.cy)*57.3|0)+'deg)'
+ }
  walkHint(w,kind){
   const b=this.s.board,phase=w.enter?'sit':w.auto?'auto':w.inspecting?'portrait':w.near?'near':'far';
   if(b.dataset.phase===phase&&b.dataset.input===kind&&b.dataset.car===w.car.id)return;

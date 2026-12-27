@@ -4,7 +4,7 @@ import * as T from '../lib/three.module.min.js'
 import {wheelStyle,wristRest} from './rim-style.js'
 import {Behavior} from './driver-behavior.js'
 import {performArm,withExpression} from './gesture.js'
-import {gettingIn,onFoot} from './driver-manner.js'
+import {gettingIn,gettingOut,onFoot} from './driver-manner.js'
 import {Figure} from './driver-model.js'
 import {driverFit} from './seated-driver.js'
 import {fitBolster} from './seat-cushion.js'
@@ -16,13 +16,24 @@ const {clamp,lerp}=T.MathUtils
 const blend=(a,b,x)=>T.MathUtils.smoothstep(x,a,b)
 const tau=2*Math.PI
 const turn=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a))
+// The fingers curl below the recessed pull. The elbow rolls out as the
+// door rotates, keeping the wrist relaxed and the fingertips on the lip.
+// The latch offset is in mm. Lift samples are elbow pole offsets spaced
+// 55 ms apart on the same clock as the hinge. Match their tangents.
+function latchGuide(y,t){
+ const u=clamp((t-.385)/.055,0,6.63),i=Math.min(5,Math.floor(u)),v=u-i
+ const a=y[i],b=y[i+1]
+ const da=i?(b-y[i-1])*.5:b-a
+ const db=i<5?(y[i+2]-a)*.5:b-a
+ return lerp(a,b,v*v*(3-2*v))+v*(1-v)*((1-v)*da-v*db)
+}
 const style={
- tsubame:{speed:1.56,stride:.60,swing:.18,slope:.055,ajar:.393,room:.015,latch:.045},
- shihu:  {speed:1.31,stride:.52,swing:.14,slope:.027,ajar:.356,room:.043,latch:.045,retreat:.019},
- kitsune:{speed:1.25,stride:.57,swing:.11,slope:.048,ajar:.373,room:.031,latch:.048},
- mikado: {speed:1.48,stride:.63,swing:.17,slope:.022,ajar:.459,room:.009,latch:.051,retreat:.017},
- rusa:   {speed:1.41,stride:.62,swing:.15,slope:.029,ajar:.482,room:.010,latch:.050},
- okami:  {speed:1.18,stride:.52,swing:.12,slope:.078,ajar:.425,room:.024,latch:.051}
+ tsubame:{speed:1.56,stride:.60,swing:.18,slope:.055,ajar:.393,room:.015,latch:[-9,69,51],lift:[-0.039,0.227,0.488,0.672,0.732,0.64,0.374]},
+ shihu:  {speed:1.31,stride:.52,swing:.14,slope:.027,ajar:.356,room:.043,latch:[-9,69,51],lift:[0.032,0.292,0.526,0.656,0.705,0.634,0.461],retreat:.019},
+ kitsune:{speed:1.25,stride:.57,swing:.11,slope:.048,ajar:.373,room:.031,latch:[-9,69,51],lift:[-0.012,0.243,0.488,0.661,0.705,0.596,0.303]},
+ mikado: {speed:1.48,stride:.63,swing:.17,slope:.022,ajar:.459,room:.009,latch:[-9,73,45],lift:[0.064,0.352,0.634,0.814,0.852,0.748,0.471],retreat:.017},
+ rusa:   {speed:1.41,stride:.62,swing:.15,slope:.029,ajar:.482,room:.010,latch:[-9,69,51],lift:[-0.071,0.162,0.39,0.547,0.651,0.672,0.531]},
+ okami:  {speed:1.18,stride:.52,swing:.12,slope:.078,ajar:.425,room:.024,latch:[-9,73,45],lift:[0.243,0.537,0.808,0.966,0.971,0.804,0.537]}
 }
 // Camera azimuth, head yaw and facial controls sampled from each
 // rig's artwork pose (frame 510). The straw hat stays off in the car.
@@ -42,6 +53,27 @@ const enterR=[1.565,2.805],enterL=[2.83,3.78]
 export const cues=[[.39,'latch'],[backL[1],'step',-1],[backR[1],'step',1],
  [plant[1],'step',-1],[enterR[1],'mat',1],[2.93,'seat'],[4.13,'close']]
 
+// Exiting uses the same hard points (sill, roof and cushion), with
+// its own timing. Look out, unlatch, plant the outer shoe, push onto
+// that leg, bring the trailing foot through and close from outside.
+export const exitCues=[[4.135,'latch'],[3.12,'rise'],[enterL[0],'step',-1],[enterR[0],'step',1],
+ [plant[0],'step',-1],[backR[0],'step',1],[.406,'close'],[backL[0],'step',-1]]
+const exitTimes=[0,0.757,1.42,1.9,2.76,3.47,4.032,4.777,5.525]
+const exitPose=[finish,4.14,3.36,2.83,2.325,1.879,1.37,.73,0]
+const exitRate={tsubame:.98,shihu:1.045,kitsune:1.015,mikado:1.025,rusa:1.015,okami:1.076}
+export const leaveDuration=id=>exitTimes.at(-1)*exitRate[id]
+export function exitClock(time,id){
+ const u=time/exitRate[id],x=exitTimes,y=exitPose
+ if(u<=0)return finish
+ if(u>=x.at(-1))return 0
+ let i=0
+ while(x[i+1]<u)i++
+ const dt=x[i+1]-x[i],v=(u-x[i])/dt
+ const slope=i=>i===0||i===x.length-1?0:(y[i+1]-y[i-1])/(x[i+1]-x[i-1])
+ return lerp(y[i],y[i+1],v*v*(3-2*v))+
+  v*(1-v)*dt*((1-v)*slope(i)-v*slope(i+1))
+}
+
 // Take more time to transfer the load to the bent leg. Both the
 // latch and the footsteps are timed on the same continuous clock.
 export function clock(time,id){
@@ -56,7 +88,7 @@ export function clock(time,id){
 // Times are authored on the same clock as the footsteps and door, in s.
 // Interpolate the plane around the shoulder-to-palm axis when clearing
 // a tight jamb. Blending opposite poles directly can flip an elbow.
-function elbowGuide(left,wrist,shoulder,e,{bend,air,yaw,early,narrow,style}){
+function elbowGuide(left,wrist,shoulder,e,{bend,air,yaw,early,narrow,style,time}){
  const pulse=(a,b,c,d)=>e(a,b)*(1-e(c,d))
  const side=left?-1:1
  const turnOut=left?1-e(.953,1.36):1-e(.782,1.063)
@@ -64,6 +96,7 @@ function elbowGuide(left,wrist,shoulder,e,{bend,air,yaw,early,narrow,style}){
  const pole=V(-.84,-.57,side*(.21+.17*bend+16*air)-opening).applyQuaternion(q(0,yaw,0))
  const wide=1-narrow
  if(!left){
+  pole.z+=latchGuide(style.lift,time)*pulse(.16,.372,.746,.960)
   // Leave the exterior handle, tuck the elbow and reach for the rim.
   pole.lerp(V(.28,-.91,.98),e(.739,1.025))
    .lerp(V(.75,-.83,.25),e(1.49,1.976))
@@ -302,7 +335,9 @@ export class Boarding{
  }
  use(run=false){
   if(this.done||this.enter)return
-  this.runUp=!!run
+  const gap=this.pos.distanceTo(this.start)
+  this.runUp=gap>3.2||this.conditions.rain&&gap>2.05||
+   gap>1.18&&(run||this.jog>.5||this.run>.45)
   this.inspecting=false
   this.auto=true
   this.waitReleased=true
@@ -342,8 +377,15 @@ export class Boarding{
    this.previousX=null
   }
  }
- sound(name,point){
-  this.event(name,point.clone().applyMatrix4(this.space))
+ sound(name,point,side,force=.62,pace=0){
+  const p=point.clone()
+  if(name!=='step'&&name!=='mat'){
+   this.event(name,p.applyMatrix4(this.space))
+   return
+  }
+  const floor=name==='mat'?'mat':this.conditions.cold?'snow':this.conditions.wetRoad?'wet':'dry'
+  if(floor!=='mat')p.y=this.floor(p.x,p.z)+.012
+  this.event(name,p.applyMatrix4(this.space),{id:this.car.id,side,force,pace,floor})
  }
  step(dt){
   if(this.done)return
@@ -371,7 +413,7 @@ export class Boarding{
     if(last>=time||t<time)continue
     const at=side?this.ground[+(side>0)].position.clone().add(V(0,cue==='mat'?.2:0,0)):
      cue==='seat'?this.end.clone().add(V(0,-.57,0)):onDoor(this.door.spec,this.door.spec.handle,this.angle)
-    this.sound(cue,at)
+    this.sound(cue,at,side,cue==='mat'?.79:time===plant[1]?.85:.52)
    }
    this.done=t>=finish
    return
@@ -410,7 +452,7 @@ export class Boarding{
   const rush=this.auto?(this.runUp?facing*blend(.52,1.31,p.distanceTo(this.start)):0):
     this.jog*facing*blend(.21,.93,room)
   const sprint=1.72*s.speed+.16
-  const max=lerp(s.speed,sprint,rush*straight*straight)
+  const max=lerp(s.speed,sprint,rush*straight*straight*blend(.32,1,this.stride))
   const speedFactor=lerp(.22+.78*straight,.10+.90*straight**4,this.auto?+this.runUp:this.jog)
   v.lerp(target.clone().multiplyScalar(max*speedFactor),1-Math.exp(-(12-4*rush)*dt))
   // Ease the pelvis towards the planted heel before pivoting on a
@@ -425,8 +467,11 @@ export class Boarding{
    const len=offset.length(),pull=travelVelocity.dot(offset)
    if(pull>0&&len>.25){
     const roll=shoe.push||0
-    const heel=lift+.146*roll
-    const ease=blend(.25+.045*this.run+1.42*heel,.35+.014*this.run+1.94*heel,len)
+    // Only count the component of toe roll that adds reach along
+     // the travel direction. In a U-turn the boot can face backwards.
+     const facing=(offset.x*Math.cos(shoe.yaw)-offset.z*Math.sin(shoe.yaw))/len
+     const heel=lift+.081*roll-(1-facing)*shoe.footprint.travel(-.48*roll)
+    const ease=blend(.279+.021*this.run+(1.55-.70*this.run)*heel,.366-.017*this.run+(2.05-1.11*this.run)*heel,len)
     travelVelocity.addScaledVector(offset,-ease*pull/(len*len))
    }
   }
@@ -434,6 +479,12 @@ export class Boarding{
   p.addScaledVector(travelVelocity,dt)
   this.confine(p,x,z,manual)
   const length=Math.hypot(p.x-x,p.z-z)
+  // Traffic can move the body faster than a normal footfall. Take a
+  // short recovery step instead of leaving a foot across the lane.
+  const dx=p.x-x-dt*travelVelocity.x,dz=p.z-z-dt*travelVelocity.z
+  const shove=Math.min(length,Math.hypot(dx,dz))
+  const extra=shove>dt*.22?clamp(((p.x-x)*dx+(p.z-z)*dz)/(shove*dt),0,2.8):0
+  if(extra>.18)this.evade(dx,dz,extra,dt)
   this.stride+=(Math.min(1,length/(dt*s.speed))-this.stride)*(1-Math.exp(-14*dt))
   this.run+=(pace-this.run)*(1-Math.exp(-11*dt))
   this.run=Math.min(this.run,this.stride+.18)
@@ -441,22 +492,46 @@ export class Boarding{
   if(parked){p.copy(this.start);this.yaw=0;v.setScalar(0)}
   const travel=parked?V():V(p.x-x,0,p.z-z).multiplyScalar(1/dt)
   this.walk(dt,travel)
-  if(parked&&!this.behavior.active&&!this.swing&&!this.landing&&this.steps.every(h=>h.p.distanceTo(h.rest.clone().add(p))<.0025)){
+  if(parked&&!this.behavior.active&&!this.swing&&!this.landing&&this.steps.every(h=>h.p.distanceTo(h.rest.clone().add(p))<.00083)){
    this.run=this.stride=0
    this.enter=true
+  }
+ }
+ evade(dx,dz,speed,dt){
+  const a=this.swing
+  const shove=blend(.18,1.65,speed)
+  if(a){
+   // Bring the leading heel down early, then swing the other leg.
+   a.time=lerp(a.time,Math.min(a.time,.204),shove*(1-Math.exp(-21*dt)))
+   a.flight=Math.max(a.flight,.214*shove*blend(.31,.78,a.u))
+  }
+  const heading=q(0,this.yaw,0)
+  let gain=0
+  for(const h of this.steps){
+   const d=h.rest.clone().applyQuaternion(heading).add(this.pos).sub(h.p)
+   if(d.x*dx+d.z*dz>0)gain=Math.max(gain,blend(.183,.321,Math.hypot(d.x,d.z)))
+  }
+  if(!gain)return
+  // Beyond the stance envelope, only carry the external displacement.
+  // Both shoe paths move together, preserving the width of the stance.
+  const drift=V(dx,0,dz).clampLength(0,speed*dt).multiplyScalar(gain)
+  for(const h of this.steps)h.p.add(drift)
+  for(const s of [this.swing,this.landing])if(s){
+   s.at.add(drift);s.to.add(drift);s.support?.p.add(drift)
   }
  }
  // Plant one shoe in road space. Recompute only the airborne destination
  // when accelerating or turning. Freeze it just before heel strike.
  walk(dt,v){
   const {steps,pos,style:s,yaw,run}=this
-  const speed=v.length(),pace=lerp(s.stride/s.speed,.264+.084*(1.56-s.speed),this.launch)
+  const speed=v.length(),walk=s.stride/s.speed+.020+.149*(1-blend(.09,.94,speed/s.speed))
+  const pace=lerp(walk,.332+.064*(1.56-s.speed),this.launch)
   const walking=speed>.085
   const aim=(shoe,lead)=>{
    const at=shoe.rest.clone()
    at.z*=1-.27*clamp(speed/s.speed,0,1)
    at.applyQuaternion(q(0,yaw,0)).add(pos)
-   if(walking)at.addScaledVector(v,Math.min((.59+.52*run)/speed,lead+(.488-.184*run)*pace))
+   if(walking)at.addScaledVector(v,Math.min((.59+.52*run)/speed,lead+(.478-.229*run)*pace))
    this.keep(at)
    return at
   }
@@ -464,6 +539,7 @@ export class Boarding{
   // descending when the other toes push away. Keep those two curves
   // independent, including deceleration in front of the door.
   if(this.landing){
+   this.shorten(this.landing,dt)
    if(this.rollStep(this.landing,dt))this.landing=null
    if(!this.swing&&this.landing&&!walking)return
   }
@@ -473,43 +549,73 @@ export class Boarding{
     // A stop can fall halfway through a stride. Bring each foot under
     // its hip in turn, including after an in-place change of heading.
     const errors=steps.map(h=>Math.max(aim(h,0).distanceTo(h.p),.063*Math.abs(turn(h.yaw,yaw))))
-    const stop=this.auto?.0025:.012
+    const stop=this.auto?.00083:.012
     if(Math.max(...errors)<stop)return
     if(errors[i]<stop)i=1-i
    }
    const shoe=steps[i],at=shoe.p.clone()
    const lead=speed>.001?steps[1-i].p.clone().sub(pos).dot(v)/speed:0
    const behind=pos.clone().sub(at).dot(v)/Math.max(speed,.001)
-   const flight=walking?.226*this.launch:0
+   const flight=walking?.257*this.launch:0
    const period=lerp(clamp(.51*pace+lead/s.speed,.25+.10*blend(.12,.36,behind),pace),pace*(.84+.16*blend(.04,.30,lead)),this.launch)
-   const cruise=blend(.72,.93,speed/s.speed)*blend(.68,.94,this.stride)
-   const time=walking?lerp(period,pace,cruise)/(1-flight):.24
+   const cruise=blend(.09,.35,this.stride)*blend(.043,.341,speed/s.speed)
+   const beat=1+.013*(i?1:-1)+.018*Math.sin(this.age*3.1+this.style.slope*20)
+   const time=walking?lerp(period,pace,cruise)*beat/(1-flight):.26
    this.swing={i,time,u:0,at,from:shoe.yaw,heading:yaw,to:aim(shoe,time),run:this.launch,flight,push:shoe.push||0}
    shoe.push=0
   }
   const a=this.swing
+  if(a.flight>0&&this.launch<a.run&&a.u<.605){
+   const ease=(a.run-this.launch)*(1-Math.exp(-15*dt))
+   a.run-=ease
+   a.flight=Math.max(.05,a.flight-.22*ease)
+  }
   if(run>a.run){
    a.run+=(run-a.run)*(1-Math.exp(-14*dt))
-   a.flight=Math.max(a.flight,.16*a.run)
+   a.flight=Math.max(a.flight,.215*a.run)
   }
-  const follow=(1-blend(.56,.91,a.u+dt/a.time))*(1-Math.exp(-22*dt))
+  const follow=(1-blend(.535,.951,a.u+dt/a.time))*(1-Math.exp(-16*dt))
   a.to.lerp(aim(steps[a.i],Math.max(0,(1-a.u)*a.time-dt)),follow)
   a.heading+=turn(a.heading,yaw)*follow
+  // At full extension the trailing toes release before the opposite
+  // heel touches. Let the support leg set the last fraction of flight.
+  if(a.flight>0&&a.u>.48){
+   const support=steps[1-a.i],off=support.rest.clone().applyQuaternion(q(0,yaw,0)).add(pos).sub(support.p)
+   const reach=blend(.32,.435,Math.hypot(off.x,off.z))
+   a.flight=Math.max(a.flight,.277*a.run+.075*a.run*reach)
+  }
+  this.shorten(a,dt)
   const landed=this.rollStep(a,dt)
   const fraction=Math.min(1,a.u/(1-a.flight))
   this.phase=(a.i===1?0:.5)+fraction*.5
-  const heelRise=.74*blend(.735,1.028,fraction)*blend(.24,.81,this.stride)
-  steps[1-a.i].push=lerp(heelRise,blend(.57,.989,fraction),Math.max(a.run,run))
+  const heelRise=.956*blend(.699,1.028,fraction)*blend(.14,.71,this.stride)
+  steps[1-a.i].push=lerp(heelRise,1.765*blend(.542,1.012,fraction),Math.max(a.run,run))
   if(fraction>=1){
    this.landing=landed?null:a
    this.swing=null
    this.next=1-a.i
   }
  }
+ // The heel is free until contact. On braking, shorten the remaining
+ // stride instead of forcing the pelvis down to reach a stale landing.
+ shorten(a,dt){
+  if(a.u<.34||a.u>.92)return
+  const root=this.steps[a.i].rest.clone().applyQuaternion(q(0,this.yaw,0)).add(this.pos)
+  const dx=a.to.x-root.x,dz=a.to.z-root.z,d=Math.hypot(dx,dz)
+  if(d<.17)return
+  const forward=Math.max(0,(dx*this.velocity.x+dz*this.velocity.z)/d)
+  const time=Math.max(0,(1-a.u)*a.time-dt)
+  const room=lerp(.162,.303-.052*a.run,blend(.03,1.20,forward))+time*forward
+  const over=d-room
+  if(over<=0)return
+  const trim=Math.min(over,dt*1.53,over*dt*31)*blend(.34,.56,a.u)*(1-blend(.86,.942,a.u))/d
+  a.to.x-=dx*trim
+  a.to.z-=dz*trim
+ }
  rollStep(a,dt){
   const {steps,yaw}=this,shoe=steps[a.i]
   const u=a.u=Math.min(1,a.u+dt/a.time+1e-12)
-  const weight=blend(0,1,u)-.09*a.run*Math.sin(Math.PI*u)**2
+  const weight=blend(0,.978,u)+.015*a.run*Math.sin(Math.PI*Math.min(1,u/.978))**2
   const size=clamp(a.at.distanceTo(a.to)/.95,.30,1.)
   shoe.p.lerpVectors(a.at,a.to,weight)
   // A sharp turn can send the travelling shoe across the other
@@ -518,26 +624,31 @@ export class Boarding{
   // the passing arc against its last planted position before lift.
   const support=a.support||steps[1-a.i]
   if(!a.support&&u>.68)a.support={p:support.p.clone(),yaw:support.yaw}
-  const toeYaw=yaw+blend(.61,.84,u)*turn(yaw,a.heading)
+  const toeYaw=yaw+blend(.43,.87,u)*turn(yaw,a.heading)
   const facing=q(0,toeYaw+.28*turn(toeYaw,support.yaw),0)
   const along=V(1,0,0).applyQuaternion(facing)
   const across=V(0,0,a.i?1:-1).applyQuaternion(facing)
   const gap=shoe.p.clone().sub(support.p)
-  const arc=(1-blend(.16,.41,Math.abs(gap.dot(along))))*blend(0,.36,u)
-  const space=.16+.031*a.run
+  const pass=Math.abs(gap.dot(along))
+  const arc=(1-blend(.125,.593,pass))*blend(0,.37,u)
+  // A planted boot rolls in its previous direction while the body
+  // turns. Give the passing toe space for the heel's sideways motion.
+  const pivot=Math.abs(Math.sin(turn(support.yaw,toeYaw)))
+  const space=Math.min(.194,Math.abs(shoe.rest.z)*1.89)+.019*a.run+
+   .033*pivot*blend(.08,.66,this.stride)
   shoe.p.addScaledVector(across,arc*clamp(space-gap.dot(across),0,.77))
   // Heel comes up first. Roll over the toe, pass the support ankle,
   // then set the heel down with the toe up. The flat planted shoe
   // stays in road space until it is its turn to swing.
   const toe=blend(-.016,.151,u)*(1-blend(.258,.634,u))
-  const heel=blend(.56,.81,u)*(1-blend(.86,1,u))
+  const heel=blend(.555,.813,u)*(1-blend(.884,1,u))
   shoe.roll=((.153-.039*a.run)*heel-(.507+.32*a.run)*toe)*size-.48*a.push*(1-toe)*(1-blend(.178,.35,u))
   shoe.p.y=shoe.rest.y+shoe.footprint(shoe.roll)+(.044+.102*a.run)*size*Math.sin(Math.PI*u)**2+.035*size*blend(.003,.157,u)*(1-blend(.18,.496,u))
   shoe.yaw=a.from+turn(a.from,a.heading)*weight
   const roll=shoe.footprint.travel(shoe.roll),heading=shoe.yaw+(a.i?-.082:.082)
   shoe.p.x+=roll*Math.cos(heading)
   shoe.p.z-=roll*Math.sin(heading)
-  if(u>=1&&(size>.32||this.stride>.08))this.sound('step',shoe.p)
+  if(u>=1&&(size>.32||this.stride>.08))this.sound('step',shoe.p,a.i?1:-1,size,a.run)
   return u>=1
  }
  // During stance the planted sole carries the pelvis. A fixed downward
@@ -556,30 +667,36 @@ export class Boarding{
    const a=b.actor.lengths[i],c=b.actor.lengths[i+1]
    const gap=foot.foot.clone().sub(j[i][0].clone().applyMatrix4(b.m[0]))
    const ph=(this.phase+(foot.left?0:.5))%1
-   const walkFlex=.073+.154*stridePulse(ph,.003,.092,.10,.26)+.334*stridePulse(ph,.307,.485,.509,.68)
+   const walkFlex=.073+.154*stridePulse(ph,.003,.092,.10,.26)+.236*stridePulse(ph,.344,.50,.524,.68)
    const runFlex=.17+.386*stridePulse(ph,.102,.295,.32,.481)+.299*stridePulse(ph,.415,.55,.58,.79)
    const flex=lerp(walkFlex,runFlex,r)
    const target=lerp(.112,flex,fast)
    const height=Math.sqrt(Math.max(.018,a*a+c*c+2*a*c*Math.cos(target)-gap.x*gap.x-gap.z*gap.z))
-   const swing=this.landing?.i===Number(!foot.left)?this.landing:null
-   const airLift=swing?.021*(1-blend(.815,.984,swing.u)):0
-   const h=height+gap.y+airLift*r*fast
-   const smooth=Math.max(0,.0055-Math.abs(ceiling-h))
-   ceiling=Math.min(ceiling,h)-smooth*smooth/.022
+   const which=+!foot.left
+   const swing=this.landing?.i===which?this.landing:this.swing?.i===which?this.swing:null
+   const airLift=swing?.142*blend(-.015,.115,swing.u)*(1-blend(.56,.990,swing.u)):0
+   const h=height+gap.y+airLift*fast
+   const smooth=Math.max(0,.016-Math.abs(ceiling-h))
+   ceiling=Math.min(ceiling,h)-smooth*smooth/.064
   }
-  const crest=.017-.041*stridePulse((u+.099)%1,0,.305,.735,.995)
-  const target=crest-center.y+this.floor(center.x,center.z)
-  const aim=lerp(ceiling,Math.min(ceiling,target),r)
+  const crest=-.025+.031*Math.cos(tau*(u+.052))
   const floor=this.floor(center.x,center.z)
+  const walk=-.003-.026*(1+Math.cos(tau*(u+.013)))*k*k
+  const target=lerp(walk,crest,r)-center.y+floor
+  const edge=Math.max(0,.010-Math.abs(ceiling-target))
+  const aim=Math.min(ceiling,target)-edge*edge/.040
   center.y+=Math.min(ceiling,lerp(0,aim,fast))
   // A heel lift frees reach. Let the pelvis recover that height over
   // several frames instead of following the ankle straight up. The
   // limit is relative to the pavement and does not constrain a jump.
   const dt=this.age-this.recoveryAge
   if(dt>=0&&dt<.106){
-   const speed=.69+.11*fast+2.1*r
-   const h=floor+this.recoveryHeight+speed*dt
-   center.y=Math.min(center.y,h)
+   const speed=.41+.07*fast+.24*r
+   const previous=floor+this.recoveryHeight
+   const delta=center.y-previous
+   // The hips absorb loading through toe-off. Only damp a rise; the
+   // support envelope above remains a hard limit on leg extension.
+   if(delta>0)center.y=previous+Math.min(speed*dt,delta*(1-Math.exp(-85*dt)))
   }
   this.recoveryHeight=center.y-floor
   this.recoveryAge=this.age
@@ -595,13 +712,13 @@ export class Boarding{
    const a=b.actor.lengths[i],c=b.actor.lengths[i+1]
    const gap=foot.foot.clone().sub(j[i][0].clone().applyMatrix4(b.m[0]))
    const pulse=lerp(.078+.915*stridePulse(A,-.25,.365,.374,.968),
-     .216+1.474*stridePulse(A,-.114,.462,.47,1.018),r)
+     .238+1.373*stridePulse(A,-.117,.443,.473,1.035),r)
    const flex=lerp(.116,pulse,fast)
    const H=Math.sqrt(Math.max(.017,a*a+c*c+2*a*c*Math.cos(flex)-gap.x*gap.x-gap.z*gap.z))
    const minY=this.floor(foot.foot.x,foot.foot.z)+G.rest.y+G.footprint(G.roll)
    const target=Math.max(foot.foot.y-gap.y-H,minY+.017*fast*Math.sin(Math.PI*A)**2)
-   const motion=fast*blend(.003,.093,A)*(1-blend(.926,.999,A))
-   foot.foot.y=lerp(foot.foot.y,target,motion)
+   const motion=fast*blend(-.028,.092,A)*(1-blend(.89,1,A))
+   foot.foot.y=Math.max(foot.foot.y-gap.y-H,lerp(foot.foot.y,target,motion))
   }
  }
  plantFeet(feet,center,hips,chest,look){
@@ -630,7 +747,16 @@ export class Boarding{
   const f=this.figure,j=f.actor.joints,d=this.door.spec,s=this.style
   const {age,elapsed:t,start,end}=this,e=(a,b)=>blend(a,b,t)
   const hub=this.car.parts.steer.position
-  const reach=e(.02,.39),pull=e(.41,1.415)
+  const reach=e(.02,.39)
+  let pull=e(.41,1.415)
+  if(this.leaving&&t>.80){
+   // Give the door a push while the inside hand still bears weight.
+   // Coast around the trailing hip, then catch it at the outside pull.
+   // Match both angle and speed at the handover.
+   const u=clamp((t-.80)/1.17,0,1),k=.39/1.005
+   const travel=k*k*(3-2*k),speed=6*k*(1-k)*1.17/1.005
+   pull=lerp(travel,1,u*u*(3-2*u))+speed*u*(1-u)*(1-u)
+  }
   const back=e(.29,.855),step=e(1.10,1.96)
   const face=e(.92,1.66)*(1-e(1.995,2.81))
   const tuck=e(1.63,2.195)*(1-e(2.27,3.31))
@@ -661,6 +787,15 @@ export class Boarding{
   const scan=.14*Math.sin(age*1.6)*(1-reach)
   const head=q(-.03*bend+.13*tuck,scan-.58*bend-.89*face+.32*draw*(1-rest)+.13*rest,
     -.044-.256*bend-.57*tuck)
+  if(this.leaving){
+   // The eyes and chin lead the weight shift. Keep the head down
+   // until the shoulders have cleared the roof.
+   const check=e(3.39,4.07)*(1-e(4.36,4.91))
+   const stand=e(1.04,1.55)*(1-e(1.69,2.12))
+   const brace=e(2.39,2.77)*(1-e(3.03,3.54))
+   head.premultiply(q(.045*check,.39*check+.22*stand,-.087*brace-.061*stand))
+   chest.multiply(q(.051*check+.032*stand,.077*check,-.067*brace))
+  }
   // Move through the opening, not in a straight line from the handle
   // to the cushion. The short four-door wants the hips further forward.
   const gate=d.rear+.273,stepX=d.rear+.251-.036*narrow
@@ -694,7 +829,7 @@ export class Boarding{
    head.multiply(q(0,0,-.217*duck))
   }
   f.spine(center,hip,chest,head)
-  f.features(gettingIn(this.car.id,age,t,this.runUp),0)
+  f.features(this.leaving?gettingOut(this.car.id,age,t):gettingIn(this.car.id,age,t,this.runUp),0)
   f.U.shelter.value=.95*inSeat
   if(f.U.sitCloth)f.U.sitCloth.value=e(1.38,2.105)
   if(f.U.satchel)f.U.satchel.value=e(1.30,2.716)
@@ -796,7 +931,7 @@ export class Boarding{
    const wrist=hanging.setLength(span).applyQuaternion(q(0,yaw,0)).add(shoulder)
    const hand=q(0,yaw,0)
    const onRim=left?e(4.01,4.77):e(2.22,3.20)
-   const hold=left?e(1.64,1.995)*(1-e(2.23,2.585))+e(2.823,3.306)*(1-e(3.97,4.24)):e(.15,.39)*(1-e(.75,.98))
+   const hold=left?e(1.64,1.995)*(1-e(2.23,2.585))+e(2.823,3.306)*(1-e(3.97,4.24)):e(.235,.382)*(1-e(.733,.927))
    const curl=left?e(4.64,4.90):e(3.07,3.34)
    f.U.settling.value.setComponent(+!left,blend(.38,1,curl))
    f.U.carpal.value.setComponent(+!left,blend(.38,.986,onRim))
@@ -827,7 +962,8 @@ export class Boarding{
     hand.slerp(q(0,-angle,0).multiply(rim.hook),grip)
    }else{
     const grip=reach*(1-e(.825,1.264))
-    const point=d.handle.clone().add(V(-.006,.063,-s.latch))
+    const [x,y,z]=s.latch
+     const point=d.handle.clone().addScaledVector(V(x,y,-z),.001)
     const release=e(.726,1.069)
     point.x-=(d.handle.x-d.rear+.239)*release
     point.z-=.037*e(.742,.917)
@@ -844,6 +980,8 @@ export class Boarding{
     wrist.z-=.059*free+.052*e(.90,.994)*(1-e(1.046,1.177))
     wrist.x+=.079*e(.87,1.08)*(1-e(1.08,1.472))
     hand.slerp(q(0,-follow,0).multiply(rim.hook),grip)
+     const axis=j[16][1].clone().sub(j[16][0]).normalize()
+     hand.multiply(new T.Quaternion().setFromAxisAngle(axis,.32*grip))
     const lift=e(1.18,1.83)
     wrist.lerp(shoulder.clone().add(V(.136-.028*narrow,-.165+.103*e(1.88,2.284),.279)),lift)
     hand.slerp(q(0,-.813,1.108),lift)
@@ -866,7 +1004,7 @@ export class Boarding{
     const gap=slack<-.01?.014:slack+(.038-slack)**2/.096
     wrist.lerp(shoulder.clone().addScaledVector(dir,(upper+fore-gap)/dir.length()),1-blend(.68,1,onRim))
    }
-   const pole=elbowGuide(left,wrist,shoulder,e,{bend,air,yaw,early,narrow,style:s})
+   const pole=elbowGuide(left,wrist,shoulder,e,{bend,air,yaw,early,narrow,style:s,time:t})
    if(left){
     const guide=e(.93,1.34)*(1-e(1.578,1.852))
     const follow=V(-.96,-.52,-.198).applyQuaternion(q(0,-.81*torso,0))
@@ -899,7 +1037,7 @@ export class Boarding{
    const freeHand=left?lerp(e(2.174,2.484),.67*e(1.665,1.825)+.33*e(2.181,2.489),narrow)*(1-e(2.71,3.13))+e(3.955,4.195)*(1-e(4.28,4.55)):0
    pole.lerp(V(-.84,-.64,side*(left?Math.min(.277,rim.flare):rim.flare)),left?e(4.389,4.756):e(2.62,3.18))
    if(left)pole.z+=(.26+(this.car.id==='rusa'?.117:0))*e(4.297,4.518)*(1-e(4.616,4.77))
-   f.limb(a,wrist,pole,hand,left?lerp(1.165,.65,freeHand):0)
+   f.limb(a,wrist,pole,hand,left?lerp(.59,.49,freeHand):.54)
   }
   f.skirt()
  }
@@ -945,7 +1083,7 @@ export class Boarding{
   // heading. Keep the knees on their own side until the foot catches up.
   const stance=this.steps[1].p.clone().sub(this.steps[0].p)
   const square=stance.dot(V(0,0,1).applyQuaternion(strideQ))
-  const apart=(.53+.4*run)*(1-blend(.028,.155+.069*run,square))
+  const apart=(.53+.4*run)*(1-blend(.028,.155+.02*run,square))
   for(const side of [-1,1]){
    const left=side<0,n=left?5:11
    const gait=this.steps[+!left]
@@ -960,7 +1098,7 @@ export class Boarding{
    }
    const base=this.floor(foot.x,foot.z)
    foot.y+=base
-   const knee=V(1,0,side*(.10+.018*k+apart)).applyQuaternion(strideQ)
+   const knee=V(1,0,side*(.066+.009*k+apart)).applyQuaternion(strideQ)
    const shoe=q(0,gait.yaw-.082*side,gait.roll+push)
    feet.push({side,left,n,foot,knee,shoe})
    const plane=this.ground[left?0:1]
@@ -989,15 +1127,15 @@ export class Boarding{
    hanging.setLength(span)
    // Tuck the elbows and drive them behind the ribs. The forearm
    // gets its own arc instead of swinging from the shoulder as one.
-   const drive=.68*wave-.31
-   const carry=drive+1.40+.21*wave
+   const drive=.51*wave-.232
+   const carry=drive+1.54+.103*wave
    hanging.lerp(V(upper*Math.sin(drive)+fore*Math.sin(carry),
     -upper*Math.cos(drive)-fore*Math.cos(carry),side*(.084+room-.023*wave)),run)
    const wrist=hanging.applyQuaternion(q(0,yaw,0)).add(shoulder)
    const hand=q(.026*k*side,yaw,lerp(.33*wave+.05*k,carry-.31,run))
    f.U.handBend.value.setComponent(left?0:1,lerp(.09+.06*swing*side,.82+.09*wave,run))
    const pole=V(-.84,-.57,side*lerp(.21+16*room+.33*k,.18+5.6*room,run))
-   f.limb(a,wrist,pole.applyQuaternion(strideQ),hand)
+   f.limb(a,wrist,pole.applyQuaternion(strideQ),hand,.34)
    if(impulse)performArm(f,a,chest,impulse)
   }
   f.skirt()
@@ -1013,7 +1151,12 @@ export class Boarding{
     -2.70+.68*approach*(1-blend(.13,1.62,t))-.19*open)
   const target=V(lerp(this.pos.x+.59,-.20,a),.89+.025*approach-.088*drift,
     lerp(this.pos.z+.48,-.50,a)-.27*open)
-  let fov=49+2.2*open-18*drift
+  // Follow the weight to the sill. Keep the planted shoe in the
+  // picture until it has cleared the door, then settle on the face.
+  const low=approach*(1-blend(2.87,3.514,t))
+  const crouch=blend(1.49,2.36,t)
+  target.y-=low*(.076+.146*crouch+.075*(1-blend(.92,1.42,t)))
+  let fov=49+2.2*open+approach*4.6*(1-blend(1.96,3.84,t))-18*blend(2.05,3.88,t)
   if(this.portrait>0){
    // Fly around the driver on the open side of the door. Clear the
    // parked car next door with a small rise at the middle of the arc.

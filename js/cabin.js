@@ -7,9 +7,9 @@ import {handProfile,handFit,handFinish} from './hand-style.js';
 import {windowDraft} from './driver-response.js';
 import {DRAW,rightTake,cigaretteTilt,makeBreath,poseBreath} from './smoke.js';
 export {DRAW};
-import {BETEL,handoff,handsAtRim} from './routine.js';
-import {separateDrink,showDrink,drinkPose,snackPose} from './refreshments.js';
-import {wheelMotion,transfer,steeringAngle} from './steering.js';
+import {BETEL,handoff,handsAtRim,popPickup} from './routine.js';
+import {separateDrink,showDrink,drinkPose,snackPose,urgentReturn} from './refreshments.js';
+import {wheelMotion,transfer,steeringAngle,softLimit} from './steering.js';
 import {rimRoutine} from './rim-style.js';
 import {solveArm} from './posture.js';
 import {packet,squeezeCup,cupSeat,cupTilt,spitPath,topRoll,betelNut,nutPaint} from './betel.js';
@@ -19,12 +19,6 @@ import {exterior,flakes,scatter,thumbTap} from './driver.js';
 import * as T from '../lib/three.module.min.js';
 import {VCOM,FCOM} from './glsl.js';import {PAINTS} from './cars.js';import {Live,WIN} from './cabins.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};const R=Math.PI/180;
-// Round both ends of each wrist limit. Leave material points in the
-// interior of the interval exactly on the turning rim.
-function softLimit(x,lo,hi,width){
- const left=Math.max(width-Math.abs(x-lo),0),right=Math.max(width-Math.abs(x-hi),0);
- return cl(x,lo,hi)+(left*left-right*right)/(4*width);
-}
 // Look through the approach, including both halves of an S-bend.
 // At higher speeds even a broader turn will load the front tyres.
 function bendAhead(car){
@@ -380,7 +374,7 @@ void main(){float padLight=0.;vK=mk==0.?int(aN.w*127.+.5):0;vec3 p=position.xyz*
  // Only the removable milk-tea insert uses these packed pearl
  // vertices. Keep the printed wall, holder and straw opening rigid.
  if(milk>.5&&gl_VertexID>=26808&&gl_VertexID<30897){
-   vec3 local=p-vec3(-.414,-.356,-.566);
+   vec3 local=p-vec3(-.364,-.232,-.555);
    float phi=tea.z*.71-tea.w*.34;
    float roll=phi*(.63+local.y*4.);
    mat2 orbit=mat2(cos(roll),sin(roll),-sin(roll),cos(roll));
@@ -496,8 +490,8 @@ void main(){float padLight=0.;vK=mk==0.?int(aN.w*127.+.5):0;vec3 p=position.xyz*
  if(hiddenHand>.5){gl_Position=vec4(2.,2.,2.,1.);return;}
  vP=c.xyz;vL=p;vec3 nn=mat3(modelMatrix)*n;vN=mat3(uCab)*nn;vC=pow(aC.rgb,vec3(2.2));
  if(milk>.5&&gl_VertexID>=25865&&gl_VertexID<26480){
-  float surface=.091+dot(tea.xy,p.xz+vec2(.414,.566))*.80;
-  vC*=1.+.41*smoothstep(surface-.007,surface+.001,p.y+.356);
+  float surface=.091+dot(tea.xy,p.xz+vec2(.364,.555))*.80;
+  vC*=1.+.41*smoothstep(surface-.007,surface+.001,p.y+.232);
  }
  int q=int(aC.a*255.+.5);vDorsal=mk>.5?aN3.x:0.;vG=float(q>>4)/15.;vM=q&15;if(vM==15){vM=1;vK=1;}vU=mk>.5?aP3.yz*sc:aU*us;vAo=uFlex.x>0.?1.:mix(position.w/255.,.92,padLight);place((uCab*c).xyz);}`;
 // Both the wheel and prop grips use the same albedo and cabin lighting.
@@ -1556,8 +1550,10 @@ function liftCup(cab,o,m,el,u){
  }
  cab.cupRaised=true;
  const ease=(a,b)=>sm(a,b,t);
- const off=ease(0,.40)*(1-ease(1.79,2.23))*(1-sm(.58,1,exit));
- const lift=ease(.41,.94)*(1-ease(1.36,1.78))*(1-sm(0,.58,exit));
+ const height=ease(.41,.94)*(1-ease(1.36,1.78));
+ const down=.411*sm(0,.75,height);
+ const off=ease(0,.40)*(1-ease(1.79,2.23))*(1-urgentReturn(down,1,exit));
+ const lift=height*(1-urgentReturn(0,Math.max(down,.01),exit));
  u.releaseGrip.value=ease(0,.16)*(1-ease(2.08,2.23))*(1-exit);
  const aim=new T.Vector3(.105,-.173,-.227);
  if(cab.lips){
@@ -1573,7 +1569,7 @@ function liftCup(cab,o,m,el,u){
  at.y+=.033*Math.sin(Math.PI*lift);
  pose.makeRotationZ(.094*lift).multiply(new T.Matrix4().makeRotationX(cupTilt*lift)).setPosition(at);
  cab.cupLift=lift;
- const grip=ease(.40,.53)*(1-ease(1.64,1.79))*(1-sm(.32,.58,exit))*
+ const grip=ease(.40,.53)*(1-ease(1.64,1.79))*(1-sm(.54*down,Math.max(.01,down),exit))*
    (.74+.14*lift+.12*(o.posture?.brace||0));
  cab.packet.moveCup(pose,t,exit,grip);
  const wr=new T.Vector3(.07,.045,.01).applyMatrix4(pose);
@@ -1717,7 +1713,7 @@ function pressWindow(cab,o,l,u,el){
  // fingers inside it and pass below the ledge on the approach.
  const seated=!!o.posture?.anchors;
  if(seated)dest.x=id==='rusa'?-.278:id==='okami'?-.284:-.306;
- const k=sm(.015,.86,h),arc=Math.sin(Math.PI*k);
+ const k=sm(.005,.926,h),arc=Math.sin(Math.PI*k);
  const push=sm(.8,1,h);
  if(knob){
   // The blue coupe has a lever instead of a bank of buttons. Treat it
@@ -1790,7 +1786,11 @@ function wheelSmoke(cab,o,m,u,el,stage){
  const back=1-sm(0,1,o.exit||0);
  // Separate the pads only after delivery. Reach with empty fingers and
  // close them on the same point before lifting the filter from the lips.
- const lift=(sm(.32,DRAW.lips,t)*(1-sm(1.1,1.68,t))+
+ // A late catch leaves a shorter delivery. Spend the middle of that
+ // arc travelling instead of accelerating the wrist twice.
+ const delivery=stage&&t<DRAW.lips;
+ const up=delivery?urgentReturn(.285,DRAW.lips,t):sm(.32,DRAW.lips,t);
+ const lift=(up*(1-sm(1.1,1.68,t))+
              sm(2.97,3.54,t)*(1-sm(DRAW.taken,4.37,t)))*back;
  const release=(sm(.21,.47,t)*(1-sm(1.51,DRAW.held,t))+
                 sm(DRAW.wait,3.13,t)*(1-sm(4.19,DRAW.home,t)))*back;
@@ -1810,7 +1810,7 @@ function wheelSmoke(cab,o,m,u,el,stage){
    radial.z=0;
    at.addScaledVector(radial.transformDirection(inv.clone().invert()),.029*rollOut);
   }
-  const q=new T.Quaternion().setFromRotationMatrix(m).slerp(contact.rotation,sm(.08,.94,lift));
+  const q=new T.Quaternion().setFromRotationMatrix(m).slerp(contact.rotation,delivery?lift:sm(.08,.94,lift));
   m.makeRotationFromQuaternion(q).setPosition(at.sub(lipLocal.clone().applyQuaternion(q)));
   el.l=el.l.map((x,i)=>mix(x,[-.32,-.30,.15][i],lift));
  }
@@ -1895,7 +1895,7 @@ function takeBetel(cab,o,t,sip,at){
  // Lift vertically over the lip before crossing the cup on the way back.
  origin.y+=.055*Math.sin(Math.PI*lift)+.020*ease(.685,.752)*(1-ease(.752,.88));
  origin.z+=.029*Math.sin(Math.PI*lift);
- const back=sm(0,.57,exit);
+ const back=urgentReturn(0,.397,exit);
  origin.lerp(start,back);
  const hand=new T.Matrix4().makeRotationFromQuaternion(rot).setPosition(origin)
   .multiply(new T.Matrix4().makeTranslation(.063*release,.024*release,-.02614*release));
@@ -1936,9 +1936,9 @@ function idleLeft(cab,o,l,u,elbow){
  const V=(...args)=>new T.Vector3(...args),M=()=>new T.Matrix4();
  const ease=(a,b)=>sm(a,b,t);
  const pickup=smoking?.41:.23,drop=smoking?3.01:2.62;
- const away=(1-sm(.57,1,exit))*ease(.04,pickup)*(1-ease(drop,smoking?3.29:3.15));
- const rise=(1-sm(0,.57,exit))*ease(.52,.97)*(1-ease(1.87,2.63));
- const sip=(1-sm(0,.57,exit))*ease(1.20,1.58)*(1-ease(1.69,2.10));
+ const away=(1-urgentReturn(.397,1,exit))*ease(.04,pickup)*(1-ease(drop,smoking?3.29:3.15));
+ const rise=(1-urgentReturn(0,.397,exit))*ease(.52,.97)*(1-ease(1.87,2.63));
+ const sip=(1-urgentReturn(0,.397,exit))*ease(1.20,1.58)*(1-ease(1.69,2.10));
  const open=(1-exit)*ease(0,.19)*(1-ease(smoking?3.16:2.94,smoking?3.30:3.25));
 
  u.releaseGrip.value=open;
@@ -1964,7 +1964,7 @@ function idleLeft(cab,o,l,u,elbow){
  const target=wrist.addScaledVector(z,.27);
  elbow.l=elbow.l.map((v,i)=>mix(v,target.getComponent(i),away));
  if(!smoking&&t<=pickup){nut.visible=true;cab.set(nut,inBox);}
- if(t<=pickup||t>=drop||exit>.57)return;
+ if(t<=pickup||t>=drop||exit>.397)return;
  u.hiddenHand.value=1;
  if(!smoking)return takeBetel(cab,o,t,sip,at);
  const {hand,item,tip,spread}=smokingPose(t,cab.mouth,l);
@@ -1988,14 +1988,23 @@ function personalProp(cab,o,side,m,u,stage){
  }
  if(!kind||!grips.size)return;
  // The stick stays at the lips through a shift or crossover.
- const held=kind==='pop'&&t>=1.84&&t<=5.56||kind==='unwrap'&&t>=3.44;
- if(!held&&(cab.phase||cab.reach||cab.lean))return;
+ const held=kind==='pop'&&t>=1.84&&t<=popPickup||kind==='unwrap'&&t>=3.44;
+ // The meal shares the lever hand, so preserve its actual start pose.
+ if(!held&&(cab.phase||cab.reach&&kind!=='meal'||cab.lean))return;
  const sipping=kind==='drink';
  if(sipping&&(!cab.beverage||cab.beverage.id!==o.habit))return;
  const candy=kind==='pop'||kind==='unwrap';
  if(!sipping&&!candy&&kind!=='meal')return;
  if((kind==='meal'?1:-1)!==side)return;
- const pose=sipping?drinkPose(cab.beverage,t,exit,cab.lips):snackPose(cab,kind,t,exit);
+ // Match the lower edge of the current cockpit lens on every car.
+ // The exterior seat already provides the driver's actual lip anchor.
+ let viewLip;
+ if(sipping&&!cab.lips&&o.eye?.isPerspectiveCamera){
+  const eye=o.eye,d=eye.near+.008;
+  const local=cab.U.uCab.value.clone().invert().multiply(eye.matrixWorld);
+  viewLip=new T.Vector3(-.041,-d/eye.projectionMatrix.elements[5]-.013,-d).applyMatrix4(local);
+ }
+ const pose=sipping?drinkPose(cab.beverage,t,exit,cab.lips,viewLip):snackPose(cab,kind,t,exit);
  const {arm,hand,grip}=pose;
  if(sipping&&arm>=.999)cab.drinkPose=pose.pose;
  if(sipping||kind==='meal')cab.toLips=pose.draw;
@@ -2071,6 +2080,7 @@ function unwrapCandy(film,t,m,u,el){
  m.makeRotationFromQuaternion(q).setPosition(path.sub(local.applyQuaternion(q)));
  el.r=el.r.map((v,i)=>mix(v,[.315,-.275,.13][i],reach));
 }
+const pinchArrival=.495;
 function takeRight(cab,o,m,u,el,stage){
  u.pinch.value=u.candy.value=u.foil.value=0;
  if(o.activity==='unwrap')return unwrapCandy(cab.snacks?.film,o.actTime,m,u,el);
@@ -2080,7 +2090,7 @@ function takeRight(cab,o,m,u,el,stage){
  if(!item)return;
  const grip=candy?sweetFrame:stickFrame;
  const mouth=item.matrix;
- const turn=sm(.05,.46,t)*(1-sm(.60,1.08,t));
+ const turn=sm(.026,pinchArrival,t)*(1-sm(.60,1.08,t));
  const release=sm(.01,.21,t)*(1-sm(.88,1.12,t));
  const close=sm(.34,.54,t);
  if(candy)u.candy.value=close;
@@ -2094,7 +2104,11 @@ function takeRight(cab,o,m,u,el,stage){
   const axis=new T.Vector3(1,0,0);
   const basis=gripBasis(axis.clone().transformDirection(mouth),new T.Vector3(.58,-.82,.24))
     .multiply(gripBasis(axis.clone().transformDirection(grip),new T.Vector3(0,0,1)).transpose());
-  const q=new T.Quaternion().setFromRotationMatrix(m).slerp(new T.Quaternion().setFromRotationMatrix(basis),turn);
+  // On a reversal the two grip frames can straddle 180 degrees.
+  // Fade the rotation of the wheel out independently of the rotation
+  // into the pinch. Both arcs share the relaxed wrist as their origin.
+  const q=new T.Quaternion().slerp(new T.Quaternion().setFromRotationMatrix(m),1-turn)
+   .multiply(new T.Quaternion().slerp(new T.Quaternion().setFromRotationMatrix(basis),turn));
   m.makeRotationFromQuaternion(q).setPosition(target.sub(anchor.applyQuaternion(q)));
   el.r=el.r.map((v,i)=>mix(v,[.30,-.30,.16][i],turn));
  }
@@ -2113,20 +2127,30 @@ function updateRest(state,o,beta,shift,dt){
   const seal=(response?.spray||0)>.01||(response?.hold||0)>.25||response?.seal>.5;
   // In the street one hand is enough: sooner, in the rain too, and through a gentle bend (mood.js).
   const calm=o.car?.calm||0,street=calm>.5;
-  const easy=!seal&&(!o.rain||street)&&!state.press&&!o.activity&&(o.cruise||street) && o.car?.spd>(street?2.5:6) && Math.abs(o.steer)<(street?.62:.32) &&
+  const due=o.car?.routine?.due;
+  const pending=!o.car?.flick&&(o.road||Number.isFinite(due)&&o.driveTime>=due-.44);
+  const powered=Number.isFinite(response?.vent);
+  const straight=(!powered||response.vent>.8)&&!pending&&!seal&&(!o.rain||street)&&!state.press&&!o.activity&&(o.cruise||street) && o.car?.spd>(street?2.5:6) && Math.abs(o.steer)<(street?.62:.32) &&
    Math.abs(beta)<.065 && Math.abs(o.car.r||0)<(street?.36:.22) && (o.car.brk||0)<(street?.5:.08) &&
-   !o.car.scr && !state.phase && state.reach<.01 && !state.pendingShift && shift<.01;
+   !o.car.scr && state.reach<.01 && !state.pendingShift && shift<.01;
+  const easy=straight&&!state.phase;
   if(easy&&!street&&bendAhead(o.car))state.plannedReturn=true;
   // A replay may enter mid-gesture without seeing the window open.
   const f=o.car?.flick||0;
   const seek=f>0&&Math.abs(f-(state.lastFlick||0))>.15;
   state.lastFlick=f;
   const wasAway=state.lean>0;
-  state.restTime=easy&&!state.plannedReturn?state.restTime+dt:0;
+  // Read the clear stretch while the last hand is coming home.
+  // Let the window motor start, but reserve the grip until well after
+  // contact, even if the steering has already returned to centre.
+  state.restTime=straight&&!state.plannedReturn?
+    Math.min(easy?Infinity:street?.12:.46,state.restTime+dt):0;
   // A predicted bend allows a longer reach. Sudden driver input takes
   // priority. Finish the catch before either hand can leave again.
   const draw=o.habit==='okami'&&o.road>0&&!o.exit;
-  const rate=draw?3.2:easy&&state.plannedReturn?2.4:5.8;
+  // Chen rests his wrist beyond the sill. His longer arc over the
+  // glass needs a full quarter second, before the window starts up.
+  const rate=draw?3.2:easy&&state.plannedReturn?2.4:o.habit==='okami'?3.72:5.8;
   state.lean=cl(state.lean+dt*(state.restTime>(street?.35:.85)?1.8:-rate),0,1);
   if(seek&&easy){
    state.restTime=f;
@@ -2138,6 +2162,15 @@ function updateRest(state,o,beta,shift,dt){
   // Start the motor before the elbow moves. Never close on a returning arm.
   if(state.windowCar!==o.car||state.windowReset!==o.car?.resetId){
    state.windowCar=o.car;state.windowReset=o.car?.resetId;state.windowTravel=state.windowHold=0;
+  }
+  // Live drivers and replays share a single, recorded switch motor.
+  // A closed window must not lower merely because the car is leading.
+  // Offline poses without a response still animate their own pane.
+  if(powered){
+   // A static pose may specify the aperture explicitly. Live data
+   // always supersedes any previous unrecorded window travel.
+   if(dt>0)state.windowTravel=state.windowHold=0;
+   return rest;
   }
   const vent=!seal&&draw&&!o.rain&&o.road<6.28;
   const lower=!seal&&state.restTime>.38||state.lean>.45||vent;
@@ -2164,7 +2197,7 @@ export function roadsideDriver(view,i,c,inside,active,cruise,clock,dt,shift,rain
  w.last=clock;
  const steer=i===0?steeringAngle(c):c.steerA*5.2;
  const rest=updateRest(w,{car:c,cruise,steer,habit:cv.id,road:c.roadGesture,exit:c.roadExit,rain},c.beta||0,shift,dt);
- cv.u.uWindow.value=sm(0,1,w.windowTravel);
+ cv.u.uWindow.value=c.response?.vent??sm(0,1,w.windowTravel);
  exterior(cv,view.sh,grips.get('smoker'),c,!inside,rest,clock,dt,shift,steer);
 }
 
@@ -2254,15 +2287,21 @@ export class Cabin{
   // Keep private gestures off the rack. The right palm opens a few
   // millimetres while the left steers a shallow, unloaded correction.
   const time=o.driveTime||0;
-  const safe=dt>0&&!o.activity&&!o.road&&!Number.isFinite(o.gesture)&&!o.reach&&!this.reach&&
+  const safe=dt>0&&!o.car?.response?.button&&!this.press&&!o.activity&&!o.road&&!Number.isFinite(o.gesture)&&!o.reach&&!this.reach&&
    !this.phase&&!this.lean&&o.car?.spd>8&&!o.car.scr&&!o.car.shT&&o.car.brk<.04&&
    Math.abs(o.car.beta||0)<.04&&Math.abs(o.steer)<.27&&(o.posture?.pressure||0)<.3;
   const beat=(time+1.34)%8.7;
   const one=safe&&style===5&&!bendAhead(o.car)?sm(1.6,2.08,beat)*(1-sm(2.73,3.13,beat)):0;
   if(this.cutHands||!dt)this.oneHand=0;
-  this.oneHand=mix(this.oneHand||0,one,1-Math.exp(-dt*(one?12:24)));
+  // Seat the supporting palm before the other wrist leaves the rim.
+  this.oneHand=mix(this.oneHand||0,one,1-Math.exp(-dt*(one?12:safe?24:42)));
   const prevSteer=this.st;
-  wheelMotion(this,o,dt,!o.road&&!o.reach&&!this.reach&&!this.lean&&!o.activity);
+  // A cigarette or a candy held between the lips leaves BOTH palms
+  // free. The occupied mouth must not force a second crossover on
+  // the way out of a slide. Let the wheel run under those hands too.
+  const atRim=handsAtRim(o.habit,o.activity,o.actTime,o.road,true);
+  const candyHeld=o.activity==='pop'&&o.actTime>=1.85&&o.actTime<=popPickup;
+  wheelMotion(this,o,dt,(atRim||candyHeld)&&!o.reach&&!this.reach&&!this.lean&&!this.press);
   const s=this.st;const turn=new T.Matrix4().makeRotationZ(-s);const wheel=W.clone().multiply(turn);this.set(p.wheel,wheel);this.set(p.horn,wheel);
   // Signed stages: home, arms crossed, then the lower hand regripped.
   // Complete each reach even when the driver holds a constant wheel angle.
@@ -2273,10 +2312,16 @@ export class Cabin{
   const button=reaction?.button||0;
   // A door switch must not take away the last hand on the wheel.
   const available=!shift&&!this.reach&&!this.lean&&!this.phase&&!this.pendingShift&&
-    handsAtRim(o.habit,o.activity,o.actTime,o.road,true)&&!o.exit&&Math.abs(s)<.79&&!this.catchTime;
+    atRim&&!o.exit&&Math.abs(s)<.79&&!this.catchTime;
   const previous=this.cutHands?0:this.press||0;
-  this.press=available?Math.min(button,this.cutHands?1:previous+dt*5):
-    Math.max(0,previous-dt*7.5);
+  const request=available?button:0;
+  // The one-touch switch springs back instantly if a turn interrupts
+  // a tap. Brake the approaching wrist before sending it back to
+  // the rim. Do not carry an aborted tap through the switch detent.
+  let step=cl(request-previous,-dt*3.2,dt*4.0);
+  if(step<0)step=Math.min(Math.max(0,.84-previous),Math.max(step,dt*((this.tapRate||0)-dt*110)));
+  this.tapRate=dt&&!this.cutHands?step/dt:0;
+  this.press=this.cutHands?request:previous+step;
   const rest=updateRest(this,o,beta,shift,dt);
   this.U.uWindow.value=Math.max(sm(0,1,this.windowTravel),reaction?.vent||0);
   if(o.car)o.car.glassOpen=this.U.uWindow.value;
@@ -2298,16 +2343,64 @@ export class Cabin{
   // rim until the left has caught it. Queue the shift through the catch.
   const exchange=handoff(o.habit,o.activity,o.actTime);
   const changing=exchange&&(exchange.left<1||exchange.right>0&&o.activity!=='drink');
-  const personal=changing||o.activity==='unwrap'||o.activity==='drink'||o.activity==='meal'||o.activity==='pop'&&(o.actTime<1.85||o.actTime>5.55);
+  const personal=changing||o.activity==='unwrap'||o.activity==='drink'||o.activity==='meal'||o.activity==='pop'&&!candyHeld;
   const drawing=personal||o.road<0||o.road>0&&(o.habit==='okami'?(o.road>.21&&o.road<DRAW.held||o.road>DRAW.wait&&o.road<DRAW.home):o.road<3.15);
   const catching=this.press>0||rest>0||this.catchTime>0||drawing;
+  // A queued shift can start one frame after the palm has landed.
+  // Preserve a full contact sample at 30, 60 and 120 Hz.
+  const crossing=this.phase!==0;
+  // A fast approach can also start the delivery during the return.
+  // Keep the item in the left grip until it lands, then catch up
+  // before lip contact. The transfer and the mirror keep their clock.
+  const offer=o.activity==='offer'&&exchange?.left||0;
+  if(!offer||this.cutHands||offer<this.offerWait||offer>=.5)this.offerWait=0;
+  else{
+   if(crossing)this.offerWait=offer;
+   if(this.offerWait)exchange.left=(offer-this.offerWait)*.5/(.5-this.offerWait);
+  }
+  // Before taking an item out of the mouth the returning right hand
+  // must finish its arc on the rim, even when the straight is short.
+  // Recover the delay on approach, keeping the actual pinch in sync.
+  const pinch=o.activity==='offer'&&exchange?.right||0;
+  if(!pinch||this.cutHands||pinch<this.pinchWait||pinch>=pinchArrival)this.pinchWait=0;
+  else{
+   if(crossing)this.pinchWait=pinch;
+   if(this.pinchWait)exchange.right=(pinch-this.pinchWait)*pinchArrival/(pinchArrival-this.pinchWait);
+  }
+  // A late correction can leave the fingers in the air as a reach
+  // starts. Land on the leather first and recover only that delay
+  // during the approach. Never skip ahead on contact or on a camera cut.
+  const pickup=o.habit==='rusa'&&o.road?'betel':
+   o.activity==='drink'||o.activity==='meal'||o.activity==='pop'?o.activity:null;
+  const clock=pickup==='betel'?Math.abs(o.road):o.actTime;
+  if(!pickup||this.cutHands||pickup!==this.waitingPickup||clock<this.gripWait||clock>=.66)this.gripWait=0;
+  this.waitingPickup=pickup;
+  if(pickup&&clock>0&&clock<.66){
+   // The right hand can reach the spoon or spit cup directly from
+   // the lever, but must be home before the left hand leaves.
+   if(crossing||this.lean||this.reach&&pickup!=='meal'&&!(o.road<0))this.gripWait=clock;
+   if(this.gripWait){
+    const t=clock-this.gripWait;
+    const step=t+this.gripWait*sm(.10,Math.max(.11,.64-this.gripWait),t);
+    o=pickup!=='betel'?{...o,actTime:step}:
+     o.road<0?{...o,road:-step}:{...o,gesture:step};
+   }
+  }
   transfer(this,s,dt,counter,shifting,catching,actor);
   const routine=rimRoutine(this,o,dt,shifting||catching||this.reach>.01||this.oneHand>.03);
   const stage=Math.abs(this.phase),dir=Math.sign(this.phase)||forward||1;
   // Never let the gear lever and the crossing hand take both grips away.
-  const reach=stage===0&&!catching?(this.pendingShift?1:shift):0;
+  // A second shift can arrive after the fingers have left the knob.
+  // Finish that return on the rim before reaching out again. The
+  // selector already waits for palm contact. Physics is independent.
+  const landing=this.returnGear&&this.reach>0&&this.reach<.95;
+  const reach=!crossing&&stage===0&&!catching&&!landing?(this.pendingShift?1:shift):0;
+  this.returnGear=!reach&&this.reach>0;
   if(this.reach>.97)this.pendingShift=false;
-  this.reach+=cl(reach-this.reach,-dt*5.5*(actor?.tempo||1),dt*6.5*(actor?.tempo||1));
+  // Allow the low hand to clear the rim before reaching across the
+  // raised gate. Leave the physical shift and the return timing alone.
+  const toLever=o.habit==='okami'?5.65:6.5;
+  this.reach+=cl(reach-this.reach,-dt*5.5*(actor?.tempo||1),dt*toLever*(actor?.tempo||1));
   const rc=this.reach;
   const lv=new T.Matrix4().makeTranslation(...H.LP).multiply(A.makeRotationFromEuler(new T.Euler(o.a*8*R,0,-o.b*6*R,'YXZ')));this.set(p.lever,lv);
   // Each closed grip is a material point on the wheel. In the direction
@@ -2344,7 +2437,7 @@ export class Cabin{
    // A reversing rim carries the other cuff across the return path,
    // so the lower hand ducks under it while the column changes sign.
    const duck=over?0:.177+0.018*sm(0,.86,dir*(o.posture?.bank||0))+.069*sm(-.9,1.28,-dir*s);
-   const radial=H.RR+(over?.036-.014*lift:.015)*lift+(side>0?.006*this.oneHand:0);
+   const radial=H.RR+(over?.036-.014*lift:.015)*lift+(side>0?.006*this.oneHand*this.oneHand:0);
    const x=radial*Math.cos(angle);
    const y=radial*Math.sin(angle)-duck*lift;
    return {angle,lift,over,x,y,z:(over?.115-.011*lift:.122)*lift};
@@ -2545,7 +2638,7 @@ export class Cabin{
    const dz=ek.clone().sub(k0).normalize();dz.y+=.06;dz.normalize();const uy=V(.06,1,0);uy.addScaledVector(dz,-uy.dot(dz)).normalize();const k=new T.Matrix4().makeBasis(uy,dz.clone().cross(uy),dz);k.premultiply(lr);k.setPosition(kp);
    const pr=V(),qr=new T.Quaternion(),ss=V(),pk=V(),qk=new T.Quaternion();r.decompose(pr,qr,ss);k.decompose(pk,qk,ss);const e_=r.elements,f_=k.elements;const X=(e,x,z)=>V(e[0]*x+e[8]*z,e[1]*x+e[9]*z,e[2]*x+e[10]*z);
    // way points: rim, clear of the rim, above the knob, knob
-   const a1=pr.clone().add(X(e_,.050,.052)),a2=pk.clone().add(X(f_,.052,.022));const u=rc,w1=sm(0,.34,u),w2=sm(.18,.80,u),w3=sm(.70,1,u);const P=pr.clone().lerp(a1,w1);P.lerp(a2,w2);P.lerp(pk,w3);P.y+=.008*Math.sin(Math.PI*w2);/* straight down to the lever on the driver's side of the wheel, never up over the dash */
+   const a1=pr.clone().add(X(e_,.050,.052)),a2=pk.clone().add(X(f_,.052,.022));const u=rc,w1=sm(0,.34,u),w2=sm(.077,.91,u),w3=sm(.70,1,u);const P=pr.clone().lerp(a1,w1);P.lerp(a2,w2);P.lerp(pk,w3);P.y+=.008*Math.sin(Math.PI*w2);/* straight down to the lever on the driver's side of the wheel, never up over the dash */
    // Follow the knob with the heel of the hand through neutral and the detent.
    const gate=o.gate||0, push=o.row||o.a, across=o.column??o.b;
    // The palm heel pushes odd gears. Hook the fingers and roll the
@@ -2553,7 +2646,7 @@ export class Cabin{
    qk.multiply(new T.Quaternion().setFromEuler(new T.Euler(
     .09*o.a+.108*push+.053*gate*push,-.08*o.b-.12*across,.08*o.a+.073*push)));
    p.handR.material.uniforms.uFlex.value.y+=rc*(.24+gate*.63);
-   qr.slerp(qk,sm(.15,.75,u));const m=new T.Matrix4().compose(P,qr,V(1,1,1));ignite(this,o,m,El,p.handR.material.uniforms);liftCup(this,o,m,El,p.handR.material.uniforms);
+   qr.slerp(qk,sm(.11,.83,u));const m=new T.Matrix4().compose(P,qr,V(1,1,1));ignite(this,o,m,El,p.handR.material.uniforms);liftCup(this,o,m,El,p.handR.material.uniforms);
    personalProp(this,o,1,m,p.handR.material.uniforms,exchange);
    if(!takeRight(this,o,m,p.handR.material.uniforms,El,exchange))guideGrip(this,m,p.handR.material.uniforms,rc);
    this.set(p.handR,m);const x2=sm(.38,.94,u),y2=sm(.05,.37,u)*(1-sm(.66,.98,u));p.handR.material.uniforms.m2.value.set(x2,y2);const wl=[0,1,2].map(i=>mix(mix(this.rimWrist[i],this.shiftWrist[i],x2),this.shiftWrist[i],y2));p.handR.material.uniforms.wrist.value.fromArray(wl);arm(p.slR,m,wl,[mix(El.r[0],ek.x,rc),mix(El.r[1],ek.y,rc)+.022*Math.sin(Math.PI*Math.pow(rc,.6)),mix(El.r[2],ek.z,rc)],{i:2,s:1});}

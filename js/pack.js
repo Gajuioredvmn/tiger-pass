@@ -20,11 +20,12 @@ const editions={
  "data/cars/tsubame.png": "49b2242c",
  "data/hh/props.png": "8eefb748",
  "data/mn/props.png": "1d61abda",
- "data/nfa/folk.png": "c0b398b2",
- "data/sh/props.png": "16791ec8",
- "data/sizes.json": "75b66c80",
- "data/tp/folk.png": "184bc9c3",
- "data/cars/street2.png": "99c3f7b0"
+ "data/nfa/folk.png": "115f60da",
+ "data/sh/props.png": "84f62dfb",
+ "data/sizes.json": "94f648c0",
+ "data/tp/folk.png": "f880166a",
+ "data/cars/street2.png": "99c3f7b0",
+ "data/snd/steps.png": "72cbd697"
 }
 export function assetURL(key){const v=editions[key];return v?key+'?v='+v:key}
 export async function fetchBuf(u,prog){const r=await fetch(assetURL(u));if(!r.ok)throw new Error(u+' '+r.status);if(!r.body||!prog)return gunz(await r.arrayBuffer());const rd=r.body.getReader(),p=[];let n=0;for(;;){const{done,value}=await rd.read();if(done)break;p.push(value);n+=value.length;prog(value.length);}const o=new Uint8Array(n);let k=0;for(const a of p){o.set(a,k);k+=a.length;}return gunz(o.buffer);}

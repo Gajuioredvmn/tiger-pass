@@ -86,7 +86,16 @@ export const PROPF=`uniform sampler2D uSg,uSkyT;uniform sampler2DArray uA,uN;uni
    else if(vM==1){a*=.80+.28*n1;float ru=smoothstep(.66,.88,n1*.6+n2*.5);a=mix(a,vec3(.13,.05,.022),ru*.65);ro=mix(ro,.9,ru);f0=.09;
     if(uNight>.01)em+=a*min(.65,retro(vW,V)*2.6)*(1.-ru);}
    else if(vM==0){a*=.84+.24*n1;if(ro>.93){/* painted plaster: rain has run down it for thirty years */float st=vns(vec2((vW.x+vW.z)*1.7,vW.y*.20+2.)),s2=vns(vec2((vW.x-vW.z)*5.1,vW.y*.55));a*=1.-.30*smoothstep(.46,.88,st*.72+s2*.28);a=mix(a,a*vec3(.66,.70,.58),smoothstep(.62,.9,n1*.6+st*.45)*.7);}ro+=.1*n2-.05;}
-   else if(vM==5){vec2 u=vU/2.2;vec3 t=texture(uA,vec3(u,0.)).rgb;a*=t*3.3;vec3 q=texture(uN,vec3(u,0.)).rgb;ro=.9;a=mix(a,vec3(.035,.045,.018),smoothstep(.55,.85,n1*.7+n2*.4)*.55*step(.2,n.y+.6));}
+   else if(vM==5){
+    // Some barrier caps have a single UV for the whole triangle.
+    // An anisotropic lookup with no footprint can return NaN, even
+    // through dense fog. Sample the averaged concrete on those caps.
+    vec2 u=vU/2.2,dx=dFdx(u),dy=dFdy(u);
+    vec3 tile=dot(dx,dx)+dot(dy,dy)>1e-16?
+      textureGrad(uA,vec3(u,0.),dx,dy).rgb:textureLod(uA,vec3(u,0.),6.).rgb;
+    a*=tile*3.3;ro=.9;
+    a=mix(a,vec3(.035,.045,.018),smoothstep(.55,.85,n1*.7+n2*.4)*.55*step(.2,n.y+.6));
+   }
    else if(vM==6){a*=.55+.7*vns(vec2(vW.y*14.,(vW.x+vW.z)*1.3));ro=.85;}
    else if(vM>=10){vec3 dx=dFdx(vW),dy=dFdy(vW);vec2 ux=dFdx(vU),uy=dFdy(vU);float dt=ux.x*uy.y-ux.y*uy.x;dt=abs(dt)<1e-12?1e-12:dt;vec3 tu=normalize((dx*uy.y-dy*ux.y)/dt+vec3(1e-6)),tv=normalize((dy*ux.x-dx*uy.x)/dt+vec3(1e-6));vec2 fw=abs(ux)+abs(uy);
     if(vM==15){// bark of old cedars and of logs cut from them; moss wherever rain can rest

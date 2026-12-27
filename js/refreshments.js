@@ -1,5 +1,6 @@
 import * as T from '../lib/three.module.min.js';
 import {VCOM,FCOM} from './glsl.js';
+import {popPickup} from './routine.js';
 const V=(...a)=>new T.Vector3(...a),M=()=>new T.Matrix4();
 const ease=(a,b,x)=>T.MathUtils.smoothstep(x,a,b);
 
@@ -17,7 +18,7 @@ export const cups={
 // Millimetres in the cup frame. The two cans already have opened
 // pull tabs. Locate the hole, not the centre of the can or the ring.
 const tops={
- tsubame:{end:37997,from:[1,94,1],tip:[24,158,15],width:3.5},
+ tsubame:{end:33404,from:[3,104,1],tip:[24,166,15],width:3.5},
  shihu:{end:31140,from:[8,115,3],tip:[25,169,16],width:5},
  okami:{end:28702,from:[4,119,3],tip:[17,179,19],width:4},
  rusa:{end:25251,tip:[0,146,0]},
@@ -28,6 +29,42 @@ function openTop(cab,id,top){
  return model(cab,({add,blob,box})=>{
   const tube=(y1,y2,r1,r2,paint,open=false)=>add(
    new T.CylinderGeometry(r2*.001,r1*.001,(y2-y1)*.001,40,1,open),paint,0,(y1+y2)*.0005,0);
+  if(id==='tsubame'){
+   // The paper cup from the breakfast stand on Ming's round. A rolled
+   // rim, pierced film, sunrise and a blue magpie in two-colour ink.
+   const paper=0xfff0cc,blue=0x174581,red=0xdd3d26;
+   tube(0,4,28,29,paper);
+   tube(4,103,29,35,paper);
+   tube(12,15,29.8,29.9,blue,true);
+   tube(37,40,31.3,31.5,red,true);
+   tube(42,43,31.7,31.8,red,true);
+   tube(90,93,34.4,34.6,blue,true);
+   tube(96,98,34.8,34.9,blue,true);
+   tube(103,106,36,36,blue);
+   tube(106,107,35.8,34.5,paper);
+   add(new T.RingGeometry(.028,.030,32).rotateX(-Math.PI/2),red,0,.1073,0);
+   add(new T.CircleGeometry(.0055,14).rotateX(-Math.PI/2),0x67322c,.004,.1074,.002);
+   // Roll the ink around the tapered wall. Curved strips avoid
+   // coplanar flicker on a distant mirror or a low-precision display.
+   const print=(x,y,width,height,color,layer=0)=>{
+    const r=29+6*(y-4)/99+.47+layer*.3;
+    const a=.72+(x-width*.5)/33;
+    add(new T.CylinderGeometry((r+height*.031)*.001,(r-height*.031)*.001,
+      height*.001,Math.max(2,Math.ceil(width/5)),1,true,a,width/33),color,0,y*.001,0);
+   };
+   for(let j=-7;j<=7;j++){
+    print(4,69+2*j,2*Math.sqrt(226-4*j*j),2.06,red);
+   }
+   for(const side of [-1,1])for(let j=0;j<3;j++)print(side*(31+3*j),63+5*j,19-4*j,1.9,blue);
+   for(let j=-15;j<16;j++){
+    const wing=j<0?15*Math.pow(-j/15,1.47):10*Math.pow(j/15,.75);
+    const thick=(1-Math.abs(j)/16)*7+1;
+    print(j*1.6-2,65+wing,1.74,thick,paper,1);
+    print(j*1.6-2,63.6+wing,1.74,thick*.78,blue,2);
+   }
+   print(0,51,39,2,blue);
+   print(0,47,24,1.5,blue);
+  }
   if(id==='okami'){
    // Diluted longan honey in a ribbed amber tumbler, prepared before
    // the drive. There is no raw honey jar in the driver's hand.
@@ -77,11 +114,58 @@ function openTop(cab,id,top){
  });
 }
 
+// Position the cup AND its bracket in front of the driver's vent. The
+// last column is the dashboard attachment, behind the three-sided clip.
+// Keep the packed geometry shared by showroom, replay and the other car
+// immutable. Each seat gets its own position stream only when dressed.
+const docks={
+ // x, y, z, end of fixed holder, anchor depth (millimetres)
+ tsubame:[-375,-254,-559,38309,-625],
+ shihu:  [-337,-234,-555,32094,-618],
+ kitsune:[-388,-242,-543,34001,-607],
+ mikado: [-397,-267,-569,36320,-633],
+ rusa:   [-394,-275,-561,26505,-630],
+ okami:  [-409,-248,-526,35110,-621]
+};
+function mount(cab,id,first,end,pos,sc,origin){
+ const [x,y,z,last,back]=docks[id];
+ const anchor=V(x*.001,y*.001,z*.001);
+ const delta=anchor.clone().sub(origin);
+ const shifted=pos.clone();
+ const [dx,dy,dz]=delta.multiplyScalar(1/sc).toArray().map(Math.round);
+ const move=(start,stop,clip)=>{
+  for(let i=start;i<stop;i++){
+   const px=pos.getX(i),py=pos.getY(i),pz=pos.getZ(i);
+   // Extend just the back of the clip into the louvres. Keep the
+   // front ring concentric with the cup, clear of the moving hand.
+   const rear=clip&&pz*sc<origin.z-.043;
+   shifted.setXYZ(i,px+dx,py+dy,rear?Math.round(back*.001/sc):pz+dz);
+  }
+ };
+ move(first,end,false);
+ move(end,last,true);
+ if(id==='shihu')move(50682,51441,false);
+ cab.p.shell.geometry.setAttribute('position',shifted);
+ return anchor;
+}
+function breakfastRack(cab){
+ return model(cab,({add,box})=>{
+  const ink=0x242837,rim=0x555c6c;
+  box(0,.017,-.053,.039,.022,.037,ink);
+  box(0,.012,-.038,.034,.044,.008,ink);
+  add(new T.CylinderGeometry(.038,.036,.005,28),ink,0,-.003,0);
+  for(const [height,tint] of [[.002,rim],[.027,ink],[.029,rim]]){
+   add(new T.TorusGeometry(.036,.0026,6,30).rotateX(Math.PI*.5),tint,0,height,0);
+  }
+  for(const side of [-1,1])box(side*.036,.014,0,.004,.027,.013,ink);
+ });
+}
 export function separateDrink(cab,id){
  const old=cab.beverage;
  if(old){
   cab.g.remove(old.mesh);old.mesh.geometry.dispose();
   if(old.top){cab.g.remove(old.top);old.top.geometry.dispose();old.top.material.dispose();}
+  if(old.rack){cab.g.remove(old.rack);old.rack.geometry.dispose();old.rack.material.dispose();}
   cab.beverage=null;
  }
  const profile=cups[id];
@@ -96,6 +180,7 @@ export function separateDrink(cab,id){
   if(d>.051||Math.abs(pos.getY(i)*sc-y*.001-.084)>.108)return;
  }
  const info=tops[id],cut=info.end??end;
+ const base=mount(cab,id,first,end,pos,sc,V(x*.001,y*.001,z*.001));
  shell.material.uniforms.milk.value=+(id==='shihu');
  const cup=[],trim=[],index=geo.index.array;
  for(let j=0;j<index.length;j+=3){
@@ -110,11 +195,11 @@ export function separateDrink(cab,id){
  const mesh=new T.Mesh(part,shell.material);
  mesh.frustumCulled=mesh.matrixAutoUpdate=mesh.matrixWorldAutoUpdate=mesh.visible=false;
  mesh.layers.mask=shell.layers.mask;mesh.renderOrder=shell.renderOrder;cab.g.add(mesh);
- const base=V(x*.001,y*.001,z*.001),top=openTop(cab,id,info);
+ const top=openTop(cab,id,info),rack=id==='tsubame'?breakfastRack(cab):null;
  const empty=new T.BufferAttribute(new index.constructor(trim),1);
  const original=top?new T.BufferAttribute(new index.constructor(trim.concat(cup)),1):geo.index;
  geo.setIndex(original);
- cab.beverage={id,mesh,base,radius:r*.001,top,original,empty,
+ cab.beverage={id,mesh,base,rack,radius:r*.001,top,original,empty,
   lip:V(...info.tip).multiplyScalar(.001),straw:!!info.from,
   parked:M().setPosition(base),local:M().makeTranslation(-base.x,-base.y,-base.z)};
  showDrink(cab,null);
@@ -130,6 +215,7 @@ export function showDrink(cab,pose,p,draw=0){
   b.mesh.visible=visible;
  }
  if(visible)cab.set(b.mesh,pose.clone().multiply(b.local));
+ if(b.rack){b.rack.visible=shell.visible;cab.set(b.rack,b.parked);}
  if(b.top){
   if(b.straw){
    const tube=b.top.material.uniforms.straw.value;
@@ -142,27 +228,40 @@ export function showDrink(cab,pose,p,draw=0){
  }
 }
 
+// A short emergency return has to cover the full distance as well.
+// Round off the acceleration at both ends and use most of the middle
+// at constant speed, avoiding a spike in the last inch of the catch.
+export function urgentReturn(a,b,x){
+ const t=T.MathUtils.clamp((x-a)/(b-a),0,1),edge=.155;
+ const r=Math.min(t,1-t);
+ const v=(r<edge?r*r/(2*edge):r-edge/2)/(1-edge);
+ return t>.5?1-v:v;
+}
+
 // The palm and cup use a single moving frame. Lift clear of the rings
 // vertically, go around the wheel and bring the lip to the lower edge
 // of the field of view before tilting. Reverse the order on release.
-export function drinkPose(b,t,exit,lips){
- const arm=ease(0,.43,t)*(1-ease(2.19,2.64,t))*(1-ease(.66,1,exit));
- const off=1-ease(0,.66,exit);
- const up=ease(.46,.76,t)*(1-ease(1.9,2.18,t))*off;
- const draw=ease(.68,1.19,t)*(1-ease(1.51,1.98,t))*off;
+export function drinkPose(b,t,exit,lips,viewLip){
+ // Even during a sudden brake the cup must come back over the ring
+ // before it descends. A reach aborted before contact goes straight home.
+ const height=ease(.46,.70,t)*(1-ease(1.97,2.18,t));
+ const toward=ease(.70,1.19,t)*(1-ease(1.51,1.97,t));
+ const back=.47*ease(0,.45,toward),park=back+.165*height;
+ const arm=ease(0,.43,t)*(1-ease(2.19,2.64,t))*(1-urgentReturn(park,1,exit));
+ const up=height*(1-ease(back,Math.max(.01,park),exit));
+ const off=1-urgentReturn(0,Math.max(.01,back),exit),draw=toward*off;
  const tilt=ease(1.04,1.33,t)*(1-ease(1.39,1.68,t))*off;
- const grip=ease(.37,.50,t)*(1-ease(2.14,2.27,t))*(1-ease(.58,.75,exit));
+ const grip=ease(.37,.50,t)*(1-ease(2.14,2.27,t))*(1-ease(Math.max(0,park-.06),park+.11,exit));
  const seat=b.base;
- const offset=lips?.clone()||V(-.008,-.056,-.027);
+ const offset=(lips||viewLip)?.clone()||V(-.008,-.056,-.027);
  const turn=M().makeRotationZ(-.06*draw-(b.straw?.06:.26)*tilt)
   .multiply(M().makeRotationX((lips&&b.straw?.26:.08)*draw+(b.straw?.07:.91)*tilt));
  const lip=b.lip.clone().applyMatrix4(turn);
  const p=seat.clone();
- p.y+=up*.106;
- p.z+=.064*up;
+ p.y+=up*.086;
  p.lerp(offset.sub(lip),draw);
  const arc=Math.sin(draw*Math.PI);
- p.x-=.062*arc;p.y+=.061*arc;p.z+=.114*arc;
+ p.x-=.016*arc;p.y+=.009*arc;p.z+=(lips?.061:.048)*arc;
  const pose=turn.setPosition(p);
  const hand=pose.clone().multiply(M().makeRotationY(1.12-(lips?2.32:.84)*draw))
   .multiply(M().makeScale(-1,1,1)).multiply(M().makeTranslation(0,.01,0));
@@ -366,18 +465,19 @@ function popPose(cab,objects,opening,t,home,off){
   film.visible=t>.385&&t<2.36;
  }
  const arm=opening?s(0,.39)*(1-s(2.97,3.44)):
-   s(0,.39)*(1-s(1.34,1.84))+s(5.56,5.94)*(1-s(6.78,7.18));
+   s(0,.39)*(1-s(1.34,1.84))+s(popPickup,5.97)*(1-s(6.78,7.18));
  return {arm:arm*home,hand,grip:(1-loose)*home,side:-1};
 }
 export function snackPose(cab,kind,t,exit){
  const objects=cab.snacks??={};
  const s=(a,b)=>ease(a,b,t);
- const home=1-ease(.62,1,exit),off=1-ease(0,.62,exit);
- if(kind==='pop'||kind==='unwrap')return popPose(cab,objects,kind==='unwrap',t,home,off);
+ if(kind==='pop'||kind==='unwrap')return popPose(cab,objects,kind==='unwrap',t,1-ease(.62,1,exit),1-ease(0,.62,exit));
  let item,arm,pinch;
  if(!objects.tray)Object.assign(objects,lunch(cab));
  const {tray,spoon,food}=objects;
- const rise=s(.59,1.24)*(1-s(1.39,2.04))*off;
+ const lift=s(.59,1.24)*(1-s(1.39,2.04));
+ const down=.42*ease(0,.76,lift),home=1-ease(down,1,exit);
+ const rise=lift*(1-ease(0,Math.max(.01,down),exit));
  const dip=s(.38,.6)*(1-s(.6,.76));
  const support=cab.lap||M().makeRotationX(.105).setPosition(.108,-.36,-.229);
  tray.visible=true;

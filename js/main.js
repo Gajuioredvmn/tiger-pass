@@ -3,7 +3,7 @@ import {loadActor} from './driver-model.js';
 import {project} from './space.js';
 import {steeringPulse} from './steering.js';import {Notches,NOTCH} from './notch.js';
 // Glue: boot, loop, menus, race presentation, saving
-import {Game,DEF} from './game.js';import {UI,fmt} from './ui.js';import {Input} from './input.js';import {Sound,Song} from './audio.js';import {MODES} from './race.js';import {LEVELS} from './ai.js';import {RIVALS,TIPS,KEYTIPS,MODEN,VER} from './story.js';import {Box} from './box.js';import {TRACKS} from './tracks.js';import {note} from './gates.js';import {CARS,AR} from './cars.js';import {Select} from './select.js';import {Duel} from './duel.js';import {SITE,shut} from './radio.js';import {Garage} from './garage.js';import {Comic} from './comic.js';import {HuntUI} from './huntui.js';import {StreetSound} from './street-sound.js';import {Earshot} from './earshot.js';import {Siren} from './siren.js';import {CASES,WHO} from './cases.js';import {Saga} from './saga.js';import {Night} from './night.js';import {PEOPLE} from './people.js';
+import {Game,DEF} from './game.js';import {UI,fmt} from './ui.js';import {Input} from './input.js';import {Sound,Song} from './audio.js';import {Footsteps} from './footsteps.js';import {MODES} from './race.js';import {LEVELS} from './ai.js';import {RIVALS,TIPS,KEYTIPS,MODEN,VER} from './story.js';import {Box} from './box.js';import {TRACKS} from './tracks.js';import {note} from './gates.js';import {CARS,AR} from './cars.js';import {Select} from './select.js';import {Duel} from './duel.js';import {SITE,shut} from './radio.js';import {Garage} from './garage.js';import {Comic} from './comic.js';import {HuntUI} from './huntui.js';import {StreetSound} from './street-sound.js';import {Earshot} from './earshot.js';import {Siren} from './siren.js';import {CASES,WHO} from './cases.js';import {Saga} from './saga.js';import {Night} from './night.js';import {PEOPLE} from './people.js';
 const KEY='ichizan-niko-1';const $=q=>document.querySelector(q);const cl=(v,a,b)=>v<a?a:v>b?b:v;const pick=a=>a[(Math.random()*a.length)|0];
 const OPT={station:'apex',vmus:.55,vcar:1,steer:'slide',sens:1,qual:'auto',rubber:1,mb:1,vib:1,comic:2};
 const copy=o=>JSON.parse(JSON.stringify(o));let S=copy(DEF);try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&!(j.ver>=2)){j.mode='normal';j.asst=j.auto=null;}/* the first version drove itself in its default mode */if(j&&!(j.ver>=3)){j.cam='chase';j.seen=0;}/* new driving feel: start from behind the car, where the slide shows; the camera button goes back to the seat */if(j&&!(j.ver>=7))j.seen=0;/* the slide works differently now: show the hints again */if(j&&!(j.ver>=8)){const w=j.wins||[];j.wins=[w[0]||0,0,w[1]||0,0,0,w[2]||0];j.level=[0,2,5][j.level]??0;j.rival=RIVALS[j.level].car;}/* three rivals became six: the old ones keep their wins in their new places */if(j)S={...S,...j,look:{...S.look,...j.look},tune:{...j.tune}};}catch(e){}S.opt={...OPT,...(S.opt||{})};// Upgrade only the previous default. Keep explicit alternatives and engine-only mode.
@@ -11,7 +11,7 @@ if(!S.opt.musicV10 && S.opt.station==='koguchi')S.opt.station='apex';
 S.opt.musicV10=true;S.ver=8;if(!RIVALS[S.level])S.level=0;while(S.wins.length<RIVALS.length)S.wins.push(0);
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
 const coarse=matchMedia('(pointer:coarse)').matches;const qs=new URLSearchParams(location.search);const Q=qs.get('q')||(S.opt.qual==='auto'?(coarse?'mid':'high'):S.opt.qual);
-const SAGA_={s:null};const app=$('#app'),g=new Game($('#c'),{q:Q,keep:qs.has('dev'),save:S,mb:S.opt.mb,fast:qs.has('dev')}),snd=new Sound(),song=new Song(snd),inp=new Input(app,()=>g.state==='board'),ui=new UI($('#ui'),g);let busy_=0,desk=!coarse,paused=false,running=false,sinceSay=0,rec0=null,musT=0,tips=[],slow=1,wake=null;
+const SAGA_={s:null};const app=$('#app'),g=new Game($('#c'),{q:Q,keep:qs.has('dev'),save:S,mb:S.opt.mb,fast:qs.has('dev')}),snd=new Sound(),steps=new Footsteps(snd),song=new Song(snd),inp=new Input(app,()=>g.state==='board'||!!g.foot),ui=new UI($('#ui'),g);let busy_=0,desk=!coarse,paused=false,running=false,sinceSay=0,rec0=null,musT=0,tips=[],slow=1,wake=null;
 S.rubber=S.opt.rubber;
 function layout(){const w=innerWidth,h=innerHeight,rot=h>w&&coarse;app.classList.toggle('rot',rot);inp.o.rot=rot;const W=rot?h:w,HH=rot?w:h;const u=cl(Math.min(W/844,HH/390)*(desk?.80:1),.62,2.3);app.style.setProperty('--u',u.toFixed(3));ui.u=u;ui.W=W;ui.H=HH;inp.steerR=60*u;if(g.v.world)g.v.resize(W,HH,Math.min(3,devicePixelRatio||1));if(ui.car)ui.startHud(ui.car,desk);if(typeof SAGA_==='object'&&SAGA_.s)SAGA_.s.fresh();if(g.book)book.fresh();}
 addEventListener('resize',()=>{layout();setTimeout(layout,250);});addEventListener('orientationchange',()=>setTimeout(layout,300));
@@ -115,9 +115,17 @@ Object.assign(ui.cb,{drill(i){save();unlock();S.seen++;const w=[g.v.fit(),snd.pe
  dprev(){g.dr&&g.turn(-1);},dnext(){g.dr&&g.turn(1);},dquit(){const D=g.dr;if(!D)return;song.stop();g.title();sel.open('road');sel.book.open(S.track,D.i);}});
 inp.bindWalking($('#board .walkStick'));inp.bindStroll($('#foot .fl'),$('#foot .fr'));
 /** 下車、上車：同一顆按鈕 */
-const step_=()=>{if(!g.foot){g.alight();return;}if(g.foot.leaving||g.foot.enter){g.foot.skip();return;}sfx.tick();if(g.foot.far>30)g.offFoot(true);else g.foot.use();};
+const step_=()=>{
+ const w=g.foot;
+ if(!w){g.alight();return;}
+ if(w.leaving||w.enter){w.skip();return;}
+ sfx.tick();
+ if(w.auto){w.auto=false;return;}
+ if(w.far>=30)g.offFoot(true);
+ else w.use(inp.walking()[2]>.5);
+};
 $('#bout').addEventListener('click',e=>{e.stopPropagation();step_();});$('#foot .fin').addEventListener('click',step_);
-$('#board .boardAct').addEventListener('click',()=>g.board?.use());
+$('#board .boardAct').addEventListener('click',()=>g.board?.use(inp.walking()[2]>.5));
 $('#board .boardView').addEventListener('click',()=>g.board?.inspect());
 $('#board .boardSkip').addEventListener('click',()=>g.board?.skip());
 const sel=new Select($('#ui'),g,ui,ui.cb,{coarse,rot:()=>app.classList.contains('rot'),play:(k,o)=>snd.play(k,o),swish:()=>snd.whoosh&&snd.whoosh(.045,.26),gear:d=>{snd.play('detent',{v:.55,r:d>0?.94:1.05});setTimeout(()=>snd.play('gate',{v:.36,r:d>0?1:.92}),150);buzz(9);}});
@@ -186,7 +194,7 @@ g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.cla
    if(g.rv&&snd.want?.[1]!==g.rv)snd.bank(1,g.rv);
   }
   if(night.air&&['board','intro','grid','race','result'].includes(s))night.leave();
-  if(s==='board'){ui.show('board');song.stop();ui.walkHint(g.board,desk?'key':inp.kind);}
+  if(s==='board'){steps.prime();ui.show('board');song.stop();ui.walkHint(g.board,inp.kind==='touch'&&desk?'key':inp.kind);}
   else if(s==='intro'){ui.show('film');song.stop();snd.bank(0,S.car);snd.bank(1,g.rv);}
   else if(s==='race'&&g.hu){ui.s.hud.classList.remove('drill');ui.show('hud');ui.startHud(g.race.p,desk);modeSetup();hud.start(g.hu);tips=[];sinceSay=0;g.cam.mode=S.cam||'chase';g.v.panels.on=Math.min(0,S.opt.comic??2);/* 這時候畫面上已經有無線電、喊話、鈑金，狀聲詞先收起來 */if(snd.ctx)song.play({from:'riff',lead:.1}).catch(()=>{});hunt.radio('go');try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{});}catch(e){}}
   else if(s==='race'&&g.ro){const p=PEOPLE[night.at.i],e=ui.s.hud.querySelector('.ru');ui.s.hud.classList.remove('drill');ui.s.hud.classList.add('roam');ui.s.hud.classList.toggle('open',!!g.t.land);ui.show('hud');ui.startHud(g.race.p,desk);modeSetup();tips=[];sinceSay=0;g.v.panels.on=Math.min(1,S.opt.comic??2);e.style.setProperty('--c',p.c);e.querySelector('img').src='tex/cast/'+p.id+'_i.webp';e.querySelector('b').textContent=TRACKS[S.track].n;e.querySelector('span').textContent=p.n;if(snd.ctx)song.play({from:'intro',lead:1.2}).catch(()=>{});try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{});}catch(e){}}
@@ -209,19 +217,20 @@ g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.cla
  drill(D){ui.plate.clear();const G=g.t.kit.gates;ui.s.hud.querySelector('.dl span').textContent=`${G[D.i].n}　第 ${D.n} 趟`;},
  alone(why){if(pal.vs)pal.vs.alone=true;ui.tip(why==='bye'?'朋友離開了，電腦接手他的車':'朋友斷線了，電腦接手他的車',5200);},
  /** 自己下車走路：車熄火、按鈕換一組；上車再發動 */
- foot(name,p){const H=ui.s.hud;if(p){g.hooks.boarding(name,p);return;}
+ foot(name,p,shoe){const H=ui.s.hud;if(p){g.hooks.boarding(name,p,shoe);return;}
+  if(name==='go'||name==='stand')steps.prime();
   if(name==='go'){H.classList.add('afoot');ui.show('hud','foot');ui.s.foot.dataset.st='';ui.plate.clear();snd.engine(0,0);snd.play('detent',{v:.2,r:1.2});}
   else if(name==='stand'){H.classList.add('afoot');ui.show('hud','foot');ui.s.foot.dataset.st='';snd.engine(0,0);}
   else if(name==='out')buzz(14);
   else if(name==='seated'){H.classList.remove('afoot');ui.show('hud');const t=snd.ignite(0,S.car);setTimeout(()=>{if(g.state==='race'&&!g.foot)snd.engine(0,1);},Math.max(200,(t||.7)*1000));}
  },
- boarding(name,p){
+ boarding(name,p,shoe){
   const at=project(g.cam,p.x,p.y,p.z);
   const hit=(sample,v,r,d=0)=>snd.play(sample,{v,r,d,at});
   if(name==='latch'){hit('detent',.32,.94);hit('gate',.17,.85,.05);}
-  if(name==='step'){hit('thud',.09,1.65);hit('lift',.048,.73,.014);}
-  if(name==='mat'){hit('thud',.068,1.18);}
-  if(name==='seat'){hit('thud',.15,.89);hit('press',.14,.65,.018);}
+  if(shoe)steps.play(shoe,at);
+  if(name==='seat'||name==='rise')steps.fabric(name,at);
+  if(name==='seat')hit('thud',.033,.87,.036);
   if(name==='close'){hit('door',.46,1);buzz(12);}
  },
  street(L){for(const e of L){road.event(e,g.cam,g.cam.inside);if(e.t==='jump')ear.event(e,g.cam,{inside:g.cam.inside,pane:pane()});}},
@@ -242,7 +251,7 @@ function say(k){if(g.pal||g.hu||g.ro)return;/* a friend says what he has to say 
 // ---- per-frame race presentation ----
 let still_=0,mus_=null;/** 在街上音樂小聲一點，像車上開著的收音機；他認真起來就全開，漫畫格也才出來 */
 function ease(p){const c=g.ro?p.calm||0:0,w=S.opt.vmus*(1-.42*c);if(mus_===null?c>0:Math.abs(w-mus_)>.008){mus_=w;snd.ctx&&snd.level('music',w);if(!c)mus_=null;}if(g.ro)g.v.panels.on=c>.35?0:Math.min(1,S.opt.comic??2);}
-function present(dt){const R=g.race,p=R.p;ease(p);{const b=$('#bout'),on=g.canAlight&&(still_+=dt)>.45;if(!g.canAlight)still_=0;if(b.hidden===!!on)b.hidden=!on;if(g.foot)ui.footHint(g.foot,g.cam);}ui.hud(R,dt,{grid:g.state==='grid',t:g.time});if(R.hunt)hud.frame(dt,R);sinceSay+=dt;
+function present(dt){const R=g.race,p=R.p;ease(p);{const b=$('#bout'),on=g.canAlight&&(still_+=dt)>.45;if(!g.canAlight)still_=0;if(b.hidden===!!on)b.hidden=!on;if(g.foot)ui.footHint(g.foot,inp.kind==='touch'&&desk?'key':inp.kind);}ui.hud(R,dt,{grid:g.state==='grid',t:g.time});if(R.hunt)hud.frame(dt,R);sinceSay+=dt;
  {const D=R.net;if(D){if(g.state==='grid'&&!D.goAt){if(!pal.wait&&g.stT>.9){pal.wait=1;ui.tip('等朋友到起跑線',6e5);}}else if(pal.wait===1){pal.wait=2;ui.tip('');}if(g.state==='race'&&D.ghost.late>.7&&!(pal.weak>R.time)){pal.weak=R.time+9;ui.tip('朋友的訊號不穩');}}}
  if(g.state==='race'){if(tips.length&&(typeof tips[0][0]==='string'?p.s>+tips[0][0].slice(1):R.time>tips[0][0])){ui.tip(tips.shift()[1]);}/* a hint comes by the clock, or where the road asks for it ('s520') */if(!g.only&&!g.hu&&R.ai.press>.42&&sinceSay>11&&R.gap<0)say('press');if(!g.only&&!g.hu&&p.s>(g.t.kit?.climax||3930)&&p.s<(g.t.kit?.climax||3930)+60)climax(2);
   // a lamp on the brake pedal, never a foot on it: it lights when the bend ahead is coming too fast

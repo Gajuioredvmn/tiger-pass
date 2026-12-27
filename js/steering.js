@@ -5,6 +5,12 @@ const smooth=(a,b,v)=>{
  const t=clamp((v-a)/(b-a),0,1);
  return t*t*(3-2*t);
 };
+// Round both ends of a wrist stop. The angle actually displayed by
+// the palm is also the basis for the next contact after a half-turn.
+export function softLimit(x,lo,hi,width){
+ const left=Math.max(width-Math.abs(x-lo),0),right=Math.max(width-Math.abs(x-hi),0);
+ return clamp(x,lo,hi)+(left*left-right*right)/(4*width);
+}
 const tick=1/120;
 const mix=(a,b,u)=>a+(b-a)*u;
 // A critically damped release retains tendon velocity between samples.
@@ -59,7 +65,7 @@ export function wheelMotion(cab,o,dt,canFeed){
   cab.column={pose,before:{...pose},acc:0,goal:target};
   cab.spreadGrip=cab.feedAge=cab.travelSpeed=cab.feedVelocity=cab.phaseSpeed=0;
   cab.slidingTurn=cab.finishCross=cab.feeding=false;
-  cab.rebase=null;
+  cab.rebase=null;cab.commitTime=0;
  }
  const state=cab.column,{pose,before}=state;
  const span=Math.min(dt,.1);
@@ -89,12 +95,24 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
  const demand=Math.abs(s)+counter*.50*smooth(1,1.6,Math.abs(s));
  const first=last>=1?1.02:1.30,second=last===2?2.06:2.36;
  const blocked=shifting||catching||cab.reach>.03;
+ // Keep the thumb on the leather through a short correction. Confirm
+ // the hand-over only if the load persists, or the next grip is already
+ // needed. On a slide there is no delay in releasing the wheel.
+ const same=Math.sign(cab.commitTime)===forward;
+ cab.commitTime=blocked||demand<1.27?0:
+  forward*((same?Math.abs(cab.commitTime):0)+Math.min(dt,.1));
+ const commit=last>=1||Math.abs(cab.commitTime)>.078||demand>1.70||counter>.2;
  // After two exchanges the wrists are back on their own sides. On
  // release unwrap the half turn in grip space, leaving both hands
  // exactly where they were. Never cross back over a free-spinning rim.
- if(Math.abs(cab.phase)===2&&(cab.finishCross||cab.glide>.14&&cab.phase*cab.guide>0)){
+ const unloading=cab.phase*cab.column.goal<.8;
+ if(Math.abs(cab.phase)===2&&(blocked||unloading||cab.finishCross||cab.glide>.14&&cab.phase*cab.guide>0)){
   cab.guide=Math.sign(cab.phase);cab.finishCross=false;
-  cab.travel-=cab.guide*Math.PI;
+  // During a quick countersteer the column can outrun the last hand.
+  // Rebase the contact, not the hidden travel beyond the wrist stop.
+  const actual=softLimit(cab.guide*cab.travel,1.62,4.08,.16);
+  if(Math.abs(actual-cab.guide*cab.travel)>.04)cab.feedVelocity=0;
+  cab.travel=cab.guide*(actual-Math.PI);
   cab.phase=cab.target=cab.phaseSpeed=0;
   cab.rebase={side:cab.guide,angle:cab.guide*Math.max(.1,Math.abs(s)),travel:cab.travel};
   cab.spreadGrip=1;
@@ -113,16 +131,30 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
   cab.travelSpeed=clamp(cab.feedVelocity,-4.8,4.8);
  }
  if(blocked)cab.feeding=false;
- cab.target=blocked?0:feeding?Math.abs(cab.phase)>1?Math.sign(cab.phase)*2:0:
-  forward*(demand>second?2:demand>first?1:0);
+ // A shift can arrive while the second wrist is already travelling.
+ // Finish that pass and unwrap instead of crossing back twice.
+ const landing=Math.abs(cab.phase)>1.22;
+ cab.target=blocked?(landing?Math.sign(cab.phase)*2:0):
+  feeding?Math.abs(cab.phase)>1?Math.sign(cab.phase)*2:0:
+  forward*(demand>second?2:commit&&demand>first?1:0);
  // Give the free hand time to sweep over the other forearm. A
  // countersteer can still bring it back sooner without slowing the rack.
- const tempo=shifting?4.8:cab.phase*s<0?4.59:clamp((3.52+counter*1.23)*(actor?.tempo||1),3.52,4.75);
+ const tempo=shifting?3.34:cab.phase*s<0?3.62:clamp((3.19+counter*.87)*(actor?.tempo||1),3.19,4.12);
  // Always display the double-support frame before the other hand leaves.
- const stop=cab.target>cab.phase?Math.floor(cab.phase)+1:
+ // Once a palm leaves the rim it is committed to that landing.
+ // A correction changes the following grip, never the airborne arc.
+ const coastToPad=!Number.isInteger(cab.phase);
+ const from=cab.phase;
+ let stop=coastToPad?(cab.phaseSpeed<0?Math.floor(cab.phase):Math.ceil(cab.phase)):
+            cab.target>cab.phase?Math.floor(cab.phase)+1:
             cab.target<cab.phase?Math.ceil(cab.phase)-1:cab.phase;
+ // A reversal can send the same palm straight back up. Give the
+ // fingers time to close around the moving rim. A different hand
+ // can release immediately. The column never waits for the wrists.
+ cab.padAge=cab.cutHands?1:(cab.padAge??1)+dt;
+ if(!coastToPad&&cab.padAge<.065&&(stop-from)*cab.lastPass<0)stop=from;
  // Do not switch back to dry steering speed midway through a catch.
- if(cab.column.pose.memory>.06||cab.feeding)cab.slidingTurn=true;
+ if(cab.column.pose.memory>.06||cab.glide>.13)cab.slidingTurn=true;
  else if(cab.phase===cab.target)cab.slidingTurn=false;
  const drift=cab.slidingTurn&&!blocked;
  for(let t=Math.min(.1,dt);t>1e-9;t-=tick){
@@ -131,7 +163,7 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
   if(distance){
    const endEase=Math.cos(Math.PI*cab.phase)**4;
    const rate=cab.feeding&&stop===0?1.72:cab.finishCross?2.24:
-    drift?2.31+.59*endEase:tempo+2.04*endEase;
+    drift?2.31+.59*endEase:tempo+.68*endEase;
    const step=rate*Math.sign(distance);
    // The grip arc is flat at integer phases. Between them the hand is
    // airborne: brake before reversing and never coast past the next pad.
@@ -170,7 +202,11 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
    if(!feeding&&Math.abs(cab.travel-wanted)<.00035&&Math.abs(speed)<.012)cab.feeding=false;
   }else{
    cab.feeding=false;cab.rebase=null;
-   cab.travel+=clamp(wanted-cab.travel,-11*h,11*h);
+   // Let the free palm move independently of the rack during a
+   // return. Otherwise the wheel and the wrist can cover a third
+   // of the visible arc together just before the palm lands.
+   const follow=stage>0&&stage<2?8.5:11;
+   cab.travel+=clamp(wanted-cab.travel,-follow*h,follow*h);
   }
   cab.feedVelocity=(cab.travel-prior)/h;
   if(cab.spreadGrip){
@@ -179,6 +215,10 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
   }
  }
  if(Math.abs(cab.phase)<1e-6)cab.phase=0;
+ if(coastToPad&&Number.isInteger(cab.phase)){
+  cab.lastPass=Math.sign(cab.phase-from);
+  cab.padAge=0;
+ }
 }
 
 // The front wheel limit falls with speed. Keep enough steering-column

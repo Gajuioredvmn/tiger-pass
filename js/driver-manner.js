@@ -54,3 +54,17 @@ export function gettingIn(id,age,t,run){
    attention:limit(.33*latch+.17*seat+.22*pull+.33*settle)*(1-blink),smile:r.lip-.28*effort+ready*settle,
    jaw:limit(.248*gasp+.084*seat+.135*drop+.096*settle*z(4.17,4.36,4.52,4.873))*r.effort}
 }
+
+// A check over the near shoulder before opening, then a glance down
+// to find the kerb. Effort peaks at lift-off from the cushion.
+export function gettingOut(id,age,t){
+ const r=roles[id],p=(a,b,c,d)=>rise(a,b,t)*(1-rise(c,d,t))
+ const check=p(3.42,4.12,4.49,4.94),step=p(2.18,2.89,3.38,3.84)
+ const stand=p(1.39,2.04,2.51,2.925)*r.effort
+ const shut=p(.19,.41,.864,1.285)
+ return {blink:Math.max(eyelid(age,r),r.lid,p(.29,.38,.424,.506)),
+  gaze:limit(.16*drift(age,r)-.68*check+.49*shut-.11*stand,-1,1),
+  down:.62*step+.32*stand+.25*shut,brow:r.brow+.23*check-.26*stand,
+  attention:.32*check+.19*step+.18*shut,smile:r.lip-.14*stand,
+  jaw:.106*stand+.035*step}
+}
