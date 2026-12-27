@@ -3,32 +3,32 @@
 import {collide,separateCars} from './sim.js'
 import {Walkers} from './walkers.js'
 const PI=Math.PI,cl=(v,a,b)=>v<a?a:v>b?b:v,wrap=a=>{while(a>PI)a-=2*PI;while(a<-PI)a+=2*PI;return a},sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x)}
-/** L 長　W 寬　H 高　m 公斤　f 前輪軸在車子正中間前面幾公尺　wb 前後輪距　v 開多快（比一般車）　a 起步　n 多常見　big 只走大路 */
+/** L 長　W 寬　H 高　m 公斤　R 輪胎半徑（公尺）　f 前輪軸在車子正中間前面幾公尺　wb 前後輪距　v 開多快（比一般車）　a 起步　n 多常見　big 只走大路 */
 export const KIND={
- sedan:  {quick:1,L:4.66,W:1.80,H:1.49,x0:-.053,m:1420, f:1.39,wb:2.68,v:1,   a:2.2,n:5},
- taxi:   {quick:1,L:4.66,W:1.80,H:1.62,x0:-.053,m:1450, f:1.39,wb:2.68,v:1.08,a:2.6,n:4},
- suv:    {quick:1,L:4.56,W:1.86,H:1.68,x0:.046, m:1720, f:1.37,wb:2.84,v:1,   a:2.0,n:4},
- hatch:  {L:4.01,W:1.72,H:1.49,x0:.037, m:1080, f:1.22,wb:2.51,v:.96, a:2.1,n:4},
- van:    {L:4.73,W:1.76,H:2.00,x0:.005, m:1650, f:1.385,wb:2.78,v:.94,a:1.8,n:3},
- truck:  {L:4.37,W:1.66,H:1.98,x0:-.121,m:1500, f:1.40,wb:2.42,v:.90, a:1.7,n:5},
- bus:    {L:10.59,W:2.50,H:3.23,x0:.108,m:11800,f:2.59,wb:5.42,v:.80, a:1.1,n:1.3,big:1},
- garbage:{L:8.87,W:2.50,H:3.30,x0:-.349,m:12500,f:2.80,wb:4.90,v:.62, a:.9, n:.9,big:1},
- dumper: {L:8.45,W:2.52,H:3.30,x0:-.139,m:21000,f:2.59,wb:4.90,v:.85, a:.9, n:1,big:1},
- moto:   {L:1.89,W:.69,H:1.69,x0:-.066,m:190,  f:.711,wb:1.19,v:1.06,a:2.9,n:7,two:1},
- scoot:  {L:1.89,W:.69,H:1.69,x0:-.066,m:185,  f:.711,wb:1.19,v:.94, a:2.4,n:7,two:1},
+ sedan:  {quick:1,L:4.66,W:1.80,H:1.49,x0:-.053,m:1420, f:1.39,R:.322,wb:2.68,v:1,   a:2.2,n:5},
+ taxi:   {quick:1,L:4.66,W:1.80,H:1.62,x0:-.053,m:1450, f:1.39,R:.322,wb:2.68,v:1.08,a:2.6,n:4},
+ suv:    {quick:1,L:4.56,W:1.86,H:1.68,x0:.046, m:1720, f:1.37,R:.352,wb:2.84,v:1,   a:2.0,n:4},
+ hatch:  {L:4.01,W:1.72,H:1.49,x0:.037, m:1080, f:1.22,R:.3,wb:2.51,v:.96, a:2.1,n:4},
+ van:    {L:4.73,W:1.76,H:2.00,x0:.005, m:1650, f:1.385,R:.308,wb:2.78,v:.94,a:1.8,n:3},
+ truck:  {L:4.37,W:1.66,H:1.98,x0:-.121,m:1500, f:1.40,R:.285,wb:2.42,v:.90, a:1.7,n:5},
+ bus:    {L:10.59,W:2.50,H:3.23,x0:.108,m:11800,f:2.59,R:.48,wb:5.42,v:.80, a:1.1,n:1.3,big:1},
+ garbage:{L:8.87,W:2.50,H:3.30,x0:-.349,m:12500,f:2.80,R:.52,wb:4.90,v:.62, a:.9, n:.9,big:1},
+ dumper: {L:8.45,W:2.52,H:3.30,x0:-.139,m:21000,f:2.59,R:.52,wb:4.90,v:.85, a:.9, n:1,big:1},
+ moto:   {L:1.89,W:.69,H:1.69,x0:-.066,m:190,  f:.711,R:.225,wb:1.19,v:1.06,a:2.9,n:7,two:1},
+ scoot:  {L:1.89,W:.69,H:1.69,x0:-.066,m:185,  f:.711,R:.225,wb:1.19,v:.94, a:2.4,n:7,two:1},
  /* 第二包（data/cars/street2.png）。wild: 只在地圖點名的地方出現 */
- reefer:   {L:4.38,W:1.72,H:2.33,x0:-0.117,m:2300,f:1.37,wb:2.50,v:.88, a:1.6,n:1.2,tall:1},
- veg:      {L:4.38,W:1.68,H:1.98,x0:-0.117,m:2400,f:1.37,wb:2.50,v:.82, a:1.4,n:.7,tall:1},
- canvas:   {L:4.38,W:1.68,H:2.08,x0:-0.117,m:2100,f:1.37,wb:2.50,v:.88, a:1.6,n:1.6,tall:1},
- pickup:   {L:4.56,W:1.89,H:1.66,x0:0.046,m:2050,f:1.37,wb:2.84,quick:1,v:1,   a:1.9,n:1.6},
- farm:     {L:3.75,W:1.45,H:1.68,x0:-0.137,m:1250,f:1.32,wb:2.16,v:.34, a:.9, n:1,wild:1},
- reeferL:  {L:8.47,W:2.5,H:3.59,x0:-0.152,m:15500,f:2.60,wb:4.90,v:.84, a:.95,n:.35,big:1},
- lorry:    {L:8.5,W:2.53,H:3.3,x0:-0.167,m:17000,f:2.62,wb:4.90,v:.84, a:.9, n:.5,big:1},
- mixer:    {L:8.86,W:2.5,H:3.76,x0:-0.344,m:24000,f:2.79,wb:4.90,v:.78, a:.8, n:.45,big:1},
- container:{L:8.5,W:2.5,H:3.8,x0:-0.167,m:22000,f:2.62,wb:4.90,v:.82, a:.85,n:.35,big:1},
- coach:    {L:10.59,W:2.51,H:3.53,x0:0.108,m:14500,f:2.59,wb:5.42,v:.90, a:1.1,n:.45,big:1},
- amb:      {L:4.73,W:1.77,H:2.06,x0:0.005,m:2350,f:1.39,wb:2.78,quick:1,v:1.12,a:2.2,n:.18,tall:1},
- police:   {L:4.66,W:1.8,H:1.56,x0:-0.053,m:1480,f:1.39,wb:2.68,quick:1,v:.86,a:2.3,n:.28},
+ reefer:   {L:4.38,W:1.72,H:2.33,x0:-0.117,m:2300,f:1.37,R:.285,wb:2.50,v:.88, a:1.6,n:1.2,tall:1},
+ veg:      {L:4.38,W:1.68,H:1.98,x0:-0.117,m:2400,f:1.37,R:.285,wb:2.50,v:.82, a:1.4,n:.7,tall:1},
+ canvas:   {L:4.38,W:1.68,H:2.08,x0:-0.117,m:2100,f:1.37,R:.285,wb:2.50,v:.88, a:1.6,n:1.6,tall:1},
+ pickup:   {L:4.56,W:1.89,H:1.66,x0:0.046,m:2050,f:1.37,R:.352,wb:2.84,quick:1,v:1,   a:1.9,n:1.6},
+ farm:     {L:3.75,W:1.45,H:1.68,x0:-0.137,m:1250,f:1.32,R:.31,wb:2.16,v:.34, a:.9, n:1,wild:1},
+ reeferL:  {L:8.47,W:2.5,H:3.59,x0:-0.152,m:15500,f:2.60,R:.52,wb:4.90,v:.84, a:.95,n:.35,big:1},
+ lorry:    {L:8.5,W:2.53,H:3.3,x0:-0.167,m:17000,f:2.62,R:.52,wb:4.90,v:.84, a:.9, n:.5,big:1},
+ mixer:    {L:8.86,W:2.5,H:3.76,x0:-0.344,m:24000,f:2.79,R:.52,wb:4.90,v:.78, a:.8, n:.45,big:1},
+ container:{L:8.5,W:2.5,H:3.8,x0:-0.167,m:22000,f:2.62,R:.52,wb:4.90,v:.82, a:.85,n:.35,big:1},
+ coach:    {L:10.59,W:2.51,H:3.53,x0:0.108,m:14500,f:2.59,R:.48,wb:5.42,v:.90, a:1.1,n:.45,big:1},
+ amb:      {L:4.73,W:1.77,H:2.06,x0:0.005,m:2350,f:1.39,R:.308,wb:2.78,quick:1,v:1.12,a:2.2,n:.18,tall:1},
+ police:   {L:4.66,W:1.8,H:1.56,x0:-0.053,m:1480,f:1.39,R:.322,wb:2.68,quick:1,v:.86,a:2.3,n:.28},
 }
 /** 車子的顏色（一般人買的那幾種） */
 export const PAINT=[[.56,.56,.55],[.56,.56,.55],[.36,.37,.38],[.17,.175,.185],[.022,.023,.027],[.022,.023,.027],[.26,.014,.012],[.022,.045,.135],[.17,.14,.095],[.050,.095,.085]]
@@ -117,7 +117,7 @@ export class Traffic{
   let ds=b.v*dt;if(b.turn){b.turn.u+=ds;if(b.turn.u>=b.turn.len){const T=b.turn.to;b.seg={j:T.j,dir:T.dir,s:T.s+T.dir*(b.turn.u-b.turn.len)};b.last=b.turn.m.s+b.turn.m.of*1e5;b.turn=b.plan=null;b.d=N.off(b.seg.j,b.seg.s,K);b.s0=b.seg.s}}
   else{const k=t.at(t.k,g.s)*b.d*g.dir;g.s+=g.dir*ds/cl(1-k,.4,1.8);{const w=N.off(g.j,g.s,K)+(b.over?b.over.k:0),q=w-b.d;let e=cl(q*Math.min(1,dt*1.6),-.34*b.v*dt-.002,.34*b.v*dt+.002);if(Math.abs(q)>.06)for(const o of all){if(o===b||o.gone)continue;const dx=o.x-b.x,dz=o.z-b.z;if(dx*dx+dz*dz>90)continue;const c=Math.cos(b.psi),s=Math.sin(b.psi),u=dx*c+dz*s,y=dz*c-dx*s;if(Math.abs(u)<(o.sp.L+K.L)/2+.5&&y*e>0&&Math.abs(y)<(o.sp.W+K.W)/2+.45){e=0;break}}b.d+=e}if(b.plan&&g.dir*(g.s-b.plan.s0)>=0){b.turn=b.plan;b.turn.u=g.dir*(g.s-b.plan.s0)}}
   const o=b.turn?along(b.turn,b.turn.u,A):N.lane(b.seg.j,b.seg.s,b.seg.dir,A,b.d);if(b.turn)o.th=b.th;this.pose(b,o,dt)
-  b.spin=(b.spin+ds/(K.m>5000?.5:K.two?.225:.31))%(2*PI)
+  b.spin=(b.spin+ds/K.R)%(2*PI)
   // lamps
   let f=0;if(b.acc<-.55||b.v<.2)f|=FLAG.brake;const tn=b.turn||b.plan&&g.dir*(b.plan.s0-g.s)<30&&b.plan;if(tn)f|=tn.turn>0?FLAG.right:FLAG.left;b.flags=f
   this.lean(b,dt,b.acc,b.v*b.r)}
@@ -133,7 +133,7 @@ export class Traffic{
  // ---- knocked about ----------------------------------------------------------------------------------------------------------------------
  loose(b){if(b.mode!=='free'){b.mode='free';b.turn=b.plan=b.over=null;b.t=0;b.wait=0}b.rest=0}
  /** tyres dragged sideways, brakes on */
- slide(b,dt){const c=Math.cos(b.psi),s=Math.sin(b.psi),big=b.K.m>5000;let u=b.vx*c+b.vz*s,w=-b.vx*s+b.vz*c;const v=Math.hypot(u,w),au=(b.t<.35?1.2:big?4.2:5.2),aw=big?6.2:7.4;const du=Math.min(Math.abs(u),au*dt),dw=Math.min(Math.abs(w),aw*dt);u-=Math.sign(u)*du;w-=Math.sign(w)*dw;b.vx=u*c-w*s;b.vz=u*s+w*c;b.r-=Math.sign(b.r)*Math.min(Math.abs(b.r),(1.1+Math.abs(b.r)*.9)*dt);b.x+=b.vx*dt;b.z+=b.vz*dt;b.psi=wrap(b.psi+b.r*dt);b.t+=dt;b.spin=(b.spin+u*dt*.6/.31)%(2*PI);b.skid=Math.abs(w)>1.2||v>3&&b.t>.35?1:0;this.lean(b,dt,-Math.sign(u)*(v>.3?au:0),-Math.sign(w)*(Math.abs(w)>.3?aw:0));this.solid(b,dt)
+ slide(b,dt){const c=Math.cos(b.psi),s=Math.sin(b.psi),big=b.K.m>5000;let u=b.vx*c+b.vz*s,w=-b.vx*s+b.vz*c;const v=Math.hypot(u,w),au=(b.t<.35?1.2:big?4.2:5.2),aw=big?6.2:7.4;const du=Math.min(Math.abs(u),au*dt),dw=Math.min(Math.abs(w),aw*dt);u-=Math.sign(u)*du;w-=Math.sign(w)*dw;b.vx=u*c-w*s;b.vz=u*s+w*c;b.r-=Math.sign(b.r)*Math.min(Math.abs(b.r),(1.1+Math.abs(b.r)*.9)*dt);b.x+=b.vx*dt;b.z+=b.vz*dt;b.psi=wrap(b.psi+b.r*dt);b.t+=dt;b.spin=(b.spin+u*dt*.6/b.K.R)%(2*PI);b.skid=Math.abs(w)>1.2||v>3&&b.t>.35?1:0;this.lean(b,dt,-Math.sign(u)*(v>.3?au:0),-Math.sign(w)*(Math.abs(w)>.3?aw:0));this.solid(b,dt)
   b.v=v;b.flags=FLAG.brake|FLAG.left|FLAG.right;if(v<.12&&Math.abs(b.r)<.06){b.vx=b.vz=b.r=0;b.rest+=dt;b.skid=0}
   // off he goes again, if his car still will
   if(b.rest>5.5&&b.hurt<.75){const o=this.t.locate(b.x,b.z,b.s0??0,C),t=this.t,dir=Math.cos(b.psi-t.th_(o.s))>=0?1:-1,j=t.pi?t.pi[o.s|0]:0,h=Math.abs(wrap(b.psi-t.th_(o.s)-(dir<0?PI:0)));const lim=o.d>0?t.at(t.hr,o.s):t.at(t.hl,o.s);if(h<.95&&Math.abs(o.d)<lim+2.2)this.back(b,j,o.s,dir);else if(b.rest>14)b.lost=1}}
@@ -159,7 +159,7 @@ export class Traffic{
   if(b.mode!=='dodge'){b.mode='dodge';b.turn=b.plan=b.over=null;b.t=0;b.side=e;b.dv=b.v;if(this.time-(b.honk||-9)>1.5){b.honk=this.time;this.ev.push({t:'horn',x:b.x,y:b.y+1,z:b.z,kind:b.kind,k:.7})}}b.t=Math.min(b.t,.3);b.side=e
   const need=W+.32-e*w;if(need<=0)return;const T=u>L?(u-L)/Math.max(cs,.5):0,inner=u<L&&u>-L&&e*w<W;let m=inner?cs>14?W-e*w:Math.max(9*dt,(W-e*w)*.5):Math.min(need,cl(need/Math.max(T*.75,.05),1.5,9)*dt);const x0=b.x,z0=b.z;b.x-=s*e*m;b.z+=c*e*m;const wl=((b.x-x0)*-Math.sin(b.psi)+(b.z-z0)*Math.cos(b.psi))/dt;b.rol+=(-Math.atan(cl(wl,-6,6)*.09)-b.rol)*Math.min(1,dt*12);b.psi=wrap(b.psi+cl(wl,-5,5)*.10*dt)}
  /** he has got out of the way: rolls to a stop, looks round, and goes on */
- dodged(b,dt,p){b.t+=dt;b.v=Math.max(0,(b.dv??b.v)-6*dt);b.dv=b.v;b.x+=Math.cos(b.psi)*b.v*dt;b.z+=Math.sin(b.psi)*b.v*dt;b.vx=Math.cos(b.psi)*b.v;b.vz=Math.sin(b.psi)*b.v;b.r=0;b.spin=(b.spin+b.v*dt/.225)%(2*PI);b.rol+=(0-b.rol)*Math.min(1,dt*3);b.flags=FLAG.brake;b.steer*=1-Math.min(1,dt*4);const t=this.t,o=t.locate(b.x,b.z,b.s0??0,C);b.s0=o.s;if(b.t>1.6&&Math.hypot(b.x-p.x,b.z-p.z)>5.5){const dir=Math.cos(b.psi-t.th_(o.s))>=0?1:-1,j=t.pi?t.pi[o.s|0]:0,lim=o.d>0?t.at(t.hr,o.s):t.at(t.hl,o.s);b.side=0;if(Math.abs(o.d)<lim+3)this.back(b,j,o.s,dir);else if(b.t>9)b.lost=1}}
+ dodged(b,dt,p){b.t+=dt;b.v=Math.max(0,(b.dv??b.v)-6*dt);b.dv=b.v;b.x+=Math.cos(b.psi)*b.v*dt;b.z+=Math.sin(b.psi)*b.v*dt;b.vx=Math.cos(b.psi)*b.v;b.vz=Math.sin(b.psi)*b.v;b.r=0;b.spin=(b.spin+b.v*dt/b.K.R)%(2*PI);b.rol+=(0-b.rol)*Math.min(1,dt*3);b.flags=FLAG.brake;b.steer*=1-Math.min(1,dt*4);const t=this.t,o=t.locate(b.x,b.z,b.s0??0,C);b.s0=o.s;if(b.t>1.6&&Math.hypot(b.x-p.x,b.z-p.z)>5.5){const dir=Math.cos(b.psi-t.th_(o.s))>=0?1:-1,j=t.pi?t.pi[o.s|0]:0,lim=o.d>0?t.at(t.hr,o.s):t.at(t.hl,o.s);b.side=0;if(Math.abs(o.d)<lim+3)this.back(b,j,o.s,dir);else if(b.t>9)b.lost=1}}
  // ---- who is there at all ----------------------------------------------------------------------------------------------------------------
  /** once every frame. p: {x,y,z,psi,vx,vz,spd,sp} the player as an obstacle; eye: where one looks from */
  step(dt,p,eye){this.time+=dt;this.ev.length=0;const all=this.all||(this.all=[]);all.length=0;const me=this.meB||(this.meB={me:1,sp:p.sp});me.sp=p.sp;me.x=p.x;me.z=p.z;me.y=p.y;me.yb=p.y-(p.zcg||.5);me.psi=p.psi;me.vx=p.vx;me.vz=p.vz;me.spd=p.spd;all.push(me,...this.L);if(this.walk){all.push(...this.walk.step(dt,this.time,me,this.L,eye||p));if(this.walk.ev.length){this.ev.push(...this.walk.ev);this.walk.ev.length=0}}

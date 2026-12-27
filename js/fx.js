@@ -35,7 +35,7 @@ export class FX{
   this.side=[0,0];
   const mist=P2(new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,
    vertexShader:VCOM+`in vec2 position;in vec4 aP,aV,aT;uniform float uT;
-    out vec2 uv;out float fade;out float lift;
+    out vec2 uv;out float fade;out float lift;flat out vec2 trail;
     void main(){
      float age=uT-aT.x,t=age/aT.y;
      if(t<0.||t>=1.){gl_Position=vec4(0,0,2,1);return;}
@@ -45,25 +45,41 @@ export class FX{
      float spread=1.-exp(-age*5.);
      float width=.38+spread*aV.w;
      float height=.32+spread*(.71+.36*aV.y);
-     vec3 offset=transpose(mat3(viewMatrix))*vec3(position*vec2(width,height),0.);
+     // Tyre spray from traffic starts low and fans away from the axle.
+     // Project the lateral direction into the current view. The sign
+     // reverses naturally on approach and fades to zero for a side view.
+     trail=vec2(0.);
+     vec2 corner=position*vec2(width,height);
+     if(aT.w!=0.){
+      vec2 side=sign(aT.w)*vec2(-aV.z,aV.x)/max(length(aV.xz),.1);
+      float wing=dot(vec2(viewMatrix[0].x,viewMatrix[2].x),side);
+      corner.y*=.59;
+      corner.x+=wing*(.112+.277*spread)*position.y;
+      trail=vec2(1.,(abs(aT.w)-1.)*(1.-smoothstep(0.,.29,age)));
+     }
+     vec3 offset=transpose(mat3(viewMatrix))*vec3(corner,0.);
      // Lean the lower edge toward the viewer so it feathers into the
      // sloping road instead of cutting a horizontal line across the asphalt.
      lift=center.y+offset.y-aP.y+.10;
      vec3 point=center+offset;
-     point=mix(point,cameraPosition,.52*max(0.,-position.y));
+     point=mix(point,cameraPosition,mix(.52,.11,trail.x)*max(0.,-position.y));
      uv=(position*.5+.5+vec2(mod(aT.z,2.),floor(aT.z*.5)))*.5;
      fade=aP.w*smoothstep(.0,.038,age)*(1.-smoothstep(.09,1.,t))*
        smoothstep(1.25,3.15,dist)*(1.-smoothstep(45.,85.,dist));
      place(point);
     }`,
-   fragmentShader:FCOM+`uniform sampler2D uSm;uniform float uBoxK;in vec2 uv;in float fade,lift;
+   fragmentShader:FCOM+`uniform sampler2D uSm;uniform float uBoxK;in vec2 uv;in float fade,lift;flat in vec2 trail;
     void main(){
      float cloud=texture(uSm,uv).b;
-     float fringe=texture(uSm,fract(uv*3.73)).b;
+     vec2 freq=mix(vec2(3.73),vec2(5.7,3.3),trail.x);
+     vec3 grain=texture(uSm,fract(uv*freq)).rgb;
+     float fringe=grain.b;
      float a=cloud*(.79+.53*fringe)*fade*smoothstep(-.16,.28,lift+.08*fringe);
+     if(trail.x>.5)a*=clamp(1.+(grain.r-grain.g)*1.14,.47,1.48);
      a*=smoothstep(1.45,3.4,vZ)*(1.-.30*uBoxK);
      if(a<.003)discard;
      vec3 col=mix(vec3(.53,.63,.71),vec3(.12,.17,.23),uNight);
+     col+=vec3(.226,.023,.008)*trail.y*smoothstep(.05,.58,lift)*uNight;
      for(int i=0;i<2;i++){
       vec3 delta=vW-uTailP[i].xyz;
       col+=vec3(.47,.046,.018)*min(2.,uTailK[i])/(1.+.57*dot(delta,delta));

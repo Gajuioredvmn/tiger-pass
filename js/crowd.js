@@ -8,9 +8,67 @@ const VS=(get,line)=>VCOM+get+`uniform sampler2D uWho,uPal;uniform highp sampler
 out vec4 vN;out vec3 vP,vC,vE;out float vSh;flat out vec4 vF;flat out int vM,vPt;flat out vec2 vS;
 void bend(inout vec3 p,inout vec3 n,vec2 o,float a){float c=cos(a),s=sin(a);vec2 q=p.yz-o;p.yz=o+vec2(q.x*c+q.y*s,q.y*c-q.x*s);q=n.yz;n.yz=vec2(q.x*c+q.y*s,q.y*c-q.x*s);}
 vec2 luv(vec2 q){float r=floor(q.x/512.);return vec2((q.x-r*512.)/512.,(r*113.+56.5+clamp(q.y,-13.8,13.8)*4.)*uTk.w);}
-void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;vP=p;vM=int(position.w+.5);int g=int(aG.x*255.+.5);float w1=aG.y,w2=aG.z,sd=fract(fP.x*.731+fP.z*.417+float(fI)*.6180),t=uTime+sd*90.;vec4 who=floor(texelFetch(uWho,ivec2(fI%${128},fI/${128}),0)*255.+.5);bool step_=who.w>2.5&&who.w<3.5,free=who.w>.5&&who.w<2.5;if(step_){fK=fW.y;fU=fW.z;}
+// Rotate a section about its socket without changing its thickness.
+vec3 alignBone(vec3 x,vec3 a,vec3 b){
+ vec3 v=cross(a,b);
+ return x+cross(v,x)+cross(v,cross(v,x))/(1.+dot(a,b));
+}
+void scooter(inout vec3 p,inout vec3 n,int m,int g,float t){
+ // Bind hands to the two grips. The sleeve follows the wrist.
+ if(g==3||g==4){
+  // The knitted band covers the end of the sleeve. Ease in the
+  // underlying cloth so the two surfaces do not fight at the seam.
+  if(m==3&&p.z>.405){
+   vec2 axis=vec2(.280*sign(p.x),1.043);
+   p.xy=mix(p.xy,axis,.27*smoothstep(.405,.457,p.z));
+  }
+  float grip=smoothstep(.17,.50,p.z);
+  p+=grip*vec3(.007*sign(p.x),.020,.022);
+  float a=fW.w*smoothstep(.016,.504,p.z);
+  mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a));
+  p.z-=.655;p.xz=R*p.xz;p.z+=.655;n.xz=R*n.xz;
+ }else if(g==5){
+  float a=clamp(.56*fW.w+.36*fW.y,-.35,.35);
+  mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a));
+  p.xz=R*p.xz;n.xz=R*n.xz;
+ }else if(m==4||g==1||g==2){
+  float side=p.x<0.?-1.:1.;
+  t+=.30*side*t*(1.-t); // offset the steps, same path and endpoints
+  float f=t*t*(3.-2.*t);
+  p.x*=side;n.x*=side;
+  // Ankle clears the footboard before the boot drops. Knee follows
+  // the pole in front of the hip. Blend around both trouser folds.
+  float lift=sin(PI*t),outward=sin(1.570796*min(1.,t/.73));
+  vec3 hip=vec3(.108,.805,-.003),knee=vec3(.152,.790,.395),ankle=vec3(.155,.386,.389);
+  vec3 H=hip+vec3(0.,-.015,.022)*t*t;
+  vec3 A=vec3(.131+.174*outward,.397-.326*f+.068*lift,.366-.093*t+.080*lift);
+  vec3 d=A-H,dir=normalize(d),pole=vec3(.067+.055*t,0.,.397);
+  float along=.5*(length(d)+.005621/length(d));
+  vec3 K=H+dir*along+normalize(pole-dir*dot(pole,dir))*sqrt(max(0.,.164025-along*along));
+  if(g==1||g==2){
+   p+=A-ankle;
+  }else{
+   vec3 thigh=normalize(K-H),shin=normalize(A-K),u=normalize(knee-hip),v=normalize(ankle-knee);
+   float m0=1.-smoothstep(.667,.89,p.y+.36*max(.0,.38-p.z));
+   float m1=1.-smoothstep(.404,.61,p.y);
+   float bind=smoothstep(.025,.19,p.z);
+   vec3 a=alignBone(p-hip,u,thigh)+H,b=alignBone(p-ankle,v,shin)+A;
+   p=mix(mix(p,a,bind),mix(b,p+A-ankle,m1),m0);
+   n=normalize(mix(mix(n,alignBone(n,u,thigh),bind),mix(alignBone(n,v,shin),n,m1),m0));
+  }
+  p.x*=side;n.x*=side;
+ }
+ // A scooter's rotation centre is the road, not the rider's hip.
+ p.z-=.26;
+ float c=cos(fW.y),s=sin(fW.y);
+ p.xy=vec2(p.x*c+p.y*s,p.y*c-p.x*s);n.xy=vec2(n.x*c+n.y*s,n.y*c-n.x*s);
+ c=cos(fW.z);s=sin(fW.z);
+ p.yz=vec2(p.y*c-p.z*s,p.z*c+p.y*s);n.yz=vec2(n.y*c-n.z*s,n.z*c+n.y*s);
+}
+void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;vP=p;vM=int(position.w+.5);int g=int(aG.x*255.+.5);float w1=aG.y,w2=aG.z,sd=fract(fP.x*.731+fP.z*.417+float(fI)*.6180),t=uTime+sd*90.;vec4 who=floor(texelFetch(uWho,ivec2(fI%${128},fI/${128}),0)*255.+.5);bool step_=who.w>2.5&&who.w<3.5,free=who.w>.5&&who.w<2.5;bool rider=free&&fW.x<-.5;if(step_){fK=fW.y;fU=fW.z;}
  float k=free?0.:fK,sw=g==1||g==4?0.:PI;
- if(g==1||g==2){float f=fU+sw;bend(p,n,uJb.zw,-w2*k*(.08+.95*max(0.,cos(f))));bend(p,n,uJb.xy,w1*k*(.46*sin(f)+.05));}
+ if(rider){scooter(p,n,vM,g,-1.-fW.x);}
+ else if(g==1||g==2){float f=fU+sw;bend(p,n,uJb.zw,-w2*k*(.08+.95*max(0.,cos(f))));bend(p,n,uJb.xy,w1*k*(.46*sin(f)+.05));}
  else if(g==3||g==4){float f=fU+sw,el=k*(.40+.22*sin(f))*w2,sh=k*.42*sin(f);
   if(uDo==1){float a=sin(t*2.1+(g==3?0.:2.2)),b=sin(t*.37);el+=.16*a*step(-.3,b);sh+=.10*sin(t*1.3+float(g))*step(-.3,b);}
   else if(uDo==2&&g==4){float a=smoothstep(.25,.75,sin(t*1.15)*.5+.5);el+=.42*a;sh+=.10*a;}
@@ -18,10 +76,10 @@ void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;vP=p;vM=int(position.w+.5
   else if(uDo==4&&g==4)el+=.03*sin(t*.8);
   bend(p,n,uJa.zw,el);bend(p,n,uJa.xy,w1*sh+(1.-k)*w1*.02*sin(t*.9));}
  else if(g==5){/* looks about: at the street, at whoever it is talking to */float y=.42*sin(t*.31+sd*20.)*smoothstep(-.2,.6,sin(t*.17+sd*9.))*(1.-.6*k);if(uDo==2||uDo==4)y*=.35;if(free)y=who.w>1.5?y*.6:0.;float c=cos(y),s=sin(y);vec2 q=p.xz-uHd.xz*vec2(1.,.4);p.xz=uHd.xz*vec2(1.,.4)+vec2(q.x*c+q.y*s,q.y*c-q.x*s);q=n.xz;n.xz=vec2(q.x*c+q.y*s,q.y*c-q.x*s);float d=(uDo==4?.10:uDo==2?.06:.0)+.04*sin(t*.53+sd*7.);bend(p,n,uHd.yz-vec2(.10,.02),-d);}
- if(!free){p.y+=k*.020*cos(fU*2.);if(!step_)p.x+=(1.-k)*.010*sin(t*.55)*p.y*float(g!=1&&g!=2);}else{float a=fW.z,c=cos(a),s=sin(a);p.yz=vec2(p.y*c-p.z*s,p.z*c+p.y*s);n.yz=vec2(n.y*c-n.z*s,n.z*c+n.y*s);a=fW.y;c=cos(a);s=sin(a);p.xy=vec2(p.x*c+p.y*s,p.y*c-p.x*s);n.xy=vec2(n.x*c+n.y*s,n.y*c-n.x*s);}
- p*=fW.w;n=normalize(n);float c=cos(fA_),s=sin(fA_);p=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);n=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);vN=vec4(n,aN.w);
+ if(!free){p.y+=k*.020*cos(fU*2.);if(!step_)p.x+=(1.-k)*.010*sin(t*.55)*p.y*float(g!=1&&g!=2);}else if(!rider){float a=fW.z,c=cos(a),s=sin(a);p.yz=vec2(p.y*c-p.z*s,p.z*c+p.y*s);n.yz=vec2(n.y*c-n.z*s,n.z*c+n.y*s);a=fW.y;c=cos(a);s=sin(a);p.xy=vec2(p.x*c+p.y*s,p.y*c-p.x*s);n.xy=vec2(n.x*c+n.y*s,n.y*c-n.x*s);}
+ if(!rider)p*=fW.w;n=normalize(n);float c=cos(fA_),s=sin(fA_);p=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);n=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);vN=vec4(n,aN.w);
  vec4 q=texelFetch(uPal,ivec2(vM,int(uRow)+int(who.x)%4),0);vec3 al=pow(q.rgb,vec3(2.2))*(aG.w*255./200.);vPt=int(q.a*255.+.5);int hi=int(who.z),sk=hi%8,hr=hi/8;if(vM<=1)al=uTone[sk]*(aG.w*255./200.);else if(vM==2)al=uTone[5+hr];else if(vM==12){al=uTone[5+hr];al=dot(al,vec3(.333))<.05?al*1.6+.055:al*.34;}vC=al;
- vF=vec4(mod(who.y,uFN),floor(who.y/uFN),sd,0.);vS=vec2(-1.,1.);vE=fE.rgb;
+ vF=vec4(mod(who.y,uFN),floor(who.y/uFN),sd,rider?1.:0.);vS=vec2(-1.,1.);vE=fE.rgb;
  if(who.w>.5){vec4 a=texelFetch(uDat,ivec2((fI&127)*4+2,fI/128),0);vec2 r=vec2(fA.x*255.*256.+fA.y*255.,(fA.z*255.-127.)*.125);/* moves about: it stands in whatever light the road has there */vS.y=texture(uLMa,luv(r)).r;vSh=texture(uLMs,luv(r)).r;vec3 l=texture(uLM2,luv(r)).rgb;vE=l*1.7;}
  else{vSh=dot(fL,uLmSel);vS.y=fL.b;if(fE.a<.998){vS.x=fE.a*255.;vSh=0.;vS.y=fE.r;vE=vec3(0.);}}
  ${line?'float z=length(o+p-cameraPosition);float w=.72+.56*sin(vP.y*23.+vP.x*31.+sd*40.)*sin(vP.y*9.+vP.z*17.+sd*9.);/* the hand presses, and lets go */p+=n*clamp(.00150*z,.0026,.0100)*w*(vM==1?.85:1.);':'if(vM>10){vec3 e=cameraPosition-o-p;p+=e*clamp(.0007,.0,.012/length(e));}'}
@@ -45,6 +103,18 @@ void main(){if(beyondRange(vW,uRange.x))discard;vec3 N=normalize(vN.xyz),V=norma
  if(vM==11){vec3 c=vec3(.020,.015,.018)*(.55+.45*vS.y)*(1.-.5*uNight);if(vS.x>=0.)c=vec3(.03,.02,.02);fin(c,vW);return;}
  /* the tooth of the paper: colour lies a little uneven, as on the sheet of the six */
  if(px<.004){vec2 g=vP.xy*vec2(1.,.93)+vP.zx*.7;float q=vns(g*420.)*.6+vns(g*190.+7.)*.4;a*=1.+(q-.5)*(sk>.5?.10:.24)*(1.-smoothstep(.0016,.004,px));}
+ // Straps run past the ears and under the jaw. A raised visor
+ // catches the sky along its rim. Fade these lines long before aliasing.
+ if(vF.w>.5&&vP.y>1.305&&px<.024){
+  float detail=1.-smoothstep(.005,.024,px);
+  float sheet=vP.z-.028+.48*(vP.y-1.445);
+  float band=1.-smoothstep(.005,.009+px,abs(sheet));
+  if(vM<=2&&abs(vP.x)>.035)a=mix(a,vec3(.019,.017,.025),.93*detail*band);
+  if(vM==8||vM==9){
+   float glint=smoothstep(.42,.7,N.y)*(1.-smoothstep(.68,.77,N.y));
+   a+=vec3(.20,.24,.29)*detail*(glint*.49+.20*pow(1.-abs(dot(N,V)),3.));
+  }
+ }
  float ao=vN.w,sn=vSh;vec3 L=uSunDir;float key=dot(N,normalize(L+vec3(.02,.22,.01)));
  /* two tones with a soft edge between them, and the second one warm on skin, cool on cloth */
  float t=smoothstep(.0,.075,key+(ao-.62)*.35),hem=smoothstep(.20,.55,ao);vec3 tint=mix(vec3(.84,.83,.91),vec3(1.0,.85,.76),sk);

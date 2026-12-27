@@ -50,7 +50,7 @@ export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n
   if(put)U.uPos.value.needsUpdate=true;return moved.size};
  /* who is out at this hour: at night the children and the trippers have gone home and the street has thinned, at sunrise it belongs to those who work */
  const off=new Uint8Array(N),STAY={night:[.62,1,.95,.10,.22,.25,.0,.12,.9,.7],dawn:[.62,1,1,.75,.30,.95,.35,1,.7,.9]};
- const zoo=[];let away=false,again=false;/* parked cars close by are drawn as the ones that drive (traffic-view.js) */const CARK={c_sedan:'sedan',c_hatch:'hatch',c_suv:'suv',c_van:'van'},stand_=[],cars_=[];const OUT=c=>/^(man|wom|ride|table|dog|cat)/.test(c.k.n||'');
+ const freeSlots=new Array(FREE),zoo=[];let away=false,again=false;/* parked cars close by are drawn as the ones that drive (traffic-view.js) */const CARK={c_sedan:'sedan',c_hatch:'hatch',c_suv:'suv',c_van:'van'},stand_=[],cars_=[];const OUT=c=>/^(man|wom|ride|table|dog|cat)/.test(c.k.n||'');
  /** somebody who stands within r metres of p */
  const beside=(p,r)=>{for(const w of D)if(w.cr&&H.k.indexOf(w.k)!==6)for(let i=w.a+((p.x*7|0)%Math.max(1,w.m)+w.m)%Math.max(1,w.m),n=0;n<w.m;n++,i=i+1<w.a+w.m?i+1:w.a){if(off[i])continue;const j=i*8,x=pa[j]-p.x,z=pa[j+2]-p.z;if(x*x+z*z<r*r&&Math.abs(pa[j+1]-p.y)<3)return{x:pa[j],y:pa[j+1]+1.4,z:pa[j+2]}}return null};
  const api={group:g,U,n,shy,beside,jumped:null,st:{near:0,far:0},/** nothing that was put down for show may stand where somebody drives: a parked car in a lane is taken away. t: the road */
@@ -63,5 +63,16 @@ export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n
   /** one of them, as js/traffic-view.js wants it */
   car(i,kind){const p=i*8,q=i*16,K=this.still[kind],r=((Math.sin(i*12.9898)*43758.5453)%1+1)%1,d=k=>da[q+k]/255;const hue=[0,1,2].map(k=>Math.pow(d(k),2.2)*.80);if(kind==='sedan'&&r<.14){kind='taxi';K&&(hue[0]=.62,hue[1]=.29,hue[2]=.002)}else if(kind==='van'&&r<.40){kind='truck';hue[0]=.014;hue[1]=.070;hue[2]=.25}const Q=this.still[kind],psi=Math.PI/2-pa[p+3];return{parked:1,kind,K:Q,x:pa[p]+Math.cos(psi)*Q.x0*0,y:pa[p+1],z:pa[p+2],psi,pit:0,rol:0,gr:0,flags:0,paint:hue,hurt:0,dents:[],lamp:15,spin:r*6,steer:(r-.5)*.5,fade:1,v:0,no:1000+(r*8999|0),L4:[d(8),d(9),d(10),d(11)],lr:d(12)**2*2.2,lg:d(13)**2*2.2,lb:d(14)**2*2.2,sky:.35+.65*d(10),sun:0}},
   /** somebody the game itself moves: a rider, one waiting at the crossing. j: his place among the free ones; o: who, where, which way, leaning, his spot on the road */
-  free(j,o){const i=n+j,p=i*8,q=i*16;if(o.id!==undefined&&(o.set_!==i||cast[i]!==C.by[o.id])){o.set_=i;cast[i]=C.by[o.id];C.set(i,cast[i],o.seed||j,o.step?3:o.look?2:1);C.ready()}pa[p]=o.x;pa[p+1]=o.y;pa[p+2]=o.z;pa[p+3]=o.yaw;pa[p+4]=0;pa[p+5]=o.roll||0;pa[p+6]=o.pitch||0;pa[p+7]=o.k||1;const s=Math.max(0,Math.round(o.s||0));da[q]=s>>8;da[q+1]=s&255;da[q+2]=Math.max(0,Math.min(255,Math.round((o.d||0)*8+127)));da[q+15]=255;C.more(i,cast[i],o.q??1e9)},
+  free(j,o){
+   const i=n+j,p=i*8,q=i*16
+   // Slots are sorted by range. Two riders of the same build can
+   // overtake each other or leave and re-enter on different frames.
+   if(o.id!==undefined&&(freeSlots[j]!==o||cast[i]!==C.by[o.id])){
+    freeSlots[j]=o;cast[i]=C.by[o.id]
+    C.set(i,cast[i],o.seed??j,o.step?3:o.look?2:1);C.ready()
+   }
+   pa[p]=o.x;pa[p+1]=o.y;pa[p+2]=o.z;pa[p+3]=o.yaw
+   // Positive distance is reserved for walks. Negative marks a seated
+   // rider and encodes a continuous 0..1 stop in the same float.
+   pa[p+4]=o.foot==null?0:-1-o.foot;pa[p+5]=o.roll||0;pa[p+6]=o.pitch||0;pa[p+7]=o.foot==null?(o.k||1):o.steer;const s=Math.max(0,Math.round(o.s||0));da[q]=s>>8;da[q+1]=s&255;da[q+2]=Math.max(0,Math.min(255,Math.round((o.d||0)*8+127)));da[q+15]=255;C.more(i,cast[i],o.q??1e9)},
   dispose(){U.uPos.value.dispose();U.uDat.value.dispose();C&&C.dispose();g.traverse(m=>{if(m.geometry)m.geometry.dispose();if(m.material)m.material.dispose();});}};return api;}
