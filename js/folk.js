@@ -9,10 +9,10 @@ vec3 stand(){fI=int(aI+.5);ivec2 q=ivec2(fI&${W-1},fI/${W});fP=texelFetch(uPos,i
  return o;}
 `;
 const VS=(main)=>VCOM+GET+main;
-const MAIN=`in vec4 position;in vec4 aN;in vec4 aC;in vec2 aU;in vec4 aG;uniform float uSc,uWalk;uniform vec2 uPl;out vec4 vN;out vec3 vC;out vec2 vU;out vec4 vL;out vec3 vE;flat out int vM;flat out vec2 vH;flat out float vP;
+const MAIN=`in vec4 position;in vec4 aN;in vec4 aC;in vec2 aU;in vec4 aG;uniform vec4 uSwell;uniform float uSc,uWalk;uniform vec2 uPl;out vec4 vN;out vec3 vC;out vec2 vU;out vec4 vL;out vec3 vE;flat out int vM;flat out vec2 vH;flat out float vP;
  void bend(inout vec3 p,inout vec3 n,float y,float z,float a){float c=cos(a),s=sin(a);vec2 q=vec2(p.y-y,p.z-z);p.y=y+q.x*c+q.y*s;p.z=z+q.y*c-q.x*s;q=n.yz;n.y=q.x*c+q.y*s;n.z=q.y*c-q.x*s;}
  void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;int sl=int(aC.a*255.+.5),g=int(aG.x*255.+.5);vM=int(position.w+.5);vU=aU/32000.;
-  if(uWalk>1.5){float t=uTime+fW.z*40.,r=.016*sin(t*.9)+.008*sin(t*1.7+1.),q=.008*sin(t*.7+2.);p.y+=.05*sin(t*.8)+p.x*r+p.z*q;}else if(uWalk>.5){float t=uTime*1.1+fW.z*40.,k=fK,f=fU+(g==1||g==5||g==4||g==8?0.:PI);
+  if(uWalk>1.5){float t=uTime*(1.+.5*uSwell.y)+fW.z*40.,g=1.+2.6*uSwell.y,r=(.016*sin(t*.9)+.008*sin(t*1.7+1.))*g,q=.008*sin(t*.7+2.)*g;p.y+=.05*sin(t*.8)*(1.+3.*uSwell.y)+uSwell.x+p.x*r+p.z*q;}else if(uWalk>.5){float t=uTime*1.1+fW.z*40.,k=fK,f=fU+(g==1||g==5||g==4||g==8?0.:PI);
    if(g==5||g==6)bend(p,n,.47,.01,-k*(.10+.95*max(0.,cos(f))));
    if(g==1||g==5||g==2||g==6)bend(p,n,.86,0.,k*.46*sin(f)+k*.06);
    if(g==7||g==8)bend(p,n,1.10,-.004,k*(.42+.22*sin(f))+(1.-k)*(.10+.05*sin(t)));
@@ -32,7 +32,8 @@ export function buildFolk(pk,sh,props){const H=pk.h,n=H.n,h=Math.ceil(n/W),f=pk.
    const t=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:Object.assign({},U,{uSh:{value:new T.Vector3(...k.sh)}}),transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.ZeroFactor,blendDst:T.SrcColorFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,vertexShader:VS(SHADE),fragmentShader:`precision highp float;in vec2 vQ;flat in float vK;in highp float vZ;uniform vec3 uSh;layout(location=0) out highp vec4 oC;void main(){vec2 d=max(abs(vQ)-uSh.xy+vec2(.10),0.);oC=vec4(vec3(1.-vK*exp(-dot(d,d)*22.)*smoothstep(75.,45.,vZ)),1.);}`}),o=new T.Mesh(q,t);o.frustumCulled=false;o.matrixAutoUpdate=false;o.renderOrder=1;g.add(o);S={q,ar,ia,n:0};}
   D.push({k,a,m,L,S,n2:k.near*k.near,f2:k.far*k.far});});
  const up=e=>{e.q.instanceCount=e.n;if(e.n){e.ia.clearUpdateRanges();e.ia.addUpdateRange(0,e.n);e.ia.needsUpdate=true;}},last=new T.Vector3(1e9,0,0),ld=new T.Vector3(),dir=new T.Vector3();
- return{group:g,U,n,st:{near:0,far:0},/** who is close enough to be seen; asked again after every two metres */
-  update(cam,force,k=1){const p=cam.position;cam.getWorldDirection(dir);if(!force&&p.distanceToSquared(last)<4&&dir.dot(ld)>.995)return;last.copy(p);ld.copy(dir);this.st.near=this.st.far=0;const px=p.x,py=p.y,pz=p.z,ux=dir.x,uz=dir.z,kk=k*k;
-   for(const c of D){const[A,B]=c.L,S=c.S;A.n=B.n=0;if(S)S.n=0;for(let i=c.a,e=c.a+c.m;i<e;i++){const j=i*8,x=pa[j]-px,y=pa[j+1]-py,z=pa[j+2]-pz,r=pa[j+4],q=x*x+y*y+z*z;if(q>c.f2||x*ux+z*uz<-5-r)continue;if(q<c.n2*kk)A.ar[A.n++]=i;else B.ar[B.n++]=i;if(S&&q<5600)S.ar[S.n++]=i;}up(A);up(B);if(S)up(S);this.st.near+=A.n;this.st.far+=B.n;}},
+ let away=false,again=false;const OUT=c=>/^(man|wom|ride|table|dog|cat)/.test(c.k.n||'');
+ return{group:g,U,n,st:{near:0,far:0},/** 颱風天街上沒有人 */calm(on){if(!!on!==away){away=!!on;again=true;}},/** who is close enough to be seen; asked again after every two metres */
+  update(cam,force,k=1){const p=cam.position;cam.getWorldDirection(dir);if(!force&&!again&&p.distanceToSquared(last)<4&&dir.dot(ld)>.995)return;again=false;last.copy(p);ld.copy(dir);this.st.near=this.st.far=0;const px=p.x,py=p.y,pz=p.z,ux=dir.x,uz=dir.z,kk=k*k;
+   for(const c of D){const[A,B]=c.L,S=c.S;A.n=B.n=0;if(S)S.n=0;if(away&&OUT(c)){up(A);up(B);if(S)up(S);continue;}for(let i=c.a,e=c.a+c.m;i<e;i++){const j=i*8,x=pa[j]-px,y=pa[j+1]-py,z=pa[j+2]-pz,r=pa[j+4],q=x*x+y*y+z*z;if(q>c.f2||x*ux+z*uz<-5-r)continue;if(q<c.n2*kk)A.ar[A.n++]=i;else B.ar[B.n++]=i;if(S&&q<5600)S.ar[S.n++]=i;}up(A);up(B);if(S)up(S);this.st.near+=A.n;this.st.far+=B.n;}},
   dispose(){U.uPos.value.dispose();U.uDat.value.dispose();g.traverse(m=>{if(m.geometry)m.geometry.dispose();if(m.material)m.material.dispose();});}};}

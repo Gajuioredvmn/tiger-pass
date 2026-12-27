@@ -1,6 +1,6 @@
 // Vehicle dynamics: 4 tyres with combined slip and load sensitivity, sprung body, clutch, gearbox, LSD, turbo, open-gutter hooking. Pure logic.
 import {waterLevel,puddle,hydroplane,fitting,slippery} from './weather.js';
-import {curve} from './cars.js';import {arc,arcReset} from './arc.js';import {drive} from './drive.js';import {feel,feelReset,rough as ground,patchAt,blow} from './surface.js';
+import {flood,weigh} from './climate.js';import {curve} from './cars.js';import {arc,arcReset} from './arc.js';import {drive} from './drive.js';import {feel,feelReset,rough as ground,patchAt,blow} from './surface.js';
 const G=9.81,PI=Math.PI,cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};
 const XF=[1,1,-1,-1],YR=[-1,1,-1,1];
 const mix1=(a,b,t)=>a+(b-a)*t;
@@ -58,8 +58,9 @@ export class Car{
    // gravel, concrete rings, steel plates and the ford have no manholes, no drains and no paint
    const patch=t.pa?patchAt(t,w.s,w.d):null,bare=!!patch&&!patch.q.skin;
    const part=bare?'':fitting(w.s,w.d,w.sf.edge,t.bridges||[]);
-   const moisture=wet?waterLevel(w.s,rainTime):0;
+   const moisture=wet?waterLevel(w.s,rainTime)*(this.wl??1):0;
    w.pool=wet?puddle(w.s,w.d,moisture):0;
+   if(this.sky){const f=flood(t,w.s,this.sky.q.g);if(f>w.pool)w.pool=f;}
    // Shallow depressions and the broken shoulder excite only the tyre
    // travelling over them, before spring compression is calculated.
    if(w.sf.edge>-.39){
@@ -82,7 +83,7 @@ export class Car{
    // Distances are metres, so the ride frequency follows the car's speed.
    yr+=.0045*Math.sin(lo.s*1.08+lo.d*.26)+.002*Math.sin(lo.s*2.71-lo.d*.55);
    const yo=w.yr;w.yr=yo===undefined?yr:yo+(this.vy*dt)+(yr-yo-this.vy*dt)*(1-Math.exp(-dt*42));const cv0=yo===undefined?this.vy:(w.yr-yo)/dt;yr=w.yr;const yb=this.y-this.zcg+w.x*Math.sin(this.pit)+w.y*Math.sin(this.rol);let cmp=this.rest[i]+(yr-yb);comp[i]=cmp;w.cn=cmp;w.vb=cl(cv0,-9,9)-(this.vy+w.x*this.pv+w.y*this.rv);rough=Math.max(rough,w.sf.rough*(spd>3?1:0));}
-  if(t.pa)feel(this,dt,spd);if(t.gale)blow(this,dt);
+  if(t.pa)feel(this,dt,spd);if(t.gale)blow(this,dt);if(this.sky)weigh(this,dt,spd);
   for(let i=0;i<4;i++){const w=W[i],fr=i<2,o=W[i^1];let F=0;if(w.cn>0){const kk=fr?p.kf:p.kr,cc=fr?this.cf:this.crr;F=kk*w.cn+(w.vb>0?cc*.79:cc*1.32)*w.vb+(fr?p.arbf:p.arbr)*(w.cn-Math.max(o.cn,0));if(w.cn>.115)F+=(w.cn-.115)*110000;F=cl(F,0,p.m*G*1.05);}w.Fz=F;w.hub=w.cn-this.rest[i];}
   const dn=.5*1.2*spd*spd*p.cl*1.9;W[0].Fz+=dn*(1-(p.clR||.5))/2;W[1].Fz+=dn*(1-(p.clR||.5))/2;W[2].Fz+=dn*(p.clR||.5)/2;W[3].Fz+=dn*(p.clR||.5)/2;
   // --- tyre forces -------------------------------------------------------------------------------------
@@ -96,7 +97,7 @@ export class Car{
    imbalance+=Math.sign(w.y)*w.floatK;
    const slipLoss=w.Fz>150?w.slipLoss:0;
    slipSum+=slipLoss;
-   let mu=(1-slipLoss)*(1-.35*w.floatK)*this.sg*(fr?p.muF||p.mu:p.muR||p.mu)*w.sf.mu*(1-.085*(w.Fz/N0-1))*hot(w.T);if(!fr&&p.drive==='RWD'&&adr>.2&&this.thr>.3)mu*=.965;
+   let mu=(1-slipLoss)*(1-.35*w.floatK)*this.sg*(this.gk??1)*(fr?p.muF||p.mu:p.muR||p.mu)*w.sf.mu*(1-.085*(w.Fz/N0-1))*hot(w.T);if(!fr&&p.drive==='RWD'&&adr>.2&&this.thr>.3)mu*=.965;
    const F=mu*w.Fz*grip(s);let fx=0,fy=0;if(s>1e-5){fx=F*sx/s;fy=-F*sy/s;}const ld=cl(spd/3,0,1);if(spd<3){fy=-vt*p.m/4*8*(1-ld)+fy*ld;fy=cl(fy,-mu*w.Fz,mu*w.Fz);}
    w.Fx=fx;w.Fy=fy;w.dk=s<1.2&&s>=0?mu*w.Fz*2/.105*p.Rw/den:mu*w.Fz*.25/den;
    const X=fx*C-fy*Sn,Y=fx*Sn+fy*C;Fx+=X;Fy+=Y;Mz+=w.x*Y-w.y*X;

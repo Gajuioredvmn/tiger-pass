@@ -35,7 +35,9 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
  const VS=VCOM+`in vec4 position;in vec4 aN;in vec2 aS;out vec3 vN;out vec3 vSD;flat out int vM;
  void main(){vec3 w=(modelMatrix*vec4(position.xyz,1.)).xyz;float s0=modelMatrix[0][3];vN=aN.xyz;vM=int(aN.w*127.+.5);vSD=vec3(s0+aS.x*.004,aS.y*.004,position.w*.004);place(w);}`;
  const spans=(lm.bridges||[]).map(([a,b])=>`if(s>=${a}.&&s<${b}.)deck=s-${a}.;`).join('');
- const road=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:VS,fragmentShader:FCOM+SURF+roadWater+`uniform vec2 uTide;${SF?SF.head:''}uniform vec2 uWeather;uniform vec4 uTracks[12];uniform sampler2D uSg;in vec3 vN;in vec3 vSD;flat in int vM;
+ const road=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:VS,fragmentShader:FCOM+SURF+roadWater+`uniform vec2 uTide;${SF?SF.head:''}uniform vec2 uWeather;uniform vec4 uTracks[12],uFlood;uniform float uFloodK;
+/* the low places of the road in a typhoon: a brown sheet with a ragged edge */float standing(float s,float d){vec4 q=abs(vec4(s)-uFlood)/34.;float m=min(min(q.x,q.y),min(q.z,q.w));m+=(vns(vec2(s*.21,d*.55))-.5)*.34+.030*abs(d);return uFloodK*(1.-smoothstep(.42,1.,m));}
+uniform sampler2D uSg;in vec3 vN;in vec3 vSD;flat in int vM;
  void main(){if(beyondRange(vW,uRange.z))discard;vec2 vL=lmUV(vSD.xy);float s=vSD.x,d=vSD.y,hw=vSD.z;vec2 p=vec2(d,s);vec4 fx=texture(uFx,vec2(s*uTk.z,.75));float ad=abs(d);
   vec2 dv=fwidth(p);float lay=step(hw+.16,ad);if(lay>.5)p=vW.xz;vec3 a=texture(uA,vec3(p.x/2.6,p.y/2.6,8.)).rgb;vec3 q=texture(uN,vec3(p/2.6,8.)).rgb;vec3 m=texture(uA,vec3(p/11.+.3,9.)).rgb;float mg=m.g*9.;
   float n1=vns(p*vec2(.6,.09)),n2=vns(p*vec2(3.,.8)+3.),n3=vns(p*vec2(9.,7.));
@@ -124,11 +126,11 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
   ${SF?'if(tilt.x!=0.||tilt.y!=0.)N=normalize(N-(across/max(length(across),1e-6)*tilt.x+along/max(length(along),1e-6)*tilt.y));':''}
   vec3 V=normalize(cameraPosition-vW);vec3 l2=texture(uLM2,vL).rgb;float ao=texture(uLMa,vL).r,sn=dap(texture(uLMs,vL).r,vW,vZ);float cs=carShadow(vW);float bl=carAO(vW);
   // dry, coarse tarmac: it never shows a picture of what is above it. Only looking far along it, a faint broad sheen of the sky
-  float level=uWeather.x>0.?waterLevel(s,uWeather.y):0.;
+  float level=uWeather.x>0.?uWeather.x*waterLevel(s,uWeather.y):0.,stood=uFloodK>0.?standing(s,d):0.;
   // Baked sun occlusion and canopy AO protect the thin surface film.
   // Standing water still shares its depth with the tyre simulation.
   float shadeFilm=(1.-smoothstep(.32,.87,sn*ao))*level*(1.-level);
-  float slick=(max(level,.40*uCast)+.82*shadeFilm)*(1.-lay)*(.55+.45*smoothstep(.18,.84,n2));
+  float slick=(max(level,.40*uCast*smoothstep(0.,.2,uWeather.x))+.82*shadeFilm)*(1.-lay)*(.55+.45*smoothstep(.18,.84,n2));
   float pool=0.,glimmer=1.;
   if(s>uTk.x&&s<uTk.y)slick=0.;
   ${SF?'slick=mix(slick,1.,water);slick=max(slick,damp);slick*=(1.-.55*loose)*(1.-ice_);':''}
@@ -136,9 +138,9 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
    // The tyre model samples a broad water-depth field. Do not show
    // its regular lobes as bright decals. Break up just the optical
    // surface with existing road grain and longitudinal wear.
-   float depth=puddle(s,d,level);
+   float depth=max(puddle(s,d,level),stood);
    float broken=smoothstep(.18,.83,.30*n1+.42*n2+.28*n3);
-   pool=depth*mix(.30,.94,broken)*(1.-.26*wt);${SF?'pool=max(pool,water*(.34+.50*n2));':''}
+   pool=depth*mix(mix(.30,.94,broken)*(1.-.26*wt),.93,smoothstep(.35,.8,stood));${SF?'pool=max(pool,water*(.34+.50*n2));':''}
    if(vZ<68.){
     float drained=0.,imprint=0.;
     for(int j=0;j<12;j++){
@@ -171,6 +173,11 @@ ${SF?`   if(water>.01){// it runs from the pool under the fall to the edge of th
 `:''}  }
   a*=1.-.44*slick-.15*pool;
 ${SF?'  a=mix(a,vec3(.46,.50,.50),sat(foam)*.55);\n':''}  ro=mix(mix(ro,.38+.19*aggregate,slick),.31,pool);
+  // a low place in a typhoon: muddy water from kerb to kerb, driven along by the wind. It hides the paint and shows no picture of the sky
+  float mud=smoothstep(.10,.50,stood);
+  if(mud>.01){vec2 u=vec2(dot(vW.xz,uWind.xy),dot(vW.xz,vec2(-uWind.y,uWind.x))),w=vec2(u.x*1.15-uTime*2.1,u.y*.62);w+=.6*vec2(vns(w*.7),vns(w*.7+9.));vec2 e=vec2(.11,0.);float h0=vns(w*1.9)*.6+vns(w*4.3+3.)*.4;vec2 g=vec2(vns((w+e)*1.9)*.6+vns((w+e)*4.3+3.)*.4-h0,vns((w+e.yx)*1.9)*.6+vns((w+e.yx)*4.3+3.)*.4-h0)/.11;
+   float far_=1.-smoothstep(30.,110.,vZ);N=normalize(mix(N,vec3(0.,1.,0.),mud*.9)+vec3(g.x*uWind.x-g.y*uWind.y,0.,g.x*uWind.y+g.y*uWind.x)*-.34*mud*far_);a=mix(a,vec3(.180,.146,.096)*(.70+.60*h0),mud*.95);a+=smoothstep(.70,.88,vns(vec2(u.x*.34-uTime*.9,u.y*2.6+vns(u*.4)*3.)))*.20*mud;ro=mix(ro,.27,mud);}
+  float sheet=mud;
   float cloud=smoothstep(.32,.72,vns(vW.xz*.013+vec2(.012,.006)*uTime));
   float foliage=smoothstep(.28,1.24,sin(s*.08)+.52*sin(s*.173))*(1.-uRain);
   sn*=1.-.32*cloud-.46*uRain;
@@ -215,6 +222,7 @@ ${SF?`   if(water>.01){// running water: on one side it shows the cliff, on the 
     c+=spark*(1.-smoothstep(6.,19.,vZ))*bl*(shI(vec3(0.,1.,0.))*.20+l2*l2*lampK(vSD.x)*.10+tails(vW,N0,vec3(.4)));
    }
   }
+  if(sheet>.01)c+=sheet*bl*mix(shI(vec3(0.,1.,0.)),uFogA,.5)*(.03+.30*pow(1.-sat(dot(N,V)),3.));
   c+=l2*l2*lampK(vSD.x)*(a/PI*2.2+fr*.015)*bl;c+=(beams(vW,N,V,a,ro)+tails(vW,N0,a))*smoothstep(.0,.36,bl);fin(c,vW);}`});
  const strip=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,side:T.DoubleSide,vertexShader:VS,fragmentShader:FCOM+SURF+GRD+`in vec3 vN;in vec3 vSD;flat in int vM;
  void main(){if(beyondRange(vW,uRange.w)||holed(vW))discard;vec2 vL=lmUV(vSD.xy);float s=vSD.x,d=vSD.y,h=vSD.z;vec3 n=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(dot(n,V)<0.&&vM!=2)n=-n;vec3 N=n,a;float ro=.9;vec3 l2=texture(uLM2,vL).rgb;float ao=texture(uLMa,vL).r;

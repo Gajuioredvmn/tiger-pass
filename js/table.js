@@ -132,7 +132,7 @@ export class Table{
   this.put();if(q.t>2&&Math.hypot(q.vx,q.vz)<.010&&Math.hypot(cx-b.x,cz-b.z)<.05||q.t>9){const d=q.done;this.rl=null;d&&d();}}
  // ---- 進出、鏡頭 ----
  enter(){const v=this.v,sh=v.sh;this.on=true;const P=v.post.U;this.keep={};sh.uFog.value.set(0,1e6,0,0);sh.uNight.value=.9;sh.uLayC.value.w=0;sh.uSea.value.set(-999,1,0,0);sh.uRain.value=0;P.sat.value=1.06;P.con.value=1.05;P.lift.value.set(.003,.0025,.002);P.tint.value.set(1.02,1,.97);P.bl.value=.10;P.expo.value=1.25;v.cut=true;this.cut=true;}
- leave(){if(!this.on)return;this.on=false;const v=this.v;v.tod(v.todN,v.wet);v._cl=null;v.cut=true;}
+ leave(){if(!this.on)return;this.on=false;const v=this.v;v.tod(v.todN,v.cast);v._cl=null;v.cut=true;}
  /** name：看整張桌子 all、低角度 low、只看洞 hole、某一顆球 ball（i） */
  view(name,i,snap){const b=this.balls[i||0];this.want=name==='low'?{p:{x:-.95,y:.30,z:.92},q:{x:.10,y:-.02,z:-.05},fov:40}:name==='hole'?{p:{x:.10,y:.62,z:.86},q:{x:.03,y:-.06,z:0},fov:34}:name==='ball'?{p:{x:b.x*.94+.02,y:b.y+.17,z:b.z+.50},q:{x:b.x+.06,y:b.y-.01,z:b.z},fov:30}:name==='top'?{p:{x:.0,y:2.05,z:.42},q:{x:.0,y:0,z:.02},fov:36}:{p:{x:-.12,y:.90,z:1.72},q:{x:-.02,y:.055,z:-.10},fov:40};if(snap){this.cam=JSON.parse(JSON.stringify(this.want));this.cut=true;}}
  draw(dt){const v=this.v,sh=v.sh,post=v.post,U=post.U,cam=v.cam;this.step(dt);this.roll(dt);const W=this.want,C=this.cam;if(W){const k=1-Math.exp(-dt*2.6);for(const n of['p','q'])for(const a of['x','y','z'])C[n][a]+=(W[n][a]-C[n][a])*k;C.fov+=(W.fov-C.fov)*k;}const t=this.t,j=this.jolt||0,p={x:C.p.x+.020*Math.sin(t*.23)+j*Math.sin(t*61),y:C.p.y+.010*Math.sin(t*.31+1)+j*Math.sin(t*73),z:C.p.z+.014*Math.sin(t*.19+2)};

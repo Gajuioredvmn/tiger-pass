@@ -1,6 +1,6 @@
 // Rival driver: follows a solved racing line with the same physics, pedals and gearbox the player has. Pure logic.
 import {shower,waterLevel,puddle} from './weather.js';
-import {wrap} from './sim.js';import {ARC} from './arc.js';import {gripAt,span,trail,RUT,follow} from './surface.js';
+import {flood} from './climate.js';import {wrap} from './sim.js';import {ARC} from './arc.js';import {gripAt,span,trail,RUT,follow} from './surface.js';
 const G=9.81,cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};
 export class Line{
  constructor(track,data){this.t=track;const n=this.n=track.n;const D=this.d=new Float32Array(n);for(let s=0;s<n;s++){const q=s/data.h,i=Math.min(data.d.length-2,q|0),f=Math.min(1,q-i);D[s]=data.d[i]*(1-f)+data.d[i+1]*f;}
@@ -66,7 +66,7 @@ export class Driver{
   this.bends=[];const t=car.tr;let a=-1;for(let s=80;s<t.finish-40;s++){const h=Math.abs(t.k[s])>1/30;if(h&&a<0)a=s;else if(!h&&a>=0){if(s-a>18)this.bends.push([a,s,Math.sign(t.k[(a+s)>>1]),Math.abs(t.k[(a+s)>>1])]);a=-1;}}this.bi=-1;this.sl=0;this.slT=0;}
  rnd(){this.sd=(this.sd*16807)%2147483647;return this.sd/2147483647;}
  // target speed at s with the present confidence
- vt(s,c){let v=this.line.at(this.V,s);if(this.m>0){const b=this.line.at(this.VB,s);v+=(b-v)*this.m;}return v>=94?v:v*Math.sqrt(c);}
+ vt(s,c){let v=this.line.at(this.V,s);if(this.m>0){const b=this.line.at(this.VB,s);v+=(b-v)*this.m;}const K=this.c.sky;if(K){/* standing water: nobody goes through it flat out */const f=flood(this.c.tr,s,K.q.g);if(f>.15)v=Math.min(v,25-5*f);}return v>=94?v:v*Math.sqrt(c);}
  /** where across the road he means to be, and how hard that path bends: the fast line, the one with the door shut, or on the way from the one to the other */
  lat(s){const L=this.line,a=L.at(L.d,s);return this.m>0?a+(L.at(this.B.d,s)-a)*this.m:a;}
  cur(s){const L=this.line,a=L.at(L.k,s);return this.m>0?a+(L.at(this.B.k,s)-a)*this.m:a;}
@@ -96,16 +96,16 @@ export class Driver{
   // ---- showmanship: throw the tail out in tight bends and hold it on the throttle
   let hb=0,sl=0;for(let b=0;b<this.bends.length;b++){const B=this.bends[b];if(c.s>B[0]-9&&c.s<B[1]-3){if(this.bi!==b){this.bi=b;this.do=this.rnd()<lv.drift*(B[3]>1/22?1:.35)&&this.side===0&&Math.abs(this.off)<1.2;this.slT=0;}if(this.do)sl=B;break;}}
   this.sl=sl?1:0;if(sl&&v>7){const sg=sl[2],bt=-sg*(sl[3]>1/22?lv.ang:.26);this.slT+=dt;const early=c.s<sl[1]-14;if(early&&this.slT<.75&&Math.abs(c.beta)<.24&&v>9&&c.s>sl[0]-6){hb=1;st=sg*Math.max(.75,Math.abs(st));}else if(Math.abs(c.beta)>.10){const kb=early?1.5:.5;st=cl(st*.72+(c.beta-(early?bt:0))*kb*(early?1:.4)-cl((c.r-rd)*.10,-.2,.2),-1,1);}}
-  if(c.asst.arc>0){const qv=Math.min(c.sp.aM*c.sg*G/Math.max(v,3),Math.max(v,3)/ARC.rMin);st=cl((alat/vv)/qv,-1,1);hb=sl&&v>9&&this.slT<.14&&c.s>sl[0]-5?1:0;}this.hbF=hb;this.stF+=(st-this.stF)*Math.min(1,dt/.035);I.st=cl(this.stF,-1,1);
+  if(c.asst.arc>0){const qv=Math.min(c.sp.aM*c.sg*(c.gk??1)*G/Math.max(v,3),Math.max(v,3)/ARC.rMin);st=cl((alat/vv)/qv,-1,1);hb=sl&&v>9&&this.slT<.14&&c.s>sl[0]-5?1:0;}this.hbF=hb;this.stF+=(st-this.stF)*Math.min(1,dt/.035);I.st=cl(this.stF,-1,1);
   // ---- speed -----
   // Read the line ahead, giving the brakes extra lead before a wet bend.
   let early=0;
   if(c.rainTime!=null&&v>12){
    const s=c.s+v*.48,tun=t.kit?.tun;
    if(!tun||s<tun[0]||s>tun[1]){
-    const d=this.lat(s)+this.off,level=waterLevel(s,c.rainTime+.48);
+    const d=this.lat(s)+this.off,level=waterLevel(s,c.rainTime+.48)*(c.wl??1);
     const depth=Math.max(puddle(s,d-.76,level),puddle(s,d+.76,level));
-    early=.075*shower(s,c.rainTime)+.19*depth;
+    early=.075*shower(s,c.rainTime)*(c.wl??1)+.19*depth;
    }
   }
   this.wetLead=(this.wetLead||0)+(early-(this.wetLead||0))*Math.min(1,dt*9);

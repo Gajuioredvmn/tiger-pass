@@ -1,6 +1,6 @@
 // 台灣就是選單：天上看著整座島，挑一個人、挑一條路，鏡頭穿過雲落到那台正在開的車後面。開到路的盡頭，有山洞的鑽山洞，沒有的開進雲霧裡，出來就是下一條
 // 天上（island.js）和路上（game.js 的 roam）中間隔著一層雲或一段山洞。那一層是 CSS 自己在跑的，換路的時候程式再忙，畫面也不會停
-import {Island,ROADS} from './island.js';import {PEOPLE,RING,HOLE,next} from './people.js';import {TRACKS} from './tracks.js';import {CARS} from './cars.js';
+import {ORDER,wxOf,setWx,wxName} from './climate.js';import {wxIcon} from './wxicon.js';import {Island,ROADS} from './island.js';import {PEOPLE,RING,HOLE,next} from './people.js';import {TRACKS} from './tracks.js';import {CARS} from './cars.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,sl=ms=>new Promise(r=>setTimeout(r,ms)),H=s=>{const t=document.createElement('template');t.innerHTML=s.trim();return t.content.firstElementChild;};
 const shield=k=>`<i class="sh ${k.sh[0]}">${k.sh[1]}</i>`,HOURS={day:12.4,dusk:17.55,night:21.5,snow:9.6,fog:7.4,snight:1.5},TODN={day:'白天',dusk:'黃昏',night:'夜晚',snow:'雪天',fog:'大霧'};
 /* 地圖資料裡沒有畫線的地方，走過哪裡先記在這 */const EXTRA={tp:[[.6144,.1099],[.6298,.1141],[.6358,.1173],[.6480,.1207],[.6601,.1226],[.6723,.1279]],nfa:[[.7735,.2372],[.7766,.2390],[.7792,.2408],[.7801,.2426],[.7784,.2442]]};
@@ -8,7 +8,7 @@ const PL=RING.map(r=>r[0]);
 export class Night{
  /** o: g ui S save snd sfx buzz unlock road(id) back() */
  constructor(o){Object.assign(this,o);this.I=new Island(this.g.v);this.air=false;this.mode='';this.t=0;this.busy=0;const st=this.S.night||(this.S.night={});this.st=st;this.i=cl(st.i|0,0,5);this.k=TRACKS[st.k]?st.k:'tp';this.up=st.up?1:0;this.spots=PL.map(()=>({on:false}));
-  const e=this.e=H(`<section class="scr" id="night"><div class="sky"></div>
+  const e=this.e=H(`<section class="scr" id="night"><div class="sky"></div><div class="ty" aria-hidden="true"><i></i></div>
    <header><div class="series"><i></i>TIGER PASS</div><h1>一山二虎</h1><p>開車繞台灣一圈</p></header>
    <div class="pins">${PL.map(k=>`<button class="pin" data-k="${k}" style="--c:${TRACKS[k].ac||'#f2681c'}"><u></u><b>${shield(TRACKS[k])}<span>${TRACKS[k].n}</span></b></button>`).join('')}</div>
    <div class="logo">一山二虎</div>
@@ -22,7 +22,7 @@ export class Night{
   this.veil=H('<div class="veil" aria-hidden="true"><i></i><i></i><i></i><i></i><div class="bore"><s></s><s></s><s></s><s></s><s></s><s></s></div><p></p></div>');this.ui.r.append(this.veil);
   this.card=H('<div class="place" aria-live="polite"><div><h3></h3><p></p></div></div>');this.ui.r.append(this.card);
   const q=s=>e.querySelector(s);this.q={fig:q('.fig'),n:q('.me h3'),j:q('.me p'),rd:q('.who .rd'),h:q('.who h2'),p:q('.who p'),f:q('.fact'),tod:q('.tod'),way:q('.way'),pins:[...e.querySelectorAll('.pin')],ring:[...e.querySelectorAll('.ring button')],crew:[...e.querySelectorAll('.crew button')]};
-  e.addEventListener('click',v=>{const b=v.target.closest('button');if(!b||this.busy)return;const D=b.dataset;this.unlock();if(D.k){if(this.mode==='home')this.open();this.place(D.k);}else if(D.i!==undefined)this.pick(+D.i);else if(D.t){this.S.tod=D.t;this.sfx('tick');this.facts();}else if(D.r!==undefined){this.S.rain=!this.S.rain;this.sfx('tick');this.facts();}else if(D.u!==undefined){this.up=+D.u;this.sfx('tick');this.facts();}else if(b.classList.contains('go'))this.dive();else if(b.classList.contains('start')){this.sfx('stamp');this.open();}else if(D.a){this.sfx('tick');this.leave();this.menu(D.a);}});
+  e.addEventListener('click',v=>{const b=v.target.closest('button');if(!b||this.busy)return;const D=b.dataset;this.unlock();if(D.k){if(this.mode==='home')this.open();this.place(D.k);}else if(D.i!==undefined)this.pick(+D.i);else if(D.t){this.S.tod=D.t;this.sfx('tick');this.facts();}else if(D.w){setWx(this.S,D.w);this.sfx(D.w==='gale'?'stamp':'tick');this.facts();}else if(D.u!==undefined){this.up=+D.u;this.sfx('tick');this.facts();}else if(b.classList.contains('go'))this.dive();else if(b.classList.contains('start')){this.sfx('stamp');this.open();}else if(D.a){this.sfx('tick');this.leave();this.menu(D.a);}});
   /* 手指在天空滑動：轉鏡頭；兩指或滾輪：遠近 */let D=null;const U=()=>this.ui.u||1,P=new Map();
   const pt=v=>{const r=this.rot&&this.rot();return r?[v.clientY,-v.clientX]:[v.clientX,v.clientY];},gap=()=>{const[a,b]=[...P.values()];return Math.hypot(a[0]-b[0],a[1]-b[1]);};
   e.addEventListener('pointerdown',v=>{if(v.target.closest('button')||this.mode!=='pick')return;P.set(v.pointerId,pt(v));const[x,y]=pt(v),W=this.I.want;D={x,y,az:W.az,el:W.el,d:W.d,g:P.size>1?gap():0};});
@@ -44,7 +44,7 @@ export class Night{
  /** 換路 */
  place(k,quiet){if(!quiet)this.sfx('tick');const K=TRACKS[k],Q=this.q;if(k!==this.k)this.up=RING.find(r=>r[0]===k)[1]<0?1:0;this.k=this.st.k=k;this.idle=0;this.e.style.setProperty('--c',K.ac||'#f2681c');if(!K.tod[this.S.tod])this.S.tod='day';Q.rd.innerHTML=`${shield(K)}<span>${K.route||''}</span>`;Q.h.textContent=K.n;Q.p.textContent=K.tag||'';for(const b of[...Q.pins,...Q.ring])b.classList.toggle('sel',b.dataset.k===k);
   const w=this.e.querySelector('.who');w.classList.remove('in');void w.offsetWidth;w.classList.add('in');this.facts();const a=this.I.at(k,.5,{}),az=this.I.want.az,cs=Math.cos(az),sn=Math.sin(az),o=2;this.I.sel=ROADS.indexOf(k)+1;this.I.hot=1;this.I.look({x:a.x+cs*o,z:a.z-sn*o,d:104,el:.84,f:36},2.0);}
- facts(){const K=TRACKS[this.k],Q=this.q,S=this.S,L=Object.keys(K.tod).filter(t=>t!=='snight');Q.f.innerHTML=`<span><b>${(+K.km).toFixed(1)}</b>公里</span>${K.drop?`<span><b>${K.drop}</b>公尺落差</span>`:''}<span><b>${K.turns}</b>個彎</span>`;Q.tod.innerHTML=L.map(t=>`<button data-t="${t}" class="${t===S.tod?'on':''}">${K.todn&&K.todn[t]?K.todn[t][0]:TODN[t]||t}</button>`).join('')+`<button data-r="1" class="r ${S.rain?'on':''}">${S.tod==='snow'?'下雪':'下雨'}</button>`;
+ facts(){const K=TRACKS[this.k],Q=this.q,S=this.S,L=Object.keys(K.tod).filter(t=>t!=='snight');Q.f.innerHTML=`<span><b>${(+K.km).toFixed(1)}</b>公里</span>${K.drop?`<span><b>${K.drop}</b>公尺落差</span>`:''}<span><b>${K.turns}</b>個彎</span>`;Q.tod.innerHTML=L.map(t=>`<button data-t="${t}" class="${t===S.tod?'on':''}">${K.todn&&K.todn[t]?K.todn[t][0]:TODN[t]||t}</button>`).join('')+`<span class="wx">${ORDER.map(w=>`<button data-w="${w}" class="r ${w} ${w===wxOf(S)?'on':''}" aria-label="${wxName(w,S.tod==='snow')}">${wxIcon(w)}<span>${wxName(w,S.tod==='snow')}</span></button>`).join('')}</span>`;this.e.classList.toggle('gale',wxOf(S)==='gale');
   Q.way.innerHTML=[0,1].map(u=>`<button data-u="${u}" class="${u===this.up?'on':''}"><i></i>往 ${TRACKS[next(this.k,u?0:1).n].n}</button>`).join('');this.hour=HOURS[S.tod]??12;this.st.up=this.up;}
  // ---- 從天上到路上 ----
  cloud(on,t='',hole=false){const c=this.veil.classList;c.toggle('hole',!!hole);this.shade();c.toggle('on',!!on);if(on){this.lbl=t;this.veil.querySelector('p').textContent=t;}}
@@ -68,7 +68,7 @@ export class Night{
  /** 開到路的盡頭：鑽進山洞或雲霧裡，出來就是下一條。天色和天氣有時候會跟著變 */
  async over(end){const A=this.at,g=this.g,S=this.S;if(this.busy||!A)return;const N=next(A.road,end);if(!N)return;this.busy=1;const K=TRACKS[N.n],hole=!!(HOLE[A.road]&&HOLE[A.road][end]),v=cl(g.race.p.spd,12,26);this.cloud(true,`往 ${K.n}`,hole);this.buzz(12);await sl(hole?620:480);const T0=performance.now();/* 看不到路了，車子先停住，等下一條鋪好 */this.hold(true);
   try{await this.get(N.n,2600);}catch(e){console.warn(e);this.hold(false);this.tell('前面的路還沒通，先掉頭');this.busy=0;this.cloud(false);setTimeout(()=>this.tell(''),2600);g.roam({s:120,up:A.up?0:1,v,holes:HOLE[A.road]});this.at.up=!A.up;return;}
-  this.st.n=(this.st.n|0)+1;if(!K.tod[S.tod])S.tod='day';else if(this.st.n%2===0){const L=['day','dusk','night'].filter(t=>K.tod[t]);S.tod=L[(L.indexOf(S.tod)+1)%L.length];}if(Math.random()<.35)S.rain=!S.rain;this.shade();this.k=this.st.k=N.n;this.up=N.up;
+  this.st.n=(this.st.n|0)+1;if(!K.tod[S.tod])S.tod='day';else if(this.st.n%2===0){const L=['day','dusk','night'].filter(t=>K.tod[t]);S.tod=L[(L.indexOf(S.tod)+1)%L.length];}this.shade();this.k=this.st.k=N.n;this.up=N.up;
   if(!await this.land(N.n,{s:HOLE[N.n]?48:44,up:N.up,v,fly:0})){this.busy=0;this.cloud(false);return this.home();}
   await sl(Math.max(120,(hole?1500:1100)-(performance.now()-T0)));this.pre=null;this.cloud(false,'',hole);this.say(K);this.busy=0;this.save();}
  // ---- 每一格 ----

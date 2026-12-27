@@ -1,11 +1,12 @@
 // What the ground sounds like: rings of concrete that sing under the tyres, old paving stones, bars that shake the car, crushed stone, steel plates, leaves, water; the fall you hear before you see it, and the wave that comes up over the wall.
 // No file is loaded. The loops are worked out one by one while you are still choosing (audio.js calls frame and blow).
-import {patchAt,swept,tideAt,SEA} from './surface.js';
+import {patchAt,swept,tideAt,SEA} from './surface.js';import {flood} from './climate.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);},R=22050,W=6.28318530718,rnd=Math.random;
 /** 想調音量，改這裡：最大音量、速度多少開始有聲音、速度多少到最大（公尺／秒） */
 export const GROUND={hum:[.40,3,17],cob:[.62,2,15],bar:[.72,2,14],grit:[.72,1.5,20],leaf:[.60,2,18],tread:[.30,2,13],wade:[.70,2,15],fall:.62,river:.030};
 /** 每種路面發出哪幾種聲音：[哪一條, 多大聲（倍）, 轉速 1 時是幾公尺／秒, 最慢, 最快]。第三個寫 0：快慢只稍微跟著車速 */
 const VOICE={1:[['hum',1,19,.3,2.3]],3:[['grit',1,0,.72,.5]],4:[['tread',1,11,.35,2.6]],5:[['wade',1,0,.72,.55]],6:[['cob',1,20,.35,1.7]],7:[['cob',.7,26,.35,1.7]],8:[['wade',.13,0,.5,.3]],9:[['grit',.20,0,.55,.4],['cob',.30,34,.3,1]],10:[['wade',.80,0,.46,.35],['grit',.12,0,.5,.3]],11:[['grit',.24,0,1.15,.6]],12:[['grit',.95,0,1.35,.7]],13:[['wade',.55,0,.9,.5]],14:[['grit',.10,0,1.9,.5]],15:[['bar',1,21.6,.3,1.9]],16:[['leaf',1,0,.75,.55]],17:[['grit',.46,0,1.55,.6]],18:[['wade',.10,0,.45,.2]],20:[['wade',.75,0,.85,.5]],21:[['wade',.50,0,.75,.4]],22:[['cob',.26,20,.35,1.7]]};
+/** a street under water sounds like the ford */const STOOD={k:5,q:{}};
 export class Earth{
  constructor(s){this.s=s;this.V={};this.job=0;}
  /** one loop: samples, whether it goes through the cabin like the tyres do, and how bright it is */
@@ -62,7 +63,7 @@ export class Earth{
   return this.L;}
  /** what lies under the four tyres: how much of each voice, and how fast it runs */
  under(a,v,slip){const V=this.V;for(const k in V){V[k].g=0;V[k].r=0;}const t=a.tr;if(!t||!t.pa)return V;
-  for(let i=0;i<4;i++){const s=a.s+(i<2?1.25:-1.25),d=(a.d||0)+(i&1?.76:-.76),p=patchAt(t,s,d);if(!p)continue;if(p.q.rut>1.5&&swept(p,s,d))continue;const w=.25*(p.k===20?tideAt(a.clock||0):1);for(const[n,g,m,lo,hi]of VOICE[p.k]||[]){const q=V[n]||(V[n]={g:0,r:0}),e=w*g*(1+(n==='grit'||n==='leaf'?.75:.3)*slip);q.g+=e;q.r+=e*(m?cl(v/m,lo,hi):lo+hi*cl(v/26,0,1.3));}}
+  for(let i=0;i<4;i++){const s=a.s+(i<2?1.25:-1.25),d=(a.d||0)+(i&1?.76:-.76),p=patchAt(t,s,d)||(a.sky&&flood(t,s,a.sky.q.g)>.25?STOOD:null);if(!p)continue;if(p.q.rut>1.5&&swept(p,s,d))continue;const w=.25*(p.k===20?tideAt(a.clock||0):1);for(const[n,g,m,lo,hi]of VOICE[p.k]||[]){const q=V[n]||(V[n]={g:0,r:0}),e=w*g*(1+(n==='grit'||n==='leaf'?.75:.3)*slip);q.g+=e;q.r+=e*(m?cl(v/m,lo,hi):lo+hi*cl(v/26,0,1.3));}}
   return V;}
  /** a: the car you follow. o.ear: how near the falling water is (gorge.js, gatefx.js); o.go: racing or watching the film */
  frame(a,o,set){if(!this.L){this.make();return;}const L=this.L,v=a.spd||0,ins=o.inside,on=o.go&&!o.mute?1:0,G=GROUND,slip=Math.min(1,Math.abs(a.beta||0)*2.4)*sm(5,12,v),own=o.own?1:cl(1.6/(1+o.dist/7),0,.9),V=this.under(a,v,slip);

@@ -59,6 +59,18 @@
 #night .tod button,#night .way button{position:relative;isolation:isolate;font:800 1.34em/1 Got,GB;padding:.72em .82em;color:#e8edf6;white-space:nowrap}
 #night .tod button::before,#night .way button::before{content:"";position:absolute;inset:0;z-index:-1;background:#0d1320cc;border:1px solid #ffffff3a;transform:skew(-12deg)}
 #night .tod .on,#night .way .on{color:#14100a}#night .tod .on::before,#night .way .on::before{background:#fff;border-color:#fff}#night .tod .r.on::before{background:#9fd6ff;border-color:#9fd6ff}
+/* 天氣自己一排：會變、晴、下雨、颱風 */
+#night .tod{flex-wrap:wrap}#night .wx{display:flex;gap:.36em;flex:0 0 100%}
+#night .tod .wx button{display:flex;align-items:center;gap:.26em;padding:.42em .62em .42em .50em;font-size:1.26em}
+#night .wx svg{width:1.70em;height:1.70em;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+#night .tod .wx .dry.on::before{background:#ffd35c;border-color:#ffd35c}#night .tod .wx .auto.on::before{background:linear-gradient(100deg,#ffd35c 0 30%,#d6e4ef 52%,#86c4ff 80%);border-color:#fff}
+#night .tod .wx .gale.on{color:#fff}#night .tod .wx .gale.on::before{background:#14315a;border-color:#8fc4ff;box-shadow:0 0 0 .14em #8fc4ff55}
+#night .wx .gale .spin,#sel .hours .gale .spin{transform-origin:20px 20px}#night .wx .gale.on .spin,#sel .hours .gale .spin{animation:wxspin 1.5s linear infinite}@keyframes wxspin{to{transform:rotate(-360deg)}}
+/* 選了颱風，它就停在台灣旁邊的海上慢慢轉 */
+#night .ty{position:absolute;left:57%;top:78%;width:66em;height:66em;margin:-33em 0 0 -33em;pointer-events:none;opacity:0;visibility:hidden;transform:translate(18em,9em) scale(.8);transition:opacity .9s,transform 2.6s cubic-bezier(.2,.7,.2,1),visibility .9s}
+#night .ty i{position:absolute;inset:0;transform:scaleY(.66)}#night .ty i::before{content:"";position:absolute;inset:0;background:url(../data/sel/typhoon.webp) center/contain no-repeat;animation:wxspin 46s linear infinite}
+#night.pick.gale .ty{opacity:.80;visibility:visible;transform:none}#night.pick.gale .sky{background:linear-gradient(90deg,#03070ed0,#03070e50 26%,transparent 42%),linear-gradient(270deg,#03070eee,#03070eb0 26%,transparent 50%),linear-gradient(0deg,#03070e99,transparent 24%),#0612226b}
+@media (prefers-reduced-motion:reduce){#night .ty i::before,#night .wx .gale.on .spin{animation:none}}
 #night .way i{display:inline-block;width:.5em;height:.5em;border:solid currentColor;border-width:.16em .16em 0 0;transform:rotate(45deg);margin-right:.5em;vertical-align:.12em}
 #night .go{position:relative;width:100%;height:5em;padding:0 2.6em 0 3em}#night .go b{font-size:2.2em}
 @media (max-aspect-ratio:17/10){#night .who{width:25em}#night .fig{height:66%;opacity:.95}}

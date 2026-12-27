@@ -14,7 +14,7 @@ uniform vec3 cameraPosition;uniform mat4 viewMatrix;
 uniform float uRain;uniform vec3 uSunDir,uSunCol,uSH[9];uniform vec4 uRange,uLmSel,uTk,uTs;/* road: tunnel from, to, 1/length of the parameter strip, 1/height of the light atlas; start, finish, tea */uniform vec3 uLampK;uniform float uNight,uTime,uEmis,uWetK;
 // street lamps follow the hour, tunnel lamps never go out
 vec3 lampK(float s){return max(uLampK,vec3(8.1)*(smoothstep(uTk.x,uTk.x+13.,s)*(1.-smoothstep(uTk.y-13.,uTk.y,s))));}
-uniform float uSnow,uCast;/* uCast: the sky is shut, it rains today */uniform vec4 uFog;uniform vec3 uFogA,uFogB,uFogS;uniform vec4 uSea;uniform vec3 uSeaA,uSeaS;uniform sampler2D uSeaT;
+uniform float uSnow,uCast;/* uCast: how far the sky is shut */uniform vec4 uWind;/* which way it blows, how hard, how far it has blown */uniform vec4 uFog;uniform vec3 uFogA,uFogB,uFogS;uniform vec4 uSea;uniform vec3 uSeaA,uSeaS;uniform sampler2D uSeaT;
 uniform mat4 uHM[2];uniform vec4 uHP[2],uHC[2];uniform vec4 uTailP[2];uniform vec4 uTailK;uniform sampler2D uCookie;
 uniform mat4 uShM[3];uniform sampler2DShadow uShT;uniform vec4 uBlob[3],uBlobF[3],uContact[12];uniform vec2 uCarN;/* two cars, sometimes a third; the share of the shadow picture each one has */
 in highp vec3 vW;in highp float vZ;layout(location=0) out highp vec4 oC;
@@ -85,7 +85,7 @@ float hailed(vec2 p){return uHail.w>0.?uHail.w*smoothstep(uHail.z,uHail.z*.62,di
 uniform vec4 uVeil;
 vec3 dusty(vec3 c,vec3 r,float d){return mix(c,uVeil.rgb,1.-exp(-uVeil.w*min(d,6./max(abs(r.y),.03))));}
 vec3 fogC(vec3 c,vec3 P){vec3 v=P-cameraPosition;float d=length(v);vec3 r=v/d;if(uSea.z>0.&&P.y<uSea.x+uSea.y&&uLayC.w<1.){vec4 w=sea(r,d,P.y);c=mix(c,w.rgb,w.a*(1.-uLayC.w));}
- float y0=cameraPosition.y-uFog.z,dy=v.y;float k=dy/uFog.y;float f=abs(k)>.001?(1.-exp(-k))/k:1.;float t=uFog.x*exp(-max(y0,-60.)/uFog.y)*f*d;t+=d*(uFog.w+.0014*uRain);
+ float y0=cameraPosition.y-uFog.z,dy=v.y;float k=dy/uFog.y;float f=abs(k)>.001?(1.-exp(-k))/k:1.;float t=uFog.x*exp(-max(y0,-60.)/uFog.y)*f*d;t+=d*(uFog.w+.0014*uRain+.0017*uWind.z*uCast);
  // Aerial perspective rises gradually beyond the next corner.
  t+=smoothstep(48.,590.,d)*(.30-.18*uNight)*uTs.w;
  // More suspended haze down in the valley than along the ridgeline.
@@ -95,7 +95,7 @@ vec3 fogC(vec3 c,vec3 P){vec3 v=P-cameraPosition;float d=length(v);vec3 r=v/d;if
  t+=layers*valley*(.19-.126*uNight);
  t+=smoothstep(180.,1450.,d)*(.14-.09*uNight);
  if(uCast>0.){// Rain in the mountains: rags of cloud cling to the slopes, thicker down in the valley.
-  float L=min(d,1700.),n=textureLod(uSeaT,(cameraPosition.xz+r.xz*L)/560.+P.y*.0009+uTime*vec2(.0028,.0011),log2(max(L*.0016,1.))).r;
+  float L=min(d,1700.),n=textureLod(uSeaT,(cameraPosition.xz+r.xz*L)/560.+P.y*.0009+uTime*vec2(.0028,.0011)+uWind.xy*uWind.w*.010,log2(max(L*.0016,1.))).r;
   t+=uCast*smoothstep(90.,460.,d)*(.04+.95*smoothstep(.48,.86,n)*mix(.45,1.2,valley));
  }
  t=1.-exp(-t);float s=max(dot(r,uSunDir),0.);vec3 a=mix(uFogA,uFogB,sat(r.y*3.+.25));a+=uFogS*(pow(s,5.)*.35+pow(s,40.)*.8);// Narrow light shafts and cooler, less saturated mountain layers.

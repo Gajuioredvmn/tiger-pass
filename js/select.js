@@ -1,5 +1,5 @@
 // The three screens before a race work like a gearbox: 1 the road, 2 the car, 3 the rival, 4 go. R leads back to the title.
-import * as T from '../lib/three.module.min.js';
+import {ORDER,wxOf,setWx,wxName} from './climate.js';import {wxIcon} from './wxicon.js';import * as T from '../lib/three.module.min.js';
 import {TRACKS} from './tracks.js';import {MAPS} from './maps.js';import {CARS,TUNE_DEF,buildSpec,stats,SAY} from './cars.js';import {benchSoon,bars} from './bench.js';
 import {CAST} from './cast.js';import {RIVALS,TODN,MODEN} from './story.js';import {GATES,best,tally as done} from './gates.js';import {Book,seal,SIGN} from './roadbook.js';import {fmt} from './ui.js';import {Radio,shut} from './radio.js';
 const H=s=>{const t=document.createElement('template');t.innerHTML=s.trim();return t.content.firstElementChild;};
@@ -118,7 +118,7 @@ export class Select{
   if(i===3){this.wipe(1);setTimeout(()=>{this.leave();this.cb.start(walk);},260);return;}
   this.wipe(i>at?1:-1);setTimeout(()=>{this.p=PG[i];this.e.dataset.p=this.p;this.fill();this.busy=0;},190);}
  /** the road is fetched when you leave the first page */
- async commit(){const S=this.S;if(TRACKS[this.pick].soon){this.nope();return false;}if(this.pick!==S.track){const ok=await this.cb.road(this.pick);if(!ok)return false;}else if(this.g.v.todN!==S.tod||!!this.g.race.o.rain!==!!S.rain)this.cb.change('tod');this.cb.save();this.cb.laid&&this.cb.laid();return true;}
+ async commit(){const S=this.S;if(TRACKS[this.pick].soon){this.nope();return false;}if(this.pick!==S.track){const ok=await this.cb.road(this.pick);if(!ok)return false;}else if(this.g.v.todN!==S.tod||!!this.g.race.o.rain!==!!S.rain||(this.g.race.o.wx||{}).mode!==wxOf(S))this.cb.change('tod');this.cb.save();this.cb.laid&&this.cb.laid();return true;}
  /** take one bend out of the road and drive it until it sits */
  async drill(i){if(this.busy||this.g.duel)return;this.busy=1;const ok=await this.commit();this.busy=0;if(!ok)return;this.book.shut();this.wipe(1);setTimeout(()=>{this.leave();this.cb.drill(i);},240);}
  /** a word at the foot of the page */
@@ -144,8 +144,8 @@ export class Select{
   {const G=GATES[k],[n,N]=done(S,k),b=this.$('.bends');b.querySelector('b').innerHTML=`${n}<small>／${N}</small>`;const m=b.querySelector('.ms');m.className='ms'+(N>6?' many':'');m.innerHTML=G.map((_,j)=>seal((best(S,k,j)||{}).q||0,j+1)).join('');}
   const sl=this.$('.slab');sl.classList.remove('in');void sl.offsetWidth;sl.classList.add('in');this.rb.set(k,t.ac,GATES[k].map((g,j)=>({s:(g.a+g.b)/2,q:(best(S,k,j)||{}).q||0})));this.f_hours();this.photo();}
  f_hours(){const S=this.S,h=this.$('.hours');h.innerHTML='';this.hours().forEach(k=>{const b=H(`<button class="${k===S.tod?'on':''}"><svg viewBox="0 0 40 40">${SUN[k]||SUN.day}</svg><span>${this.hour(k)[0]}</span></button>`);b.addEventListener('click',()=>this.setHour(k));h.append(b);});
-  const rain=H(`<button class="${S.rain?'on':''}" aria-pressed="${!!S.rain}" aria-label="${S.tod==='snow'?'下雪':'下雨'}"><svg viewBox="0 0 40 40"><path d="M10 24a7 7 0 1 1 2-14 10 10 0 0 1 19 4 5 5 0 0 1 0 10Z M13 29l-3 6m12-6-3 6m12-6-3 6"/></svg><span>${S.tod==='snow'?'下雪':'下雨'}</span></button>`);
-  rain.addEventListener('click',()=>{S.rain=!S.rain;this.o.play('tok',{v:.17,r:.9});this.f_hours();this.photo();this.cb.save();});
+  /* 天氣只有一個鈕，按一下換一種 */const wx=wxOf(S),rain=H(`<button class="wx ${wx} ${wx==='dry'?'':'on'}" aria-label="天氣：${wxName(wx,S.tod==='snow')}">${wxIcon(wx)}<span>${wxName(wx,S.tod==='snow')}</span></button>`);
+  rain.addEventListener('click',()=>{setWx(S,ORDER[(ORDER.indexOf(wx)+1)%ORDER.length]);this.o.play('tok',{v:.17,r:.9});this.f_hours();this.photo();this.cb.save();});
   h.append(rain);
  }
  setHour(k){if(k===this.S.tod)return;this.S.tod=k;this.o.play('tok',{v:.17,r:1.15});this.f_hours();this.photo();}
@@ -200,5 +200,5 @@ export class Select{
   a.classList.remove('in');void a.offsetWidth;a.classList.add('in');q('.q').textContent=R.start;q('.who').textContent=R.who;q('.how').textContent=R.how;q('.lv').innerHTML='<span>難纏</span>'+RIVALS.map((_,k)=>`<i class="${k<=i?'on':''}" style="--n:${k}">${TYRE}</i>`).join('');q('.ty').innerHTML=`<span>你贏過${ta}</span>`+tally(S.wins[i],ta);
   this.goTxt();this.total();}
  total(){const S=this.S;
-  const t=TRACKS[S.track];this.$('.sum').innerHTML=`${shield(t.sh)}<div><b>${t.n}</b>${this.hour(S.tod,S.track)[0]}${S.rain?S.tod==='snow'?'・下雪':'・下雨':''}・${CARS[S.car].name.split(' ')[0]}・${MODEN[S.mode][0]}</div>`;}
+  const t=TRACKS[S.track];this.$('.sum').innerHTML=`${shield(t.sh)}<div><b>${t.n}</b>${this.hour(S.tod,S.track)[0]}${wxOf(S)==='dry'?'':'・'+wxName(wxOf(S),S.tod==='snow')}・${CARS[S.car].name.split(' ')[0]}・${MODEN[S.mode][0]}</div>`;}
 }

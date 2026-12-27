@@ -1,5 +1,5 @@
 // One-on-one mountain battle: start, positions, gap, overtakes, pressure, contact, finish. Pure logic, runs headless too.
-import {Car,collide,wrap} from './sim.js';import {Driver,Auto,LEVELS} from './ai.js';import {buildSpec} from './cars.js';import {Penalty,PULL,blame,push} from './penalty.js';import {Trial,mark,PRICE} from './gates.js';import {Hunt,THUG} from './hunt.js';
+import {Car,collide,wrap} from './sim.js';import {Driver,Auto,LEVELS} from './ai.js';import {buildSpec} from './cars.js';import {Penalty,PULL,blame,push} from './penalty.js';import {Trial,mark,PRICE} from './gates.js';import {Hunt,THUG} from './hunt.js';import {Climate,Surge,coast} from './climate.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v;export const DT=1/240;const STILL={st:0,thr:0,brk:1,hb:0,hold:true};
 export const MODES={ // nobody drives for you: these only keep the tyres and the tail in check. Steering, throttle and brake are always the player's own
  easy:{n:'新手',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.85,lim:1,ga:1.4,nm:.14,wl:.75,fl:.68,bt:2.4,bh:1.1,kn:.80},auto:true,autoThr:false,cue:1},
@@ -19,7 +19,20 @@ export class Race{
   /* the hidden ledger: what either driver has done wrong. Never shown; it only makes the other car run better (penalty.js) */this.pen=[new Penalty(),new Penalty()];this.pen[0].hand=!this.autoGear;this.aM=this.r.sp.aM;
   /* the bends that have to be conquered: a clock for each car (gates.js) */const G=track.kit?.gates;this.trial=[new Trial(G),new Trial(G)];
   /* against a friend: his car comes over the line (duel.js, ghost.js), no computer drives it */this.net=o.net||null;if(this.net)this.net.bind(this);
-  /* somebody to be caught instead of a race (hunt.js). second: another lorry of his, further cars that belong to nobody's race */this.extra=o.hunt&&o.hunt.second?[new Car(raceSpec(o.hunt.second,null,o.rain),track)]:[];this.hunt=o.hunt?new Hunt(this,o.hunt):null;}
+  /* somebody to be caught instead of a race (hunt.js). second: another lorry of his, further cars that belong to nobody's race */this.extra=o.hunt&&o.hunt.second?[new Car(raceSpec(o.hunt.second,null,o.rain),track)]:[];this.hunt=o.hunt?new Hunt(this,o.hunt):null;
+  /* 天氣：o.wx {mode 哪一種, seed, o 時鐘差幾秒, c 現成的一張天氣表}。會變的時候路慢慢濕、慢慢乾；颱風有風、有積水，海邊有浪 */const X=o.wx;this.wx=X&&(X.mode==='auto'||X.mode==='gale')?{mode:X.mode,c:X.c||new Climate(X.mode,X.seed),o:X.o||0,n:0,q:null,t:0}:null;
+  this.surge=this.wx&&X.mode==='gale'&&!o.hunt?new Surge(track):null;this.r.steady=.6;this.p.steady={easy:.72,normal:.88}[o.mode||'normal']??1;if(this.wx&&X.mode==='auto')this.pairs();}
+ /** does the road count as wet? */
+ get rainy(){const W=this.wx;return W&&W.mode==='auto'?!!W.q&&W.q.w>.25:!!this.o?.rain;}
+ /** the weather at this moment, or null when it never changes */
+ air(){const W=this.wx;if(!W)return null;const t=W.t=Math.max(0,this.time)+W.o;if(--W.n<0||!W.q){W.n=7;W.q=W.c.at(t);if(W.mode==='auto')this.soak(W.q.w);}return W;}
+ /** a road that gets wet by and by: how fast one can go on it dry and wet is worked out once, what lies between is mixed */
+ pairs(){const A=this.ai,k0=['mu','muF','muR','aM'],P=this.p.sp,Q=this.r.sp,LV=this.o.hunt?1:this.o.rtune?1:(LEVELS[this.o.level??1].wet??1);
+  this.dry=this.dry||[P,Q].map(sp=>Object.fromEntries(k0.filter(k=>Number.isFinite(sp[k])).map(k=>[k,sp[k]])));this.wetK=[.86,Math.min(1,.86*LV)];
+  const look=rain=>[this.line.profile(P,.96,null,rain),A.line.profile(Q,1,null,rain),A.B?A.B.profile(Q,1,null,rain):null];this.tyres(0);const a=look(false);this.tyres(1);const b=look(true);this.two=[a,b];this.kw=-1;this.soak(this.wx.q?this.wx.q.w:0);}
+ tyres(k){[this.p.sp,this.r.sp].forEach((sp,i)=>{for(const q in this.dry[i])sp[q]=this.dry[i][q]*(1-(1-this.wetK[i])*k);});this.aM=this.r.sp.aM;}
+ soak(w){const k=Math.min(1,w*1.5);if(!this.two||Math.abs(k-this.kw)<.02&&(k>0&&k<1||k===this.kw))return;this.kw=k;this.tyres(k);const[a,b]=this.two,A=this.ai,mix=(i,o)=>{const x=a[i],y=b[i];if(!x)return o;if(!o||o===x||o===y||o.length!==x.length)o=new Float32Array(x.length);for(let j=0;j<x.length;j++)o[j]=x[j]+(y[j]-x[j])*k;return o;};
+  this.vSafe=mix(0,this.vSafe);A.V=mix(1,A.V);if(a[2])A.VB=mix(2,A.VB);this.p.rain=this.r.rain=k>.4;}
  grid(side){// the player on the right-hand lane when side=1
   const s=this.t.start-2.6;this.p.reset(s,side*1.95);this.r.reset(s,-side*1.95);for(const c of this.cars){c.launch=1;}this.I={st:0,thr:0,brk:0,hb:0,hold:true};}
  emit(t,o){this.ev.push(Object.assign({t},o));}
@@ -27,7 +40,8 @@ export class Race{
   const best=e.red*(this.p.sp.drive==='AWD'?.72:.60);const q=Math.abs(r-best)/e.red;this.launchQ=q<.055?2:q<.14?1:0;this.emit('go',{q:this.launchQ,rpm:r});this.p.launchQ=this.launchQ;if(!this.launchQ)this.pen[0].take('launch');}
  /** I = player's pedals; returns nothing, fills this.ev */
  step(dt,I){const p=this.p,r=this.r,racing=this.phase==='race'||this.phase==='after';
-  for(const car of this.cars){car.rainTime=this.o.rain?Math.max(0,this.time):null;car.clock=Math.max(0,this.time);}
+  const W=this.air(),q=W&&W.q;for(const car of this.cars){car.rainTime=(q?q.w>.015:this.o.rain)?Math.max(0,this.time):null;car.wl=q?q.w:1;car.sky=q&&q.g>.01?W:null;if(!car.sky&&car.wind&&!this.t.gale)car.wind=0;car.clock=Math.max(0,this.time);}
+  if(this.surge&&racing)this.surge.step(dt,this.time,this.cars,q.g,this.ev);
   // ---- player -----
   const Q=this.I;Q.st=I.st;Q.thr=I.thr;Q.brk=I.brk;Q.hb=I.hb;Q.hold=!racing;Q.launchHold=!racing;
   if(!racing){// hold the car, let the engine sing; a soft limiter for launch
@@ -83,11 +97,11 @@ this.hT=(this.hT||0)-dt;if(h&&h.v>.30&&(this.hT<=0||h.v>1.5+(this.hV||0))){this.
   if(p.scr>0||this.stat.walls||this.stat.hits||Math.abs(wrap(p.psi-this.t.th_(p.s)))>1.65)
    this.mistake=true;
   const clear=(p.sp.L+r.sp.L)*.5+(p.cruise?.25:1);
-  p.cruise=!this.o?.rain&&this.phase==='race'&&!this.mistake&&p.s-r.s>clear;
+  p.cruise=!this.rainy&&this.phase==='race'&&!this.mistake&&p.s-r.s>clear;
  }
  flush(){for(const[c,w]of[[this.p,0],[this.r,1]]){for(const e of c.ev){e.w=w;this.ev.push(e);if(this.phase==='race'&&!(w&&this.net))this.pen[w].event(e,c);if(e.t==='wall'&&e.v>1.2)this.trial[w].spoil(1);if(!w){if(e.t==='wall')this.stat.walls++;if(e.t==='shift'&&e.manual){if(e.q===0)this.mistake=true;this.stat.shifts++;if(e.q===2)this.stat.perfect++;}}}c.ev.length=0;}}
  /** through the bends that have to be conquered. The one who takes them well gets on the other's nerves */
- gates(){for(let w=0;w<2;w++){const T=this.trial[w];if(this.pen[w].spun){this.pen[w].spun=0;T.spoil(8);}const e=T.step(this.cars[w],this.time);this.pen[w].k=T.in?PRICE:1;if(!e)continue;e.q=e.st==='out'?mark(e.g,e,this.o.rain):0;if(e.st==='out')T.got[e.i].q=e.q;
+ gates(){for(let w=0;w<2;w++){const T=this.trial[w];if(this.pen[w].spun){this.pen[w].spun=0;T.spoil(8);}const e=T.step(this.cars[w],this.time);this.pen[w].k=T.in?PRICE:1;if(!e)continue;e.q=e.st==='out'?mark(e.g,e,this.rainy):0;if(e.st==='out')T.got[e.i].q=e.q;
    if(e.st==='out'&&!w&&!this.net&&e.q>1)this.ai.press=Math.min(1.4,this.ai.press+.26);this.emit('gate',{w,st:e.st,i:e.i,g:e.g,q:e.q,sec:e.t,clean:e.clean,lo:e.lo,ang:e.ang});
    if(e.st==='out'){const o=this.trial[1-w].got[e.i];if(o)this.emit('gatevs',{i:e.i,g:e.g,d:this.trial[1].got[e.i].t-this.trial[0].got[e.i].t});}}}
  /** take one bend out of the road (單練): the car comes rolling towards it, everything else stays as it is, the clock too */
@@ -122,7 +136,7 @@ this.hT=(this.hT||0)-dt;if(h&&h.v>.30&&(this.hT<=0||h.v>1.5+(this.hV||0))){this.
   if(ds < -5 || ds>pullOut+3 || this.phase!=='race')D.passSide=0;
   // Only risk a later braking point while being chased, before turn-in.
   D.brakeRisk=close&&g>4.8&&dist>12&&dist<62&&r.spd>13?
-   cl((D.press-.16)*1.5,0,1)*(1-.56*lv.nerve)*(this.o.rain?.48:1):0;
+   cl((D.press-.16)*1.5,0,1)*(1-.56*lv.nerve)*(this.rainy?.48:1):0;
   if(ds<-2&&ds>-26&&p.spd>r.spd-1.5&&this.phase==='race'){// defending: cover the inside before the braking point, but keep a sane line in the bend itself
     shut=true;
     // never swerve into a car that is already alongside
@@ -131,7 +145,7 @@ this.hT=(this.hT||0)-dt;if(h&&h.v>.30&&(this.hT<=0||h.v>1.5+(this.hV||0))){this.
     if(ds>1.5&&ds<pullOut){
      // Check both lanes through the catch point. Prefer the inside only
      // when the entire car will fit, and commit instead of zigzagging.
-     const next=s+cl(ds+r.spd*.48,9,48),need=W+.40+(this.o.rain?.18:0);
+     const next=s+cl(ds+r.spd*.48,9,48),need=W+.40+(this.rainy?.18:0);
      const ld=D.lat(s+6);
      let best=-Infinity,side=0;
      for(const dir of [-1,1]){
@@ -156,7 +170,7 @@ this.hT=(this.hT||0)-dt;if(h&&h.v>.30&&(this.hT<=0||h.v>1.5+(this.hV||0))){this.
   else D.state='line';
   D.door(shut,dist,dt);
   // side by side: keep a car's width
-  if(g<5.0&&this.phase==='race'){const sg=Math.sign(r.d-p.d)||D.passSide||1;const need=W+.32+(this.o.rain?.13:0)+cl(Math.abs(kc)*5,0,.20);const want=p.d+sg*need;const ld=D.lat(s+5);const lim=Math.min(hw(sg,s+4),hw(sg,s+cl(r.spd*.43,5,16)))-r.sp.W/2-.22;const tgt=cl(want,-lim,lim);tight=Math.max(0,Math.abs(want)-lim);const cur=ld+D.off;if((sg>0&&cur<tgt)||(sg<0&&cur>tgt))off=cl(tgt-ld,-5,5);D.side=sg;}else D.side=0;
+  if(g<5.0&&this.phase==='race'){const sg=Math.sign(r.d-p.d)||D.passSide||1;const need=W+.32+(this.rainy?.13:0)+cl(Math.abs(kc)*5,0,.20);const want=p.d+sg*need;const ld=D.lat(s+5);const lim=Math.min(hw(sg,s+4),hw(sg,s+cl(r.spd*.43,5,16)))-r.sp.W/2-.22;const tgt=cl(want,-lim,lim);tight=Math.max(0,Math.abs(want)-lim);const cur=ld+D.off;if((sg>0&&cur<tgt)||(sg<0&&cur>tgt))off=cl(tgt-ld,-5,5);D.side=sg;}else D.side=0;
   D.offT=off;
   // lift slightly instead of ramming the car ahead
   D.block=0;if(ds>0&&closing>0&&Math.abs(p.d-r.d)<W+.1){

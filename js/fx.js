@@ -1,5 +1,5 @@
 // Moving effects: tyre smoke, sparks, skid marks, kicked-up leaves, exhaust flames, tail-light streaks, beam haze
-import {waterLevel,puddle,crosswind} from './weather.js';import {patchAt,swept} from './surface.js';import {KICK,WATER} from './kick.js';
+import {waterLevel,puddle,crosswind} from './weather.js';import {patchAt,swept} from './surface.js';import {flood} from './climate.js';import {KICK,WATER} from './kick.js';
 import * as T from '../lib/three.module.min.js';
 import {VCOM,FCOM} from './glsl.js';
 const rnd=()=>Math.random();const P2=(m)=>{m.blending=T.CustomBlending;m.blendEquation=T.AddEquation;m.blendSrcAlpha=T.ZeroFactor;m.blendDstAlpha=T.OneFactor;m.transparent=true;m.depthWrite=false;return m;};
@@ -162,7 +162,7 @@ export class FX{
    // Shared mountain breeze in world axes; hot rubber hangs longer than dust.
    const heat=Math.max(0,Math.min(1,((w.T??65)-42)/68));
    const wind=.8+.47*Math.sin(this.t*.54+z*.014);
-   const along=w.s||c.s+wx,across=w.d??c.d+wz,lies=c.tr&&c.tr.pa?patchAt(c.tr,along,across):null,kd=lies&&!(lies.q.rut>1.5&&swept(lies,along,across))?lies.k:0,KK=KICK[kd],water=kd===20?this.tide:WATER[kd]||0,ford=water>.1,cover=!!(KK&&KK.cover),spray=wet>0&&!cover||ford;/* what lies under this wheel */
+   const along=w.s||c.s+wx,across=w.d??c.d+wz,lies=c.tr&&c.tr.pa?patchAt(c.tr,along,across):null,kd=lies&&!(lies.q.rut>1.5&&swept(lies,along,across))?lies.k:0,KK=KICK[kd],water=Math.max(kd===20?this.tide:WATER[kd]||0,this.sh.uFloodK&&this.sh.uFloodK.value>.05&&c.tr?.9*flood(c.tr,along,this.sh.uFloodK.value):0),ford=water>.1,cover=!!(KK&&KK.cover),spray=wet>0&&!cover||ford;/* what lies under this wheel */
    if(ford)this.wade=this.t;
    if(KK&&c.spd>2.5&&w.Fz>150&&!(o.seat&&k<2)){// loose ground: it hangs behind the car as dust, jumps up in crumbs; in the rain only dark spatter
     const mud=wet>.12,slide=Math.min(1,sl+Math.abs(c.beta||0)*1.6),go=Math.min(1,c.spd/23),axle=(k>1?1:.42)*(o.smoke??1),D=KK.dust,B=KK.bits,tick=Math.min(.08,dt);

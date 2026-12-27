@@ -71,7 +71,7 @@ export class Island{
  whole(snap,wide){this.look({x:-6,z:4,d:wide?300:262,az:.36,el:1.02,f:36},1.8,snap);}
  to(road,t=.5,d=62,snap){const p=this.at(road,t,{});this.look({x:p.x,z:p.z,d,az:this.want.az,el:.74,f:34},2.4,snap);}
  enter(){const v=this.v,P=v.post.U;this.on=true;P.sat.value=1.16;P.con.value=1.12;P.lift.value.set(.001,.0015,.003);P.tint.value.set(1.0,1,1.0);P.bl.value=.07;v.cut=true;}
- leave(){if(!this.on)return;this.on=false;const v=this.v;v.tod(v.todN,v.wet);v._cl=null;v.cut=true;}
+ leave(){if(!this.on)return;this.on=false;const v=this.v;v.tod(v.todN,v.cast);v._cl=null;v.cut=true;}
  step(dt){this.t+=dt;if(this.run)this.hour=(this.hour+dt*this.run)%24;const C=this.cam,W=this.want,k=1-Math.exp(-dt*this.k);for(const n of['x','z','d','el','f'])C[n]+=(W[n]-C[n])*k;C.az+=((((W.az-C.az)%(2*PI))+3*PI)%(2*PI)-PI)*k;this.hot=Math.max(0,this.hot-dt*1.6);}
  draw(dt){const v=this.v,post=v.post,P=post.U,cam=v.cam,U=this.U;this.step(dt);const L=light(this.hour),C=this.cam;U.uSun.value.fromArray(L.dir);U.uSunC.value.fromArray(L.sun);U.uSkyC.value.fromArray(L.sky);U.uFogC.value.fromArray(L.fog);U.uNight.value=L.night;U.uTime.value=this.t;U.uSel.value=this.sel;U.uHot.value.y=this.hot;
   const t=this.t,ce=Math.cos(C.el),se=Math.sin(C.el),gy=this.ground(C.x,C.z)*.8,q={x:C.x,y:gy,z:C.z},d=C.d,p={x:C.x+Math.sin(C.az)*ce*d+d*.004*Math.sin(t*.21),y:gy+se*d+d*.003*Math.sin(t*.17+1),z:C.z+Math.cos(C.az)*ce*d};if(this.shake){const s=this.shake*d*.002;p.x+=s*Math.sin(t*61);p.y+=s*Math.sin(t*73);}
