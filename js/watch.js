@@ -101,7 +101,7 @@ function build(gold){
 // Both live and replay use elapsed race seconds, including the countdown.
 // Angles are clockwise from twelve. Rewinding restores all three hands.
 export function dialTime(t,tod,v){
- const seconds=({day:8,dusk:17,night:22}[tod]??8)*3600+10*60+t
+ const seconds=({day:8,dusk:17,eve:18,night:22}[tod]??8)*3600+10*60+t
  v.set(-TAU*(seconds%43200)/43200,-TAU*(seconds%3600)/3600,-TAU*(seconds%60)/60)
 }
 export function poseWatch(cab,material,o,dt){

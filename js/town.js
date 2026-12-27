@@ -24,7 +24,7 @@ export const TOWN=`else if(vM==19){// walls. vP: 0 long tiles in bond, 1 upright
      // thirty years of rain: streaks from every sill, soot, green where it never dries
      float da=smoothstep(.46,.86,st_*.72+s2*.28);a*=1.-(st<5?.30:.46)*da;a=mix(a,a*vec3(.60,.66,.50),smoothstep(.60,.88,n1*.55+st_*.5)*(st<5?.28:.62));a*=.90+.16*n1;ro=mix(ro,.9,da*.5);}
     else if(vM==20){// a window. vP: bits 0-1 kind of frame, 2 iron cage, 3 somebody is at home, 4-5 metal, 6-7 curtain, blind, bare, drawn
-     int st=int(vP+.5);bool cage=(st&4)!=0,on=(st&8)!=0;int ty=st&3,fr=(st>>4)&3,bl=(st>>6)&3;vec3 vt=vec3(dot(V,tu),dot(V,tv),max(dot(V,N),.10));vec2 sh=vt.xy/vt.z;float D=cage?.36:0.;vec2 fq=fw+1e-4,p=vU,h=cage?vH-vec2(.07,.17):vH,q=p-sh*D;
+     int st=int(vP+.5);bool cage=(st&4)!=0,on=(st&8)!=0;int ty=st&3,fr=(st>>4)&3,bl=(st>>6)&3;vec3 vt=vec3(dot(V,tu),dot(V,tv),max(dot(V,N),.10));vec2 sh=vt.xy/vt.z;float D=cage?.36:.15;vec2 fq=fw+1e-4,p=vU,h=cage?vH-vec2(.07,.17):vH-vec2(.03,.04),q=p-sh*D;
      vec3 fc=fr==0?vec3(.50,.52,.53):fr==1?vec3(.050,.040,.034):fr==2?vec3(.62,.62,.58):vec3(.07,.16,.11);float sd=h21(floor(vC.xy*255.+.5)*.13+floor(vC.z*255.+.5)*.71+floor(vH*37.+.5));/* one number for every window: no two curtains have quite the same dye */vec2 e=h-abs(q);float inn=min(ed(e.x,fq.x),ed(e.y,fq.y));
      float fl=1.-min(ed(e.x-.05,fq.x),ed(e.y-.05,fq.y));if(ty!=2)fl=max(fl,ed(.034-abs(q.x),fq.x));if(ty==0)fl=max(fl,ed(.018-abs(abs(q.x)-h.x*.5),fq.x)*step(1.6,h.x));if(ty==1)fl=max(fl,ed(.028-abs(q.y-h.y*.36),fq.y));if(ty==2){fl=max(fl,ed(.024-abs(abs(q.x)-h.x*.5),fq.x));fl=max(fl,ed(.022-abs(q.x),fq.x));}if(ty==3)fl=max(fl,ed(.05-abs(q.y+h.y*.34),fq.y));
      vec3 lc=lampC(sd),cu=a,rm;float gl=uEmis*uEmis;vec2 r=q-sh*.10,b=q-sh*(1.9+sd);
@@ -34,7 +34,7 @@ export const TOWN=`else if(vM==19){// walls. vP: 0 long tiles in bond, 1 upright
      a=mix(vec3(.018,.021,.024)*(1.+rl),cc*.46,cv);if(on)em+=lc*gl*mix(vec3(rl)*.62,cc*(.55+.35*sd)+.05,cv);else em+=lc*gl*.010;ro=.055;f0=.055;a*=.78+.3*n1;
      a=mix(a,fc*(.8+.3*n1),fl);em*=1.-fl;ro=mix(ro,.42,fl);
      if(cage){a=mix(vec3(.075,.072,.066),a,inn);em*=inn;ro=mix(.9,ro,inn);float bb=per(p.x,.115,.0070,fq.x);for(int i=0;i<4;i++){float y=(float(i)/3.*2.-1.)*(vH.y-.02);bb=max(bb,sat((.0105-abs(p.y-y))/fq.y+.5)*min(1.,.030/fq.y));}bb=max(bb,1.-ed(vH.x-abs(p.x)-.022,fq.x));vec3 mt=mix(vec3(.50,.52,.53),vec3(.28,.17,.10),smoothstep(.55,.8,n1*.6+n2*.4)*.7);a=mix(a,mt*(.75+.4*n2),bb);em*=1.-bb;ro=mix(ro,.45,bb);}
-     else ao*=.86+.14*inn;}
+     else{/* it sits back in the wall: the reveal, dark above, pale on the sill, and the shadow its edge throws on the glass */vec2 o=abs(q)-h;bool lo=o.y>o.x;vec3 rv=vec3(.40,.375,.335)*(lo?(q.y>0.?.42:1.25):.78);a=mix(rv,a,inn);em*=inn;ro=mix(.9,ro,inn);float lz=dot(uSunDir,N);if(lz>.03&&uSunDir.y>0.){vec2 so=vec2(dot(uSunDir,tu),dot(uSunDir,tv))*(D/lz),r2=abs(q+so)-h;a*=mix(1.,.50,smoothstep(-.03,.03,max(r2.x,r2.y))*inn);}ao*=mix(.80,1.,inn);}}
     else if(vM==21){// a sign. vP 0: a painted board, 1: a box with tubes in it, 2: a wall of diodes
      vec3 t=texture(uSg,vU).rgb;a=t*.78;ro=.30;f0=.045;if(vP>.5){float fk=vP>1.5?1.35:1.;em+=t*mix(.045,1.55*fk,uEmis*uEmis);}a*=.90+.14*n1;if(vP<.5)a*=1.-.35*smoothstep(.5,.85,vns(vec2((vW.x+vW.z)*3.,vW.y*.4)));}
     else if(vM==22){// inside a shop. The room is real; how bright every corner of it is was worked out from its own tubes when it was built (tools3/arcade.py). vP: how far behind the street, 5 cm a step; 255: a lamp

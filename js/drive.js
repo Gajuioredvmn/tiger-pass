@@ -12,7 +12,8 @@ export const DR={rMin:4.6,
  ga:1.6,gp:2.4,sy:.20,sx:.5,// in a bend: how much harder than the bend a wheel turned all the way turns in, how early it gets there; extra bite while sliding
  b0:.055,b1:.62,gs:1.35,gh:1.18,// slip angle at which gripping and sliding tyres give everything (rad); sliding grip against gripping, slow and fast
  bM:.70,bX:.14,        // as far round as the car goes, and what an expert gets on top
- n0:.18,nT:1.0,n1:.26,n2:.10,// how far the nose may point into the road: straight (never at an edge less than a second away), tight bend, sliding on a straight
+ n0:.18,nT:1.0,nS:.85,nQ:.55,uT:2.1,n1:.26,n2:.10,// nS, nQ: the same, slow; uT: how much further the handbrake lets it spin in a street (rad)
+ // how far the nose may point into the road: straight (never at an edge less than a second away), tight bend, sliding on a straight
  esc:.7,cb:1,          // steering off an edge bites harder, and so does steering back to the road
  tB:.05,tS:.50,v0:7,   // how much wheel lets the tail go: in a bend, on a straight; from what speed
  kick:3.4,kt:.12,      // the throw (rad/s) and how long it lasts (s)
@@ -56,6 +57,10 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  const LS=C.ls||0,ST=sm(SLICK.from,SLICK.to,C.sg);// how loose the ground is, how firm it is
  const aG=C.sg*(C.gk??1)*(1-.065*cold)*(1-.28*(C.hydro||0)-(C.surfaceSlip||0))*(A.gx||1)*(p.aM*G+1.14*p.cl/m*V*V*p.mu)*(1-C.hot)*(su===2?.985:1)*(df===2&&C.kd<.1?.985:1)*(1+.16*Math.min(1,C.hook))*(rough>.5?H.bump===1?.86:1-.14*H.bump:1)*H.grip,aS=C.aS=aG*(1+(DR.gs-1-(DR.gs-DR.gh)*sm(18,34,V))*mix(SLICK.gs,1,Math.max(ST,sm(.4,.85,LS))))*(1+LOOSE.slide*LS);
  // ---- the wheel turns the nose --------------------------------------------------------------------------------------
+ // one car, one feel, everywhere: how much of the wheel is his alone goes by the speed. In town and round a hairpin he may point it wherever he likes;
+ // the road lends a hand only when it gets fast. FREE: from, to (m/s) where streets open to all sides, and where a road has edges
+ // Once the tail is out nothing of this counts: a slide is a slide, on the pass as in the street. Only the handbrake in a street may spin the car right round
+ const open=!!t.root,own0=(A.loose??1)*(1-sm(open?16:8,open?29:16.5,V))*(open?1:1-C.bm*sm(8,14,V))/* in a bend that is taken at speed the road's hand was light already */,own=Math.max(own0*(1-sm(0,.5,C.kd)),open&&I.hb>.3?1-sm(10,18,V):0);
  C.sT=as>.06?0:C.sT+dt;if(as>.04)C.sS=s0<0?-1:1;const ss=C.sS,fresh=C.sT<.28;C.sv+=((as-C.s1)/dt-C.sv)*Math.min(1,dt*12);C.s1=as;
  // the bend on the side the wheel is turned to: how tight it gets within the next second, how fast that can be taken
  let kb=0;if(V>3&&(as>.04||fresh))for(let i=0;i<5;i++){const q=t.at(t.k,S+V*(.04+.20*i)+i)*ss;if(q>kb)kb=q;}
@@ -71,7 +76,7 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  C.trailLoad=trail;
  // in a bend the wheel is scaled to the bend: half over is about right for any of them, further over turns in hard
  if(A.mag>0&&V>6&&kN>0){const g=(A.ga||DR.ga)*(1-Math.pow(1-as,DR.gp));const guided=g*kN*H.turn;
-  w=mix(w,guided,A.mag*sm(.06,.22,kN/cap)*(guided<w?1-lock:1));}
+  w=mix(w,guided,A.mag*(open?1-.75*own:1)*sm(.06,.22,kN/cap)*(guided<w?1-lock:1));}
  // Use the last part of the steering travel for a deliberate turn-in.
  // The force still comes from the loaded, wet contact patches.
  const bite=lock*sm(9,19,V)*(1-.8*sm(.10,.45,C.hydro||0));
@@ -89,16 +94,16 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  // pointed far enough into the road: more wheel only keeps pace with it. The nose is never turned back. Gripping, that is measured against the road
  // half a second ahead; sliding, against what this bend needs at this speed: a gentle one gets a small slide, a hairpin the whole car across the road
  const K=sm(0,1,C.kd);
- if(A.lim>0&&as>.04&&V>3){const r=Math.max(0,kN);if(w>r){const a=S+V*.45+2,lo=.32*(1-sm(4,13,V)),ka=Math.max(0,(t.at(t.k,a)+t.at(t.k,a+V*.25))*.5*ss),al=Math.min(DR.n0,Math.max(0,ra)/Math.max(V,6)/DR.nT+.03)+lo+DR.n1*sm(0,.055,ka)+(1-A.lim)*.25;
+ if(A.lim>0&&as>.04&&V>3){const r=Math.max(0,kN);if(w>r){const a=S+V*.45+2,lo=.32*(1-sm(4,13,V)),ka=Math.max(0,(t.at(t.k,a)+t.at(t.k,a+V*.25))*.5*ss),al=Math.min(mix(DR.n0,DR.nS,own0),Math.max(0,ra)/Math.max(V,6)/mix(DR.nT,DR.nQ,own0)+.03+.25*own0)+lo+DR.n1*sm(0,.055,ka)+(1-A.lim)*.25;
   const ke=Math.max(0,t.at(t.k,S+V*.35)*ss,t.at(t.k,S+V*.6)*ss*.95),n=Math.min(1,V*V*ke/aS),a2=DR.b1*n*(.69+.31*n*n)+(A.nm||.2)+DR.n2*(1-inB)+lo+H.wide*.8;
   // At high input give the driver room to change lanes. Restore the
   // full heading guard smoothly as the inside barrier approaches.
   const relief=lock*(A.mag||0)*sm(.5,2.6,ra)*(1-K);
-  w=mix(w,r,A.lim*(1-relief)*mix(sm(al-.13,al+.01,wrap(C.psi-t.th_(a))*ss),sm(a2-.18,a2+.02,wrap(C.psi-t.th_(S+V*.1))*ss),ss===C.ks||inB>.4?K:0));}}
+  w=mix(w,r,A.lim*(open?1-own:1-.45*own)*(1-relief)*mix(sm(al-.13,al+.01,wrap(C.psi-t.th_(a))*ss),sm(a2-.18,a2+.02,wrap(C.psi-t.th_(S+V*.1))*ss),ss===C.ks||inB>.4?K:0));}}
  // an open throttle works on a car that slides: driven rear wheels push the tail further round, driven front wheels pull the car straight
  if(H.power&&K>.2&&V>6&&C.thr>.3)w+=H.power*K*sm(.3,.8,C.thr)*sm(.10,.30,b)*(sl*ss>0?1:0);if(w<0)w=0;
  // nobody spins: near the end of the slide's reach the nose turns only as fast as the car comes round
- {const M=DR.bM+DR.bX*(1-A.lim)*2.5+(I.hb>.3?.08:0)+(tn.tire===2?.05:0)+H.wide,r=Math.max(0,C.rw*ss);if(w>r)w=mix(w,r,sm(M-.24,M,sl*ss));}
+ {const M=DR.bM+DR.bX*(1-A.lim)*2.5+(I.hb>.3?.08+(open?DR.uT*(1-sm(10,18,V)):0):0)+(tn.tire===2?.05:0)+H.wide,r=Math.max(0,C.rw*ss);if(w>r)w=mix(w,r,sm(M-.24,M,sl*ss));}
  // lying against a barrier with the wheel turned into it: nothing to gain there
  if(as>.04&&V>1){const rm=t.lim(S,ss>0)-(ss>0?C.loc.d:-C.loc.d)-p.W/2,hi=wrap(C.psi-t.th_(S))*ss,r=Math.max(0,kN);if(rm<.45&&hi>-.03&&w>r)w=mix(w,r,1-sm(.10,.45,rm));}
  let r=as>.03?ss*w:0;C.yk*=Math.exp(-dt/DR.kt);r+=C.yk;

@@ -5,6 +5,8 @@ function steeringAxis(raw,sens){
  const x=cl(raw,-1,1),end=cl((Math.abs(x)-.5)*2,0,1);
  return cl(x*(sens+Math.max(0,1-sens)*end*end*(3-2*end)),-1,1);
 }
+/** how far down a pedal is when the thumb has been drawn back by u (0..1): fine near the top, where a tyre is at its limit */
+export const travel=u=>u<=0?1:Math.max(.10,1-.90*Math.pow(Math.min(1,u),1.15))
 export class Input{
  constructor(root,onFoot=()=>false){this.root=root;this.st=0;this.thr=0;this.brk=0;this.hb=0;this.k={};this.act=[];this.kind='touch';this.touch={st:0,on:false,thr:0,brk:0,hb:0};this.gp=null;this.tilt={on:false,v:0,z:0};this.o={steer:'slide',autoThr:false,sens:1,rot:false,full:true};this.ks=0;this.bs=0;this.last=0;
   addEventListener('keydown',e=>{if(e.repeat){if(/Arrow|Space/.test(e.code))e.preventDefault();return;}this.kind='key';this.k[e.code]=1;if((e.code==='ShiftLeft'||e.code==='ShiftRight')&&onFoot())return;const m={KeyE:'up',ShiftLeft:'up',ShiftRight:'up',KeyQ:'heel1',ControlLeft:'heel1',KeyC:'cam',KeyR:'reset',Escape:'pause',KeyP:'pause',KeyG:'vent',Enter:'ok',KeyV:'look',KeyM:'music',KeyF:'nos',ControlRight:'nos'};if(m[e.code])this.act.push(m[e.code]);if(/Arrow|Space/.test(e.code))e.preventDefault();});
@@ -45,7 +47,7 @@ export class Input{
  bindSteer(el){const T=this.touch;let x0=0;this.pad(el,(t,p)=>{const R=this.steerR||52;
   // Arrow mode uses the two halves of the same touch area.
   if(this.o.steer==='btn'){const b=this.box(el);T.on=false;T.st=0;T.dir=t==='up'?0:(p.x-b.x)<b.w*.5?-1:1;el.classList.toggle('l',T.dir<0);el.classList.toggle('r',T.dir>0);return;}T.dir=0;
-  if(t==='down'){T.on=true;x0=p.x;T.st=0;}
+  if(t==='down'){T.on=true;x0=p.x;T.st=0;const b=el.getBoundingClientRect?this.box(el):{x:0,y:0};T.y0=p.y-b.y;T.bx=b.x;}
   else if(t==='move'){
    let d=p.x-x0;
    // Move the origin as soon as the *effective* axis saturates.
@@ -54,15 +56,16 @@ export class Input{
    d=cl(d,-limit,limit);
    x0=p.x-d;
    T.st=d/R;
-  }else{T.on=false;T.st=0;}
+  }else{T.on=false;T.st=0;}T.x0=x0-(T.bx||0);
  },true);}
- /** one thumb works both pedals: whichever of the two lies under it is down, no need to lift. Touch it = floor it; only the expert's pedals
-  *  have travel (upper half all the way, lower edge half). In the expert's car a roll toward the gas and back drops the gear, heel and toe */
+ /** one thumb works both pedals: whichever of the two lies under it is down, no need to lift. A tap is a dab, holding it floors it.
+  *  Only the expert's pedals have travel: keep the thumb there and draw it down, the foot comes off as far as the thumb went; push it up and the foot goes
+  *  down again, from wherever it is. In the expert's car a roll toward the gas and back drops the gear, heel and toe */
  bindPedals(bEl,tEl){const T=this.touch,E={brk:bEl,thr:tEl};
-  const press=(k,p)=>{const el=E[k],b=this.box(el),y=1-(p.y-b.y)/Math.max(1,b.h);T[k]=this.o.full?1:cl(.5+y,.5,1);el.style.setProperty('--v',T[k].toFixed(2));el.classList.add('on');};
-  const lift=k=>{T[k]=0;E[k].style.setProperty('--v',0);E[k].classList.remove('on');};const heel=(el,on)=>{if(!!el._h===on)return;el._h=on?1:0;this.act.push(on?'heel1':'heel0');bEl.classList.toggle('heel',on);};
-  for(const k0 of['brk','thr']){const el=E[k0];this.pad(el,(t,p)=>{if(t==='down'){el._k=k0;el._x=p.x;press(k0,p);return;}if(t==='up'){heel(el,false);lift(el._k||k0);el._k=null;return;}
-   const B=this.box(bEl),G=this.box(tEl);let k=el._k||k0;if(G.w>0&&B.w>0){const mid=(B.x+B.w+G.x)/2;if(k==='brk'&&p.x>mid+G.w*.10){heel(el,false);lift('brk');k='thr';}else if(k==='thr'&&p.x<mid-B.w*.06){lift('thr');k='brk';el._x=p.x;}}
+  const press=(k,p,first)=>{const el=E[k],b=this.box(el),R=Math.max(38,Math.min(b.h*.60,96)),dead=R*.10;if(first||el._y===undefined)el._y=p.y;let d=p.y-el._y;if(d<0){el._y=p.y;d=0}if(d>R+dead){el._y+=d-R-dead;d=R+dead}T[k]=this.o.full?1:travel((d-dead)/R);el.style.setProperty('--v',T[k].toFixed(2));el.classList.add('on');el.classList.toggle('soft',T[k]<.97);};
+  const lift=k=>{T[k]=0;E[k].style.setProperty('--v',0);E[k].classList.remove('on','soft');E[k]._y=undefined;};const heel=(el,on)=>{if(!!el._h===on)return;el._h=on?1:0;this.act.push(on?'heel1':'heel0');bEl.classList.toggle('heel',on);};
+  for(const k0 of['brk','thr']){const el=E[k0];this.pad(el,(t,p)=>{if(t==='down'){el._k=k0;el._x=p.x;press(k0,p,true);return;}if(t==='up'){heel(el,false);lift(el._k||k0);el._k=null;return;}
+   const B=this.box(bEl),G=this.box(tEl);let k=el._k||k0;if(G.w>0&&B.w>0){const mid=(B.x+B.w+G.x)/2;if(k==='brk'&&p.x>mid+G.w*.10){heel(el,false);lift('brk');k='thr';E.thr._y=undefined;}else if(k==='thr'&&p.x<mid-B.w*.06){lift('thr');k='brk';el._x=p.x;E.brk._y=undefined;}}
    el._k=k;press(k,p);if(k==='brk'&&!this.o.full){const d=(p.x-el._x)/B.w;if(!el._h){if(p.x<el._x)el._x+=(p.x-el._x)*.25;if(d>.34){el._m=d;heel(el,true);}}else{el._m=Math.max(el._m,d);if(d<.15||d<el._m-.26){el._x=p.x;heel(el,false);}}}});}}
  bindHold(el,key){const T=this.touch;this.pad(el,t=>{T[key]=t==='up'?0:1;el.classList.toggle('on',t!=='up');});}
  /** press, hold, release: two actions */

@@ -1,0 +1,92 @@
+// 路上的人。跟六位主角同一枝筆：墨線、半垂的眼、兩段的影子；每個人有自己的年紀、髮型、衣服和手上在做的事
+// The people of a town, drawn with the pen the six were drawn with. Twenty-five of them, each in three sizes, four sets of clothes, several faces; who stands where, and how he walks, is in folk.js.
+import * as T from '../lib/three.module.min.js'
+import {VCOM,FCOM} from './glsl.js'
+export const FREE=40                                        // that many may be moved about by the game itself: riders, people at a crossing
+const lin=c=>Math.pow(c/255,2.2)
+const VS=(get,line)=>VCOM+get+`uniform sampler2D uWho,uPal;uniform highp sampler2D uLMs,uLMa,uLM2;uniform highp vec4 uTk;uniform vec4 uLmSel;in vec4 position;in vec4 aN;in vec4 aG;uniform vec4 uJa,uJb;uniform vec3 uHd,uTone[10];uniform float uSc,uRow;uniform int uDo;
+out vec4 vN;out vec3 vP,vC,vE;out float vSh;flat out vec4 vF;flat out int vM,vPt;flat out vec2 vS;
+void bend(inout vec3 p,inout vec3 n,vec2 o,float a){float c=cos(a),s=sin(a);vec2 q=p.yz-o;p.yz=o+vec2(q.x*c+q.y*s,q.y*c-q.x*s);q=n.yz;n.yz=vec2(q.x*c+q.y*s,q.y*c-q.x*s);}
+vec2 luv(vec2 q){float r=floor(q.x/512.);return vec2((q.x-r*512.)/512.,(r*113.+56.5+clamp(q.y,-13.8,13.8)*4.)*uTk.w);}
+void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;vP=p;vM=int(position.w+.5);int g=int(aG.x*255.+.5);float w1=aG.y,w2=aG.z,sd=fract(fP.x*.731+fP.z*.417+float(fI)*.6180),t=uTime+sd*90.;vec4 who=floor(texelFetch(uWho,ivec2(fI%${128},fI/${128}),0)*255.+.5);bool step_=who.w>2.5&&who.w<3.5,free=who.w>.5&&who.w<2.5;if(step_){fK=fW.y;fU=fW.z;}
+ float k=free?0.:fK,sw=g==1||g==4?0.:PI;
+ if(g==1||g==2){float f=fU+sw;bend(p,n,uJb.zw,-w2*k*(.08+.95*max(0.,cos(f))));bend(p,n,uJb.xy,w1*k*(.46*sin(f)+.05));}
+ else if(g==3||g==4){float f=fU+sw,el=k*(.40+.22*sin(f))*w2,sh=k*.42*sin(f);
+  if(uDo==1){float a=sin(t*2.1+(g==3?0.:2.2)),b=sin(t*.37);el+=.16*a*step(-.3,b);sh+=.10*sin(t*1.3+float(g))*step(-.3,b);}
+  else if(uDo==2&&g==4){float a=smoothstep(.25,.75,sin(t*1.15)*.5+.5);el+=.42*a;sh+=.10*a;}
+  else if(uDo==3&&g==4){float a=step(.0,sin(t*.42));el+=a*.22*sin(t*2.6);}
+  else if(uDo==4&&g==4)el+=.03*sin(t*.8);
+  bend(p,n,uJa.zw,el);bend(p,n,uJa.xy,w1*sh+(1.-k)*w1*.02*sin(t*.9));}
+ else if(g==5){/* looks about: at the street, at whoever it is talking to */float y=.42*sin(t*.31+sd*20.)*smoothstep(-.2,.6,sin(t*.17+sd*9.))*(1.-.6*k);if(uDo==2||uDo==4)y*=.35;if(free)y=who.w>1.5?y*.6:0.;float c=cos(y),s=sin(y);vec2 q=p.xz-uHd.xz*vec2(1.,.4);p.xz=uHd.xz*vec2(1.,.4)+vec2(q.x*c+q.y*s,q.y*c-q.x*s);q=n.xz;n.xz=vec2(q.x*c+q.y*s,q.y*c-q.x*s);float d=(uDo==4?.10:uDo==2?.06:.0)+.04*sin(t*.53+sd*7.);bend(p,n,uHd.yz-vec2(.10,.02),-d);}
+ if(!free){p.y+=k*.020*cos(fU*2.);if(!step_)p.x+=(1.-k)*.010*sin(t*.55)*p.y*float(g!=1&&g!=2);}else{float a=fW.z,c=cos(a),s=sin(a);p.yz=vec2(p.y*c-p.z*s,p.z*c+p.y*s);n.yz=vec2(n.y*c-n.z*s,n.z*c+n.y*s);a=fW.y;c=cos(a);s=sin(a);p.xy=vec2(p.x*c+p.y*s,p.y*c-p.x*s);n.xy=vec2(n.x*c+n.y*s,n.y*c-n.x*s);}
+ p*=fW.w;n=normalize(n);float c=cos(fA_),s=sin(fA_);p=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);n=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);vN=vec4(n,aN.w);
+ vec4 q=texelFetch(uPal,ivec2(vM,int(uRow)+int(who.x)%4),0);vec3 al=pow(q.rgb,vec3(2.2))*(aG.w*255./200.);vPt=int(q.a*255.+.5);int hi=int(who.z),sk=hi%8,hr=hi/8;if(vM<=1)al=uTone[sk]*(aG.w*255./200.);else if(vM==2)al=uTone[5+hr];vC=al;
+ vF=vec4(mod(who.y,4.),floor(who.y/4.),sd,0.);vS=vec2(-1.,1.);vE=fE.rgb;
+ if(who.w>.5){vec4 a=texelFetch(uDat,ivec2((fI&127)*4+2,fI/128),0);vec2 r=vec2(fA.x*255.*256.+fA.y*255.,(fA.z*255.-127.)*.125);/* moves about: it stands in whatever light the road has there */vS.y=texture(uLMa,luv(r)).r;vSh=texture(uLMs,luv(r)).r;vec3 l=texture(uLM2,luv(r)).rgb;vE=l*1.7;}
+ else{vSh=dot(fL,uLmSel);vS.y=fL.b;if(fE.a<.998){vS.x=fE.a*255.;vSh=0.;vS.y=fE.r;vE=vec3(0.);}}
+ ${line?'float z=length(o+p-cameraPosition);p+=n*clamp(.00115*z,.0016,.0085)*(vM==1?.75:1.);':''}
+ place(o+p);}`
+const LIGHT=`in vec4 vN;in vec3 vP,vC,vE;in float vSh;flat in vec4 vF;flat in int vM,vPt;flat in vec2 vS;uniform vec3 uHd;`
+const LINE=FCOM+LIGHT+`void main(){if(beyondRange(vW,uRange.x))discard;vec3 c=vec3(.020,.015,.018)*(.55+.45*uNight*0.+.45*vS.y)*(1.-.5*uNight);if(vS.x>=0.)c=vec3(.03,.02,.02);fin(c,vW);}`
+const FS=FCOM+LIGHT+`uniform sampler2D uFc;uniform float uNear;
+float hx1(vec2 q){return fract(sin(dot(q,vec2(12.98,78.23)))*43758.5);}
+vec3 cloth(vec3 a,vec3 p,float px){float lu=dot(a,vec3(.3,.6,.1));vec3 dk=a*.42,lt=mix(a,vec3(.75,.73,.68),.62);vec3 on=lu>.22?dk:lt;int k=vPt;bool top=vM==3;float ang=atan(p.x,p.z+.02),r=length(p.xz);
+ float fade=1.-smoothstep(.006,.020,px);
+ if(k==1){float s=abs(fract(p.y/.052)-.5);a=mix(a,mix(a,on,smoothstep(.27-px*20.,.27+px*20.,s)),fade*.9+.0);if(fade<.99)a=mix(a,mix(a,on,.46),1.-fade);}
+ else if(k==2||k==6){vec2 q=vec2(top?p.x:ang*.16,p.y)/.074;vec2 f=abs(fract(q)-.5);float w=px/.074+.02,x=smoothstep(.31-w,.31+w,f.x),y=smoothstep(.31-w,.31+w,f.y);vec2 h=abs(fract(q+.5)-.5);float l=max(1.-smoothstep(.0,.03+w,h.x),1.-smoothstep(.0,.03+w,h.y));vec3 b=mix(a,on,.42*(x+y));b=mix(b,lu>.22?a*1.25+.1:dk,l*.5);a=mix(mix(a,on,.32),b,fade);}
+ else if(k==3||k==7){vec2 q=vec2(ang*.17,p.y)/.066,id=floor(q);float x=hx1(id);vec2 f=fract(q)-.5-vec2(x-.5,fract(x*7.3)-.5)*.5;float ro=length(f),an=atan(f.y,f.x)+x*6.,pe=.215+.050*cos(an*5.);float m=1.-smoothstep(pe-.05,pe+.05+px*9.,ro);vec3 fl=x<.4?lt:x<.7?vec3(.75,.36,.22)*1.1:mix(lt,vec3(.70,.55,.12),.7);a=mix(a,fl,m*fade*.92);a=mix(a,vec3(.62,.42,.05),(1.-smoothstep(.05,.09,ro))*fade);}
+ if(k==5&&top&&p.z>.02){vec2 q=(p.xy-vec2(0.,uHd.y-.345))/vec2(.085,.045);float bx=step(abs(q.x),1.)*step(abs(q.y),1.);float l=step(.42,fract(q.y*1.5+.25))*step(.30,hx1(vec2(floor(q.x*7.),floor(q.y*1.5+.25)+vF.z*9.)))*bx;a=mix(a,on,l*fade*.85);}
+ if(k==8){float s=top?1.:0.;float e=top?smoothstep(.150,.156,abs(p.x))*step(p.y,uHd.y-.20):smoothstep(.150,.157,abs(p.x));float l=step(abs(abs(p.z)-.012),.0055);a=mix(a,vec3(.72,.66,.40),l*e*fade);if(top)a=mix(a,on,(1.-smoothstep(.0025,.0045+px,abs(p.x)))*step(.03,p.z)*fade*.8);}
+ if(top&&(k==4||k==6||k==7)&&p.z>.03){float y=uHd.y-.235-p.y;float l=(1.-smoothstep(.0012,.0030+px,abs(p.x-.014)))*step(0.,y);a=mix(a,a*.45,l*fade*.75);vec2 b=vec2(p.x+.002,(fract(y/.085)-.5)*.085);a=mix(a,vec3(.30),(1.-smoothstep(.0045,.0065+px,length(b)))*step(0.,y)*fade);if(k==4){vec2 q=abs(p.xy-vec2(.074,uHd.y-.345))-vec2(.036,.040);float d=max(q.x,q.y);a=mix(a,a*.5,(1.-smoothstep(.0012,.003+px,abs(d)))*fade*.7);}}
+ return a;}
+void main(){if(beyondRange(vW,uRange.x))discard;vec3 N=normalize(vN.xyz),V=normalize(cameraPosition-vW);if(dot(N,V)<0.)N=-N;float px=length(fwidth(vP))*.7;vec3 a=vC;float sk=vM<=1?1.:0.;
+ if(vM==3||vM==4)a=cloth(a,vP,px);
+ if(vM==1&&vP.z>uHd.z){vec2 u=vec2((vP.x-uHd.x)/.24+.5,.5-(vP.y-uHd.y)/.24);if(all(greaterThan(u,vec2(.01)))&&all(lessThan(u,vec2(.99)))){vec4 f=texture(uFc,(vF.xy+u)/4.,-1.1);f.a=min(1.,f.a*1.25);a=mix(a,f.rgb*f.rgb,f.a);}}
+ if(vM==2){/* locks: a few lighter strokes where the head turns to the light */vec3 h=vP-uHd;float an=atan(h.x,h.z);float s=vns(vec2(an*11.+vF.z*30.,h.y*7.)),r=smoothstep(.62,.72,s)*smoothstep(.0,.05,h.y+.02)*(1.-smoothstep(.07,.10,h.y));a=mix(a,a*1.8+.045,r*(1.-smoothstep(.004,.012,px)));}
+ float ao=vN.w,sn=vSh;vec3 L=uSunDir;float key=dot(N,normalize(L+vec3(.02,.22,.01)));
+ /* two tones with a soft edge between them, and the second one warm on skin, cool on cloth */
+ float t=smoothstep(-.05,.13,key+(ao-.62)*.35),hem=smoothstep(.20,.55,ao);vec3 tint=mix(vec3(.80,.80,.90),vec3(.96,.74,.66),sk);
+ vec3 amb=shI(normalize(N*.45+vec3(0.,.55,0.)))*mix(.14,1.,vS.y)*(.55+.45*hem),c;
+ if(vS.x>=0.){float lp=vS.x;vec3 R=vec3(mix(.62,1.42,uEmis))+(1.-uEmis)*vec3(.95,1.,1.08)*exp(-lp*.045)*.55;float u=smoothstep(-.25,.15,N.y*.8+dot(N,V)*.5);c=a*1.8*R*max(vS.y,.25)*mix(tint*.72,vec3(1.),u)*(.5+.5*hem);}
+ else{c=a*amb*mix(tint*1.02,vec3(1.),t);c+=a*uSunCol*sn*t*(mix(.70,.56,sk)/PI)*(.6+.4*hem);
+  float u=smoothstep(-.12,.18,N.y+.35*dot(N,V));c+=vE*vE*uLampK*a/PI*2.0*mix(tint*.55,vec3(1.),u);c+=beams(vW,N,V,a,.9)+tails(vW,N,a);
+  float rim=pow(1.-abs(dot(N,V)),3.)*sat(dot(L,-V)*.5+.5)*sn;c+=uSunCol*rim*.05*(.3+a);}
+ /* pen strokes in the shade, only close by */
+ if(px<.0042){float q=(vP.x+vP.y*1.15+vP.z*.6)/.0125,l=smoothstep(.36,.46,abs(fract(q)-.5)),d=(1.-smoothstep(.30,.50,ao))*(1.-t*.4)*(1.-smoothstep(.0022,.0042,px));c*=1.-.34*l*d*(vM==1||vM==0?1.:.8);}
+ float ink=smoothstep(.70,.98,1.-abs(dot(N,V)));c*=1.-ink*(uNear>.5?.30:.62);
+ fin(c,vW);}`
+// the shadow: a dark foot where he stands, and his figure laid along the ground, away from the sun
+const SHV=get=>VCOM+get+`uniform vec4 uLmSel;uniform vec3 uSunDir;uniform highp sampler2D uLMs;uniform highp vec4 uTk;uniform sampler2D uWho;in vec2 position;in float aH;out highp vec2 vQ,vF_;flat out vec3 vK;
+vec2 luv(vec2 q){float r=floor(q.x/512.);return vec2((q.x-r*512.)/512.,(r*113.+56.5+clamp(q.y,-13.8,13.8)*4.)*uTk.w);}
+void main(){vec3 o=stand();vec4 who=floor(texelFetch(uWho,ivec2(fI&127,fI/128),0)*255.+.5);float sun=who.w>.5?texture(uLMs,luv(vec2(fA.x*65280.+fA.y*255.,(fA.z*255.-127.)*.125))).r:dot(fL,uLmSel);if(fE.a<.998&&who.w<.5)sun=0.;
+ float el=max(uSunDir.y,.20),L=uSunDir.y>.02?aH/el*length(uSunDir.xz):0.;L=min(L,4.2);vec2 u=normalize(uSunDir.xz+vec2(1e-5));vec2 q=vec2(position.x*.5+.5,position.y);float x=mix(-.55,L+.25,q.x),y=q.y*.60;vQ=vec2(x/max(L,.01),y);vF_=vec2(x,y);vK=vec3(sun*smoothstep(.0,.10,uSunDir.y),L,1.);place(o+vec3(-u.x*x-u.y*y,.026,-u.y*x+u.x*y));}`
+const SHF=FCOM+`in highp vec2 vQ,vF_;flat in vec3 vK;void main(){float t=vQ.x,y=abs(vQ.y),foot=exp(-dot(vF_,vF_)*11.)*.62;float w=t<.50?mix(.17,.18,t*2.):t<.80?mix(.18,.235,(t-.5)/.3):t<.86?mix(.235,.06,(t-.80)/.06):.0;float leg=t<.46?smoothstep(.0,.05,.035-y+.02*t):0.;float s=.018+.10*max(t,0.)*min(vK.y*.35,1.);float a=smoothstep(s,-s,y-w)*step(-.03,t);a=max(a,smoothstep(s,-s,length(vec2((t-.925)*max(vK.y,.5),y))-.125));a*=1.-.65*leg;a*=step(t,1.12)*vK.x*step(.3,vK.y);vec3 sky=max(shI(vec3(0.,1.,0.)),vec3(1e-3)),sun=uSunCol*max(uSunDir.y,0.)/PI;vec3 f=mix(vec3(1.),sky/(sky+sun),a*.92);f*=1.-foot;f=mix(vec3(1.),f,smoothstep(85.,55.,vZ));oC=vec4(f,1.);}`
+/** pk: data/crowd.png. get: the code that finds a person's place (folk.js). U: his uniforms. n: how many there are */
+export function buildCrowd(pk,faces,get,U,n){
+ const H=pk.h,A=H.a,g=new T.Group(),W=128,h=Math.ceil(n/W),who=new Uint8Array(W*h*4),pal=new Uint8Array(16*A.length*4*4)
+ A.forEach((a,i)=>a.pal.forEach((v,j)=>v.forEach((c,m)=>pal.set(c,((i*4+j)*16+m)*4))))
+ const tx=(a,w,q)=>{const t=new T.DataTexture(a,w,q,T.RGBAFormat,T.UnsignedByteType);t.needsUpdate=true;return t}
+ const S=Object.assign({},U,{uWho:{value:tx(who,W,h)},uPal:{value:tx(pal,16,A.length*4)},uFc:{value:faces},uTone:{value:[...H.skins,...H.hairs,[0,0,0]].slice(0,10).map(c=>new T.Vector3(...c.map(lin)))}})
+ while(S.uTone.value.length<10)S.uTone.value.push(new T.Vector3())
+ const K=A.map((a,i)=>{const u=Object.assign({},S,{uJa:{value:new T.Vector4(...a.ja)},uJb:{value:new T.Vector4(...a.jb)},uHd:{value:new T.Vector3(...a.head)},uSc:{value:a.l[0].sc},uRow:{value:i*4},uDo:{value:a.do},uRange:{value:new T.Vector4(130,130,130,130)}})
+  const mat=(line,near)=>new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:Object.assign({},u,{uNear:{value:near?1:0}}),side:line?T.BackSide:T.DoubleSide,vertexShader:VS(get,line),fragmentShader:line?LINE:FS}),m0=mat(false,true),m1=mat(false,false),ml=mat(true)
+  return a.l.map((l,j)=>{const q=new T.InstancedBufferGeometry(),at=(n,b,c,z)=>q.setAttribute(n,new T.BufferAttribute(pk.get(b),c,z));at('position',l.p,4,false);at('aN',l.n,4,true);at('aG',l.g,4,true);q.setIndex(new T.BufferAttribute(pk.get(l.i),1));const ar=new Float32Array(256),ia=new T.InstancedBufferAttribute(ar,1);ia.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',ia);q.instanceCount=0;q.boundingSphere=new T.Sphere(new T.Vector3(),1e5)
+   const mk=m=>{const o=new T.Mesh(q,m);o.frustumCulled=false;o.matrixAutoUpdate=false;o.visible=false;g.add(o);return o};return{q,ar,ia,n:0,t:l.t,o:[mk(j===0?m0:m1),...(j<2?[mk(ml)]:[])]}})})
+ const SN=700,sq=new T.InstancedBufferGeometry(),sa=new Float32Array(SN),sh_=new Float32Array(SN);sq.setAttribute('position',new T.BufferAttribute(new Float32Array([-1,-1,1,-1,-1,1,1,1]),2));sq.setIndex([0,2,1,1,2,3]);sq.boundingSphere=new T.Sphere(new T.Vector3(),1e5);const sA=new T.InstancedBufferAttribute(sa,1),sH=new T.InstancedBufferAttribute(sh_,1);sA.setUsage(T.DynamicDrawUsage);sH.setUsage(T.DynamicDrawUsage);sq.setAttribute('aI',sA);sq.setAttribute('aH',sH);sq.instanceCount=0;
+ const sm_=new T.Mesh(sq,new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:S,vertexShader:SHV(get),fragmentShader:SHF,side:T.DoubleSide,transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.ZeroFactor,blendDst:T.SrcColorFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-5}));sm_.frustumCulled=false;sm_.matrixAutoUpdate=false;sm_.renderOrder=1;g.add(sm_);let sn=0,s0=0;const HGT=A.map(a=>/^dog|^cat/.test(a.n)?.30:/^sit/.test(a.n)?.0:/^ride/.test(a.n)?-1:1.70*(a.n==='child'?.72:1)),shade=(i,a,d2)=>{if(d2<6400&&HGT[a]>=0&&sn<SN){sa[sn]=i;sh_[sn++]=HGT[a]}},sup=()=>{sq.instanceCount=sn;sm_.visible=sn>0;if(sn)for(const t of[sA,sH]){t.clearUpdateRanges();t.addUpdateRange(0,sn);t.needsUpdate=true}};
+ const by={};A.forEach((a,i)=>by[a.n]=i)
+ return{group:g,by,A,st:{t:0,n:0},
+  /** who this one is. a: index of the cast; r: a number of its own */set(i,a,r,free=0){const c=A[a],R=k=>{const x=Math.sin((r+1)*12.9898+k*78.233)*43758.5453;return x-Math.floor(x)};const o=i*4;who[o]=Math.floor(R(1)*4);who[o+1]=c.face[Math.floor(R(2)*c.face.length)];let hr=c.hair;if(hr===0&&R(5)<.18)hr=1;who[o+2]=c.skin[Math.floor(R(3)*c.skin.length)]+8*hr;who[o+3]=free},
+  ready(){S.uWho.value.needsUpdate=true},
+  begin(){sn=0;for(const k of K)for(const l of k)l.n=0},
+  /** those who move about, counted anew for every picture. d2: how far off */more(i,a,d2){shade(i,a,d2);const l=K[a][d2<46?0:d2<420?1:2];if(l.n<256){l.ar[l.n++]=i;l.late=true}},
+  fresh(){sn=s0;for(const k of K)for(const l of k)if(l.late){l.n=l.n0||0;l.late=false;l.was=true}},
+  late(){sup();for(const k of K)for(const l of k)if(l.late||l.was){l.was=false;l.q.instanceCount=l.n;for(const o of l.o)o.visible=l.n>0;if(l.n){l.ia.clearUpdateRanges();l.ia.addUpdateRange(0,l.n);l.ia.needsUpdate=true}}},
+  put(i,a,d2,k=1){shade(i,a,d2);const l=K[a][d2<46*k?0:d2<420*k?1:2];if(l.n<256)l.ar[l.n++]=i},
+  end(){s0=sn;sup();let t=0,c=0;for(const k of K)for(let j=0;j<3;j++){const l=k[j];l.n0=l.n;l.late=false;l.q.instanceCount=l.n;l.o[0].visible=l.n>0;if(l.o[1])l.o[1].visible=l.n>0;if(l.n){l.ia.clearUpdateRanges();l.ia.addUpdateRange(0,l.n);l.ia.needsUpdate=true;t+=l.n*l.t*(l.o[1]?2:1);c+=l.n}}this.st.t=t;this.st.n=c},
+  dispose(){S.uWho.value.dispose();S.uPal.value.dispose();g.traverse(m=>{m.geometry&&m.geometry.dispose();m.material&&m.material.dispose()})}}
+}
+/** who might stand here. kind: 0..6 from the tools (man, man in a cap, woman, woman in a skirt, man and woman on a stool, rider); job: what the tools know about the spot */
+const POOL=[['uncle',2,'boy',2,'courier',2,'tourist',2,'clerk',3,'grandpa',2,'child',.4],['fisher',2,'fishman',1.4,'courier',3,'grandpa',2.4,'porter',1.2,'uncle',1],['auntie',3,'lady',2,'granny',2.4,'girl',1.6,'fishwife',1],['girl',2,'lady',3,'auntie',1.6,'tourist',.6],['sitman',3,'situncle',2.4,'sitclerk',2.4],['sitlady',3,'sitgranny',2,'sitgirl',2.4],['rideM',1]]
+const JOBS={1:['fishwife',3,'fishman',2],2:['porter',3,'fishman',2,'fisher',1],3:['girl',1,'boy',1],4:['tourist',3,'lady',2,'courier',1],5:['granny',2,'grandpa',2,'auntie',1],6:['child',1],7:['auntie',1,'lady',1],8:['uncle',2,'grandpa',2],9:['fisher',2,'fishman',1,'uncle',1]}
+export const pick=(kind,job,r)=>{const L=JOBS[job]||POOL[kind];let s=0;for(let i=1;i<L.length;i+=2)s+=L[i];let u=r*s;for(let i=0;i<L.length;i+=2)if((u-=L[i+1])<0)return L[i];return L[0]}

@@ -3,7 +3,7 @@
 import * as T from '../lib/three.module.min.js'
 import {VCOM,FCOM} from './glsl.js'
 import {FLAG} from './traffic.js'
-const ROWS=32,COLS=8,T3=T.CanvasTexture,T_LIN=T.LinearMipmapLinearFilter
+const ROWS=120,COLS=8,T3=T.CanvasTexture,T_LIN=T.LinearMipmapLinearFilter
 /** what is painted on the sides: where [middle x, middle y, length, height], the two colours, which of the eight texts */
 const TEXT={taxi:[[-.64,.655,.62,.155],[.42,.012,.010],[.02,.02,.02],[0,1]],truck:[[-1.05,.925,1.05,.2625],[.72,.72,.70],[.72,.60,.10],[2,3,-1]],van:[[-.78,.835,1.10,.275],[.025,.07,.26],[.46,.03,.02],[4,5,6,-1]],bus:[[-1.255,.811,1.592,.398],[.74,.74,.72],[.74,.74,.72],[7]],dumper:[[0,-9,1,1],[.6,.6,.58],[.6,.6,.58],[-1],[1.90,1.72]]}
 /** two sheets of writing in one picture: 64 number plates, eight texts for doors and sides. red = first colour, green = second */
@@ -18,10 +18,10 @@ const STUFF={paint:[-1,-1,-1,.24,0,1,0],hood:[-1,-1,-1,.24,0,1,0],kit:[-1,-1,-1,
  mesh:[.012,.012,.013,.6,0,0,0],fins:[.05,.05,.052,.5,.6,0,0],int:[.020,.020,.021,.8,0,0,0],cloth:[.050,.050,.055,.92,0,0,0],cloth2:[.022,.070,.19,.88,0,0,0],leather:[.018,.017,.016,.55,0,0,0],metal:[.20,.20,.21,.38,1,0,0],steel:[.24,.245,.25,.45,1,0,0],gauge:[.02,.02,.02,.4,0,0,0],mirror:[.70,.72,.74,.03,1,0,0],mirh:[.014,.014,.015,.4,0,0,0],plate:[.66,.66,.62,.42,0,0,0],suit:[.055,.075,.12,.9,0,0,0],skin:[.42,.26,.18,.6,0,0,0],hair:[.012,.010,.009,.6,0,0,0],glove:[.38,.24,.165,.7,0,0,0],cagebar:[.1,.1,.1,.4,0,0,0],carbon:[.014,.014,.016,.3,0,.6,0],white:[.62,.62,.60,.42,0,.3,0],
  rubber:[.013,.013,.0135,.86,0,0,0],tyreside:[.016,.016,.0165,.78,0,0,0],alloy:[.36,.37,.38,.44,1,.2,0],alloylip:[.42,.43,.44,.32,1,.2,0],disc:[.28,.28,.29,.34,1,0,0],caliper:[.05,.05,.052,.5,0,0,0],ti:[.3,.3,.32,.3,1,0,0],haz:[.55,.33,.012,.5,0,0,0],tub:[.03,.10,.30,.5,0,0,0],tarp:[.040,.075,.045,.9,0,0,0],rust:[.11,.045,.022,.85,.2,0,0],stone:[.36,.35,.33,.95,0,0,0],wood:[.16,.10,.055,.85,0,0,0],boarda:[.5,.5,.48,.6,0,0,0],boardb:[.5,.5,.48,.6,0,0,0],stencil:[.60,.60,.58,.6,0,0,0],red:[.42,.022,.018,.4,0,.3,0],yellow:[.70,.42,.012,.4,0,.3,0],green:[.012,.19,.07,.45,0,0,0],
  coat:[-2,0,0,.86,0,0,0],pant:[-3,0,0,.92,0,0,0],helm:[-4,0,0,.16,0,.9,0],lampbox:[.70,.68,.58,.4,0,0,5],led:[.8,.30,.02,.6,0,0,6],beacon:[.62,.22,.012,.2,0,.8,7]}
-const GET=`uniform highp sampler2D uCar;in float aI;flat out vec4 vO1,vO2,vPt;flat out int vFl,vLb;flat out vec3 vSg;
+const GET=`uniform highp sampler2D uCar;in float aI;flat out vec4 vO1,vO2,vPt;flat out int vFl,vLb;flat out vec3 vSg;flat out vec4 vPk;flat out float vSk;
 vec4 R1,R2;vec3 org;float yaw;
 vec4 row(int c){return texelFetch(uCar,ivec2(c,int(aI+.5)),0);}
-void load(){vec4 a=row(0);R1=row(1);R2=row(2);vPt=row(3);vec4 e=row(7);org=a.xyz;yaw=a.w;vO1=vec4(a.xyz,R1.z);vO2=vec4(R2.xy,R1.w,e.w);vFl=int(R2.z+.5);vLb=int(e.x+.5);vSg=vec3(row(4).w,row(5).w,row(6).w);}
+void load(){vec4 a=row(0);R1=row(1);R2=row(2);vPt=row(3);vec4 e=row(7);org=a.xyz;yaw=a.w;vO1=vec4(a.xyz,R1.z);vO2=vec4(R2.xy,R1.w,e.w);vFl=int(R2.z+.5);vLb=int(e.x+.5);vSg=vec3(row(4).w,row(5).w,row(6).w);/* one that is parked brings the light of its place along */float still=step(5.,R2.w);R2.w-=10.*still;vPk=vec4(row(5).xyz,still>.5?1.+row(6).x:0.);vSk=row(6).y;}
 vec3 turnY(vec3 p){float c=cos(yaw),s=sin(yaw);return vec3(c*p.x-s*p.z,p.y,s*p.x+c*p.z);}
 vec3 lean(vec3 p){float c=cos(R1.y),s=sin(R1.y);p=vec3(p.x,p.y*c+p.z*s,p.z*c-p.y*s);c=cos(R1.x);s=sin(R1.x);return vec3(p.x*c-p.y*s,p.y*c+p.x*s,p.z);}
 `
@@ -31,7 +31,7 @@ const CRUMP=`uniform vec3 uBox;out float vCr;void crumple(inout vec3 p,inout vec
 `
 const LIGHTV=`out highp vec2 vSD;`
 const BODYV=VCOM+GET+CRUMP+`in vec4 position;in vec4 aN;out vec4 vN;out vec3 vP;flat out int vM;
-void main(){load();vec3 p=position.xyz*modelMatrix[0].x,n=normalize(aN.xyz);vM=int(position.w+.5);vP=p;crumple(p,n);p=lean(p);n=lean(n);vN=vec4(turnY(n),aN.w);place(org+turnY(p));}`
+void main(){load();vec3 p=position.xyz*modelMatrix[0].x,n=normalize(aN.xyz);vM=int(position.w+.5);vP=p;crumple(p,n);p=lean(p);n=lean(n);vN=vec4(turnY(n),aN.w);place(org+turnY(p));${'MAN'}}`
 // The same trouser/boot topology in both stances, one instance per rider.
 // The sole swings out past the footboard before coming down onto the road.
 const LEGV=VCOM+GET+CRUMP+`in vec4 position,aN,aStop,aStopN;
@@ -53,14 +53,14 @@ const WHEELV=VCOM+GET+`in vec4 position;in vec4 aN;in vec4 aW;out vec4 vN;out ve
 void main(){load();vCr=0.;vec4 e=row(7);vec3 p=position.xyz*modelMatrix[0].x,n=normalize(aN.xyz);vM=int(position.w+.5);vP=vec3(0.,.95,aW.y);float sg=sign(aW.y),a=e.y,c=cos(a),s=sin(a);p=vec3(p.x*c+p.y*s,p.y*c-p.x*s,p.z*sg);n=vec3(n.x*c+n.y*s,n.y*c-n.x*s,n.z*sg);if(aW.w>.5){float b=e.z;c=cos(b);s=sin(b);p=vec3(c*p.x-s*p.z,p.y,s*p.x+c*p.z);n=vec3(c*n.x-s*n.z,n.y,s*n.x+c*n.z);}
  p+=vec3(aW.x,abs(aW.z),aW.y);vN=vec4(turnY(n),aN.w);place(org+turnY(p));}`
 const LIGHTF=`uniform samplerCube uEnv;uniform float uMip;uniform sampler2D uLMs,uLMa,uLM2;uniform highp sampler2D uMt;
-flat in vec4 vO1,vO2,vPt;flat in int vFl,vLb;
+flat in vec4 vO1,vO2,vPt,vPk;flat in float vSk;flat in int vFl,vLb;
 vec3 env(vec3 r,float l){vec3 c=textureLod(uEnv,r,l*uMip).rgb;float m=max(c.r,max(c.g,c.b));return c*(min(m,mix(9.,3.2,uNight))/max(m,.001));}
 vec2 atRoad(vec3 g){return vec2(vO1.w+g.x*vO2.x+g.z*vO2.y,vO2.z-g.x*vO2.y+g.z*vO2.x);}
 vec2 luv(vec2 q){float r=floor(q.x/512.);return vec2((q.x-r*512.)/512.,(r*113.+56.5+clamp(q.y,-13.8,13.8)*4.)*uTk.w);}
 /* sun, open sky, street lamps where this point stands */
-float sunAt(vec3 P){vec3 g=P-vO1.xyz;return dap(texture(uLMs,luv(atRoad(g-uSunDir*(max(g.y,0.)/max(uSunDir.y,.12))))).r,P,0.);}
-float skyAt(vec3 P){return texture(uLMa,luv(atRoad(P-vO1.xyz))).r;}
-vec3 lampsAt(vec3 P){vec2 q=atRoad(P-vO1.xyz);vec3 l=texture(uLM2,luv(q)).rgb;return l*l*lampK(q.x);}
+float sunAt(vec3 P){if(vPk.w>.5)return vPk.w-1.;vec3 g=P-vO1.xyz;return dap(texture(uLMs,luv(atRoad(g-uSunDir*(max(g.y,0.)/max(uSunDir.y,.12))))).r,P,0.);}
+float skyAt(vec3 P){if(vPk.w>.5)return vSk;return texture(uLMa,luv(atRoad(P-vO1.xyz))).r;}
+vec3 lampsAt(vec3 P){if(vPk.w>.5)return vPk.rgb*uLampK;vec2 q=atRoad(P-vO1.xyz);vec3 l=texture(uLM2,luv(q)).rgb;return l*l*lampK(q.x);}
 `
 const BODYF=FCOM+LIGHTF+`uniform sampler2D uSg;uniform vec4 uPl,uDc;uniform float uPw;uniform vec3 uCa,uCb;flat in vec3 vSg;const vec3 CT[8]=vec3[8](vec3(.30,.035,.03),vec3(.045,.10,.22),vec3(.50,.49,.46),vec3(.030,.032,.036),vec3(.42,.30,.10),vec3(.05,.14,.08),vec3(.34,.12,.18),vec3(.16,.17,.18)),PT[4]=vec3[4](vec3(.028,.045,.10),vec3(.022,.022,.025),vec3(.20,.17,.12),vec3(.09,.095,.10));const vec3 PB[4]=vec3[4](vec3(.66,.66,.63),vec3(.66,.66,.63),vec3(.010,.17,.075),vec3(.66,.66,.63)),PF[4]=vec3[4](vec3(.012),vec3(.46,.012,.010),vec3(.70),vec3(.008,.15,.07));
 float number(vec2 q,float px){int p=int(vSg.x+.5);q=clamp(q,.004,.996);return textureLod(uSg,(vec2(float(p%8),float(p/8))+vec2(q.x,1.-q.y))/vec2(8.,16.),log2(max(px*128.,1.))).r;}
@@ -95,7 +95,7 @@ void main(){${''}float thr=h21(gl_FragCoord.xy*.731);if(vO2.w<.995&&vO2.w<thr)di
   c+=daylight*(.015+.067*horizon+.055*glint)*mix(.5,1.,ao);
  }
  vec3 lamp=lampsAt(vW);c+=lamp*(a+sp*.25)*(.30+.70*sat(N.y*.5+.5))*.32*ao;
- c+=beams(vW,N,V,a+sp*.2,ro)+tails(vW,N,a);c+=em;oC=vec4(fogC(c,vW),1.);}`
+ c+=beams(vW,N,V,a+sp*.2,ro)+tails(vW,N,a);c+=em;/* how far away it is, below nought: something that moves by itself, the speed of the road does not smear it */oC=vec4(min(max(fogC(c,vW),0.),vec3(60.)),-1./vZ);}`
 const GLASSF=FCOM+LIGHTF+`in vec4 vN;in vec3 vP;flat in int vM;in float vCr;uniform vec3 uBox;
 void main(){float thr=h21(gl_FragCoord.xy*.731);if(vO2.w<.995&&vO2.w<thr)discard;vec3 N=normalize(vN.xyz),V=normalize(cameraPosition-vW);if(dot(N,V)<0.)N=-N;float nv=dot(N,V)+.001,F=.045+.955*pow(max(1.-nv,0.),5.);float sn=sunAt(vW),sky=mix(.32,1.,skyAt(vW));vec3 R=reflect(-V,N);
  vec3 c=env(R,.02)*F*1.15*(.4+.6*sky);float nl=dot(N,uSunDir);if(nl>0.){vec3 H=normalize(uSunDir+V);c+=uSunCol*sn*nl*F*min(ggx(sat(dot(N,H)),.004),300.)*.12;}
@@ -133,9 +133,9 @@ export class TrafficView{
   this.data=new Float32Array(ROWS*COLS*4);this.tex=new T.DataTexture(this.data,COLS,ROWS,T.RGBAFormat,T.FloatType)
   const n=h.mats.length,m=new Float32Array(n*2*4);h.mats.forEach((k,i)=>{const s=STUFF[k]||STUFF.black;m.set(s.slice(0,4),i*4);m.set([s[4],s[5],s[6],0],(n+i)*4)});const mt=new T.DataTexture(m,n,2,T.RGBAFormat,T.FloatType);mt.needsUpdate=true
   const U=this.U=Object.assign({},sh,{uCar:{value:this.tex},uMt:{value:mt},uEnv:{value:null},uMip:{value:1},uSg:{value:writing()}}),def=`const int uPos1=${h.mats.indexOf('posl')},uPlate=${h.mats.indexOf('plate')},uCover=${h.mats.indexOf('cover')},uFilm=${h.mats.indexOf('film')};\n`
-  const mk=(vs,fs,o={})=>new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:vs,fragmentShader:fs,side:T.DoubleSide,...o}),bodyF=put(BODYF,def)
+  /* who sits on a scooter is drawn by crowd.js */const man=['coat','pant','helm','skin','film'].map(k=>h.mats.indexOf(k)),MAN=`if(${man.map(i=>'vM=='+i).join('||')}||vM==${h.mats.indexOf('black')}&&vP.y>1.34)gl_Position=vec4(2.,2.,2.,1.);`;const mk=(vs,fs,o={})=>new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:vs,fragmentShader:fs,side:T.DoubleSide,...o}),bodyF=put(BODYF,def)
   const blend={transparent:true,depthWrite:false,blending:T.CustomBlending,blendEquation:T.AddEquation}
-  this.parts={};for(const id in h.cars){const c=h.cars[id],P=c.parts,box=new T.Vector3(c.L/2,c.H,c.W/2),X=TEXT[id],v4=(a)=>({value:new T.Vector4(...a)}),v3=a=>({value:new T.Vector3(...a)}),u=Object.assign({},U,{uBox:{value:box},uPw:{value:id==='moto'||id==='scoot'?.26:.33},uDc:v4(X?X[0]:[0,-9,1,1]),uCa:v3(X?X[1]:[1,1,1]),uCb:v3(X?X[2]:[1,1,1]),uPl:v4([...this.plates(pk,P.body[0],h.mats.indexOf('plate')),X&&X[4]?X[4][0]:0,X&&X[4]?X[4][1]:0])}),bm=mk(BODYV,bodyF,{uniforms:u}),gm=mk(BODYV,put(GLASSF,def),{uniforms:u,...blend,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor}),wm=mk(WHEELV,bodyF,{uniforms:u})
+  this.parts={};for(const id in h.cars){const c=h.cars[id],P=c.parts,box=new T.Vector3(c.L/2,c.H,c.W/2),X=TEXT[id],v4=(a)=>({value:new T.Vector4(...a)}),v3=a=>({value:new T.Vector3(...a)}),u=Object.assign({},U,{uBox:{value:box},uPw:{value:id==='moto'||id==='scoot'?.26:.33},uDc:v4(X?X[0]:[0,-9,1,1]),uCa:v3(X?X[1]:[1,1,1]),uCb:v3(X?X[2]:[1,1,1]),uPl:v4([...this.plates(pk,P.body[0],h.mats.indexOf('plate')),X&&X[4]?X[4][0]:0,X&&X[4]?X[4][1]:0])}),bm=mk(BODYV.replace('MAN',id==='moto'||id==='scoot'?MAN:''),bodyF,{uniforms:u}),gm=mk(BODYV.replace('MAN',''),put(GLASSF,def),{uniforms:u,...blend,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor}),wm=mk(WHEELV,bodyF,{uniforms:u})
    const geo=(l,wheel)=>{const q=new T.InstancedBufferGeometry();q.setAttribute('position',new T.BufferAttribute(pk.get(l.p),4));q.setAttribute('aN',new T.BufferAttribute(pk.get(l.n),4,true));q.setIndex(new T.BufferAttribute(pk.get(l.i),1));q.boundingSphere=new T.Sphere(new T.Vector3(),1e6);const cap=wheel?ROWS*6:ROWS;const I=new T.InstancedBufferAttribute(new Float32Array(cap),1);I.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',I);if(wheel){const W=new T.InstancedBufferAttribute(new Float32Array(cap*4),4);W.setUsage(T.DynamicDrawUsage);q.setAttribute('aW',W)}q.instanceCount=0;return q}
    const mesh=(l,mat,wheel,ro=0)=>{const o=new T.Mesh(geo(l,wheel),mat);o.frustumCulled=false;o.matrixAutoUpdate=false;o.matrix.makeScale(l.sc,l.sc,l.sc);o.matrixWorld.copy(o.matrix);o.matrixWorldAutoUpdate=false;o.renderOrder=ro;o.visible=false;this.g.add(o);return o}
    let legs=null
@@ -163,19 +163,20 @@ export class TrafficView{
  /** the number and the text this one goes about with */
  no(b){if(b.say_===undefined){const X=TEXT[b.kind];b.say_=X?X[3][b.no%X[3].length]:-1;b.pl_=(b.kind==='taxi'?16:b.kind==='bus'?32+b.no%8:b.kind==='dumper'?40+b.no%8:b.kind==='garbage'?48:0)+(b.kind==='bus'||b.kind==='dumper'?0:b.no%16)}return b.pl_}
  /** L: the cars (traffic.js). night: 0..1 lamps on. cam: the eye. hide: what stands behind houses */
- draw(L,cam,dt,night,hide,time){const D=this.data,P=this.parts,p=cam.position;for(const k in P){const q=P[k];for(const m of q.body)m.n=0;for(const m of q.glass)m.n=0;for(const w of q.wheel)for(const m of w)m.n=0;if(q.legs)for(const m of q.legs)m.n=0}let ns=0,np=0,ng=0;const zoom=Math.tan(cam.fov*.00873)/.55,on=time%.84<.44,low=this.v.qn==='low';this.st={near:0,mid:0,far:0}
+ draw(L,cam,dt,night,hide,time,still=null){const D=this.data,P=this.parts,p=cam.position;for(const k in P){const q=P[k];for(const m of q.body)m.n=0;for(const m of q.glass)m.n=0;for(const w of q.wheel)for(const m of w)m.n=0;if(q.legs)for(const m of q.legs)m.n=0}let ns=0,np=0,ng=0;const zoom=Math.tan(cam.fov*.00873)/.55,on=time%.84<.44,low=this.v.qn==='low';this.st={near:0,mid:0,far:0}
   const e=this.v.cars[0];if(e){this.U.uEnv.value=e.u.uEnv.value;this.U.uMip.value=e.u.uMip.value}
   // the nearest first: only two or three are worth every screw
-  const O=this.O||(this.O=[]);O.length=0;for(const b of L){const d=Math.hypot(b.x-p.x,b.z-p.z)*zoom;b.fade=Math.min(1,(b.fade??0)+dt*1.4);if(d>430)continue;if(hide&&hide.on&&hide.spot(b.x,b.y+b.K.H,b.z,b.K.L/2))continue;b.far_=d;O.push(b)}O.sort((a,b)=>a.far_-b.far_);if(O.length>ROWS)O.length=ROWS
-  O.forEach((b,i)=>{const K=b.K,c=Math.cos(b.psi),s=Math.sin(b.psi),o=i*COLS*4,d=b.far_-K.L*.3,l=d<(low?13:21)&&i<(low?1:3)?0:d<(low?44:70)?1:2;let f=b.flags;const dark=night>.25;f|=dark?FLAG.head:0;if(b.kind==='taxi')f|=FLAG.roof;if(b.kind==='garbage')f|=FLAG.beacon;if(!on)f&=~(FLAG.left|FLAG.right)
+  const O=this.O||(this.O=[]);O.length=0;for(const b of L){const d=Math.hypot(b.x-p.x,b.z-p.z)*zoom;b.fade=Math.min(1,(b.fade??0)+dt*1.4);if(d>430)continue;if(hide&&hide.on&&hide.spot(b.x,b.y+b.K.H,b.z,b.K.L/2))continue;b.far_=d;O.push(b)}if(still)for(const b of still){b.far_=Math.hypot(b.x-p.x,b.z-p.z)*zoom;O.push(b)}O.sort((a,b)=>a.far_-b.far_);this.O=O;if(O.length>ROWS)O.length=ROWS
+  O.forEach((b,i)=>{const K=b.K,c=Math.cos(b.psi),s=Math.sin(b.psi),o=i*COLS*4,d=b.far_-K.L*.3,P_=b.parked,l=d<(low?14:P_?12:32)&&i<(low?1:4)?0:d<(P_?(low?22:34):low?60:125)?1:2;let f=b.flags;const dark=night>.25&&!P_;f|=dark?FLAG.head:0;if(b.kind==='taxi'&&!P_)f|=FLAG.roof;if(b.kind==='garbage')f|=FLAG.beacon;if(!on)f&=~(FLAG.left|FLAG.right)
    D[o]=b.x-c*K.x0;D[o+1]=b.y;D[o+2]=b.z-s*K.x0;D[o+3]=b.psi;D[o+4]=b.pit+(b.gr||0);D[o+5]=b.rol;D[o+6]=b.ls||0;D[o+7]=b.ld||0;D[o+8]=Math.cos(b.lth||0);D[o+9]=Math.sin(b.lth||0);D[o+10]=f;D[o+11]=b.gr||0;D[o+12]=b.paint[0];D[o+13]=b.paint[1];D[o+14]=b.paint[2];D[o+15]=b.hurt
-   for(let k=0;k<3;k++){const q=b.dents[k];D[o+16+k*4]=q?q[0]+K.x0:0;D[o+17+k*4]=q?q[1]:0;D[o+18+k*4]=q?q[2]:0;D[o+19+k*4]=k===0?this.no(b):k===1?b.say_:b.no%256}D[o+28]=b.lamp;D[o+29]=b.spin;D[o+30]=b.steer;D[o+31]=b.fade
+   for(let k=0;k<3;k++){const q=b.dents[k];D[o+16+k*4]=q?q[0]+K.x0:0;D[o+17+k*4]=q?q[1]:0;D[o+18+k*4]=q?q[2]:0;D[o+19+k*4]=k===0?this.no(b):k===1?b.say_:b.no%256}if(P_){D[o+11]+=10;D[o+20]=b.lr;D[o+21]=b.lg;D[o+22]=b.lb;D[o+24]=b.sun;D[o+25]=b.sky}D[o+28]=b.lamp;D[o+29]=b.spin;D[o+30]=b.steer;D[o+31]=b.fade
    const q=P[b.kind],m=q.body[l];m.geometry.attributes.aI.array[m.n++]=i;this.st[['near','mid','far'][l]]++;if(l<2&&q.glass[l]){const g=q.glass[l];g.geometry.attributes.aI.array[g.n++]=i}
    if(q.legs){
     b.foot=+(b.v<(b.foot?1.8:.9))
     const step=Math.max(0,dt)*(b.foot?3.6:3)
     b.footPose=b.footPose==null?b.foot:b.footPose+Math.max(-step,Math.min(step,b.foot-b.footPose))
-    if(l<2){
+    // Where the people of the town are drawn (crowd.js) they bring their own legs.
+    if(l<2&&!this.men){
      const g=q.legs[l],atts=g.geometry.attributes
      atts.aStep.array[g.n]=b.footPose
      atts.aI.array[g.n++]=i
