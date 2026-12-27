@@ -45,7 +45,7 @@ void fitWrist(inout vec3 p,inout vec3 normal,vec3 centre,vec3 axis,bool hand){
  normal=mix(normal,outDir,weight);
 }
 void seatBracelet(inout vec3 p,mat3 joints){
- if(handSide>=0.||(handStyle!=4.&&handStyle!=8.))return;
+ if(handSide>=0.||(handStyle!=4.&&handStyle!=5.&&handStyle!=8.))return;
  vec3 axis=normalize(joints[1]-joints[0]);
  float d=dot(p-joints[0],axis);
  vec3 offset=p-joints[0]-axis*d;
@@ -76,7 +76,7 @@ float armWidth(float d){
 }`
 
 export const handFinish=`
-uniform float handSide;
+uniform float handSide,panel;
 uniform vec4 handShape;
 vec3 matchSkin(vec3 a,vec2 mm,float nail,float back,float joint,float grain){
  if(handStyle==2.)a=mix(a,vec3(.59,.25,.19),nail*.34);
@@ -102,7 +102,7 @@ vec3 sleevePaint(float d,float angle,float rib,vec3 skin,inout vec3 spec,inout f
  float edge=d-handShape.w;
  vec3 a=armTone*mix(.66+.14*rib,1.,smoothstep(.047,.053,edge));
  if(handStyle==0.)a=mix(vec3(.056,.012,.0125)*(1.+.42*rib),armTone,smoothstep(.060,.064,d));
- if(handStyle==1.){
+ if(handStyle==1.&&panel==0.){
   float tape=(1.-smoothstep(.092,.16,abs(cos(angle))))*smoothstep(.045,.057,d);
   a=mix(a,vec3(.73,.435,.083),tape);
  }
@@ -111,7 +111,7 @@ vec3 sleevePaint(float d,float angle,float rib,vec3 skin,inout vec3 spec,inout f
   a*=1.+.57*(1.-smoothstep(.0006,.002,seam));
   a*=1.-.42*(1.-smoothstep(.001,.006,abs(edge-.035)));
  }
- if(handStyle==6.){
+ if(handStyle==6.&&panel==0.){
   vec2 b=abs(fract(vec2(u*25.67,edge*24.))-.5);
   vec2 band=1.-smoothstep(vec2(.116),vec2(.16),b);
   a*=1.-.38*band.x-.32*band.y;
@@ -126,7 +126,7 @@ vec3 sleevePaint(float d,float angle,float rib,vec3 skin,inout vec3 spec,inout f
   a=mix(wrist,a,smoothstep(-.002,.002,edge));
   rough=.69;spec=vec3(.022,.018,.014);
  }
- if((handStyle==4.||handStyle==8.)&&handSide<0.){
+ if((handStyle==4.||handStyle==5.||handStyle==8.)&&handSide<0.){
   // A contact shadow under the articulated bracelet.
   a*=.53+.47*smoothstep(.008,.017,abs(d-${watchOffset}));
  }

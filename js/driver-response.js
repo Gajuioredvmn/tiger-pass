@@ -11,7 +11,7 @@ const delay={tsubame:.52,shihu:.73,kitsune:.61,mikado:.67,rusa:.8,okami:.48}
 // offsets from a different seat, a camera cut or a replay seek.
 export const recordedResponse=['vent','button','spray','blink','recoil','rack','left','right',
  'vibration','thrust','hold','sigh','glance','tension','apex','drift','lift','seal',
- 'puffAir','puffBend','draftTurn']
+ 'puffAir','puffBend','draftTurn','flank','passAhead','passBehind']
 
 export function windowRequested(c){
  if(c.windowChoice)return c.windowChoice>0
@@ -144,6 +144,37 @@ function smokeFlow(s,c,dt,rain){
  s.lastPuff=age
 }
 
+// A narrow gap is not itself a change of position. Establish the order on
+// one side first, cross a dead band, and discard teleports or a respawn.
+function order(c,other,s,now,dt,gap,shoulder){
+ const valid=Number.isFinite(gap)&&c.spd>8&&other.spd>5
+ const step=Math.max(.004,Math.min(.13,dt))
+ const changed=s.other!==other?.resetId||!valid||!Number.isFinite(s.prevGap)||
+  Math.abs(s.prevGap-gap)>1.35+Math.abs((c.spd||0)-(other?.spd||0))*step*2
+ const order=!valid||Math.abs(gap)<.73?0:Math.sign(gap)
+ if(changed){
+  s.rank=order;s.took=s.lost=-9;s.side=0
+ }else if(order&&s.rank!==order){
+  if(s.rank&&Math.abs(gap)<5.3&&shoulder<5.7){
+   if(order===-1)s.took=now
+   else s.lost=now
+   s.side=Math.sign((other.d||0)-(c.d||0))||s.side
+  }
+  s.rank=order
+ }
+ s.prevGap=gap;s.other=other?.resetId
+ const alongside=valid?(1-rise(1.1,5.5,Math.abs(gap)))*(1-rise(3.7,5.6,shoulder)):0
+ const target=alongside*Math.tanh(((other?.d||0)-(c.d||0))*1.4)
+ s.flank=(s.flank||0)+(target-(s.flank||0))*(1-Math.exp(-step*10.5))
+ // Eyes follow the other window first. The face and the upper torso only
+ // relax once the pass sticks. A quick counter-pass retires the first beat.
+ const clear=1-.64*Math.max(s.drift,s.spray||0)
+ const win=clear*pulse(now-s.took,.39,.79,1.87)
+ const miss=clear*pulse(now-s.lost,.21,.47,1.63)
+ const damp=1-Math.exp(-step*17)
+ s.passAhead=(s.passAhead||0)+((s.took>s.lost?win:0)-(s.passAhead||0))*damp
+ s.passBehind=(s.passBehind||0)+((s.lost>s.took?miss:0)-(s.passBehind||0))*damp
+}
 function response(c,other,i,events,now,dt,rain){
  const id=c.sp.id,speed=c.spd||0
  let s=c.response
@@ -207,6 +238,7 @@ function response(c,other,i,events,now,dt,rain){
  const near=Math.abs(gap)<5.2&&shoulder<2.75&&Math.abs(closing)>2&&speed>9
  const threat=Math.max(hit,s.spray,near?.91:0,c.scr||0)
  s.drift=rise(.067,.26,Math.abs(c.beta||0))*rise(5,17,speed)
+ order(c,other,s,now,dt,gap,shoulder)
  const corner=Math.max(s.drift,rise(4.2,12,Math.abs(c.ay||0)))
  if(threat>.38)s.scare=now
  const tense=threat>.38||corner>.60

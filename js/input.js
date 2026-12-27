@@ -6,8 +6,8 @@ function steeringAxis(raw,sens){
  return cl(x*(sens+Math.max(0,1-sens)*end*end*(3-2*end)),-1,1);
 }
 export class Input{
- constructor(root){this.root=root;this.st=0;this.thr=0;this.brk=0;this.hb=0;this.k={};this.act=[];this.kind='touch';this.touch={st:0,on:false,thr:0,brk:0,hb:0};this.gp=null;this.tilt={on:false,v:0,z:0};this.o={steer:'slide',autoThr:false,sens:1,rot:false,full:true};this.ks=0;this.bs=0;this.last=0;
-  addEventListener('keydown',e=>{if(e.repeat){if(/Arrow|Space/.test(e.code))e.preventDefault();return;}this.kind='key';this.k[e.code]=1;const m={KeyE:'up',ShiftLeft:'up',ShiftRight:'up',KeyQ:'heel1',ControlLeft:'heel1',KeyC:'cam',KeyR:'reset',Escape:'pause',KeyP:'pause',KeyG:'vent',Enter:'ok',KeyV:'look',KeyM:'music',KeyF:'nos',ControlRight:'nos'};if(m[e.code])this.act.push(m[e.code]);if(/Arrow|Space/.test(e.code))e.preventDefault();});
+ constructor(root,onFoot=()=>false){this.root=root;this.st=0;this.thr=0;this.brk=0;this.hb=0;this.k={};this.act=[];this.kind='touch';this.touch={st:0,on:false,thr:0,brk:0,hb:0};this.gp=null;this.tilt={on:false,v:0,z:0};this.o={steer:'slide',autoThr:false,sens:1,rot:false,full:true};this.ks=0;this.bs=0;this.last=0;
+  addEventListener('keydown',e=>{if(e.repeat){if(/Arrow|Space/.test(e.code))e.preventDefault();return;}this.kind='key';this.k[e.code]=1;if((e.code==='ShiftLeft'||e.code==='ShiftRight')&&onFoot())return;const m={KeyE:'up',ShiftLeft:'up',ShiftRight:'up',KeyQ:'heel1',ControlLeft:'heel1',KeyC:'cam',KeyR:'reset',Escape:'pause',KeyP:'pause',KeyG:'vent',Enter:'ok',KeyV:'look',KeyM:'music',KeyF:'nos',ControlRight:'nos'};if(m[e.code])this.act.push(m[e.code]);if(/Arrow|Space/.test(e.code))e.preventDefault();});
   addEventListener('keyup',e=>{this.k[e.code]=0;if(e.code==='KeyQ'||e.code==='ControlLeft')this.act.push('heel0');});addEventListener('blur',()=>{this.k={};});
   // two thumbs on the glass must never be read as a pinch or a page swipe
   for(const n of['gesturestart','gesturechange','gestureend'])addEventListener(n,e=>e.preventDefault(),{passive:false});root.addEventListener('touchmove',e=>{if(e.cancelable&&!(e.target.closest&&e.target.closest('.scroll,.body,input')))e.preventDefault();},{passive:false});
@@ -36,7 +36,11 @@ export class Input{
   const k=this.k,p=this.walk;
   const forward=+(!!(k.ArrowUp||k.KeyW))-+(!!(k.ArrowDown||k.KeyS));
   const right=+(!!(k.ArrowRight||k.KeyD))-+(!!(k.ArrowLeft||k.KeyA));
-  return [forward+(p?.forward||0)+(this.walkY||0),right+(p?.side||0)+(this.walkX||0)];
+  // Only sprint in the outer band. A short drag still lets the
+  // player walk slowly to the handle or frame a close-up.
+  const ax=(p?.forward||0)+(this.walkY||0),az=(p?.side||0)+(this.walkX||0);
+  const run=k.ShiftLeft||k.ShiftRight?1:cl((Math.hypot(ax,az)-.72)/.25,0,1);
+  return [forward+ax,right+az,run];
  }
  bindSteer(el){const T=this.touch;let x0=0;this.pad(el,(t,p)=>{const R=this.steerR||52;
   // Arrow mode uses the two halves of the same touch area.

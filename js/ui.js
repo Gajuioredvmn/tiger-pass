@@ -73,8 +73,8 @@ export class UI{
    return;
   }
   b.querySelector('b').textContent=w.near?'坐進駕駛座':'走到駕駛座';
-  b.querySelector('small').textContent=kind==='pad'?'左搖桿　移動　／　Y　看角色　／　A　上車':
-    kind==='key'?'WASD　移動　／　C　看角色　／　E　上車':'拖動左側搖桿，或點右下角自動上車';
+  b.querySelector('small').textContent=kind==='pad'?'左搖桿推滿跑步　／　Y 看角色　／　A 上車':
+    kind==='key'?'WASD 移動　Shift 跑步　C 看角色　E 上車':'推滿搖桿跑步，輕推走路，右下角自動上車';
   b.querySelector('.boardAct span').textContent=w.near?'上車':'自動上車';
  }
  back(f){const b=H('<button class="back">返回</button>');b.style.position='static';b.style.order=9;b.addEventListener('click',()=>{this.cb.sfx('tick');f();});return b;}

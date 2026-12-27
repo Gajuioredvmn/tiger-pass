@@ -151,7 +151,7 @@ console.log('Six mirrors follow seat load, reversals, reaches, cup and bounded c
 // Compare the visible reach through a 20:9 driver's eye. Fixed bone
 // lengths alone don't prevent the elbows flaring out across the dash.
 for(const [turn,kph,fov,lo,hi] of [
- [0,173,69,200,260],[-.35,106,63,270,330],
+ [0,173,69,200,260],[0,173,69.5,32,344],[-.35,106,63,270,330],
  [1.31,119,64,370,465],[2.2,112,63.7,250,470]
 ])for(const side of [-1,1]){
  const cam=new PerspectiveCamera(fov,2048/922,.12,9000)
@@ -162,7 +162,10 @@ for(const [turn,kph,fov,lo,hi] of [
   const car={sp:{id},spd:kph/4.32,steerA:steer/12.75,ax:0,ay:steer*2.8,beta:0,r:0,brk:0}
   for(let i=0;i<60;i++){
    const t=i/60
-   c.pose({car,habit:id,steer,ax:0,ay:car.ay,a:0,b:0,reach:0,dt,driveTime:t,posture:seatMotion(car,t,dt)})
+   // Keep the original neutral-grip reference. Then measure each
+   // driver's own cruise hold and the shared high-load positions.
+   const habit=turn===0&&fov===69?'me':id
+   c.pose({car,habit,steer,ax:0,ay:car.ay,a:0,b:0,reach:0,dt,driveTime:t,posture:seatMotion(car,t,dt)})
   }
   const joints=c.p[side===1?'slR':'slL'].material.uniforms.pickupArm.value.elements
   const [w,e,s]=[0,3,6].map(j=>new Vector3().fromArray(joints,j))
@@ -172,7 +175,12 @@ for(const [turn,kph,fov,lo,hi] of [
   assert.ok(span>lo&&span<hi,'visible wrist to elbow '+[id,steer,span])
   spans.push(span)
  }
- assert.ok(Math.max(...spans)-Math.min(...spans)<12,'reach varies by driver '+spans)
+ if(turn===0&&fov===69.5){
+  const [ming,fen,snow,lu,tree,chen]=spans
+  assert.ok(chen<101&&ming>296&&snow>210&&snow<253)
+  assert.ok(tree>252&&tree<306&&lu>(side<0?235:308))
+  assert.ok(side<0?fen>300:fen<114)
+ }else assert.ok(Math.max(...spans)-Math.min(...spans)<12,'reach varies by driver '+spans)
 }
 console.log('Reflected utensils, interruptions and matched crossover reach passed')
 

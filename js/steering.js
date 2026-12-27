@@ -130,8 +130,8 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
   const distance=stop-cab.phase;
   if(distance){
    const endEase=Math.cos(Math.PI*cab.phase)**4;
-   const rate=cab.feeding&&stop===0?1.83:cab.finishCross?2.24:
-    drift?2.31+.4*endEase:tempo+2.04*endEase;
+   const rate=cab.feeding&&stop===0?1.72:cab.finishCross?2.24:
+    drift?2.31+.59*endEase:tempo+2.04*endEase;
    const step=rate*Math.sign(distance);
    // The grip arc is flat at integer phases. Between them the hand is
    // airborne: brake before reversing and never coast past the next pad.

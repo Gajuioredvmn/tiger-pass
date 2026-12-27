@@ -97,6 +97,33 @@ export function carMaterials(sh,tex){
  return{U,make(u){
   const solid=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:u,side:T.DoubleSide,vertexShader:CAR_V,fragmentShader:FCOM+CAR_F+`
   in vec3 wheelLocal;uniform vec3 uDamage,uPipe;uniform float uRearHeat;
+  // Factory emblems on grille, deck lid and rotating hub caps. Fold the
+  // fine lines into the enamel when the stamp is smaller than a few pixels.
+  float stamp(vec2 p,float footprint){
+    float x=abs(p.x),y=p.y;
+    float d;
+    if(uRow<.5){ // magpie wings and split tail
+      float wing=max(abs(y-.64*x+.12)-.106,x-.72);
+      float tail=max(abs(y+.95*x+.12)-.075,x-.31);
+      d=min(wing,tail);
+    }else if(uRow<1.5){ // a faceted snow crystal
+      d=min(abs(x+.98*abs(y)-.52)-.098,x+abs(y)-.128);
+    }else if(uRow<2.5){
+      d=max(abs(y-.92*x+.39)-.132,x-.615);
+    }else if(uRow<3.5){ // three sweeping cat marks
+      float z=abs(p.x-.33*y);
+      d=max(min(z,abs(z-.37))-.084,abs(y)+.38*z-.492);
+    }else if(uRow<4.5){ // equaliser
+      float z=abs(x-.32);
+      d=max(min(min(z,x),abs(x-.64))-.094,abs(y)-.55+x*.51);
+    }else{ // forked antler
+      float tine=max(abs(x-.23)-.073,abs(y-.16)-.36);
+      float shaft=max(abs(y-1.26*x+.51)-.115,x-.71);
+      d=min(shaft,tine);
+    }
+    float w=clamp(footprint*.51,.029,.25);
+    return mix(1.-smoothstep(-w,w,d),.16,smoothstep(.22,.64,footprint));
+  }
   // Five embossed 3x5 characters, indexed around the rotating sidewall.
   float lettering(float theta,float radius){
    vec2 grid=vec2((theta+.39)*25.,(.913-radius)*50.);
@@ -106,6 +133,9 @@ export function carMaterials(sh,tex){
    return x%4==3?0.:float((word[x/4]>>bit)&1);
   }
   void main(){vec3 N=normalize(vN.xyz);vec3 V=normalize(cameraPosition-vW);float ao=clamp(vN.w,0.,1.);ao*=ao*.35+.65;bool sgA=vM==49,sgB=vM==50,kit=vM==43||sgA;/* bolted on: the car's paint without the seams, strips and arch shadows of the body behind */int m=kit?0:vM;if(!gl_FrontFacing)N=-N;
+   // World-space pixel footprint before any material-specific branches.
+   vec3 span=fwidth(vO);
+   float pixel=max(span.x,max(span.y,span.z));
    if(vM>=29&&vM<=32&&vO.x<uEye)discard;vec3 a=vec3(.02),em=vec3(0.);float ro=.5,f0=.04,cc=0.,met=0.;vec3 sp=vec3(.04);
    float nx=abs(vON.z);
    if(m==0||m==1||m==27){vec3 c=uPaint.rgb;float fl=uPaint.w;
@@ -119,7 +149,7 @@ export function carMaterials(sh,tex){
        met=fl;
        a=c*(.63+.23*edge)*(1.-met*.48);
        sp=mix(vec3(.032,.036,.044),c,met*.72);
-       ro=uPaint2.w;cc=1.-.78*smoothstep(.32,.55,ro);if(met>.05&&vZ<7.){vec3 g=floor(vO*900.);float s=h21(g.xy+g.z*3.1);vec3 fn=normalize(N+(vec3(h21(g.yz),h21(g.zx+1.7),h21(g.xy+4.1))-.5)*.35);em+=c*pow(max(dot(fn,normalize(uSunDir+V)),0.),90.)*step(.86,s)*met*uSunCol*.10*smoothstep(7.,2.,vZ);}}
+       ro=uPaint2.w;cc=1.-.78*smoothstep(.32,.55,ro);}
      // lettering and stickers
      {vec2 du=vec2(-9.);float sd=vO.z>0.?1.:-1.;if(nx>.55){vec2 a1=vec2((vO.x*sd+.40)/.80,(vO.y-uDk.y)/.173),a2=vec2((sd>0.?vO.x-uDk.z:uDk.z+.30-vO.x)/.30,(vO.y-uDk.w)/.0686);if(a1.x>0.&&a1.x<1.&&a1.y>0.&&a1.y<1.)du=vec2(16.+a1.x*480.,140.+(1.-a1.y)*104.);else if(a2.x>0.&&a2.x<1.&&a2.y>0.&&a2.y<1.)du=vec2(522.+a2.x*494.,134.+(1.-a2.y)*116.);}else if(vON.x<-.5){vec2 a3=vec2((vO.z+uBd.y*.5)/uBd.y,(vO.y-uBd.x)/(uBd.y*.27));if(a3.x>0.&&a3.x<1.&&a3.y>0.&&a3.y<1.)du=vec2(16.+a3.x*480.,10.+(1.-a3.y)*112.);}
       vec4 dc=textureLod(uDec,(du+vec2(0.,uRow*256.))/vec2(1024.,2048.),clamp(log2(vZ*.32),0.,5.));if(du.x>-1.&&uOpt.x>.5){vec3 tc=du.x>512.&&du.y>128.?dc.rgb:(dot(c,vec3(.3,.6,.1))>.22?vec3(.025):vec3(.80));a=mix(a,tc,dc.a);met*=1.-dc.a;sp=mix(sp,vec3(.04),dc.a);}}
@@ -157,7 +187,7 @@ export function carMaterials(sh,tex){
      float resol=1.-smoothstep(4.5,12.,vZ);
      float iso=.5+.5*cos(vO.y*886.);
      float steps=.5+.5*cos(rz*901.);
-     float flute=(steps*.58+iso*.42)*resol+.45*(1.-resol);
+     float flute=mix(.48,steps*.58+iso*.42,resol*(1.-smoothstep(.002,.005,pixel)));
      float flash=vO.z>0.?uLamp2.y:uLamp2.x;
      float edge=max(abs(p.x),abs(p.y));
      float crown=1.-smoothstep(.75,1.,edge);
@@ -200,7 +230,7 @@ export function carMaterials(sh,tex){
          a+=vec3(.51,.48,.42)*bevel*facets;
          a+=vec3(.08,.062,.045)*exp(-length(lens)*4.);
        }
-       float lampPower=(fog?uLamp2.w:m==98?max(.24*uLamp.y,uLamp.x):uLamp.y);
+       float lampPower=(fog||vO.y<.465?uLamp2.w:m==98?max(.24*uLamp.y,uLamp.x):uLamp.y);
        em=(fog?vec3(1.,.59,.145):vec3(1.,.889,.67))*
          lampPower*(fog?.63:1.75)*(1.05+filament*6.2+1.44*sparkle+.35*flute);
      }else if(m==100||m==110||m==111){
@@ -216,7 +246,7 @@ export function carMaterials(sh,tex){
        float yCell=floor(ribs.y);
        float zigzag=.5*mod(yCell,2.);
        float wire=max(abs(fract(ribs.y)-.5),abs(fract(ribs.x+zigzag)-.5));
-       float screen=smoothstep(.30,.48,wire)*resol+.087*(1.-resol);
+       float screen=mix(.087,smoothstep(.30,.48,wire),resol*(1.-smoothstep(.002,.006,pixel)));
        float through=p.y*.08+.59;
        a=vec3(.009,.011,.012)*(1.+.99*screen);
        sp=vec3(.009+.024*screen);ro=.45;
@@ -231,9 +261,7 @@ export function carMaterials(sh,tex){
        if(m==104){a*=1.75;sp*=1.57;}
        ro=m==103?.347:.228;cc=.14;
      }else if(m==107){
-       // Split ridge in a dark enamel badge. Shared by grille and deck.
-       float h=abs(p.y-.92*abs(p.x)+.39);
-       float ridge=(1.-smoothstep(.105,.159,h))*(1.-smoothstep(.58,.65,abs(p.x)));
+       float ridge=stamp(p,pixel*43.);
        float frame=smoothstep(.85,.933,edge);
        float k=max(ridge,frame);
        a=mix(vec3(.011,.013,.014),vec3(.55,.56,.56),k);sp=vec3(.042+.26*k);ro=.255;cc=.52;
@@ -251,12 +279,23 @@ export function carMaterials(sh,tex){
      }
    }
 
+   else if(m==117||m==118){
+     // Ribbed sidelights and passive retroreflectors on older bodies.
+     vec2 p=vU*2.-1.;
+     float atten=1.-smoothstep(3.8,10.,vZ);
+     float prism=.5+.5*atten*cos(vO.y*836.)*sin(vO.z*1042.);
+     float hot=1.-smoothstep(.01,.8,dot(p,p));
+     float lip=1.-smoothstep(.828,.97,max(abs(p.x),abs(p.y)));
+     a=(m==117?vec3(.307,.354,.368):vec3(.26,.006,.003))*(.57+.44*prism+.45*hot)*(.69+.32*lip);
+     sp=vec3(.038);cc=.44;ro=.22;
+     if(m==117)em=vec3(1.,.86,.61)*uLamp.x*(.61+.66*prism+hot*1.87);
+   }
    else if(m>=113&&m<=116){
      vec3 alloy=mix(vec3(.30,.338,.372),clamp(uRim*.64,vec3(.084),vec3(.88)),.42);
      float metal=length(wheelLocal.xy);
      float radial=clamp(.48+metal*2.65,0.,1.);
      float feather=1.-smoothstep(2.6,7.,vZ);
-     float tool=.94+feather*.06*sin(metal*1330.);
+     float tool=.94+feather*.06*(1.-smoothstep(.001,.0038,pixel))*sin(metal*1330.);
      if(m==113){
        a=alloy*.24;sp=alloy*.52;ro=.36;cc=.33;
      }else if(m==114){
@@ -265,7 +304,7 @@ export function carMaterials(sh,tex){
        a=alloy*.61*tool;sp=alloy*.84*tool;ro=.29;cc=.17;
      }else{
        vec2 p=wheelLocal.xy*52.;
-       float crest=(1.-smoothstep(.123,.189,abs(p.y-.82*abs(p.x)+.29)))*(1.-smoothstep(.58,.67,abs(p.x)));
+       float crest=stamp(p,pixel*52.);
        a=mix(vec3(.006,.009,.018),vec3(.57),crest);sp=vec3(.048+.30*crest);ro=.23;cc=.54;
      }
      // Reflected lamp-light stays softer inside the rim than on its lip.
@@ -445,7 +484,7 @@ export function carMaterials(sh,tex){
        // Flakes below the clear coat use object coordinates, not screen noise.
        vec2 enamel=vO.xy+vO.z*vec2(.53,.87);
        float flake=vns(enamel*182.)-.5;
-       float micro=1.-smoothstep(1.4,5.5,vZ);
+       float micro=(1.-smoothstep(.0012,.0052,pixel))*(1.-smoothstep(2.8,6.,vZ));
        float pearl=pow(sat(dot(R,L)),12.)*sn;
        coat+=env(probeRay(vW,R),.21)*(.053+.11*pow(1.-sat(nv),3.));
        coat+=uSunCol*pearl*(.26+1.5*micro*max(flake,0.));
@@ -568,14 +607,12 @@ function noseGeometry(id){
   }
   for(const j of geo.index.array)index.push(base+j);
  };
- box(x-.025,y,z,.064,.183,.352,2);
+ // Two recessed mounts stand off the bumper, with only a narrow, dark
+ // rolled surround visible from the side.
+ box(x-.004,y,z,.021,.176,.346,2);
+ for(const sign of [-1,1])box(x-.033,y,z+sign*.101,.039,.088,.042,2);
  box(x+.008,y,z,.004,.16,.33,28);
  for(const sign of [-1,1])box(x+.012,y+.062,z+sign*.118,.005,.011,.011,9);
- if(id==='tsubame'){
-  for(const h of [.566,.617])box(1.989,h,0,.014,.006,.682,9);
-  box(1.994,.596,0,.019,.039,.093,2);
-  box(2.005,.596,0,.005,.019,.069,41);
- }
  const geo=new T.BufferGeometry();
  geo.setAttribute('position',new T.Float32BufferAttribute(pos,4));
  geo.setAttribute('aN',new T.Float32BufferAttribute(normal,4));

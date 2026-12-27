@@ -11,10 +11,10 @@ const pack=parsePack(await fetchBuf('data:image/png;base64,'+bytes.toString('bas
 const cab=new Cabin({},pack,{})
 let cases=0,lifted=0
 
-function check(hz,lock,hold,seconds,reverse){
+function check(driver,hz,lock,hold,seconds,reverse){
  const dt=1/hz,onset=.5+hold
- const car={sp:{id:'tsubame'},spd:25,brk:0}
- const name=[hz,lock,hold,seconds,reverse].join(' / ')
+ const car={sp:{id:driver},spd:25,brk:0}
+ const name=[driver,hz,lock,hold,seconds,reverse].join(' / ')
  let pos,vel,grab=0,catches=0,glide=0,pressure=0,speed=0,acc=0,slope=0
  for(let i=0;i<=hz*(onset+seconds+1.65);i++){
   const t=i*dt,u=Math.max(0,Math.min(1,(t-onset)/seconds))
@@ -67,10 +67,10 @@ function check(hz,lock,hold,seconds,reverse){
  cases++
 }
 
-for(const hz of [30,60,120])for(const sign of [-1,1]){
- for(const lock of [1.25,1.75,3.76])check(hz,sign*lock,.6,.43,0)
+for(const driver of ['tsubame','shihu','kitsune','mikado','rusa','okami'])for(const hz of [30,60,120])for(const sign of [-1,1]){
+ for(const lock of [1.25,1.75,3.76])check(driver,hz,sign*lock,.6,.43,0)
  // Change direction before the first and second transfers can finish.
- for(const lock of [1.29,2.95,3.76])check(hz,sign*lock,.08,.31,1)
+ for(const lock of [1.29,2.95,3.76])check(driver,hz,sign*lock,.08,.31,1)
 }
 assert.ok(lifted>90,'no hand-over coverage')
 console.log(cases+' returns: full and partial lock, mid-transfer reversal and one continuous catch')

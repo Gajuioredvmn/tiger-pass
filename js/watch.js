@@ -106,7 +106,7 @@ export function dialTime(t,tod,v){
 }
 export function poseWatch(cab,material,o,dt){
  const style=cab.look.style, gold=style===8
- if(style!==4&&!gold){
+ if(style!==4&&style!==5&&!gold){
   if(cab.watch)cab.watch.visible=false
   return
  }

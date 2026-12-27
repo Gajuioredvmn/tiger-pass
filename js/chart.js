@@ -3,8 +3,12 @@
 const cl=(v,a,b)=>v<a?a:v>b?b:v,wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a}
 //          空地        鋪面        草地        海灘         草叢        水          土路
 const INK=[[58,62,70],[66,70,78],[52,72,60],[138,122,92],[38,58,50],[24,74,96],[84,74,60]],HOUSE=[104,108,116]
+// Share the one-metre raster and road paths, never the individual camera state.
+const atlases=new WeakMap()
 export class Chart{
- constructor(t){const B=t.fwd||t,g=B.land,w=g.w,h=g.hh;this.g=g;
+ constructor(t){const B=t.fwd||t,g=B.land,w=g.w,h=g.hh;this.g=g;this.h=null;this.r=120;this.wd=B.hl[200]+B.hr[200];
+  const cached=atlases.get(g)
+  if(cached){Object.assign(this,cached);return}
   // one point of the picture is one metre
   const c=this.c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d'),I=x.createImageData(w,h),D=I.data,K=g.K,S=g.S,sw=g.sw
   for(let j=0,o=0;j<h;j++)for(let i=0;i<w;i++,o+=4){const k=K[j*w+i],q=Math.min(g.sh-1,j*2)*sw+Math.min(sw-1,i*2),b=k!==5&&k!==4&&S[q]<30&&S[q+1]<30?HOUSE:INK[k];D[o]=b[0];D[o+1]=b[1];D[o+2]=b[2];D[o+3]=255}
@@ -12,7 +16,7 @@ export class Chart{
   // the roads, as lines in metres
   const P=B.P||[[0,B.L]];this.big=new Path2D();this.small=new Path2D()
   P.forEach(([a,b],n)=>{const p=n?this.small:this.big;for(let s=a;;s=Math.min(b,s+7)){const X=B.x[s|0]-g.x0,Z=B.z[s|0]-g.z0;s===a?p.moveTo(X,Z):p.lineTo(X,Z);if(s>=b)break}})
-  this.h=null;this.r=120;this.wd=B.hl[200]+B.hr[200]}
+  atlases.set(g,{c:this.c,small:this.small,big:this.big})}
  draw(x,n,car,dt){
   const R=n/2,he=car.spd>2&&car.fwd>0?Math.atan2(car.vz,car.vx):car.psi;if(this.h===null)this.h=he;this.h=wrap(this.h+wrap(he-this.h)*(1-Math.exp(-dt*5)));this.r+=(cl(95+car.spd*3.2,95,210)-this.r)*(1-Math.exp(-dt*1.6))
   const k=(R-5)/this.r,X=car.x-this.g.x0,Z=car.z-this.g.z0;x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,n,n)

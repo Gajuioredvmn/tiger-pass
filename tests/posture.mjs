@@ -8,7 +8,7 @@ import {seatMotion,passResponse} from '../js/posture.js'
 import {driverCues,driverSample} from '../js/foley.js'
 import {handoff} from '../js/routine.js'
 import {roadHands} from '../js/game.js'
-import {Cams} from '../js/cam.js'
+import {Cams,cabinLens,roadSpan} from '../js/cam.js'
 import {actor} from '../js/rival-cut.js'
 import {Player,Recorder} from '../js/replay.js'
 
@@ -378,9 +378,15 @@ console.log('Mouth alignment, distinct right grips and pre-corner returns passed
   view.drive(c,{body:new Group()},dt)
   return view.fov
  }
- close(fov(0),48)
- assert.ok(fov(108)>62&&fov(108)<65)
- assert.ok(fov(216)>70&&fov(216)<73)
+ // Keep the seat and the wheel at a fixed scale as the road speeds up.
+ // The speed cue now comes from the periphery, not a zoom on the hands.
+ for(const kph of [0,108,216]){
+  close(fov(kph),69.5)
+  close(cabinLens(view.fov,20/9),69.5)
+  assert.ok(cabinLens(view.fov,16/9)>79&&cabinLens(view.fov,4/3)<81.5)
+  const flow=roadSpan(view.vs)
+  assert.ok(kph===0?flow===1:kph===108?flow>1.08&&flow<1.13:flow>1.20)
+ }
 }
 
 // The empty hand follows the wrapper past the lower edge. Seeking back

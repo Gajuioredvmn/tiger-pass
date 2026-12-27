@@ -1,3 +1,4 @@
+import {guideGrip,gripUniforms,seatFingers} from './wheel-contact.js';
 import {studioHand,loadHands} from './hand-mesh.js';
 import {refineWheelHand,fingerSpace,relief,skinDetail} from './hand-detail.js';
 import {portraitSpan} from './mirror-driver.js';
@@ -9,6 +10,7 @@ export {DRAW};
 import {BETEL,handoff,handsAtRim} from './routine.js';
 import {separateDrink,showDrink,drinkPose,snackPose} from './refreshments.js';
 import {wheelMotion,transfer,steeringAngle} from './steering.js';
+import {rimRoutine} from './rim-style.js';
 import {solveArm} from './posture.js';
 import {packet,squeezeCup,cupSeat,cupTilt,spitPath,topRoll,betelNut,nutPaint} from './betel.js';
 // First-person cabin: left-hand drive, real hands that leave the wheel for the lever, live dials, a working mirror,
@@ -177,7 +179,7 @@ const stemAt=new T.Vector3(.023,.048,-.031)
 const stemAxis=new T.Vector3(1,.28,-.22).normalize()
 const stemPad=new T.Vector3(0,.74,.67)
 stemPad.addScaledVector(stemAxis,-stemPad.dot(stemAxis)).normalize()
-const VS=VCOM+sleeveCut+handFit+fingerSpace+relief+`in vec4 position;in vec4 aN;in vec2 aU;in vec4 aC;uniform float sc,us,mk;uniform vec2 m2;
+const VS=VCOM+sleeveCut+handFit+fingerSpace+relief+seatFingers+`in vec4 position;in vec4 aN;in vec2 aU;in vec4 aC;uniform float sc,us,mk;uniform vec2 m2;
 uniform vec4 tea;uniform float milk;
 uniform float hiddenHand,twist,tapAsh;uniform vec4 fingers;uniform vec3 uFlex;
 uniform mat4 rimInv;
@@ -193,7 +195,8 @@ void main(){float padLight=0.;vK=mk==0.?int(aN.w*127.+.5):0;vec3 p=position.xyz*
   float flex=mix(fingers.w,fingers.z,smoothstep(-.045,-.037,y));
   flex=mix(flex,fingers.y,smoothstep(-.024,-.010,y));
   flex=mix(flex,fingers.x,smoothstep(.006,.019,y));
-  float isThumb=smoothstep(.036,.047,y);
+  float thumbArea=smoothstep(-.063,-.030,spread.z);
+  float isThumb=smoothstep(.036,.047,y)*thumbArea;
   flex=mix(flex,thumb,isThumb);
   float weight=1.-smoothstep(-.025,.028,spread.z);
   // Spread at the knuckles and taper each digit toward the tip.
@@ -229,7 +232,7 @@ void main(){float padLight=0.;vK=mk==0.?int(aN.w*127.+.5):0;vec3 p=position.xyz*
   p+=vec3(${GRIP_OFFSET.join(",")})*onRim;
   // Rotate the extended thumb from the web. Preserve its cross section
   // and rotate the normals with it instead of stretching the curled tip.
-  float oppose=smoothstep(.036,.043,y)*(1.-smoothstep(.006,.041,spread.z))*onRim*(1.-releaseGrip)*(1.-candy);
+  float oppose=thumbArea*smoothstep(.036,.043,y)*(1.-smoothstep(.006,.041,spread.z))*onRim*(1.-releaseGrip)*(1.-candy);
   mat2 bend=mat2(.54,.842,-.842,.54);
   vec3 rest=vec3(spread.x-.014,bend*spread.yz+vec2(.012,-.009));
   rest.z+=.010*smoothstep(-.015,.016,spread.z);
@@ -438,7 +441,7 @@ void main(){float padLight=0.;vK=mk==0.?int(aN.w*127.+.5):0;vec3 p=position.xyz*
    vec3 centre=vec3(w.xy*(radius/max(.001,length(w.xy))),0.);
    // Keep the entire thumb pad on the driver-facing side. The other
    // fingers curl around the back instead of cutting through the centre.
-   float pad=smoothstep(.036,.046,aP3.y*sc)*(1.-smoothstep(.000,.036,aP3.z*sc));
+   float pad=smoothstep(-.063,-.030,aP3.z*sc)*smoothstep(.036,.046,aP3.y*sc)*(1.-smoothstep(.000,.036,aP3.z*sc));
    float hold=(1.-m2.x)*(1.-m2.y)*(1.-releaseGrip);
    vec3 radial=centre/radius;
    float guide=pad*hold*(1.-candy);
@@ -468,20 +471,26 @@ void main(){float padLight=0.;vK=mk==0.?int(aN.w*127.+.5):0;vec3 p=position.xyz*
      vec2 delta=curl*plane-plane;
      n+=transpose(frame)*(along*delta.x+vec3(0.,0.,delta.y));
    }
+   float leather=mix(.0175,.0161,seatYoke);
+   vec3 fitted=guidePads(w,n,mat3(rimInv*modelMatrix),aP3.yz*sc,1.-releaseGrip,pinch,candy,seatYoke,leather);
+   c.xyz+=transpose(mat3(rimInv))*(fitted-w);
+   w=fitted;
+   float hoop=radius-.004*seatYoke;
+   centre=vec3(w.xy*(hoop/max(.001,length(w.xy))),0.);
    vec3 d=w-centre;
    float dist=length(d);
    // Spread the pressure across a small patch instead of letting
    // the pad meet the rim at a single vertex. Never bury the skin.
-   float press=hold*uFlex.y*(1.-smoothstep(.0175,.022,dist));
-   if(press>0.&&dist>.0175){
+   float press=hold*uFlex.y*(1.-smoothstep(leather,leather+.0045,dist));
+   if(press>0.&&dist>leather){
      vec3 dir=d/dist;
-     c.xyz-=transpose(mat3(rimInv))*dir*((dist-.0175)*press*.87);
+     c.xyz-=transpose(mat3(rimInv))*dir*((dist-leather)*press*.87);
      vec3 outward=transpose(mat3(rimInv*modelMatrix))*dir;
      n=normalize(mix(n,-outward,.45*press));
    }
-   if(dist<.0175){
+   if(dist<leather){
      vec3 dir=dist<.0001?vec3(0.,0.,1.):d/dist;
-     c.xyz+=transpose(mat3(rimInv))*(dir*.0175-d);
+     c.xyz+=transpose(mat3(rimInv))*(dir*leather-d);
    }
  }
  if(hiddenHand>.5){gl_Position=vec4(2.,2.,2.,1.);return;}
@@ -824,8 +833,8 @@ void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_Fron
  else if(vM==6&&vK>0){
    vec4 f=texture(uFace,vU);
    if(vK==1){// printed dial behind glass
-    a=f.rgb*.9;em=f.rgb*(.085*(1.-uNight)+f.a*uGlow*(.07+1.05*uNight));
-    em+=env(reflect(-V,normalize(N+transpose(uInv)*vec3((fract(vU*3.)-.5)*.05,0.))),.12)*(.012+.16*pow(1.-sat(abs(dot(V,N))),4.))*(1.-.7*uNight);ro=.55;sp=vec3(.02);}
+    a=f.rgb*vC*.9;em=f.rgb*vC*(.085*(1.-uNight)+f.a*uGlow*(.07+1.05*uNight));
+    em+=env(reflect(-V,normalize(N+transpose(uInv)*vec3((fract(vU*3.)-.5)*.05,0.))),.12)*(.012+.16*vC.r*pow(1.-sat(abs(dot(V,N))),4.))*(1.-.7*uNight);ro=.55;sp=vec3(.02);}
    else if(vK==2){a=mix(a,f.rgb,f.a);em=f.rgb*f.a*uGlow*uNight*.42;ro=mix(.9,.2,g);sp=vec3(.035);trimK=.02;}
    else{a=vec3(.006);em=f.rgb*mix(1.,.78,uNight)+env(reflect(-V,N),.10)*(.010+.12*pow(1.-sat(abs(dot(V,N))),4.));ro=.3;sp=vec3(.03);}
  }
@@ -1727,9 +1736,11 @@ function pressWindow(cab,o,l,u,el){
  const reach=seated?sm(.06,.926,h):k;
  const side=mix(hand.x,dest.x,reach);
  hand.lerp(dest,k);
- hand.x=side+(knob?.094:seated?.064:.034)*Math.sin(Math.PI*reach);
+ hand.x=side+(knob?mix(.008,.094,sm(.36,.61,h)):seated?.064:.034)*Math.sin(Math.PI*reach);
  hand.y+=(knob?.012:.055)*arc;
- hand.z+=(knob?.008:.026)*arc;
+ // The crank is low. Clear the spoke towards the driver before
+ // dropping below it, while preserving the measured knob contact.
+ hand.z+=(knob?.048:.026)*arc;
  // With the filter locked between index and middle, use the outside
  // finger. Otherwise extend just the index and turn the palm down.
  const fall=smoke?new T.Euler(.465,.61,1.49):
@@ -1738,7 +1749,8 @@ function pressWindow(cab,o,l,u,el){
  l.makeRotationFromQuaternion(q.slerp(new T.Quaternion().setFromEuler(fall),k)).setPosition(hand);
  // The hand can unroll freely between the rim and the door. Anchor
  // both ends of the arc and avoid rotating the wrist seam itself.
- const free=sm(.07,.4,h)*(1-sm(.46,.86,h));
+ const unfold=blackbear&&seated?sm(.037,.254,h):sm(.07,.4,h);
+ const free=unfold*(1-sm(.46,.86,h));
  const settle=seated?.144*sm(.43,.85,h):0;
  if(free+settle>0){
   const wr=new T.Vector3(...cab.rimWrist);
@@ -1812,10 +1824,12 @@ function wheelSmoke(cab,o,m,u,el,stage){
   m.setPosition(anchor.sub(pivot.transformDirection(m).multiplyScalar(Math.hypot(...cab.rimWrist))));
   u.thumb.value+=.16*Math.abs(snap);
  }
+ guideGrip(cab,m,u);
  const frame=held?contact.frame:m.clone().multiply(leftMirror).multiply(stickFrame);
  smokeTrail(cab,o,frame,t);
  if(stage)cab.props.draw.value*=1-sm(.31,rightTake,stage.right);
  if(held)cab.props.draw.value=Math.max(cab.props.draw.value,o.car?.lipDraw||0);
+ return true;
 }
 function smokeTrail(cab,o,frame,t){
  const {stick,time,moving,trail,draw,ash,dust,burn,ashSize,air}=cab.props??=handProps(cab);
@@ -2081,11 +2095,13 @@ function takeRight(cab,o,m,u,el,stage){
   m.makeRotationFromQuaternion(q).setPosition(target.sub(anchor.applyQuaternion(q)));
   el.r=el.r.map((v,i)=>mix(v,[.30,-.30,.16][i],turn));
  }
+ guideGrip(cab,m,u);
  if(t>=(candy?.55:rightTake)){
   const frame=m.clone().multiply(grip);
   if(candy)cab.set(item,frame);
   else smokeTrail(cab,o,frame,0);
  }
+ return true;
 }
 
 function updateRest(state,o,beta,shift,dt){
@@ -2153,9 +2169,9 @@ export class Cabin{
   this.g.add(cabinGlass(WIN,this.U));
   // Share one set of values through every grip and both sleeves,
   // including meshes created lazily when a prop first appears.
-  this.hands={seatYoke:v(0),handStyle:v(0),handTone:v(new T.Vector3()),armTone:v(new T.Vector3()),handShape:v(new T.Vector4())};
+  this.hands={panel:v(0),seatYoke:v(0),handStyle:v(0),handTone:v(new T.Vector3()),armTone:v(new T.Vector3()),handShape:v(new T.Vector4())};
   const geo={};const mk=(k)=>{const p=H.parts[k]||{sc:1,us:1};let g=geo[k];if(!g&&!H.parts[k])g=geo[k]=new T.BufferGeometry();if(!g){g=geo[k]=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pk.get(p.p),4));g.setAttribute('aN',new T.BufferAttribute(pk.get(p.n),4,true));g.setAttribute('aU',new T.BufferAttribute(pk.get(p.u),2));g.setAttribute('aC',new T.BufferAttribute(pk.get(p.c),4,true));if(p.p2){g.setAttribute('aP2',new T.BufferAttribute(pk.get(p.p2),4));g.setAttribute('aN2',new T.BufferAttribute(pk.get(p.n2),4,true));}if(p.p3){g.setAttribute('aP3',new T.BufferAttribute(pk.get(p.p3),4));g.setAttribute('aN3',new T.BufferAttribute(pk.get(p.n3),4,true));}g.setIndex(new T.BufferAttribute(pk.get(p.i),1));}
-   const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,uniforms:{...this.U,uPortrait:v(null),uHasDriver:v(0),milk:v(0),tea:v(new T.Vector4()),hiddenHand:v(0),twist:v(0),tapAsh:v(0),...this.hands,handSide:v(0),uFlex:v(new T.Vector3()),sc:v(p.sc),us:v(p.us),mk:v(p.p2?1:0),m2:v(new T.Vector2()),fingers:v(new T.Vector4(0,0,0,0)),thumb:v(0),pinch:v(0),candy:v(0),foil:v(0),releaseGrip:v(0),rocker:v(0),windowKey:v(new T.Vector2()),relaxed:v(0),wrist:v(new T.Vector3()),pickupArm:v(new T.Matrix3()),pickupBlend:v(0)}});const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;q.renderOrder=-5;this.g.add(q);return q;};
+   const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,uniforms:{...this.U,uPortrait:v(null),uHasDriver:v(0),milk:v(0),tea:v(new T.Vector4()),hiddenHand:v(0),twist:v(0),tapAsh:v(0),...this.hands,...gripUniforms(),handSide:v(0),uFlex:v(new T.Vector3()),sc:v(p.sc),us:v(p.us),mk:v(p.p2?1:0),m2:v(new T.Vector2()),fingers:v(new T.Vector4(0,0,0,0)),thumb:v(0),pinch:v(0),candy:v(0),foil:v(0),releaseGrip:v(0),rocker:v(0),windowKey:v(new T.Vector2()),relaxed:v(0),wrist:v(new T.Vector3()),pickupArm:v(new T.Matrix3()),pickupBlend:v(0)}});const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;q.renderOrder=-5;this.g.add(q);return q;};
   this.p={};for(const k of['shell','face','mir','dm','bonnet','wiper','wheel','horn','lever','charm'])this.p[k]=mk(k);this.p.handR=mk('hand');this.p.handL=mk('hand');this.p.slR=mk('sleeve');this.p.slL=mk('sleeve');
   for(const side of ['L','R'])for(const part of ['hand','sl'])
    this.p[part+side].material.uniforms.handSide.value=side==='L'?-1:1;
@@ -2281,6 +2297,7 @@ export class Cabin{
   const drawing=personal||o.road<0||o.road>0&&(o.habit==='okami'?(o.road>.21&&o.road<DRAW.held||o.road>DRAW.wait&&o.road<DRAW.home):o.road<3.15);
   const catching=this.press>0||rest>0||this.catchTime>0||drawing;
   transfer(this,s,dt,counter,shifting,catching,actor);
+  const routine=rimRoutine(this,o,dt,shifting||catching||this.reach>.01||this.oneHand>.03);
   const stage=Math.abs(this.phase),dir=Math.sign(this.phase)||forward||1;
   // Never let the gear lever and the crossing hand take both grips away.
   const reach=stage===0&&!catching?(this.pendingShift?1:shift):0;
@@ -2308,7 +2325,7 @@ export class Cabin{
    mesh.material.uniforms.releaseGrip.value=leave;
    // Mirror both trajectories for left lock. The leading hand passes
    // above the other wrist; the trailing hand returns below the spokes.
-   const height=actor?.height??.255;
+   const height=(side<0?routine?.left:routine?.right)?.angle??actor?.height??.255;
    const home=(over?height:Math.PI-height)-homeLock;
    const crossed=(over?3.74:Math.PI-.255)-crossedLock;
    const caught=(over?3.74:5.70)-finalLock;
@@ -2340,7 +2357,8 @@ export class Cabin{
    const pull=sm(-1.8,1.8,side*velocity);
    const slide=sm(.28,1.18,Math.abs(s))*sm(.2,5,Math.abs(velocity));
    const guide=side===this.guide;
-   const slideOpen=(guide?this.sweep*.69:this.glide)*(1-sm(.02,.43,stage));
+   const styleSlide=(side<0?routine?.left:routine?.right)?.slide||0;
+   const slideOpen=Math.max(styleSlide*.69,(guide?this.sweep*.69:this.glide)*(1-sm(.02,.43,stage)));
    const loose=side>0?this.oneHand:0;
    // Keep the smoking pinch stationary. Only the free digits soften.
    const smoke=style===6&&side<0&&!o.activity&&!o.road&&!stage&&!shifting&&!rest?
@@ -2505,7 +2523,7 @@ export class Cabin{
    idleLeft(this,o,l,u,El);
    personalProp(this,o,-1,l,u,exchange);
    if(exchange&&o.habit==='kitsune'&&o.activity==='drink')snackPose(this,'pop',1.86,0);
-   wheelSmoke(this,o,l,u,El,exchange);
+   if(!wheelSmoke(this,o,l,u,El,exchange))guideGrip(this,l,u);
    l.multiply(A.makeScale(1,-1,1));
    this.set(p.handL,l);u.wrist.value.fromArray(this.rimWrist);
    arm(p.slL,l,this.rimWrist,El.l,{i:2,s:1});
@@ -2527,7 +2545,7 @@ export class Cabin{
    p.handR.material.uniforms.uFlex.value.y+=rc*(.24+gate*.63);
    qr.slerp(qk,sm(.15,.75,u));const m=new T.Matrix4().compose(P,qr,V(1,1,1));ignite(this,o,m,El,p.handR.material.uniforms);liftCup(this,o,m,El,p.handR.material.uniforms);
    personalProp(this,o,1,m,p.handR.material.uniforms,exchange);
-   takeRight(this,o,m,p.handR.material.uniforms,El,exchange);
+   if(!takeRight(this,o,m,p.handR.material.uniforms,El,exchange))guideGrip(this,m,p.handR.material.uniforms,rc);
    this.set(p.handR,m);const x2=sm(.38,.94,u),y2=sm(.05,.37,u)*(1-sm(.66,.98,u));p.handR.material.uniforms.m2.value.set(x2,y2);const wl=[0,1,2].map(i=>mix(mix(this.rimWrist[i],this.shiftWrist[i],x2),this.shiftWrist[i],y2));p.handR.material.uniforms.wrist.value.fromArray(wl);arm(p.slR,m,wl,[mix(El.r[0],ek.x,rc),mix(El.r[1],ek.y,rc)+.022*Math.sin(Math.PI*Math.pow(rc,.6)),mix(El.r[2],ek.z,rc)],{i:2,s:1});}
   if(o.habit==='okami'&&this.props){
    // The hand can already be back on the wheel or lifting the cup.

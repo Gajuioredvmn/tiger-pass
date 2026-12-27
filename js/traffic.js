@@ -53,7 +53,7 @@ export class Traffic{
  clear(){this.L.length=0;this.ev.length=0}
  pick(big){const E=Object.entries(KIND).filter(([k,K])=>(big||!K.big)&&(this.mix[k]??1)>0);let w=this.rnd()*E.reduce((a,[k,K])=>a+K.n*(this.mix[k]??1),0);for(const[k,K]of E)if((w-=K.n*(this.mix[k]??1))<=0)return k;return'sedan'}
  /** put one on the road */
- add(kind,j,s,dir,v){const b=new Body(kind,this.rnd),K=b.K,o=this.net.lane(j,s,dir,A,this.net.off(j,s,K));b.seg={j,dir,s};b.d=this.net.off(j,s,K);b.v=v??this.net.limit(j,s)*.8*K.v;const r=s-dir*K.wb,q=this.net.lane(j,r,dir,Bq,b.d);b.rx=q.x;b.rz=q.z;this.pose(b,o,1e-3);b.y=this.ground(b);b.fresh=1;this.L.push(b);return b}
+ add(kind,j,s,dir,v){const b=new Body(kind,this.rnd),K=b.K,o=this.net.lane(j,s,dir,A,this.net.off(j,s,K));b.seg={j,dir,s};b.d=this.net.off(j,s,K);b.v=v??this.net.limit(j,s)*.8*K.v;const r=s-dir*K.wb,q=this.net.lane(j,r,dir,Bq,b.d);b.rx=q.x;b.rz=q.z;this.pose(b,o,1e-3);b.y=this.ground(b);b.fresh=1;this.lit(b);this.L.push(b);return b}
  /** the body hangs between the front wheels, which follow the lane, and the back wheels, which are dragged along */
  pose(b,o,dt){const K=b.K;let dx=o.x-b.rx,dz=o.z-b.rz;const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;b.rx=o.x-dx*K.wb;b.rz=o.z-dz*K.wb;const p=Math.atan2(dz,dx);b.r=dt>0?cl(wrap(p-b.psi)/dt,-2,2):0;b.psi=p;b.x=o.x-dx*K.f;b.z=o.z-dz*K.f;b.vx=dx*b.v;b.vz=dz*b.v;b.steer+=(cl(wrap(o.psi-p),-.62,.62)-b.steer)*Math.min(1,dt*8);b.th=o.th??b.th??0}
  ground(b){const t=this.t,j=b.seg?b.seg.j:0;if(this.land&&!(t.deck&&t.deck[b.s0|0])&&(b.mode!=='road'||b.turn))return this.land.y(b.x,b.z);const o=t.locate(b.x,b.z,b.s0??(b.seg?b.seg.s:0),C);b.s0=o.s;b.d0=o.d;return t.pos(o.s,cl(o.d,-t.at(t.hl,o.s),t.at(t.hr,o.s)),0,Bq).y}

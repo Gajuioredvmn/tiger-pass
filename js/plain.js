@@ -83,12 +83,60 @@ export function buildPlain(ren,pk,sh,tex){
  let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;const car=[],cc=[];for(const[row,n,v,off,L]of[[0,104,25,7.6,PL[0]],[1,70,15,2.6,PL[1]],[2,44,16,2.4,PL[2]]])for(let i=0;i<n;i++){const d=i&1?1:-1,tr=rnd()<.13;car.push(row,rnd()*L,d*v*(.86+.28*rnd())*(tr?.86:1),d*(off+(row?0:(rnd()<.5?-1.9:1.9))));const w=rnd();cc.push(...(tr?[.55,.62,.66]:w<.4?[.82,.83,.84]:w<.62?[.40,.42,.44]:w<.82?[.05,.055,.06]:w<.92?[.45,.05,.04]:[.06,.16,.38]),tr?1:0);}
  const ca=new T.InstancedBufferAttribute(new Float32Array(car),4),cb=new T.InstancedBufferAttribute(new Float32Array(cc),4);const PV=`in vec4 iA,iB;uniform highp sampler2D uPath;uniform vec3 uLen;uniform float uTime;vec3 at(float s,int r,float L){float f=clamp(s/L,0.,1.)*255.;int i=int(min(f,254.));return mix(texelFetch(uPath,ivec2(i,r),0).xyz,texelFetch(uPath,ivec2(i+1,r),0).xyz,f-float(i));}
  void road(out vec3 c,out vec3 d){int r=int(iA.x+.5);float L=r==0?uLen.x:r==1?uLen.y:uLen.z,s=mod(iA.y+iA.z*uTime,L);c=at(s,r,L);d=normalize(at(min(s+16.,L),r,L)-at(max(s-16.,0.),r,L));c+=vec3(-d.z,0.,d.x)*iA.w;d*=sign(iA.z);}`,pu={uPath:{value:pt},uLen:{value:new T.Vector3(...PL)}};
- {const g=new T.InstancedBufferGeometry(),b=new T.BoxGeometry(1,1,1);b.translate(0,.5,0);g.setAttribute('position',b.attributes.position);g.setAttribute('aN',b.attributes.normal);g.setIndex(b.index);g.setAttribute('iA',ca);g.setAttribute('iB',cb);g.instanceCount=car.length/4;
-  const M=add(g,mat(`in vec3 position,aN;${PV}out vec3 vN,vC;void main(){vec3 c,d;road(c,d);vec3 r=vec3(-d.z,0.,d.x),s=iB.w>.5?vec3(9.,3.1,2.4):vec3(4.5,1.45,1.8);vec3 p=position;if(iB.w<.5&&p.y>.5)p.x*=.62;vN=d*aN.x+vec3(0.,aN.y,0.)+r*aN.z;vC=mix(iB.rgb,vec3(.03),step(.9,1.-abs(position.y-.5)*0.)*0.);place(c+d*p.x*s.x+vec3(0.,p.y*s.y,0.)+r*p.z*s.z);${FAR}}`,`in vec3 vN,vC;void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vW);vec3 c=vC*shI(N)+uSunCol*lit(uSunDir,N,V,vC,.35,.05);fin(c,vW);}`,{un:pu}),6,true,[1300,20,2500,7000]);M.userData.day=1;}
+ // A single paired profile for everything crossing the plain. Cargo box
+ // and saloon share indices, draw, lane texture, night lights and culling.
+ {const g=new T.InstancedBufferGeometry();
+  const edge=[ // rear sill, front sill, nose, scuttle, windscreen, roof, rear glass, boot
+   [-.5,-.004,-.5,-.002],[.5,-.004,.5,-.002],[.5,.49,.5,.38],[.31,.56,.493,.44],
+   [.114,1,.462,.81],[-.225,1,.275,1],[-.414,.58,-.50,1],[-.5,.55,-.5,.45]
+  ];
+  const p=[],uv=[],n=[],idx=[],count=edge.length;
+  // Distant roofs and windows read from a few pixels, without transparent layers.
+  const knot=(k,z,nx,ny,nz)=>{
+   const [x,y,x1,y1]=edge[k];p.push(x,y,z);uv.push(x1,y1);n.push(nx,ny,nz)
+  };
+  for(const z of [-.5,.5]){
+   const a=p.length/3;
+   edge.forEach((_,i)=>knot(i,z,0,0,z*2));
+   for(let j=1;j<count-1;j++)idx.push(a,a+j+(z<0?1:0),a+j+(z>0?1:0))
+  }
+  for(let i=0;i<count;i++){
+   const a=p.length/3,j=(i+1)%count,x=edge[j][1]-edge[i][1],y=edge[i][0]-edge[j][0],d=1/Math.hypot(x,y);
+   for(const z of [-.5,.5])for(const k of [i,j])knot(k,z,x*d,y*d,0);
+   idx.push(a,a+1,a+2,a+2,a+1,a+3)
+  }
+  g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('aN',new T.Float32BufferAttribute(n,3));g.setAttribute('aBox',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);
+  g.setAttribute('iA',ca);g.setAttribute('iB',cb);g.instanceCount=car.length/4;
+  const M=add(g,mat(`in vec3 position,aN;in vec2 aBox;${PV}
+   out vec3 vN,vC;out vec4 vQ;
+   void main(){
+    vec3 c,d;road(c,d);
+    vec3 r=vec3(-d.z,0.,d.x),s=iB.w>.5?vec3(9.,3.1,2.4):vec3(4.5,1.45,1.8);
+    vec3 p=vec3(mix(position.xy,aBox,iB.w),position.z);
+    vQ=vec4(p,iB.w);vC=iB.rgb;
+    p.z*=1.-(1.-iB.w)*.34*max(0.,p.y-.52);
+    vN=d*aN.x+vec3(0.,aN.y,0.)+r*aN.z;
+    place(c+d*p.x*s.x+vec3(0.,p.y*s.y,0.)+r*p.z*s.z);${FAR}
+   }`,`in vec3 vN,vC;in vec4 vQ;
+   void main(){
+    vec3 N=normalize(vN),V=normalize(cameraPosition-vW);
+    float glass=vQ.w>.5?step(.30,vQ.x)*step(.49,vQ.y)*step(vQ.y,.78):step(.587,vQ.y)*step(vQ.y,.93);
+    vec3 a=mix(vC,vec3(.032,.061,.089),glass);
+    float side=step(.47,abs(vQ.z)),part=abs(vQ.x);
+    float tyre=step(length(vec2(3.04*(part-.312),vQ.y-.119)),.109);
+    a*=.18+.82*smoothstep(.035,.205,vQ.y);
+    a=mix(a,vec3(.009),side*tyre);
+    float lens=step(.47,part)*step(.228,abs(vQ.z))*step(.296,abs(vQ.y))*step(vQ.y,.44);
+    a=mix(a,vQ.x<0.?vec3(.47,.015,.007):vec3(.74,.72,.56),lens);
+    a*=1.-glass*step(abs(vQ.x+.045),.031)*.5;
+    vec3 c=a*shI(N)+uSunCol*lit(uSunDir,N,V,a,.35,.05);
+    fin(c,vW);
+   }`,{un:pu}),6,true,[1300,20,2500,7000]);M.userData.day=1;}
+
  const PT=`out vec4 vC;uniform float uPx,uNight;float FG(vec3 w){float d=distance(w,cameraPosition);return exp(-d*.000075-.05);}void dot_(vec3 w,vec3 c,float k,float r){place(w);float s=r*uPx/max(vZ,1.)*2.;float lo=max(2.2,uPx*.0052),q=clamp(s,lo,26.);vC=vec4(c*k*min(1.,s*s/(q*q)+.42)*FG(w)*uNight*uNight,1.);gl_PointSize=q;${FAR}if(uNight<.05)gl_Position=vec4(2.,2.,2.,1.);}`,PF=`in vec4 vC;layout(location=0) out highp vec4 oC;void main(){vec2 p=gl_PointCoord*2.-1.;float r=dot(p,p);if(r>1.)discard;float g=(1.-r);oC=vec4(vC.rgb*(g*g*.55+smoothstep(.16,.0,r)*1.6),0.);}`;
  const pmat=(vs,un)=>{const m=mat(vs,'',{add:1,un});m.fragmentShader='precision highp float;'+PF;return m;};
  {const m=h.light,g=new T.BufferGeometry();g.setAttribute('position',BA(pk.get(m.p),4));g.setAttribute('aC',BA(pk.get(m.c),4,true));const q=new T.Points(g,pmat(`in vec4 position;in vec4 aC;uniform float uTime;${PT}void main(){float tw=.90+.10*sin(uTime*(2.+3.*aC.w)+aC.w*60.);dot_(position.xyz,aC.rgb*aC.rgb*1.05+.02,position.w*tw*7.5,1.7*sqrt(position.w));}`));q.frustumCulled=false;q.renderOrder=60;q.matrixAutoUpdate=false;q.userData.lite=true;q.userData.night=1;group.add(q);
-  const n=car.length/4,g2=new T.InstancedBufferGeometry();g2.setAttribute('position',BA(new Float32Array([1,0,0,-1,0,0]),3));g2.setAttribute('iA',ca);g2.setAttribute('iB',cb);g2.instanceCount=n;const q2=new T.Points(g2,pmat(`in vec3 position;${PV}${PT}void main(){vec3 c,d;road(c,d);vec3 w=c+d*position.x*2.2+vec3(0.,.8,0.);float f=dot(normalize(cameraPosition-w),d)*position.x;dot_(w,position.x>0.?vec3(1.,.95,.82):vec3(1.,.07,.03),smoothstep(-.25,.7,f)*(position.x>0.?3.4:1.9),1.2);}`,pu));q2.frustumCulled=false;q2.renderOrder=61;q2.matrixAutoUpdate=false;q2.userData.lite=true;q2.userData.night=1;group.add(q2);}
+  const n=car.length/4,g2=new T.InstancedBufferGeometry();g2.setAttribute('position',BA(new Float32Array([1,0,0,-1,0,0]),3));g2.setAttribute('iA',ca);g2.setAttribute('iB',cb);g2.instanceCount=n;const q2=new T.Points(g2,pmat(`in vec3 position;${PV}${PT}void main(){vec3 c,d;road(c,d);vec3 w=c+d*position.x*mix(2.2,4.45,iB.w)+vec3(0.,.8,0.);float f=dot(normalize(cameraPosition-w),d)*position.x;dot_(w,position.x>0.?vec3(1.,.95,.82):vec3(1.,.07,.03),smoothstep(-.25,.7,f)*(position.x>0.?3.4:1.9),1.2);}`,pu));q2.frustumCulled=false;q2.renderOrder=61;q2.matrixAutoUpdate=false;q2.userData.lite=true;q2.userData.night=1;group.add(q2);}
  // ---- rice plants beside the finish straight: whole rows as upright strips ---------------------------------------------------------------
  if(h.rice){const A=pk.get(h.rice.a),B=pk.get(h.rice.b),n=B.length/3,g=new T.InstancedBufferGeometry();g.setAttribute('position',BA(new Float32Array([-.5,0,.5,0,-.5,1,.5,1]),2));g.setIndex([0,1,2,2,1,3]);g.setAttribute('iA',new T.InstancedBufferAttribute(A,4));g.setAttribute('iB',new T.InstancedBufferAttribute(B,3));g.instanceCount=n;
    const m=mat(`in vec2 position;in vec4 iA;in vec3 iB;uniform vec4 uF0;uniform float uTime;out vec3 vU;flat out vec3 vK;void main(){vec3 w=iA.xyz+vec3(uF0.z,0.,uF0.w)*position.x*28.;w.y+=(position.x+.5)*iB.z;float s=sin(w.x*.35+uTime*1.7)*.5+sin(w.z*.6+w.x*.2+uTime*2.6)*.3;w+=vec3(.25,0.,1.)*s*position.y*iA.w*.16;w.y+=position.y*iA.w-.01;vU=vec3(position.x*28.,position.y,iA.w);vK=iB;place(w);}`,

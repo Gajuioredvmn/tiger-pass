@@ -7,7 +7,83 @@ export const PROPF=`uniform sampler2D uSg,uSkyT;uniform sampler2DArray uA,uN;uni
   float retro(vec3 P,vec3 V){float s=0.;if(uNight<.01)return s;for(int i=0;i<2;i++){if(uHC[i].w<=0.)continue;vec4 q=uHM[i]*vec4(P,1.);if(q.w<.25)continue;vec2 u=q.xy/q.w;if(abs(u.x)>1.||abs(u.y)>1.)continue;vec3 L=uHP[i].xyz-P;float d2=dot(L,L);s+=uHC[i].w*(texture(uCookie,u*.5+.5).r+.02)/(d2+30.)*smoothstep(.90,.992,dot(L*inversesqrt(d2),V));}return s;}
   void main(){if(beyondRange(vW,uRange.x)||holed(vW))discard;vec3 n=normalize(vN.xyz);vec3 V=normalize(cameraPosition-vW);if(!gl_FrontFacing&&vM!=2&&vM!=8)n=-n;if(dot(n,V)<0.&&(vM==1||vM==0||vM==5||vM==6))n=-n;vec3 N=n;float ro=vN.w;vec3 a=pow(vC,vec3(2.2));float f0=.04;vec3 em=vec3(0.);float sn=dot(vL,uLmSel),ao=mix(.10,1.,vL.b);
    float n1=vns(vW.xz*1.7+vW.y*2.1),n2=vns(vW.xz*6.+vW.y*9.);
-   if(vM==1){a*=.80+.28*n1;float ru=smoothstep(.66,.88,n1*.6+n2*.5);a=mix(a,vec3(.13,.05,.022),ru*.65);ro=mix(ro,.9,ru);f0=.09;
+   // Parked cars. One shared pass with the street, no window pass or cabin.
+   // Drop the fine ribs and the wheel spokes as their spacing approaches a pixel.
+   if(vM>=30&&vM<=39){
+    if(vM==30){
+     a*=.99+.018*n1;
+     f0=.052;
+    }else if(vM==31){
+     vec2 g=abs(vU*2.-1.);
+     float v=max(g.x,g.y),w=clamp(fwidth(v),.003,.24);
+     float gap=1.-smoothstep(.895-w,.929+w,v);
+     float hh=1.-smoothstep(.0,.38,length((vec2(g.x-.48,vU.y-.33))*vec2(1.95,1.39)));
+     // Deeper glass at the foot, with a soft sky line and dark seat shapes.
+     vec3 r=reflect(-V,N);
+     float veil=smoothstep(-.25,.58,r.y);
+     float band=1.-smoothstep(.04,.29,abs(r.y-.1));
+     float rise=clamp(vU.y,0.,1.);
+     a*=mix(.28,.68+rise*.73-.54*hh,gap);
+     a+=vec3(.028,.053,.088)*gap*(veil+.69*band);
+     ro=mix(.63,.21,gap);f0=.094;
+    }else if(vM==32){
+     float y=6.*vU.y,fade=1.-smoothstep(.14,.88,fwidth(y));
+     a*=.48+fade*(.24+.61*cos(6.283*y));
+    }else if(vM==33||vM==34){
+     vec2 g=2.*vU-1.;
+     float k=1.-smoothstep(.03,.28,max(fwidth(vU.x)*1.2,fwidth(vU.y)));
+     float b=max(abs(g.x),abs(g.y));
+     float cap=1.-smoothstep(.77,.99,b);
+     // Recessed parabolic cups and the slight highlight along the lens.
+     // Front corners use shallow, fluted reflectors. Rear lenses stay red.
+     float hi=smoothstep(.08,.46,g.y)*(1.-smoothstep(.49,.89,g.y));
+     float rib=.045*cos(vU.y*31.416);
+     vec2 uv=vec2(fract(3.125*vU.x)-.5,g.y*.55);
+     float cup=length(uv),cupEdge=1.-smoothstep(.014,.093,abs(cup-.358));
+     float dotCore=1.-smoothstep(.045,.184,cup);
+     float front=1.-smoothstep(.595,.66,vU.x);
+     float reflector=vM==33?mix(-.058+.095*cos(6.283*g.y),
+       .35*cupEdge+.82*dotCore-.18*(1.-smoothstep(.22,.38,cup)),front)
+       :.22*cos(12.566*g.y);
+     a*=.42+.28*cap+k*(cap*(.32*hi+reflector+rib)-.32*(1.-cap));
+     f0=.105;
+     if(uNight>.01&&vM==34){float rk=retro(vW,V)*4.;em+=a*rk/(1.+rk);}
+    }else if(vM==35){
+     vec2 p=2.*vU-1.;
+     float r=length(p),w=clamp(fwidth(r),.009,.21);
+     // Six scoops via cos(3 angle), no angular seam on the hub.
+     float x=p.x/max(.001,r),q=abs(x*(4.*x*x-3.));
+     float kind=vC.b;
+     float x2=2.*x*x-1.;
+     if(kind<.29)q=abs(x2*(2.*x2*x2-1.)*1.6);
+     else if(kind<.48)q=abs(2.*x2*x2-1.);
+     else if(kind>.65&&kind<.76)q=abs(x*(16.*x*x*x*x-20.*x*x+5.));
+     else if(kind>.76)q=abs(2.*q*q-1.);
+     float spoke=smoothstep(.69-w,.78+w,q);
+     float rim=1.-smoothstep(.673-w,.692+w,r);
+     float disk=1.-smoothstep(.592-w,.603+w,r);
+     float k=1.-smoothstep(.06,.31,w);
+     float hub=1.-smoothstep(.166-w,.188+w,r);
+     float hole=disk*(1.-hub)*mix(.56,(1.-spoke),k);
+     float edge=smoothstep(.556-w,.62+w,r);
+     a=mix(vec3(.012),vec3(a.g)*vec3(.98,1.,1.038)*(.57-.53*hole+.19*hub+.30*edge),rim);
+     ro=.84-.43*rim;f0=.039;
+    }else if(vM==36){
+     // Low-resolution plate impression without allocating a font atlas.
+     vec2 t=(vU-.5)*vec2(9.33,1.68);
+     float d=abs(t.x);vec2 k=vec2(fract(d),t.y+.5);
+     int pos=int(floor(d));
+     int seq=int(vC.b*255.+.5);
+     int code=(seq>>(2*(pos%4)))+pos*3;
+     int bits=pos==0?0:t.x<0.?(pos==1?31599:pos==2?31727:32301):code%4==0?23469:code%4==1?31183:code%4==2?31657:29650;
+     int shift=int(clamp(floor(k.x*4.-.5)+floor(k.y*5.)*3.,0.,14.));
+     float ink=float((bits>>shift)&1)*step(abs(t.y),.5)*step(abs(k.x-.5),.377)*step(d,4.);
+     if(d<.56)ink=step(abs(t.y),.06);
+     a=vec3(.615,.627,.635)*(.93-.84*ink*(1.-smoothstep(.19,.85,fwidth(t.x))));
+    }else if(vM==38){f0=.15;}
+    else if(vM==39&&vU.x<0.){ro=1.;f0=.0;a*=.68;}
+   }
+   else if(vM==1){a*=.80+.28*n1;float ru=smoothstep(.66,.88,n1*.6+n2*.5);a=mix(a,vec3(.13,.05,.022),ru*.65);ro=mix(ro,.9,ru);f0=.09;
     if(uNight>.01)em+=a*min(.65,retro(vW,V)*2.6)*(1.-ru);}
    else if(vM==0){a*=.84+.24*n1;if(ro>.93){/* painted plaster: rain has run down it for thirty years */float st=vns(vec2((vW.x+vW.z)*1.7,vW.y*.20+2.)),s2=vns(vec2((vW.x-vW.z)*5.1,vW.y*.55));a*=1.-.30*smoothstep(.46,.88,st*.72+s2*.28);a=mix(a,a*vec3(.66,.70,.58),smoothstep(.62,.9,n1*.6+st*.45)*.7);}ro+=.1*n2-.05;}
    else if(vM==5){vec2 u=vU/2.2;vec3 t=texture(uA,vec3(u,0.)).rgb;a*=t*3.3;vec3 q=texture(uN,vec3(u,0.)).rgb;ro=.9;a=mix(a,vec3(.035,.045,.018),smoothstep(.55,.85,n1*.7+n2*.4)*.55*step(.2,n.y+.6));}
@@ -42,7 +118,7 @@ const TOWNF=PROPF.replace('  void main(){if(beyondRange',()=>TOWNH+'  void main(
 export function buildProps(pk,sh,tex){const city=!!tex.city;
  const U=Object.assign({},sh,{uSg:tex.sg,uA:{value:tex.arrA},uN:{value:tex.arrN},uSkyT:tex.sky.uSkyT,uSkyR:tex.sky.uSkyR,uSkyK:tex.sky.uSkyK,uShift:tex.sky.uShift,uScr:{value:tex.scr??13}});
  const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,side:T.DoubleSide,vertexShader:VCOM+`in vec4 position;in vec4 aN;in vec4 aC;in vec2 aU;in vec4 aL;in vec4 aE;out vec4 vN;out vec3 vC;out vec2 vU;out vec4 vL;out vec3 vE;flat out int vM;${city?'flat out vec2 vH;flat out float vP;':''}
-  void main(){vM=int(position.w+.5);vN=aN;vC=aC.rgb;vU=vM==5||vM>=10${city?'&&vM!=21&&vM!=22':''}?aU/200.:aU/32000.;vL=aL;vE=aE.rgb;${city?'vH=abs(vU);vP=aC.a*255.;':''}place((modelMatrix*vec4(position.xyz,1.)).xyz);}`,
+  void main(){vM=int(position.w+.5);vN=aN;vC=aC.rgb;vU=vM==5||vM>=10&&vM<30${city?'&&vM!=21&&vM!=22':''}?aU/200.:aU/32000.;vL=aL;vE=aE.rgb;${city?'vH=abs(vU);vP=aC.a*255.;':''}place((modelMatrix*vec4(position.xyz,1.)).xyz);}`,
  fragmentShader:FCOM+(city?TOWNF:PROPF)});
  /* panes of the shops: only what they mirror is laid over the room behind them */const gl=()=>gl.m||(gl.m=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:Object.assign({},U,{uRange:{value:new T.Vector4(150,150,150,150)}}),vertexShader:m.vertexShader,side:T.DoubleSide,transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,fragmentShader:FCOM+TOWNF.slice(0,TOWNF.indexOf('  void main(){if(beyondRange'))+`  void main(){if(beyondRange(vW,uRange.x))discard;vec3 V=normalize(cameraPosition-vW),N=normalize(vN.xyz);if(dot(N,V)<0.)N=-N;float F=.045+.955*pow(1.-sat(dot(N,V)),5.),k=F*.92+.035+.05*vns(vW.xy*3.+vW.z*2.);vec3 c=streetR(reflect(-V,N),vW,0.)*F+shI(N)*.012;oC=vec4(min(fogC(c/k,vW),vec3(40.))*k,k);}`}));
  /* small things melt away at a distance of their own */const Nr={},near_=f=>Nr[f]||(Nr[f]=Object.assign(m.clone(),{uniforms:Object.assign({},U,{uRange:{value:new T.Vector4(f,f,f,f)}})}));

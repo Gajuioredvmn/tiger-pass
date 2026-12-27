@@ -12,7 +12,7 @@ import {Climate,wxOf} from './climate.js';
 import {lie,hand,depth} from './open.js';
 import {Windshield,tyreWake,tunnelCover} from './fx.js';
 // Game flow: title -> garage -> intro film -> battle -> finish -> result -> replay
-import {View,poseOf} from './view.js';import {Race,MODES,DT} from './race.js';import {Line,LEVELS} from './ai.js';import {Cams,roadSpan,Director,SHOTS,trackside,local,lerp3,FP,SEAT,EYE} from './cam.js';import {CARS,PAINTS,WHEELS,TUNE,TUNE_DEF,buildSpec,stats,AR} from './cars.js';import {Car,wrap} from './sim.js';import {Recorder,Player} from './replay.js';import {HuntView} from './huntview.js';import {TRACKS} from './tracks.js';import {Trial} from './gates.js';
+import {View,poseOf} from './view.js';import {Race,MODES,DT} from './race.js';import {Line,LEVELS} from './ai.js';import {Cams,cabinLens,roadSpan,Director,SHOTS,trackside,local,lerp3,FP,SEAT,EYE} from './cam.js';import {CARS,PAINTS,WHEELS,TUNE,TUNE_DEF,buildSpec,stats,AR} from './cars.js';import {Car,wrap} from './sim.js';import {Recorder,Player} from './replay.js';import {HuntView} from './huntview.js';import {TRACKS} from './tracks.js';import {Trial} from './gates.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};const ease=t=>t*t*(3-2*t);
 export const DEF={car:'tsubame',rival:'kitsune',level:0,mode:'normal',rain:false,wx:'auto',tod:'dusk',track:'tiger',cam:'chase',tune:{},look:{tsubame:{paint:0,livery:1,wheel:0,rim:0},kitsune:{paint:2,livery:0,wheel:2,rim:0},okami:{paint:5,livery:0,wheel:1,rim:2},shihu:{paint:3,livery:0,wheel:4,rim:3},mikado:{paint:8,livery:0,wheel:2,rim:0},rusa:{paint:9,livery:0,wheel:3,rim:2}},rubber:1,best:{},wins:[0,0,0,0,0,0],seen:0};
 const RLOOK={tsubame:{paint:3,livery:3,wheel:1,rim:1},kitsune:{paint:5,livery:0,wheel:0,rim:2},okami:{paint:1,livery:2,wheel:2,rim:2},shihu:{paint:2,livery:3,wheel:0,rim:3},mikado:{paint:7,livery:2,wheel:1,rim:0},rusa:{paint:6,livery:3,wheel:3,rim:2}};
@@ -225,6 +225,8 @@ export class Game{
   if(!actor||this.pal||actor.id!==this.S.car||!this.v.cpk.has(actor.id))return this.intro();
   this.setup(this.S.tod);
   this.board=new Boarding(this.v,actor,(name,p)=>this.emit('boarding',name,p));
+  this.board.street(this.now,this.now.r,this.now.w,this.v.P?.snow,
+   this.v.sh.uNight.value,this.v.sh.uSunDir.value.y);
   this.go('board');
  }
  intro(){if(this.state!=='board')this.setup(this.S.tod);this.go('intro');this.rec.clear();this.rec.on=false;this.shots=this.introShots();this.si=0;this.sT=0;/* both cars stand cold: you turn the key, he answers, and his lamps come up as his engine catches */this.ig={t:0,at:[.35,3.4+.35-.71],k:[-1,-1],ca:[.73,.73]};}
@@ -529,7 +531,11 @@ export class Game{
   }else this.bite=-1;
   this.lastBiter=action;this.lastChew=chew;
   const seated=eye===2&&(drive||st==='replay'&&this.rin);
-  v.look(cam.p,cam.q,cam.fov,cam.roll,seated&&!book?roadSpan(cam.vs??0):1,book&&!this.rin?book.up:null);
+  // A single projection for the road, trim and glass. At speed, give only
+  // the nearby roadside more motion blur, leaving the driver's view intact.
+  const lens=seated&&!book?cabinLens(cam.fov,v.cam.aspect):cam.fov;
+  v.look(cam.p,cam.q,lens,cam.roll,1,book&&!this.rin?book.up:null);
+  v.post.U.peripheral.value=seated&&!book?roadSpan(cam.vs??0)-1:0;
   {const film=(st==='replay'&&!this.rin)||st==='finish'||st==='coast'||st==='result';const c=C[focus]||a;v.veg.sight(film?cam.p:null,film?{x:c.x,y:c.y+.25,z:c.z}:null);}v.fx.U.uSmokeK.value=drive?.42:1;// while driving, his smoke must not hide the road
   const U=v.post.U;
   const clock=st==='replay'?this.pl.t-(this.rec.start||0):this.race.time;
@@ -656,6 +662,10 @@ export class Game{
   if(st==='intro'&&cab)cab={...drivers[0],...cab};
   const inside=(drive?cam.inside:cam.mode==='cockpit')&&(drive||st==='replay'&&this.rin);
   if(v.train){const c=C[focus]||a;v.train.step(d,{st,t:this.sinceGo(),s:this.t.up?this.t.L-c.s:c.s,v:c.spd||0});}
+  if(st==='board'&&!this.board.enter){
+   this.board.street(now,rain,U.roadWet.value,v.P?.snow,v.sh.uNight.value,
+    v.sh.uSunDir.value.y,U.thunder>=0,!!v.train?.blow?.length,cover);
+  }
   if(this.hv)this.hv.update(st==='title'||st==='garage'?0:d,this.hu?this.race.hunt:null,C,{seat:eye===2&&drive});
   v.frame(book?book.hide(poses):poses,Math.max(d,1e-4),{ink:book,hands:!si,hideDrv,cut,mb:this.o.mb===0?0:mb,focus,lod:st==='title'||st==='board'?0:undefined,shLod:st==='board'?0:undefined,fullReflect:cut&&!this.o.fast,cabin:cab||(inside?drivers[seatIndex]:null),drivers,game:!book&&!(this.hu&&st!=='race')&&(st==='race'||st==='finish'||st==='coast'||st==='replay'||st==='intro')?this:null});
   if(book){if(!v.quiet&&!book.probing)book.show();return;}

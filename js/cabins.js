@@ -1,5 +1,8 @@
 // What is different inside each car: its own dashboard, dials, wheel, seats and trim, fetched when you choose the car.
 // The needles, figures, bars and lamps are real parts moved in the vertex shader; the printed faces are pictures that never change.
+import {printTrim} from './trim-print.js'
+import {LevelMeter} from './level-meter.js'
+import {Navigator} from './navigation.js';
 import * as T from '../lib/three.module.min.js';
 import {VCOM,FCOM} from './glsl.js';import {parsePack} from './pack.js';import {setLayers,texArray} from './world.js';import {AR} from './cars.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t;
@@ -47,7 +50,10 @@ class State{constructor(){this.eq=new Float32Array(8);this.his=new Float32Array(
 const LVS=VCOM+`in vec4 position;in vec4 aN;in vec2 aU;in vec4 aC;in vec4 aK;uniform float sc,us;uniform mat4 uCab;uniform float uV[64];uniform vec3 uPc[12],uPa[12];uniform float uW[64],uAux;out vec3 vN,vC,vP;out vec2 vU;flat out int vM;flat out float vV;
 vec3 turn(vec3 p,vec3 a,float t){float c=cos(t),s=sin(t);return p*c+cross(a,p)*s+a*dot(a,p)*(1.-c);}
 void main(){int kind=int(aK.x+.5),i=int(aK.y+.5);vec3 p=position.xyz*sc,n=aN.xyz;vV=uV[i];vU=aU*us;if(kind==0||kind==6){int j=int(aK.z+.5);vec3 o=kind==6?uPa[j]*0.+vec3(.0012,-.0022,0.):vec3(0.);p=uPc[j]+turn(p-uPc[j],uPa[j],vV)+o;n=turn(n,uPa[j],vV);}if(kind==1)vU.x+=uW[i]*vV;vM=kind;vP=p;vN=mat3(uCab)*n;vC=pow(aC.rgb,vec3(2.2));place((uCab*vec4(p,1.)).xyz);if(aK.w>.5&&uAux<.5)gl_Position=vec4(2.,2.,2.,1.);}`;
-const LFS=FCOM+`uniform sampler2D uScreen;uniform sampler2D uFace;uniform vec3 uGlow;uniform float uAmb;in vec3 vN,vC,vP;in vec2 vU;flat in int vM;flat in float vV;
+const LFS=FCOM+`uniform sampler2D uRoute;
+uniform sampler2D uInsert;
+uniform float uBand[12];
+uniform sampler2D uScreen;uniform sampler2D uFace;uniform vec3 uGlow;uniform float uAmb;in vec3 vN,vC,vP;in vec2 vU;flat in int vM;flat in float vV;
 void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vW);if(!gl_FrontFacing)N=-N;vec3 am=shI(N)*uAmb*.42+vec3(.05,.06,.075)*(1.-uNight);vec3 c=vec3(0.);float a=1.;
  if(vM==0){c=vC*(am*1.6+.10+1.15*uNight*(.35+uGlow));}
  else if(vM==5){vec3 H=normalize(V+normalize(vec3(.2,1.,.3)));c=vC*am*1.5+pow(max(dot(N,H),0.),26.)*.10*mix(1.,.25,uNight);}
@@ -61,6 +67,22 @@ void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vW);if(!gl_FrontFaci
    float glare=pow(1.-clamp(abs(dot(N,V)),0.,1.),3.);
    c=texture(uScreen,vU).rgb*mix(.89,.56,uNight);
    c+=vec3(.032,.054,.073)*(glare+.08)*(1.-.7*uNight);
+ }
+ else if(vM==9){
+   vec3 lcd=texture(uRoute,vU).rgb;
+   float grazing=1.-clamp(abs(dot(N,V)),0.,1.);
+   c=lcd*mix(1.04,.46,uNight)+vec3(.07,.11,.16)*grazing*grazing*(1.-.72*uNight);
+ }
+ else if(vM==10){
+   c=texture(uInsert,vU).rgb*(am*1.65+.03+.06*uNight);
+ }else if(vM==11){
+   vec2 bar=clamp(vU,.0001,.9999)*vec2(12.,6.);
+   vec2 q=abs(fract(bar)-.5);
+   float level=uBand[int(bar.x)];
+   float led=step(floor(bar.y)+.3,level*6.);
+   float pixel=1.-smoothstep(.31,.51,max(q.x,q.y));
+   vec3 tint=mix(vec3(.15,.94,.65),vec3(1.,.36,.07),step(4.,bar.y));
+   c=vec3(.004,.008,.011)+pixel*tint*mix(.04,1.15-.44*uNight,led);
  }
  oC=vec4(min(c,vec3(20.))*a,a);}`;
 // Blackbear's multifunction display. A backlit automotive LCD with a
@@ -164,15 +186,39 @@ class GrandTour {
 
 
 export class Live{
- constructor(sh,cab){const v=x=>({value:x});this.S=new State();this.val=new Float32Array(64);this.U={...sh,uCab:cab.U.uCab,sc:v(1),us:v(1),uFace:v(null),uScreen:v(null),uGlow:cab.U.uGlow,uAmb:v(1),uAux:cab.U.uAux,uV:v(this.val),uW:v(new Float32Array(64)),uPc:v(Array.from({length:12},()=>new T.Vector3())),uPa:v(Array.from({length:12},()=>new T.Vector3(0,0,1)))};
+ constructor(sh,cab){const v=x=>({value:x});this.S=new State();this.meter=new LevelMeter();this.val=new Float32Array(64);this.U={...sh,uCab:cab.U.uCab,sc:v(1),us:v(1),uFace:v(null),uScreen:v(null),uRoute:v(null),uInsert:v(null),uBand:v(this.meter.band),uGlow:cab.U.uGlow,uAmb:v(1),uAux:cab.U.uAux,uV:v(this.val),uW:v(new Float32Array(64)),uPc:v(Array.from({length:12},()=>new T.Vector3())),uPa:v(Array.from({length:12},()=>new T.Vector3(0,0,1)))};
   this.m=new T.Mesh(new T.BufferGeometry(),new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:LVS,fragmentShader:LFS,uniforms:this.U,side:T.DoubleSide,transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor}));this.m.frustumCulled=false;this.m.matrixAutoUpdate=false;this.m.matrixWorldAutoUpdate=false;this.m.renderOrder=12;cab.g.add(this.m);this.m.visible=false;this.L=[];}
  dress(kit){const h=this.h=kit.h,p=h.parts.live,g=new T.BufferGeometry(),pk=kit.pk;this.m.geometry.dispose();this.m.geometry=g;this.m.visible=!!p;this.L=h.live||[];if(!p)return;g.setAttribute('position',new T.BufferAttribute(pk.get(p.p),4));g.setAttribute('aN',new T.BufferAttribute(pk.get(p.n),4,true));g.setAttribute('aU',new T.BufferAttribute(pk.get(p.u),2));g.setAttribute('aC',new T.BufferAttribute(pk.get(p.c),4,true));g.setAttribute('aK',new T.BufferAttribute(pk.get(p.k),4));g.setIndex(new T.BufferAttribute(pk.get(p.i),1));this.U.sc.value=p.sc;this.U.us.value=p.us;this.U.uFace.value=kit.face;
-  this.hasDisplay=h.id==='okami'&&typeof document!=='undefined'&&!!document.createElement;
+  const drawable=typeof document!=='undefined'&&!!document.createElement;
+  this.hasDisplay=h.id==='okami'&&drawable;
+  if(this.insert)this.insert.dispose()
+  this.insert=null
+  if(drawable&&h.print){
+    const sheet=document.createElement('canvas')
+    printTrim(sheet,h.id)
+    this.insert=new T.CanvasTexture(sheet)
+    this.insert.colorSpace=T.SRGBColorSpace
+    this.insert.anisotropy=2
+  }
+  this.U.uInsert.value=this.insert||kit.face
+  if(this.route)this.U.uRoute.value.dispose()
+  this.route=null
+  this.U.uRoute.value=kit.face
+  if(drawable&&h.nav){
+    this.route=new Navigator(document.createElement('canvas'))
+    this.route.mount(h.id,h.nav==='phone')
+    const tex=new T.CanvasTexture(this.route.canvas)
+    tex.colorSpace=T.SRGBColorSpace
+    tex.anisotropy=2
+    this.U.uRoute.value=tex
+  }
   if(this.hasDisplay){
     this.dials??=new GrandTour();
     this.dials.step(this.S);
     this.U.uScreen.value=this.dials.tex;
   }else this.U.uScreen.value=kit.face;
   let j=0;this.L.forEach((q,i)=>{this.U.uW.value[i]=q.w||0;q.f=V[q.v]||V.off;if(!V[q.v])console.warn('dial without a source',q.v);if(q.c){this.U.uPc.value[j].fromArray(q.c);this.U.uPa.value[j].fromArray(q.a);j++;}});}
- step(c,time,night){if(!this.m.visible)return;this.S.step(c,time,this.h,night);if(this.hasDisplay)this.dials.step(this.S);const S=this.S;this.L.forEach((q,i)=>{const v=q.f(c,S);this.val[i]=q.r?q.r[0]+(q.r[1]-q.r[0])*cl(v,-.02,1.04):v;});}
+ step(c,time,night){if(!this.m.visible)return;this.S.step(c,time,this.h,night);if(this.hasDisplay)this.dials.step(this.S)
+  if(this.route?.update(c,time))this.U.uRoute.value.needsUpdate=true
+  const S=this.S;this.L.forEach((q,i)=>{const v=q.f(c,S);this.val[i]=q.r?q.r[0]+(q.r[1]-q.r[0])*cl(v,-.02,1.04):v;});}
 }

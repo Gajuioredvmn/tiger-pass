@@ -1,6 +1,32 @@
 // binary container used by all data files
 const TY={f4:Float32Array,i2:Int16Array,u2:Uint16Array,u1:Uint8Array,i1:Int8Array,u4:Uint32Array};
-export async function fetchBuf(u,prog){const r=await fetch(u);if(!r.ok)throw new Error(u+' '+r.status);if(!r.body||!prog)return gunz(await r.arrayBuffer());const rd=r.body.getReader(),p=[];let n=0;for(;;){const{done,value}=await rd.read();if(done)break;p.push(value);n+=value.length;prog(value.length);}const o=new Uint8Array(n);let k=0;for(const a of p){o.set(a,k);k+=a.length;}return gunz(o.buffer);}
+// Refresh changed car and map packs for phones returning from an older race.
+// Logical keys stay stable for the progress meter and asset cache.
+const editions={
+ "data/al/props.png": "eb0134b5",
+ "data/bh/props.png": "f01c1bea",
+ "data/by/plain.png": "55cc6dba",
+ "data/cab/kitsune.png": "dead0644",
+ "data/cab/mikado.png": "0974148c",
+ "data/cab/okami.png": "a26aed38",
+ "data/cab/rusa.png": "e141fa2f",
+ "data/cab/shihu.png": "2f448375",
+ "data/cab/tsubame.png": "bbdffa10",
+ "data/cars/kitsune.png": "f2eaaa83",
+ "data/cars/mikado.png": "2105e16b",
+ "data/cars/rusa.png": "a1872ba3",
+ "data/cars/shihu.png": "a285de87",
+ "data/cars/street.png": "4151e673",
+ "data/cars/tsubame.png": "49b2242c",
+ "data/hh/props.png": "8eefb748",
+ "data/mn/props.png": "1d61abda",
+ "data/nfa/folk.png": "c0b398b2",
+ "data/sh/props.png": "16791ec8",
+ "data/sizes.json": "11dc939b",
+ "data/tp/folk.png": "184bc9c3"
+}
+export function assetURL(key){const v=editions[key];return v?key+'?v='+v:key}
+export async function fetchBuf(u,prog){const r=await fetch(assetURL(u));if(!r.ok)throw new Error(u+' '+r.status);if(!r.body||!prog)return gunz(await r.arrayBuffer());const rd=r.body.getReader(),p=[];let n=0;for(;;){const{done,value}=await rd.read();if(done)break;p.push(value);n+=value.length;prog(value.length);}const o=new Uint8Array(n);let k=0;for(const a of p){o.set(a,k);k+=a.length;}return gunz(o.buffer);}
 async function gunz(b){const u=new Uint8Array(b);// data files travel inside ordinary PNG images: read the chunks directly, inflate, drop the per-row filter byte
  if(u[0]!==0x89||u[1]!==0x50||!(u[12]===0x49&&u[33+4]===0x74&&u[33+8]===0x70))return b;const dv=new DataView(b);const W=dv.getUint32(16);let o=8;const parts=[];while(o<b.byteLength){const n=dv.getUint32(o),t=dv.getUint32(o+4);if(t===0x49444154)parts.push(u.subarray(o+8,o+8+n));o+=12+n;}
  const r=new Uint8Array(await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());const rows=r.length/(W+1);const q=new Uint8Array(rows*W);for(let y=0;y<rows;y++)q.set(r.subarray(y*(W+1)+1,(y+1)*(W+1)),y*W);const len=new DataView(q.buffer).getUint32(0,true);return q.buffer.slice(4,4+len);}

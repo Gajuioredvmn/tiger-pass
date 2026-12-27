@@ -81,7 +81,9 @@ export function seatMotion(car,clock,dt,shift=0,other,column){
  // spring carries its velocity through a release or a rapid reversal.
  follow(p,'bank',turnEffort(car,column),21,step);
  const bank=p.bank,effort=Math.abs(bank);
- const seat=lean-.018*(response.thrust||0)-.019*spray-.006*sigh+.014*effort;
+ const edge=(response.passBehind||0)*(.008+(id==='tsubame'?.009:id==='kitsune'?.006:0))-
+   (response.passAhead||0)*(id==='shihu'||id==='mikado'?.012:.005);
+ const seat=lean+edge-.018*(response.thrust||0)-.019*spray-.006*sigh+.014*effort;
  follow(p,'forward',limit(-ax*.0075,ax<0?.083:.034)+seat,16,step);
  // The hips stay supported by the seat bolsters. The chest follows
  // sooner, carrying some of the previous turn through a change of side.

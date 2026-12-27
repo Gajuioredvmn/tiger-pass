@@ -25,7 +25,17 @@ for(const id of ids){
  const walker=new Boarding(view,actor)
  const turns=[[1,0],[0,0],[0,-1],[-1,0],[0,1],[1,.6],[-1,-.9],[1,0],[-1,0],[0,0]]
  const joint=i=>actor.joints[i][0].clone().applyMatrix4(walker.figure.m[i])
- let feet,hips
+ // At toe-off the heel rises while the ball of the foot stays put.
+ // Track the lowest vertex between the two frames, not a fixed pivot
+ // or the ankle, whose path is different on a sneaker and a work boot.
+ const soles=[7,13].map(bone=>{
+  const points=[],{position,bones}=actor.body.attributes
+  for(let i=0;i<position.count;i++)if(bones.getX(i)===bone&&position.getY(i)<1200)
+   points.push(new T.Vector3().fromBufferAttribute(position,i).multiplyScalar(1/16000))
+  assert.ok(points.length>12)
+  return points
+ })
+ let feet,hips,rolls=0,worstSlip=0,worstLift=0
  for(let i=0;i<680&&!walker.enter;i++){
   if(i<390)walker.move(...turns[Math.floor(i/39)])
   else if(i===390)walker.use()
@@ -36,11 +46,29 @@ for(const id of ids){
   assert.ok(planted.some(Boolean),id+' lost support')
   assert.ok(ankles[0].distanceTo(ankles[1])>.14&&joint(6).distanceTo(joint(12))>.12,id+' crossed legs')
   if(hips)assert.ok(hips.distanceTo(hip)<.032,id+' hip jump')
+  const shoes=[7,13].map(i=>walker.figure.m[i].clone()),push=walker.steps.map(h=>!!h.push)
   if(feet)for(let f=0;f<2;f++){
-   if(planted[f]&&feet.planted[f])assert.ok(feet.ankles[f].distanceTo(ankles[f])<.005,id+' sliding shoe')
+   if(!planted[f]||!feet.planted[f])continue
+   if(!push[f]&&!feet.push[f])assert.ok(feet.ankles[f].distanceTo(ankles[f])<.005,id+' sliding flat shoe')
+   else rolls++
+   const a=new T.Vector3(),b=new T.Vector3()
+   let best=Infinity,slip=0,ground=Infinity
+   for(const p of soles[f]){
+    a.copy(p).applyMatrix4(feet.shoes[f])
+    b.copy(p).applyMatrix4(shoes[f])
+    ground=Math.min(ground,b.y)
+    if(a.y+b.y<best){
+     best=a.y+b.y
+     slip=Math.hypot(a.x-b.x,a.z-b.z)
+    }
+   }
+   worstSlip=Math.max(worstSlip,slip)
+   worstLift=Math.max(worstLift,Math.abs(ground-walker.floor(ankles[f].x,ankles[f].z)))
   }
-  feet={ankles,planted};hips=hip
+  feet={ankles,planted,shoes,push};hips=hip
  }
+ console.log(id,'contact',rolls,worstSlip,worstLift)
+ assert.ok(rolls>60&&worstSlip<.002&&worstLift<.001,id+' toe roll and sole contact')
  assert.ok(walker.enter,id+' approach')
  walker.dispose()
  const sounds=[]
@@ -140,7 +168,10 @@ for(const id of ids){
  }
  if(id==='shihu'){
   assert.ok(split>.07&&split<.141)
-  near(apron.x,1);near(apron.y,1)
+  // With thighs clear of the torso both knees rest just below the
+  // 97 degree end pose. Keep the independent folds on each side.
+  near(apron.x,.9632,.002);near(apron.y,.9792,.002)
+  assert.ok(apron.y>apron.x&&apron.w>apron.z)
  }
  assert.deepEqual(sounds.slice(startCues),['latch','step','step','step','mat','seat','close'])
  assert.ok(peak>.96&&travel<2.025,'single arc and quiet latch')
@@ -149,6 +180,18 @@ for(const id of ids){
  assert.ok(roof<0,'duck below the roof before crossing the sill')
  assert.ok(reach<.09,'door handle within the palm')
  near(b.angle,0)
+ // A hand can be in the right spot and still be folded at the cuff.
+ // Measure both sides on the settled bones, including a relaxed low hold.
+ for(const i of [8,14]){
+  const upper=point(i+1).sub(point(i)),fore=point(i+2).sub(point(i+1))
+  const palm=point(i+2,1).sub(point(i+2))
+  const bend=palm.angleTo(fore)*180/Math.PI
+  const elbow=180-upper.angleTo(fore)*180/Math.PI
+  assert.ok(bend<8,id+' parked wrist '+bend)
+  assert.ok(elbow>100&&elbow<156,id+' parked elbow '+elbow)
+  near(upper.length(),actor.lengths[i],.0002)
+  near(fore.length(),actor.lengths[i+1],.0002)
+ }
  console.log(id,'door wrist',reach.toFixed(3),'roof',roof.toFixed(3),'max step',worst.toFixed(3),'swing',travel.toFixed(3))
  const leaves=b.door.leaves
  b.dispose()

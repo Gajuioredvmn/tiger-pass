@@ -1,8 +1,10 @@
 // Six-head figures authored in Blender. The cockpit reflection, the
 // driver behind the side glass and the walk-up all read this same mesh.
 import * as T from '../lib/three.module.min.js'
+import {parkedUniforms,parkedGrip} from './wheel-contact.js'
 import {VCOM,FCOM} from './glsl.js'
 import {fetchBuf,parsePack} from './pack.js'
+import {openDriver} from './actor-stream.js'
 
 const library=new Map()
 const V=(...a)=>new T.Vector3(...a),Q=()=>new T.Quaternion()
@@ -10,9 +12,46 @@ const names=['Hips','Waist','Spine','Neck','Head',
  ...['L','R'].flatMap(s=>['Thigh','Shin','Foot','UpperArm','Forearm','Hand'].map(j=>j+'.'+s))]
 const {clamp}=T.MathUtils
 
+// Fit every cut to the same bent knee. The leg of the trousers takes
+// up its ease as the knee flexes. Work on the original pattern before
+// skinning, so rolled hems, topstitching and cargo pockets stay attached.
+function fitTrousers({body,joints,h}){
+ const legs=h.body.spans?.legs
+ if(!legs||body.attributes.ease)return
+ const {position,bones}=body.attributes
+ const d=new Int16Array(2*position.count),v=V(),p=V()
+ const [first,count]=legs
+ const {smoothstep,lerp}=T.MathUtils
+ for(let k=first;k<first+count;k++){
+  p.fromBufferAttribute(position,k).multiplyScalar(1/16000)
+  const n=bones.getX(k)
+  if(n!==5&&n!==6&&n!==11&&n!==12)continue
+  const thigh=n<10?5:11
+  const [hip,knee]=joints[thigh],ankle=joints[thigh+2][0]
+  if(p.y>knee.y)v.lerpVectors(knee,hip,clamp((p.y-knee.y)/(hip.y-knee.y),0,1))
+  else v.lerpVectors(ankle,knee,clamp((p.y-ankle.y)/(knee.y-ankle.y),0,1))
+  const delta=p.y-knee.y,shank=Math.abs(knee.z)
+  const reach=.0735+.49*(shank-.094)
+   +.028*smoothstep(delta,.025,.215)
+  const x=p.x-v.x,z=p.z-v.z,r=Math.hypot(x,z)
+  const t=smoothstep(p.y,ankle.y+.089,knee.y-.045)*(1-smoothstep(p.y,hip.y-.193,hip.y-.061))
+  // Keep a small slope even on a fully compressed crease.
+  const cut=-.5*(r-reach+Math.hypot(r-reach,.014))
+  const a=t*Math.max(-.42,.89*cut/Math.max(.004,r))
+  d[2*k]=Math.round(a*x*16000);d[2*k+1]=Math.round(a*z*16000)
+ }
+ body.setAttribute('ease',new T.BufferAttribute(d,2))
+}
 export function decodeActor(id,buffer){
- const {h,get}=parsePack(buffer)
+ const {h,get:unpack}=parsePack(buffer)
  if(h.driver!==id||!h.joints||!h.face||!h.body)throw Error('Driver mismatch '+id)
+ // Delta streams decode into their own typed arrays. Detach the remaining
+ // views so they don't also retain a second copy of the encoded mesh.
+ const packed=h.face.index[3]||h.body.index[3]
+ const get=spec=>{
+  const a=unpack(spec)
+  return packed&&a.buffer===buffer?a.slice():a
+ }
  function read(section,attrib){
   const m=new T.BufferGeometry()
   const n=section.position[2]/3
@@ -42,10 +81,7 @@ export function loadActor(id,retry=false){
  // A failed request stays quiet in prepareSeat's frame loop. Returning
  // to the grid or explicitly walking up to the car can retry the asset.
  if(!library.has(id)||retry&&library.get(id)===null){
-  const loading=fetchBuf('data/drivers/'+id+'.bin?v=14').then(async buffer=>{
-   if(new Uint8Array(buffer)[0]===31){
-    buffer=await new Response(new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
-   }
+  const loading=fetchBuf('data/drivers/'+id+'.bin?v=17').then(openDriver).then(buffer=>{
    const actor=decodeActor(id,buffer)
    library.set(id,actor)
    return actor
@@ -74,7 +110,7 @@ export const portraitVS=`
  }`
 // Keep a single continuous skin as each shoulder rotates and the wrist
 // crosses the torso. Dual quaternions avoid collapsing a twisted sleeve.
-const bodyVS=`
+const bodyVS=parkedGrip+`
  in vec3 position,normal,bones,weights,grip,arc,gripN;
  in vec4 paint;
  uniform vec2 handBend;
@@ -86,6 +122,48 @@ const bodyVS=`
  vec3 offsetOf(vec4 r,vec4 d){
   return 2.*(r.w*d.xyz-d.w*r.xyz+cross(r.xyz,d.xyz));
  }
+ #ifdef TROUSER
+ in vec2 ease;
+ uniform float sitCloth;
+ #endif
+ #ifdef DISPATCH
+ uniform float satchel;
+ // The papers move as a single package. Rotate the strap about the
+ // shoulder, allowing only its lower end to turn with the flap.
+ void carryMail(inout vec3 p,inout vec3 up){
+  float move=satchel;
+  vec3 rest=p;
+  if(paint.a==5.)move*=1.-smoothstep(.867,1.30,p.y);
+  vec3 c=vec3(.031,.804,.205);
+  float angle=1.26*move,roll=.963*move;
+  mat2 around=mat2(cos(angle),-sin(angle),sin(angle),cos(angle));
+  mat2 lift=mat2(cos(roll),sin(roll),-sin(roll),cos(roll));
+  p-=c;
+  p.xz=around*p.xz;
+  p.xy=lift*p.xy;
+  c.xz=around*c.xz;
+  c.y+=.343*move;
+  p+=c;
+  up.xz=around*up.xz;
+  up.xy=lift*up.xy;
+  if(paint.a==5.){
+   // Keep the shoulder loop against the jacket as the pouch comes
+   // forward. Slack falls down the chest instead of forming a hoop
+   // behind the seat. Both strap anchors follow the pouch exactly.
+   float slack=smoothstep(.85,.957,rest.y)*(1.-smoothstep(1.197,1.307,rest.y));
+   float drape=satchel*slack;
+   if(rest.x<0.){
+    vec2 c=vec2(.014,0.),radius=vec2(.128,.184);
+    vec2 v=(p.xz-c)/radius;
+    p.xz=mix(p.xz,c+radius*v/max(.42,length(v)),drape);
+   }else{
+    p.x+=drape*max(0.,.142-p.x);
+    p.y-=.149*drape;
+    p.z+=.084*drape;
+   }
+  }
+ }
+ #endif
  #ifdef APRON
  uniform vec4 drape;
  uniform vec3 thighL,thighR;
@@ -115,6 +193,15 @@ const bodyVS=`
   float f=bones.x==10.?handBend.x:bones.x==16.?handBend.y:0.;
   p=position*(1./16000.)+grip*(f*.001)+arc*(f*(1.-f)*(4./3000.));
   up=normal*(1./127.)+gripN*(f/63.);
+  #ifdef DISPATCH
+  if(paint.a==4.||paint.a==5.)carryMail(p,up);
+  #endif
+  #ifdef WALK_UP
+  float seated=bones.x==10.?settling.x:bones.x==16.?settling.y:0.;
+  if(seated>0.)gripWheel(p,up,position/16000.,bones.x==10.?leftPalm:rightPalm,seated);
+  if(bones.x==10.&&carpal.x>0.)alignPalm(p,up,position/16000.,leftPalm,leftWrap,carpal.x);
+  if(bones.x==16.&&carpal.y>0.)alignPalm(p,up,position/16000.,rightPalm,rightWrap,carpal.y);
+  #endif
   #ifdef APRON
   if(paint.a==2.){
    // Both knees lift one continuous hem, with a forward arc through each step.
@@ -129,6 +216,9 @@ const bodyVS=`
    up+=gripN*(lift/63.);
   }
   #endif
+  #ifdef TROUSER
+  p.xz+=ease*(sitCloth/16000.);
+  #endif
   ivec3 j=ivec3(bones);
   vec4 r=qr[j.x],d=qd[j.x];
   if(weights.x<255.){
@@ -141,6 +231,22 @@ const bodyVS=`
    r*=scale;d*=scale;
   }
   p=rotatePoint(r,p)+offsetOf(r,d);
+  #ifdef TROUSER
+  // The centre of a soft trouser seat broadens over the cushion.
+  // Retain a slope even at full compression, above the 195 mm floor.
+  if(j.x==0||j.x==5||j.x==11){
+   float contact=smoothstep(-.73,-.568,p.z)*(1.-smoothstep(-.31,-.17,p.x));
+   float low=.205-p.y;
+   p.y+=sitCloth*contact*.48*(low+sqrt(low*low+.000184));
+  }
+  if(j.x==11||j.x==12){
+   // The soft gusset of the cargo pocket rests on the driver side
+   // of the transmission tunnel. Round the top of the fold.
+   float over=p.z+.127;
+   float side=1.-smoothstep(.395,.436,p.y);
+   p.z-=sitCloth*side*.5*(over+sqrt(over*over+.00012));
+  }
+  #endif
   #ifdef APRON
   if(paint.a==2.){
    vec3 hip=offsetOf(qr[0],qd[0]);
@@ -148,6 +254,15 @@ const bodyVS=`
    cover(p,thighL,-1.);
    cover(p,thighR,1.);
    p=rotatePoint(qr[0],p)+hip;
+   #ifdef WALK_UP
+   // Gather the hem towards the stomach as the far knee lifts.
+   vec3 back=vec3(-.9271839,.3746066,0.);
+   vec3 w=p-columnHub;
+   float d=dot(back,w);
+   float edge=1.-smoothstep(.201,.252,length(w-d*back));
+   float slack=.019-d;
+   p+=back*(.5*edge*(slack+sqrt(slack*slack+.00029)));
+   #endif
   }
   #endif
   // Round the inside of the bent sleeve without moving either joint.
@@ -155,6 +270,13 @@ const bodyVS=`
   if((j.x==8&&j.y==9)||(j.x==9&&j.y==8))p+=foldL*(weights.x*weights.y*(4./65025.));
   if((j.x==14&&j.y==15)||(j.x==15&&j.y==14))p+=foldR*(weights.x*weights.y*(4./65025.));
   up=rotatePoint(r,up);
+  #ifdef WALK_UP
+  if(seated>0.){
+   mat4 palm=bones.x==10.?leftPalm:rightPalm;
+   float finger=dot(position/16000.-palm[3].xyz,palm[1].xyz)/palm[3].w;
+   pressure(p,up,smoothstep(.103,.146,finger)*smoothstep(.2,.9,seated));
+  }
+  #endif
  }`
 
 function packJoints(m,u){
@@ -197,7 +319,7 @@ const courierFS=`
 function surface(uniforms,head,line=false,weave=''){
  const move=head?'vec3 p=facePosition(),up=normal*(1./127.);':'vec3 p,up;bend(p,up);'
  return new T.RawShaderMaterial({
-  defines:uniforms.drape&&!head&&!line?{APRON:1}:{},
+  defines:{...(!head&&uniforms.sitCloth?{TROUSER:1}:{}),...(!head&&uniforms.satchel?{DISPATCH:1}:{}),...(!head&&uniforms.drape?{APRON:1}:{}),...(!head&&uniforms.settling?{WALK_UP:1}:{})},
   uniforms,glslVersion:T.GLSL3,side:line?T.BackSide:T.DoubleSide,
   vertexShader:VCOM+(head?portraitVS:bodyVS)+(weave?'in vec2 weave;out vec3 tartan;':'')+`
    out vec3 albedo,n;
@@ -242,7 +364,7 @@ function outline(src,section){
  const dst=new T.BufferGeometry()
  for(const [key,value] of Object.entries(src.attributes))dst.setAttribute(key,value)
  const count=section.contours.reduce((sum,[,n])=>sum+n,0)
- const index=new Uint16Array(count)
+ const index=new src.index.array.constructor(count)
  let j=0
  for(const [offset,n] of section.contours){
   index.set(src.index.array.subarray(offset,offset+n),j)
@@ -286,6 +408,12 @@ export class Figure{
   this.U={...sh,face:{value:new T.Vector4()},pose:{value:new T.Vector4()},shelter:{value:+racing},
    qr:{value:names.map(()=>new T.Vector4())},qd:{value:names.map(()=>new T.Vector4())},
    handBend:{value:new T.Vector2()},foldL:{value:V()},foldR:{value:V()}}
+  if(!racing){
+   Object.assign(this.U,parkedUniforms())
+   fitTrousers(actor)
+   if(actor.body.attributes.ease)this.U.sitCloth={value:0}
+  }
+  if(!racing&&actor.id==='tsubame')this.U.satchel={value:0}
   if(actor.id==='shihu')Object.assign(this.U,{
    drape:{value:new T.Vector4(0,0,0,0)},thighL:{value:V()},thighR:{value:V()}})
   // Geometry ranges are immutable, even when both players pick one car.
@@ -345,12 +473,24 @@ export class Figure{
   const fold=i===8?this.U.foldL:this.U.foldR
   fold.value.subVectors(shoulder,elbow).normalize().add(b).multiplyScalar(.024)
  }
- limb(i,goal,pole,rotation){
+ limb(i,goal,pole,rotation,wristLimit=0){
   const {joints:j,lengths:l}=this.actor,m=this.m
   const start=j[i][0].clone().applyMatrix4(m[i===5||i===11?0:2])
   const {elbow,end}=jointBend(start,goal,pole,l[i],l[i+1])
   aim(m[i],j[i],start,elbow)
   aim(m[i+1],j[i+1],elbow,end)
+  // Keep the heel of the hand aligned with the forearm even as the
+  // palm rolls from the door pull to the rim. Limit swing, not twist.
+  if(wristLimit){
+   const axis=j[i+2][1].clone().sub(j[i+2][0]).normalize().applyQuaternion(rotation)
+   const fore=end.clone().sub(elbow).normalize()
+   const angle=fore.angleTo(axis)
+   if(angle>wristLimit-.08){
+    const extra=angle-wristLimit
+    const turn=extra>.08?extra:(extra+.08)**2/.32
+    rotation.premultiply(Q().identity().slerp(Q().setFromUnitVectors(axis,fore),turn/angle))
+   }
+  }
   anchor(m[i+2],j[i+2][0],end,rotation||Q().setFromRotationMatrix(m[i+1]))
  }
  skirt(){

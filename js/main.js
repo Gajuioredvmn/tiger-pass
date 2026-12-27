@@ -11,7 +11,7 @@ if(!S.opt.musicV10 && S.opt.station==='koguchi')S.opt.station='apex';
 S.opt.musicV10=true;S.ver=8;if(!RIVALS[S.level])S.level=0;while(S.wins.length<RIVALS.length)S.wins.push(0);
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
 const coarse=matchMedia('(pointer:coarse)').matches;const qs=new URLSearchParams(location.search);const Q=qs.get('q')||(S.opt.qual==='auto'?(coarse?'mid':'high'):S.opt.qual);
-const SAGA_={s:null};const app=$('#app'),g=new Game($('#c'),{q:Q,keep:qs.has('dev'),save:S,mb:S.opt.mb,fast:qs.has('dev')}),snd=new Sound(),song=new Song(snd),inp=new Input(app),ui=new UI($('#ui'),g);let busy_=0,desk=!coarse,paused=false,running=false,sinceSay=0,rec0=null,musT=0,tips=[],slow=1,wake=null;
+const SAGA_={s:null};const app=$('#app'),g=new Game($('#c'),{q:Q,keep:qs.has('dev'),save:S,mb:S.opt.mb,fast:qs.has('dev')}),snd=new Sound(),song=new Song(snd),inp=new Input(app,()=>g.state==='board'),ui=new UI($('#ui'),g);let busy_=0,desk=!coarse,paused=false,running=false,sinceSay=0,rec0=null,musT=0,tips=[],slow=1,wake=null;
 S.rubber=S.opt.rubber;
 function layout(){const w=innerWidth,h=innerHeight,rot=h>w&&coarse;app.classList.toggle('rot',rot);inp.o.rot=rot;const W=rot?h:w,HH=rot?w:h;const u=cl(Math.min(W/844,HH/390)*(desk?.80:1),.62,2.3);app.style.setProperty('--u',u.toFixed(3));ui.u=u;ui.W=W;ui.H=HH;inp.steerR=60*u;if(g.v.world)g.v.resize(W,HH,Math.min(3,devicePixelRatio||1));if(ui.car)ui.startHud(ui.car,desk);if(typeof SAGA_==='object'&&SAGA_.s)SAGA_.s.fresh();if(g.book)book.fresh();}
 addEventListener('resize',()=>{layout();setTimeout(layout,250);});addEventListener('orientationchange',()=>setTimeout(layout,300));
@@ -240,6 +240,11 @@ function frame(t){requestAnimationFrame(frame);if(!running)return;const ms=t-las
 function tick(dt){const st=g.state,a=g.src[0];inp.poll(dt,a.spd||0);for(const c of inp.take())act(c);const I=g.I;I.st=inp.st;I.thr=inp.thr;I.brk=inp.brk;I.hb=inp.hb;
  if(g.board){g.board.move(...inp.walking());ui.walkHint(g.board,inp.kind==='touch'&&desk?'key':inp.kind);}
  g.step(dt,I);
+ const instruments=g.v.cabin?.live;
+ if(instruments?.meter){
+  const read=g.cam.mode==='cockpit'&&instruments.h?.id==='mikado'&&instruments.m.visible;
+  instruments.meter.read(read?snd.master:null,dt);
+ }
  if(autoSeat&&g.state==='replay'&&g.pl.t>=g.rec.start){autoSeat=false;replaySeat(0,false)}
  saga.frame(dt);if(g.state==='garage')shop.draw(dt);else if(saga.tab)saga.tb.draw(dt);else if(night.air)night.draw(dt);else g.draw(dt);snd.controls(g,I,dt);road.frame(g.tf&&g.state==='race'?g.tf.L:null,g.cam,g.cam.inside,paused);const s2=g.state,hall=s2==='garage'&&shop.on;if(s2==='grid'||s2==='race')present(dt);song.tick();{const B=g.hv&&g.hv.beacon,a=g.src[0],on=!!(g.hu&&B&&B.on&&['race','bust','lost'].includes(g.state)&&!hunt.hush);if(on||siren.g){const c=g.cam.p;siren.frame(on,g.state==='race'&&g.cam.mode==='cockpit',Math.hypot(a.x-c.x,a.y-c.y,a.z-c.z),paused);}}{/* the lorry on your tail */const H=g.hu&&g.race.hunt,q=H&&H.q;if(q||siren.R_){const L=q&&(q.out?H.A:H.B),on=q&&L&&!L.gone&&!L.off&&g.state==='race'&&H.phase==='fight'&&!paused,d=on?g.race.p.s-2.2-L.nose:99;siren.lorry(on?cl(1-Math.max(0,d)/30,0,1)*(q.out||d>-9?1:.4):0,on?L.v:0,on&&(q.push>0||q.out&&d<4));}}{const H=g.v.panels&&g.v.panels.heel;snd.focus(H&&H.ph<3&&(H.hold||H.rep)&&(s2==='race'||s2==='replay'));}const c=hall?shop.cam:g.cam;cvx.x=(c.p.x-cvx.px)/dt;cvx.z=(c.p.z-cvx.pz)/dt;cvx.px=c.p.x;cvx.pz=c.p.z;const far=Math.hypot(cvx.x,cvx.z)>120;const drv=s2==='race'||s2==='grid';const cab=s2==='intro'&&g.shots&&g.shots[g.si]&&g.shots[g.si].cab;snd.frame(hall?[shop.ear||g.src[0],null]:s2==='title'||s2==='garage'?[g.src[0],null]:g.src,c,drv?c.mode:cab||g.rin&&s2==='replay'?'cockpit':'cine',dt,{focus:s2==='replay'&&g.rin?g.rf||0:0,near:s2==='intro'&&!cab?g.si===0?[.95,.5]:[.45,.45]:null,cvx:far?0:cvx.x,cvz:far?0:cvx.z,mute:s2==='result'||saga.tab||!!g.book&&!g.book.loud(),by:drv?passing(g.src[0]):null,tod:S.tod,tun:g.t.kit&&g.t.kit.tun,place:g.t.kit&&g.t.kit.amb,hush:g.v.belt.murk,wet:g.damp,storm:g.v.storm&&g.v.storm.g.visible?g.v.storm:null,gale:g.v.storm&&g.v.storm.g.visible?g.v.storm.gusty:0,sk:!!(g.t&&g.t.pa),ear:g.v.gorge?g.v.gorge.ear:g.v.bends?g.v.bends.ear:null,bends:g.v.bends||null,ride:!['title','garage','result','load'].includes(s2),train:g.v.train&&!['title','garage','result','load'].includes(s2)?g.v.train:null,horn:g.v.train?g.v.train.horn():null,hall:hall?.40:null,air:hall?.07:saga.tab?.05:s2==='title'||s2==='garage'?.30:s2==='intro'?.13:s2==='result'?.12:Math.max(.065+.055*cl(1-(g.src[0].spd||0)/28,0,1),.62*(g.v.bends?g.v.bends.gusty:0))});}
 // how close the roadside is on either hand and how far apart its posts, trunks or joints stand: the ear reads speed from it
@@ -247,7 +252,7 @@ const BY={n:[0,0],p:[4,4]},GAPS={rail:2,pipe:2.5,bridge:2.4,tunnel:9,wall:5,rock
 function passing(c){const t=g.t;if(!t||!c||!(c.spd>8))return null;for(let q=0;q<2;q++){const R=q===1,ty=t.typeAt(c.s,R),d=t.lim(c.s,R)-(R?c.d:-c.d)-c.sp.W/2;BY.n[q]=Math.exp(-Math.max(0,d)/1.7)*(ty==='tunnel'?1.15:ty==='bank'||ty==='curb'?.75:1);BY.p[q]=GAPS[ty]||4;}return BY;}
 function act(a){const st=g.state;
  if(st==='board'){
-  if(a==='ok'||a==='up'||a==='nos')g.board.use();
+  if(a==='ok'||a==='up'||a==='nos')g.board.use(inp.walking()[2]>.5);
   if(a==='cam')g.board.inspect();
   if(a==='pause')g.board.skip();
   return;

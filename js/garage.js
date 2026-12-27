@@ -31,6 +31,31 @@ const ICON={engine:[S_('M5 31H59')+[14,26,38,50].map(x=>lobe(x,12)).join(''),S_(
  aero:[side(),side(S_('M3 21h11',RED,3.4)),side(S_('M1 12h16M1 9v7M7 13l1 11M12 13l1 10',RED,3))],kit:[back(13),back(13,S_('M10 37l5 4h34l5-4',RED,3)),back(18,S_('M14 22c-7 1-9 6-9 13M50 22c7 1 9 6 9 13',RED,3.2))]};
 const RIMS=[(()=>{let d='';for(let i=0;i<8;i++){const a=i*Math.PI/4,c=Math.cos(a),s=Math.sin(a);d+=`M${24+c*5-s*2} ${24+s*5+c*2}L${24+c*15-s*3.4} ${24+s*15+c*3.4}M${24+c*5+s*2} ${24+s*5-c*2}L${24+c*15+s*3.4} ${24+s*15-c*3.4}`;}return d;})(),(()=>{let d='';for(let i=0;i<12;i++){const a=i*Math.PI/6;for(const q of[-.26,.26])d+=`M${24+Math.cos(a)*5} ${24+Math.sin(a)*5}L${24+Math.cos(a+q)*17} ${24+Math.sin(a+q)*17}`;}return d;})(),(()=>{let d='';for(let i=0;i<5;i++){const a=i*Math.PI*.4-1.57,c=Math.cos(a),s=Math.sin(a);d+=`M${24+c*4-s*3} ${24+s*4+c*3}L${24+c*13-s*4.6} ${24+s*13+c*4.6}L${24+c*13+s*4.6} ${24+s*13-c*4.6}L${24+c*4+s*3} ${24+s*4-c*3}`;}return d;})(),(()=>{let d='';for(let i=0;i<6;i++){const a=i*Math.PI/3,c=Math.cos(a),s=Math.sin(a);d+=`M${24+c*5-s*2.4} ${24+s*5+c*2.4}L${24+c*17-s*2.4} ${24+s*17+c*2.4}M${24+c*5+s*2.4} ${24+s*5-c*2.4}L${24+c*17+s*2.4} ${24+s*17-c*2.4}`;}return d;})(),(()=>{let d='';for(let i=0;i<24;i++){const a=i*Math.PI/12;d+=`M${24+Math.cos(a)*8} ${24+Math.sin(a)*8}L${24+Math.cos(a+.10)*17} ${24+Math.sin(a+.10)*17}`;}return d;})()];
 const ring=(k=1)=>`<svg class="ring" viewBox="0 0 100 40" preserveAspectRatio="none"><path vector-effect="non-scaling-stroke" d="M22 ${5+k}C52 -1 93 3 95 19C98 34 66 40 44 38C16 37.5 1 30 4 18C7 6 28 2 51 3.6"/></svg>`;
+// Stock sets share kit slots with the old wheels to preserve existing saves.
+function spokePath(count,profile){
+ let d='';
+ for(let i=0;i<count;i++){
+  const a=i*2*Math.PI/count-Math.PI/2,c=Math.cos(a),s=Math.sin(a);
+  for(const line of profile){
+   line.forEach(([r,h],j)=>{
+    d+=(j?'L':'M')+(24+c*r-s*h).toFixed(2)+' '+(24+s*r+c*h).toFixed(2);
+   });
+  }
+ }
+ return d;
+}
+const STOCK_RIM={
+ okami:[1,'五輻鑄圈',spokePath(5,[[[4,-1.7],[10,-1.5],[16,-2.4]],[[4,1.7],[10,1.5],[16,2.4]]])],
+ shihu:[4,'十四細輻',spokePath(14,[[[4.5,0],[10,.65],[17,.9]]])],
+ mikado:[2,'雙五輻',spokePath(5,[[[4,-1],[9,-1.1],[16.7,-.3]],[[4,.7],[9,2.4],[16,4]]])],
+ rusa:[3,'六輻拉力',spokePath(6,[[[4,-1.7],[9,-1.35],[17,-2.2]],[[4,1.7],[9,1.35],[17,2.2]]])],
+ kitsune:[2,'五輻深唇',spokePath(5,[[[4,-2.2],[11,-2],[14,-2.5]],[[4,2.2],[11,1.45],[14,1.8]]])],
+ tsubame:[0,'八輻復古',spokePath(8,[[[4,-1.5],[10,-1.1],[15.4,-1.6]],[[4,1.5],[10,1.1],[15.4,1.6]]])]
+};
+export function rimOption(id,i){
+ const spec=STOCK_RIM[id];
+ return spec&&i===spec[0] ? {name:spec[1],path:spec[2]} : {name:WHEELS[i],path:RIMS[i]};
+}
 export const PAGE={MET,SHOW,SPOTS,EYE,ICON,NAMES,RIMS,LIV,RIM};
 export class Garage{
  /** o: play(sound), snd, inp (input.js), change(kind, key), leave(), sfx, buzz, coarse */
@@ -71,7 +96,7 @@ export class Garage{
  write(){const c=CARS[this.id],s=stats(buildSpec(this.id,this.tune)),w=stats(buildSpec(this.id,this.was[this.id])),d=s.ps-w.ps,k=s.kg-w.kg,q=this.q;q('header h2').textContent=c.name.split(' ')[0];q('header p').textContent=c.name.split(' ').slice(1).join(' ')+'　'+c.cls;
   q('.sum .n').innerHTML=`<b>${s.ps}</b>匹<b>${s.kg}</b>公斤`;q('.sum p').classList.toggle('no',!d&&!k);q('.sum p').textContent=d||k?'比進廠時'+(d?` ${d>0?'多':'少'} ${Math.abs(d)} 匹`:'')+(d&&k?'，':'')+(k?`${k<0?'輕':'重'} ${Math.abs(k)} 公斤`:''):'每個零件都有代價，沒有全能的配法';q('.stock').classList.toggle('on',Object.keys(TUNE).some(k=>this.tune[k]!==TUNE_DEF[k]));
   this.e.querySelectorAll('.sw2 button').forEach(b=>b.classList.toggle('on',b.dataset.m===this.mode));}
- what(k){const S=this.g.S,L=S.look[this.id];return k==='paint'?PAINTS[L.paint][0]:k==='livery'?LIV[L.livery]:k==='wheel'?WHEELS[L.wheel]:k==='rim'?RIM[L.rim][0]:(NAMES[k]||TUNE[k].o.map(o=>o[0]))[this.tune[k]];}
+ what(k){const S=this.g.S,L=S.look[this.id];return k==='paint'?PAINTS[L.paint][0]:k==='livery'?LIV[L.livery]:k==='wheel'?rimOption(this.id,L.wheel).name:k==='rim'?RIM[L.rim][0]:(NAMES[k]||TUNE[k].o.map(o=>o[0]))[this.tune[k]];}
  list(){const P=this.q('.spots');P.innerHTML='';this.spot=SPOTS[this.mode].map(([k,sd,row,name,at],i)=>{const std=this.mode==='look'||this.tune[k]===TUNE_DEF[k],b=H(`<button class="${sd?'R':'L'}${std?'':' mod'}" style="--y:${row};--d:${(i%5)*.045+.05}s;--a:${((i*37)%5-2)*.5}deg"><b>${name}</b><i>${this.what(k)}</i></button>`);b.addEventListener('click',()=>{this.o.sfx('pen');this.go(k);});P.append(b);return{k,b,at,sd,t:-(i%5)*.045-.12,w:[Math.sin(i*9.1),Math.sin(i*5.3+1)]};});}
  keys(){const F=this.q('.fobs');F.innerHTML='';for(const id in CARS){const p=PAINTS[this.g.S.look[id].paint],b=H(`<button class="${id===this.id?'on':''}" style="--c:${p[1]}"><i></i><span>${nm(id)}</span></button>`);b.setAttribute('aria-label',CARS[id].name);b.addEventListener('click',()=>this.swap(id));F.append(b);}}
  async swap(id){if(id===this.id||this.sw)return;this.sw=1;const g=this.g;this.o.sfx('door');this.e.classList.add('blink');this.go(null);try{const w=g.v.body(id);if(w)await w;}catch(e){this.sw=0;this.e.classList.remove('blink');return;}
@@ -83,7 +108,7 @@ export class Garage{
    const add=(html,i,snd)=>{const b=H(html);b.classList.toggle('on',L[k]===i);b.addEventListener('click',()=>set(i,b,snd));T.append(b);};
    if(k==='paint')PAINTS.forEach((p,i)=>add(`<button class="can" style="--c:${p[1]}" aria-label="${p[0]}"></button>`,i,'spray'));
    else if(k==='rim')RIM.forEach((r,i)=>add(`<button class="dot" style="--c:${r[1]}"><i></i><span>${r[0]}</span></button>`,i,'spray'));
-   else if(k==='wheel')WHEELS.forEach((w,i)=>add(`<button class="whl"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="22" class="t"/><circle cx="24" cy="24" r="17.6" class="r"/><path d="${RIMS[i]}"/><circle cx="24" cy="24" r="4" class="h"/></svg><span>${w}</span></button>`,i,'gun'));
+   else if(k==='wheel')WHEELS.forEach((_,i)=>add(`<button class="whl"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="22" class="t"/><circle cx="24" cy="24" r="17.6" class="r"/><path d="${rimOption(this.id,i).path}"/><circle cx="24" cy="24" r="4" class="h"/></svg><span>${rimOption(this.id,i).name}</span></button>`,i,'gun'));
    else LIV.forEach((w,i)=>{const c=PAINTS[L.paint][1],lum=[1,3,5].reduce((a,k,j)=>a+parseInt(c.slice(k,k+2),16)*[.3,.59,.11][j],0),d=['','M14 21l5 13h3l-5-13zM21 21l5 13h2.6l-5-13zM27 21l4 11h2l-4-11z','M8 22L58 20v3L8 25z','M4 29h56v6H4z'][i];add(`<button class="lv"><svg viewBox="0 0 64 46"><path d="M4 34c0-6 2-9 8-10l8-1 9-9h13l11 9 6 2c2 1 2 9 1 9H4z" style="fill:${c}"/><path d="${d}" style="fill:${lum<95?'#f4f1e6':'#15171b'}"/><path d="M4 34c0-6 2-9 8-10l8-1 9-9h13l11 9 6 2c2 1 2 9 1 9H4z" class="o"/><circle cx="16" cy="35" r="5.4"/><circle cx="48" cy="35" r="5.4"/></svg><span>${w}</span></button>`,i,'spray');});return;}
   h.dataset.v='';TUNE[k].o.forEach((o,i)=>{const b=H(`<button class="tg" style="--a:${[-1.3,.7,-.5][i]}deg;--d:${i*.055}s"><div class="tag"><svg class="ic" viewBox="0 0 64 48">${ICON[k][i]}</svg><h4><span>${NAMES[k]?NAMES[k][i]:o[0]}${ring(i)}</span></h4><p>${o[1]}</p><div class="ms"></div></div></button>`);b.addEventListener('click',()=>this.take(k,i));T.append(b);});this.mark(k);}
  /** the figures on the three tags: what each would make of the car as she stands */

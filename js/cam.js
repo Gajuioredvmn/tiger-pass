@@ -2,15 +2,25 @@
 import {wrap} from './sim.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};
 const nz=(t,s)=>Math.sin(t*12.9+s*3.1)*.5+Math.sin(t*23.7+s*7.7)*.3+Math.sin(t*41.3+s*1.7)*.2;
-export const EYE={tsubame:[-.40,1.088],kitsune:[-.38,1.062],okami:[-.38,1.138],shihu:[-.36,1.130],mikado:[-.36,1.030],rusa:[-.36,1.160]};
+// Binocular centres measured on the six seated characters. Coordinates
+// are in metres relative to the body, independently of the dashboard.
+export const EYE={
+ tsubame:[-.335,1.063],shihu:[-.134,1.123],kitsune:[-.258,1.049],
+ mikado:[-.260,1.017],rusa:[-.239,1.194],okami:[-.253,1.142]
+};
 /* y: how far the view leans to the nose; w, ff: how fast it comes round; x, lw: how far the car moves across the picture; r: tilt; */export const SW={y:.32,w:5.2,ff:.50,x:.50,lw:3.4,r:.0024};
 /* the driver's eyes. go: how far they turn from the nose to the way the car really moves; w: how quickly they come round; ff: how soon they turn along with a steady bend; st: how much of the dive they take out */
-/* x, y, z: where the lens sits against the eyes (a little behind and above them, as in a photograph taken over the wheel); lp, yw: how far it looks down and towards the middle of the car; f0, f1: field of view standing, and what speed adds */
-export const FP={x:-.12,y:.05,z:.02,lp:-.105,yw:.055,f0:48,f1:24,go:.36,w:11,ff:7,st:.65};
-export const SEAT=-.27;/* the driver sits this far to the left of the middle of the car */
-// The road has its own lens. Keep the wheel, bonnet and mirrors at
-// their seated scale. Feed in the filtered metres/second from drive()
-// so that a brake tap or an upshift can't snap the road towards us.
+// The view pivots between the eyes. Acceleration moves the neck and
+// shoulder assembly, not the focal length or the scale of the cabin.
+export const FP={x:0,y:0,z:-.004,lp:-.116,yw:.037,f0:69.5,go:.36,w:11,ff:7,st:.65};
+// On a shorter display the car still has to fit between touch controls.
+// Preserve the width of a 19.35:9 windscreen, with an 81° tablet limit.
+export function cabinLens(fov,aspect){
+ const scale=Math.min(1.23,Math.max(1,2.15/(aspect||2.15)))
+ return scale===1?fov:360/Math.PI*Math.atan(scale*Math.tan(fov*Math.PI/360))
+}
+export const SEAT=-.360; // centre line of the steering column
+// Extra peripheral motion, using the same filtered speed as the camera.
 export function roadSpan(speed){
  return 1+.11*sm(8,28,speed)+.10*sm(22,52,speed);
 }
@@ -87,11 +97,8 @@ export class Cams{
    if(this.vs===null)this.vs=sp;
    const rate=sp<this.vs?1.5:hood?5:7;
    this.vs+=(sp-this.vs)*(hood?Math.min(1,dt*rate):1-Math.exp(-dt*rate));
-   // Bring nearby guardrails into peripheral vision early. Level off
-   // before the dashboard and the mirrors become too small to read.
-   const speedLens=hood?62+20*Math.pow(cl(this.vs/50,0,1.05),1.15):
-    FP.f0+FP.f1*Math.tanh(Math.max(0,this.vs-2)/31)+1.7*sm(29,52,this.vs);
-   this.fov=speedLens+cl(this.gx*.25,-.4,2.5)+this.kick*.8+this.dk*2.5+2.1*this.slipView;
+   this.fov=hood?62+20*Math.pow(cl(this.vs/50,0,1.05),1.15)+
+    cl(this.gx*.25,-.4,2.5)+this.kick*.8+this.dk*2.5+2.1*this.slipView:FP.f0;
    this.rl+=(-c.rol*.40-cl(this.gy*.0012,-.02,.02)-this.rl)*Math.min(1,dt*6);this.roll=this.rl+.022*lean+settle*.021-(hood?0:.024*(torso?.bank||0));if(!hood)this.dof=[.003*h.focus,cl(gap,4,16)];}
   return this;}
  /** the driver turns his head: yaw to the right, pitch up */
