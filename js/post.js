@@ -470,7 +470,9 @@ export class Post{
      vec3 bound=min(vec3(.135),.018+.42*c);
      c=max(c+clamp(detail*gain,-bound,bound),0.);
     }
-    else{c=S(u);vec3 n4=(S(u+vec2(px.x,0.))+S(u-vec2(px.x,0.))+S(u+vec2(0.,px.y))+S(u-vec2(0.,px.y)))*.25;vec3 hi=c-n4;c=max(c+clamp(hi*shp,-.10,.10),0.);if(ca>0.){vec2 d=cc*r2*ca;c.r=S(u+d).r*.6+c.r*.4;c.b=S(u-d).b*.6+c.b*.4;}}
+    else{c=S(u);vec3 c0=c,n4=(S(u+vec2(px.x,0.))+S(u-vec2(px.x,0.))+S(u+vec2(0.,px.y))+S(u-vec2(0.,px.y)))*.25;vec3 hi=c-n4;c=max(c+clamp(hi*shp,-.10,.10),0.);
+     // only what the lens moves is added: red and blue stay as sharp as green, or every dark edge turns purple
+     if(ca>0.){vec2 d=cc*r2*ca;c.r=max(c.r+(S(u+d).r-c0.r)*.6,0.);c.b=max(c.b+(S(u-d).b-c0.b)*.6,0.);}}
     c=c/max(1.-max(c.r,max(c.g,c.b))*.25,.02);
     if(aoK>0.){if(z<150.){
      // four neighbours of the half-size picture, those of the same surface count

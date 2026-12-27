@@ -17,13 +17,18 @@ class Verge{constructor(t){this.t=t;this.o={};this.p={}}
  /** between the parked cars as well, on foot */
  lim(s,r){const t=this.t,e=t.edge(s,r),B=t.bays;return B&&t.typeAt(s,r)==='plaza'?Math.max(e,t.at(r?t.hr:t.hl,s)+t.at(B[r?1:0],s)-.1):e}
  at(x,z){return this.t.locateFull(x,z,this.o)}
- y(x,z){const o=this.at(x,z),e=this.lim(o.s,o.d>0);return this.t.pos(o.s,cl(o.d,-e,e),0,this.p).y}
- edge(x,z){const o=this.at(x,z);return Math.min(this.lim(o.s,o.d>0)-Math.abs(o.d),o.s-6,this.t.L-6-o.s)}
+ /** a terrace behind the kerb of a lookout, up to its railing: how far inside it he is */
+ deck(o){const D=this.t.kit&&this.t.kit.deck;return D&&o.d>0?Math.min(D.e-o.d,o.s-D.s[0],D.s[1]-o.s):-1e3}
+ /** at the railing with something to look at beyond it: 0..1. c, s: which way the lens looks */
+ over(x,z,c,s){const o=this.at(x,z),D=this.t.kit&&this.t.kit.deck;if(!D||this.deck(o)<0)return 0;const h=this.t.th_(o.s);return sm(4.6,1.4,D.e-o.d)*sm(.1,.7,Math.cos(h)*s-Math.sin(h)*c)}
+ y(x,z){const o=this.at(x,z),e=this.lim(o.s,o.d>0),y=this.t.pos(o.s,cl(o.d,-e,e),0,this.p).y,D=this.t.kit&&this.t.kit.deck;if(!D||o.d<D.kerb[0]-.25||this.deck(o)<-.5)return y;
+  const c=this.t.pos(o.s,0,0,this.p).y,k=D.kerb,l=c+D.lawn+(D.h-D.lawn)*sm(D.d-.12,D.d+.02,o.d),q=y+(l-y)*sm(k[0]-.05,k[1]+.05,o.d);return o.s>D.gap[0]&&o.s<D.gap[1]?q:Math.max(q,y+(c+k[2]-y)*sm(k[0]-.25,k[0]+.02,o.d)*(1-sm(k[1]-.02,k[1]+.25,o.d)))}
+ edge(x,z){const o=this.at(x,z);return Math.max(this.deck(o),Math.min(this.lim(o.s,o.d>0)-Math.abs(o.d),o.s-6,this.t.L-6-o.s))}
  sd(x,z){const e=this.edge(x,z);return this.S?Math.min(e,this.S.sd(x,z)):e}
- out(x,z,n){if(this.S&&this.S.sd(x,z)<this.edge(x,z)&&this.S.out(x,z,n))return true;const o=this.at(x,z),h=this.t.th_(o.s),k=o.d>0?1:-1;if(Math.min(o.s-6,this.t.L-6-o.s)<this.lim(o.s,o.d>0)-Math.abs(o.d)){const q=o.s<50?1:-1;n.x=Math.cos(h)*q;n.z=Math.sin(h)*q}else{n.x=k*Math.sin(h);n.z=-k*Math.cos(h)}return true}
+ out(x,z,n){if(this.S&&this.S.sd(x,z)<this.edge(x,z)&&this.S.out(x,z,n))return true;const o=this.at(x,z),h=this.t.th_(o.s),k=o.d>0?1:-1,D=this.t.kit&&this.t.kit.deck,w=this.deck(o);if(w>this.lim(o.s,o.d>0)-Math.abs(o.d)&&w<D.e-o.d){const q=o.s-D.s[0]<D.s[1]-o.s?1:-1;n.x=Math.cos(h)*q;n.z=Math.sin(h)*q}else if(Math.min(o.s-6,this.t.L-6-o.s)<this.lim(o.s,o.d>0)-Math.abs(o.d)){const q=o.s<50?1:-1;n.x=Math.cos(h)*q;n.z=Math.sin(h)*q}else{n.x=k*Math.sin(h);n.z=-k*Math.cos(h)}return true}
  kind(){return 1}
  /** the lens may hang over a rail, not in a wall */
- blind(x,z){const o=this.at(x,z),r=o.d>0;return this.S&&this.S.sd(x,z)<.05||this.lim(o.s,r)-Math.abs(o.d)<(LOW[this.t.typeAt(o.s,r)]?-2.4:.25)}}
+ blind(x,z){const o=this.at(x,z),r=o.d>0;return this.S&&this.S.sd(x,z)<.05||Math.max(this.deck(o),this.lim(o.s,r)-Math.abs(o.d))<(LOW[this.t.typeAt(o.s,r)]?-2.4:.25)}}
 export const placeOf=t=>t.land||t.verge_||(t.verge_=new Verge(t))
 export class OnFoot extends Boarding{
  /** o: car (sim.js), traffic(): the other cars, folk */
@@ -85,6 +90,7 @@ export class OnFoot extends Boarding{
   const w=this.world(this.pos.x,this.pos.z,{}),y=this.high(w.x,w.z);this.ey=this.ey===null||this.follow<.02?y:this.ey+(y-this.ey)*Math.min(1,dt*7);const h=this.figure.actor.centre.y,c=Math.cos(this.cy),s=Math.sin(this.cy),k=Math.cos(this.cp),H=V(w.x-s*.34,this.ey+h-.16,w.z+c*.34)
   /* nothing may stand between him and the lens */const want=3.05+.35*this.run,Tr=this.o.traffic&&this.o.traffic(),shut=l=>{const x=H.x-c*k*l,z=H.z-s*k*l;if(this.land.blind?this.land.blind(x,z):this.land.sd(x,z)<.15)return true;if(Tr)for(const b of Tr.L){const X=x-b.x,Z=z-b.z;if(X*X+Z*Z>49)continue;const C=Math.cos(b.psi),S=Math.sin(b.psi);if(Math.abs(X*C+Z*S)<b.sp.L/2+.25&&Math.abs(-X*S+Z*C)<b.sp.W/2+.25&&H.y-Math.sin(this.cp)*l-b.y<(b.K?b.K.H:1.5)+.25)return true}return false};let d=want;for(let i=1;i<=14;i++){const l=want*i/14;if(shut(l)){d=Math.max(.62,l-.16);break}}
   /* he comes round a pillar: a quick glide; only out of a wall it jumps */this.cd+=(d-this.cd)*Math.min(1,dt*(d<this.cd?15:2.6));if(d<this.cd&&shut(this.cd)){this.cd=d;this.snaps=(this.snaps||0)+1}d=this.cd;const p=V(H.x-c*k*d,H.y+.10-Math.sin(this.cp)*d,H.z-s*k*d),u=this.follow*this.follow*(3-2*this.follow);if(d<1.5)p.y+=(1.5-d)*.30;p.y=Math.max(p.y,this.high(p.x,p.z)+.35);const q=V(H.x+c*k*3,H.y+.04+Math.sin(this.cp)*3,H.z+s*k*3)
+  /* at the railing the lens goes up over his shoulder: the view, not the rail */{const o=this.land.over&&walk?this.land.over(w.x,w.z,c,s):0;this.rise=(this.rise||0)+(o-(this.rise||0))*Math.min(1,dt*1.5);p.y+=1.05*this.rise;q.y-=.35*this.rise}
   /* own car */{const l=this.local(p.x,p.z,{}),g=this.hull;if(l.x>g.x0-.25&&l.x<g.x1+.25&&Math.abs(l.z)<g.w+.25){const top=this.at_.y+1.75;if(p.y<top)p.y+=(top-p.y)*.9}}
   cam.p=V(p0.x,p0.y,p0.z).lerp(p,u);cam.q=V(q0.x,q0.y,q0.z).lerp(q,u);cam.fov=f0+(56+4*this.run-f0)*u;cam.roll=0;cam.dof=[0,3]}
  dispose(){super.dispose()}
