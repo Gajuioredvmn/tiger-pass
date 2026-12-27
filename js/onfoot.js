@@ -107,13 +107,115 @@ export class OnFoot extends Boarding{
   super.advance(dt);if(this.enter&&!this.told){this.told=1;this.entryTime=0;this.event('in')}this.quiet+=dt;this.track(dt)}
  track(dt){const b=this.body,w=this.world(this.pos.x,this.pos.z);if(dt>0&&!this.enter){const v=this.velocity,c=Math.cos(this.psi),s=Math.sin(this.psi);b.vx=c*v.x-s*v.z;b.vz=s*v.x+c*v.z}else b.vx=b.vz=0;b.x=w.x;b.z=w.z;b.y=b.yb=this.high(w.x,w.z);b.spd=Math.hypot(b.vx,b.vz);b.psi=this.psi-this.yaw;const t=this.view.track,o=t.locateFull(w.x,w.z,this.lo||(this.lo={}));this.stand.value.set(t.raw?t.raw(o.s):o.s,o.d,this.up,0)}
  // ---- the lens -------------------------------------------------------------------------------------------------------------------------
- draw(cam,dt=.016){this.frame();super.draw(cam);const p0=cam.p,q0=cam.q,f0=cam.fov,walk=!this.enter;this.follow=cl(this.follow+dt*(walk&&!(this.auto&&this.far<1.3)?.85:-1.1),0,1)
-  /* sideways on the stick: the lens comes round by itself */if(walk&&this.quiet>.9)this.cy=wrap(this.cy+(this.push||0)*Math.abs(this.push||0)*dt*(1.15+.5*this.run));if(this.auto&&walk&&this.quiet>.9)this.cy=wrap(this.cy+wrap(this.psi-this.yaw-this.cy)*Math.min(1,dt*1.6))
+ // Both lenses orbit the same person. Sliding between their positions
+ // instead would push the lens through the driver on a head-on return.
+ swingToDoor(eye,aim,p,q,w,u){
+  let angle=wrap(Math.atan2(p.z-w.z,p.x-w.x)-Math.atan2(eye.z-w.z,eye.x-w.x))
+  if(this.doorArc!=null)angle=this.doorArc+wrap(angle-this.doorArc)
+  else if(angle<-2.8)angle+=2*PI // prefer the open side of the car
+  this.doorArc=angle
+  const around=(v,c,s)=>{
+   const x=v.x-w.x,z=v.z-w.z
+   v.x=w.x+x*c-z*s
+   v.z=w.z+x*s+z*c
+  }
+  const turn=(a,b,t)=>{
+   const c=Math.cos(t),s=Math.sin(t)
+   around(a,c,s)
+   around(b,c,s)
+  }
+  turn(eye,aim,angle*u)
+  turn(p,q,angle*(u-1))
+ }
+ // The car is parked. Probe the shoulder once, leaving railings open
+ // to the view. A ray from the free camera alone misses walls on the
+ // outside of the arc.
+ doorClearance(){
+  const land=this.land,pt={}
+  let room=4.3
+  for(const dx of [-1.9,-.9,0,.9,1.9]){
+   for(let d=.2;d<room+.19;d+=.2){
+    this.world(this.start.x+dx,this.start.z-d,pt)
+    if(land.blind?land.blind(pt.x,pt.z):land.sd(pt.x,pt.z)<.15){
+     room=Math.min(room,d-.22)
+     break
+    }
+   }
+  }
+  return room<4.3?this.start.z-Math.max(.24,room):-Infinity
+ }
+ clearDoor(cam,w,u){
+  const p=cam.p,q=cam.q,l=this.local(p.x,p.z,{}),g=this.hull
+  const edge=Math.max(l.x-g.x1,g.x0-l.x,Math.abs(l.z)-g.w)
+  const roof=sm(1,.74,u)*sm(.85,-.06,edge)*(this.at_.y+2.1-p.y)
+  const gap=(this.doorLimit??=this.doorClearance())-l.z
+  // Round off the last few centimetres to avoid a sudden camera
+  // stop. Trade horizontal reach for height and keep the torso centred.
+  const push=sm(1,.965,u)*(gap<-.24?0:gap>.24?gap:(gap+.24)**2/.96)
+  if(roof>0||push>0){
+   const sitting=sm(1.1,3.45,this.elapsed)
+   const lift=Math.max(0,roof,push*.97*(1-sitting))
+   const aim=sm(.1,1.2,lift)*(1-sitting)
+   // During the wide shot the target may be several metres beyond
+   // the driver. Shift focus to the same ray at torso depth first.
+   const d=Math.hypot(p.x-w.x,p.z-w.z)/Math.max(.1,Math.hypot(p.x-q.x,p.z-q.z))
+   q.lerpVectors(p,q,d+(1-d)*sitting)
+   q.x+=(w.x-q.x)*aim
+   q.y+=(w.y+.84-q.y)*aim
+   q.z+=(w.z-q.z)*aim
+   p.x-=Math.sin(this.psi)*push
+   p.z+=Math.cos(this.psi)*push
+   p.y+=lift
+   // Preserve the seated profile under the roof by widening the
+   // close-up instead of lifting the lens above the window.
+   cam.fov+=Math.min(17,push*19)*sm(.55,2.55,this.elapsed)
+  }
+  p.y=Math.max(p.y,this.high(p.x,p.z)+.35)
+ }
+ draw(cam,dt=.016){
+  this.frame()
+  super.draw(cam)
+  const p0=cam.p,q0=cam.q,f0=cam.fov,walk=!this.enter
+  // Let the follow shot settle on the door while both feet still move.
+  // From the passenger side, first get around the parked car.
+  const far=this.far
+  const approach=this.auto&&(far<1.3||
+   far<2.75&&this.pos.z<-this.hull.w&&Math.abs(this.pos.z-this.start.z)<1.32)
+  const closing=approach||(this.enter&&!this.leaving)
+  if(closing&&this.follow>0&&this.doorRate==null){
+   this.doorRate=-1/(.88+.74*sm(.65,2.55,Math.abs(wrap(this.cy-this.psi))))
+   this.panSpeed=this.doorRate
+  }
+  // A stop or a thumb taking over can reverse an unfinished return.
+  // Keep the same side of the orbit and ease the lens to a halt first.
+  const target=walk&&!approach ? .85 : (this.doorRate??-1.1)
+  if(this.doorRate!=null)this.panSpeed+=(target-this.panSpeed)*(1-Math.exp(-13*dt))
+  this.follow=cl(this.follow+dt*(this.panSpeed??target),0,1)
+  if((!this.follow&&this.enter)||(this.follow===1&&!closing)){
+   this.doorRate=this.panSpeed=this.doorArc=null
+  }
+  // The upper body pivots towards the door near the end of the run.
+  // Leave the lens on its own arc rather than chasing that last turn.
+  if(walk&&!approach&&this.quiet>.9){
+   this.cy=wrap(this.cy+(this.push||0)*Math.abs(this.push||0)*dt*(1.15+.5*this.run))
+   if(this.auto)this.cy=wrap(this.cy+wrap(this.psi-this.yaw-this.cy)*Math.min(1,dt*1.6))
+  }
   const w=this.world(this.pos.x,this.pos.z,{}),y=this.high(w.x,w.z);this.ey=this.ey===null||this.follow<.02?y:this.ey+(y-this.ey)*Math.min(1,dt*7);const h=this.figure.actor.centre.y,c=Math.cos(this.cy),s=Math.sin(this.cy),k=Math.cos(this.cp),H=V(w.x-s*.34,this.ey+h-.16,w.z+c*.34)
   /* nothing may stand between him and the lens */const want=3.05+.35*this.run,Tr=this.o.traffic&&this.o.traffic(),shut=l=>{const x=H.x-c*k*l,z=H.z-s*k*l;if(this.land.blind?this.land.blind(x,z):this.land.sd(x,z)<.15)return true;if(Tr)for(const b of Tr.L){const X=x-b.x,Z=z-b.z;if(X*X+Z*Z>49)continue;const C=Math.cos(b.psi),S=Math.sin(b.psi);if(Math.abs(X*C+Z*S)<b.sp.L/2+.25&&Math.abs(-X*S+Z*C)<b.sp.W/2+.25&&H.y-Math.sin(this.cp)*l-b.y<(b.K?b.K.H:1.5)+.25)return true}return false};let d=want;for(let i=1;i<=14;i++){const l=want*i/14;if(shut(l)){d=Math.max(.62,l-.16);break}}
   /* he comes round a pillar: a quick glide; only out of a wall it jumps */this.cd+=(d-this.cd)*Math.min(1,dt*(d<this.cd?15:2.6));if(d<this.cd&&shut(this.cd)){this.cd=d;this.snaps=(this.snaps||0)+1}d=this.cd;const p=V(H.x-c*k*d,H.y+.10-Math.sin(this.cp)*d,H.z-s*k*d),u=this.follow*this.follow*(3-2*this.follow);if(d<1.5)p.y+=(1.5-d)*.30;p.y=Math.max(p.y,this.high(p.x,p.z)+.35);const q=V(H.x+c*k*3,H.y+.04+Math.sin(this.cp)*3,H.z+s*k*3)
   /* at the railing the lens goes up over his shoulder: the view, not the rail */{const o=this.land.over&&walk?this.land.over(w.x,w.z,c,s):0;this.rise=(this.rise||0)+(o-(this.rise||0))*Math.min(1,dt*1.5);p.y+=1.05*this.rise;q.y-=.35*this.rise}
   /* own car */{const l=this.local(p.x,p.z,{}),g=this.hull;if(l.x>g.x0-.25&&l.x<g.x1+.25&&Math.abs(l.z)<g.w+.25){const top=this.at_.y+1.75;if(p.y<top)p.y+=(top-p.y)*.9}}
-  cam.p=V(p0.x,p0.y,p0.z).lerp(p,u);cam.q=V(q0.x,q0.y,q0.z).lerp(q,u);cam.fov=f0+(56+4*this.run-f0)*u;cam.roll=0;cam.dof=[0,3]}
+  // Keep the toe of the trailing shoe in shot when coming to a stop.
+  // Preserve the lookout and a player's deliberate tilt of the lens.
+  q.y-=.465*sm(7.5,2.8,far)*sm(.44,.04,Math.abs(this.cp+.1))*(1-this.rise)
+  const swing=this.doorRate!=null&&u>0&&u<1
+  if(swing)this.swingToDoor(p0,q0,p,q,w,u)
+  cam.p=p0.lerp(p,u)
+  cam.q=q0.lerp(q,u)
+  cam.fov=f0+(56+4*this.run-f0)*u
+  if(u<1)this.clearDoor(cam,w,u)
+  cam.roll=0
+  cam.dof=[0,3]
+ }
  dispose(){super.dispose()}
 }

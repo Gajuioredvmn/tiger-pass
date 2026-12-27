@@ -305,4 +305,47 @@ for(const id of ids){
   }
   driver.dispose()
  }
+ // Come back along the driver's side, with the lens facing the rear
+ // bumper or the nose. Exercise the switch to the door shot at 30 and
+ // 60 Hz, a short stop mid-pan, and a wall beside the open door.
+ for(const [from,hz,space,pause] of [[7,60,5,0],[-7,30,5,0],[7,30,1.28,0],[7,60,5,1]]){
+  const track={...flat.track,land:{...flat.track.land}}
+  const f=new OnFoot({...flat,track},actor,()=>{},{car:{sp:{L:4.3},x:0,y:.5,z:0}})
+  const wall=f.start.z-space
+  track.land.sd=(x,z)=>z-wall
+  f.stood([f.start.x+from,f.start.z,0])
+  f.use(true)
+  const dt=1/hz,cam={},sight=new T.Vector3()
+  let hold=0,samples=0,last=null
+  for(let tick=0;tick<hz*15&&(!f.enter||f.elapsed<4.5);tick++){
+   if(pause&&!hold&&f.follow<.66&&!f.enter){
+    f.move(0,0)
+    f.move(.5,0)
+    assert.equal(f.auto,false)
+    hold=1
+   }
+   if(hold&&hold<=hz){
+    f.move(0,0)
+    if(++hold>hz)f.use(true)
+   }
+   f.step(dt)
+   f.draw(cam,dt)
+   const dir=cam.q.clone().sub(cam.p).normalize()
+   if(f.follow<1){
+    assert.ok(finite(cam.p)&&finite(cam.q))
+    assert.ok(cam.p.z>=wall,id+' camera behind the wall')
+    if(last){
+     assert.ok(last.distanceTo(cam.p)<12*dt,id+' camera jumped')
+     assert.ok(sight.angleTo(dir)<3.3*dt,id+' camera whipped round')
+    }
+    checkFrame(f,cam)
+    samples++
+   }
+   sight.copy(dir)
+   last=cam.p
+  }
+  assert.ok(f.enter&&f.elapsed>=4.5&&samples>hz*4)
+  if(pause)assert.ok(hold>hz)
+  f.dispose()
+ }
 }
