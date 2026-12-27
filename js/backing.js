@@ -7,11 +7,12 @@ export const BACK={wait:.34,top:7.4,go:3.3,stop:7.5,roll:1.5}
 /** true while the car goes backwards. Only for whoever drives with his own hands */
 export function backs(C,dt,I){
  if(C.rev)return true
- if(C.asst.lim>0&&!I.hold&&!I.launchHold&&I.brk>.35&&I.thr<.08&&C.spd<.8&&C.air<=0)C.rvT=(C.rvT||0)+dt;else C.rvT=0
+ if(C.asst.lim>0&&!I.hold&&!I.launchHold&&(I.own??I.brk)>.35&&I.thr<.08&&C.spd<.8&&C.air<=0)C.rvT=(C.rvT||0)+dt;else C.rvT=0
  if(C.rvT>BACK.wait){C.rev=1;C.rvT=0;C.kd=C.bT=C.bV=C.yk=0;C.gear=1;C.shT=0;C.hs=null;C.ev.push({t:'back',on:1})}
  return !!C.rev
 }
-export function backing(C,dt,I,u,v,gx,gz){
+export function backing(C,dt,J,u,v,gx,gz){
+ const I=J.own===undefined?J:{...J,brk:J.own}
  const p=C.sp,W=C.w,c=Math.cos(C.psi),n=Math.sin(C.psi),slope=gx*c+gz*n;let a
  if(I.thr>.08)a=BACK.stop*I.thr;else if(I.brk>.1)a=-BACK.go*I.brk*cl(1+u/BACK.top,0,1);else a=u<0?BACK.roll:0
  if(I.hb>.3&&u<0)a+=6

@@ -1,0 +1,163 @@
+// 路上的車：計程車、小發財、公車、垃圾車、砂石車、一般人的車。照路走、看號誌、跟著前車、轉彎讓人；被撞到就照自己的重量被推開、打轉，停下來打雙黃燈，過一陣子再開走
+// The cars other people drive. Pure logic, runs headless too. They live on the road as the file has it (never turned round): s and side always mean the same place.
+import {collide,separateCars} from './sim.js'
+const PI=Math.PI,cl=(v,a,b)=>v<a?a:v>b?b:v,wrap=a=>{while(a>PI)a-=2*PI;while(a<-PI)a+=2*PI;return a},sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x)}
+/** L 長　W 寬　H 高　m 公斤　f 前輪軸在車子正中間前面幾公尺　wb 前後輪距　v 開多快（比一般車）　a 起步　n 多常見　big 只走大路 */
+export const KIND={
+ sedan:  {L:4.66,W:1.80,H:1.49,x0:-.053,m:1420, f:1.39,wb:2.68,v:1,   a:2.2,n:5},
+ taxi:   {L:4.66,W:1.80,H:1.62,x0:-.053,m:1450, f:1.39,wb:2.68,v:1.08,a:2.6,n:4},
+ suv:    {L:4.56,W:1.86,H:1.68,x0:.046, m:1720, f:1.37,wb:2.84,v:1,   a:2.0,n:4},
+ hatch:  {L:4.01,W:1.72,H:1.49,x0:.037, m:1080, f:1.22,wb:2.51,v:.96, a:2.1,n:4},
+ van:    {L:4.73,W:1.76,H:2.00,x0:.005, m:1650, f:1.385,wb:2.78,v:.94,a:1.8,n:3},
+ truck:  {L:4.37,W:1.66,H:1.98,x0:-.121,m:1500, f:1.40,wb:2.42,v:.90, a:1.7,n:5},
+ bus:    {L:10.59,W:2.50,H:3.23,x0:.108,m:11800,f:2.59,wb:5.42,v:.80, a:1.1,n:1.3,big:1},
+ garbage:{L:8.87,W:2.50,H:3.30,x0:-.349,m:12500,f:2.80,wb:4.90,v:.62, a:.9, n:.9,big:1},
+ dumper: {L:8.45,W:2.52,H:3.30,x0:-.139,m:21000,f:2.59,wb:4.90,v:.85, a:.9, n:1,big:1},
+ moto:   {L:1.89,W:.69,H:1.69,x0:-.066,m:190,  f:.711,wb:1.19,v:1.06,a:2.9,n:7,two:1},
+ scoot:  {L:1.89,W:.69,H:1.69,x0:-.066,m:185,  f:.711,wb:1.19,v:.94, a:2.4,n:7,two:1},
+}
+/** 車子的顏色（一般人買的那幾種） */
+export const PAINT=[[.56,.56,.55],[.56,.56,.55],[.36,.37,.38],[.17,.175,.185],[.022,.023,.027],[.022,.023,.027],[.26,.014,.012],[.022,.045,.135],[.17,.14,.095],[.050,.095,.085]]
+export const HUE={taxi:[.62,.29,.002],truck:[.014,.070,.25],garbage:[.60,.31,.003],bus:[.008,.12,.27],dumper:[.27,.016,.010]}
+const BIKE=[[.56,.56,.54],[.026,.027,.03],[.33,.018,.014],[.030,.075,.21],[.30,.31,.32],[.50,.36,.20],[.07,.16,.13],[.45,.17,.17]]
+/** 紅綠燈幾秒：大路綠、黃、全紅、小路綠、黃、全紅 */
+export const PHASE=[15,3,1.6,8.5,3,1.6],CYCLE=PHASE.reduce((a,b)=>a+b,0)
+/** 0 綠 1 黃 2 紅，還剩幾秒。side：小路那一邊 */
+export function lightAt(time,off,side){let x=((time+off)%CYCLE+CYCLE)%CYCLE,i=0;while(x>=PHASE[i]){x-=PHASE[i];i++}const left=PHASE[i]-x;if(!side)return i===0?[0,left]:i===1?[1,left]:[2,left+PHASE.slice(i+1).reduce((a,b)=>a+b,0)];return i===3?[0,left]:i===4?[1,left]:[2,i<3?left+PHASE.slice(i+1,3).reduce((a,b)=>a+b,0):left+PHASE[0]+PHASE[1]+PHASE[2]]}
+const BRAKE=3.2,GAP=2.1,LOOK=46,FLAG={brake:1,left:2,right:4,head:8,back:16,roof:32,beacon:64}
+export {FLAG}
+let seq=1
+class Body{
+ constructor(kind,rnd){const K=KIND[kind];this.kind=kind;this.K=K;this.id=seq++;this.sp={L:K.L,W:K.W,m:K.m,id:'*'};this.Iz=K.m*(K.L*K.L+K.W*K.W)/12*1.05;this.x=this.z=this.y=this.psi=this.vx=this.vz=this.r=0;this.v=0;this.pit=this.rol=0;this.pv=this.rv=0;this.spin=0;this.steer=0;this.flags=0;this.dents=[];this.hurt=0;this.lamp=15;/* the four corners whose lamps still work */this.mode='road';this.t=0;this.wait=0;this.acc=0;this.gone=false
+  this.paint=HUE[kind]||(K.two?BIKE[rnd()*BIKE.length|0]:PAINT[rnd()*PAINT.length|0]);this.temper=.88+.26*rnd();this.blink=0;this.rx=this.rz=0;this.no=1000+rnd()*8999|0}
+ get spd(){return this.mode==='road'||this.mode==='back'?this.v:Math.hypot(this.vx,this.vz)}
+}
+/** the streets as those see them who live there */
+export class Streets{
+ constructor(t){this.t=t;const P=this.P=(t.P||[[0,t.L]]).map(([a,b],i)=>({i,a,b,len:b-a,hw:(t.hl[(a+b)/2|0]+t.hr[(a+b)/2|0])/2,out:[],dead:false}))
+  this.M=(t.info&&t.info.mouths||[]).map(([s,sd,h,p])=>{const m={s:t.far(s),sd,h,p:t.far(p)};m.on=t.P?t.pi[m.s|0]:0;m.of=t.pi[m.p|0];m.end=Math.abs(m.p-P[m.of].a)<4?0:1;return m});
+  for(const m of this.M){P[m.on].out.push(m);P[m.of].out.push({...m,own:1})}
+  for(const q of P)if(q.i)q.dead=q.out.filter(m=>m.own).length<2
+  // where lights hang: [chainage of the main road (as the file counts), offset of the cycle]
+  this.S=((t.info&&t.info.lights)||(t.kit&&t.kit.lights)||[]).map(([s,off])=>{const S=t.far(s);let m=null,b=14;for(const q of this.M){const d=Math.abs(q.s-S);if(q.on===t.pi?.[S|0]||!t.pi){if(d<b){b=d;m=q}}}return{s:S,off,m}});for(const l of this.S)if(l.m)l.m.light=l}
+ /** how far right of the middle one drives */
+ off(j,s,K){const t=this.t,w=(t.at(t.hl,s)+t.at(t.hr,s))/2,m=w>4.2?Math.min(w-1.7,w*.5):Math.max(.95,Math.min(w-1.15,w*.49));/* two wheels keep to the edge */return K&&K.two?Math.max(m,Math.min(m+1.25,w-.62)):m}
+ limit(j,s){if(j)return 7.6;const t=this.t,ty=t.typeAt(s,true),tl=t.typeAt(s,false);return ty==='street'||tl==='street'?10.8:ty==='curb'||tl==='curb'?12.2:13.4}
+ /** the lane: place and heading of somebody who drives at s in direction dir */
+ lane(j,s,dir,o,d0){const t=this.t,d=dir*(d0??this.off(j,s)),q=t.pos(s,d,0,o);o.psi=q.th+(dir<0?PI:0);return o}
+}
+const A={},Bq={},C={}
+export class Traffic{
+ /** t: the road, never turned round; o: {n, rnd, hide, land} */
+ constructor(t,o={}){this.t=t;this.net=new Streets(t);this.rnd=o.rnd||Math.random;this.want=o.n??12;this.kinds=o.kinds||null;this.L=[];this.ev=[];this.time=0;this.acc=0;this.land=o.land||t.land||null;this.hide=o.hide||null;this.cool=0;this.tick=0;this.near=[];this.mix=o.mix||{}}
+ clear(){this.L.length=0;this.ev.length=0}
+ pick(big){const E=Object.entries(KIND).filter(([k,K])=>(big||!K.big)&&(this.mix[k]??1)>0);let w=this.rnd()*E.reduce((a,[k,K])=>a+K.n*(this.mix[k]??1),0);for(const[k,K]of E)if((w-=K.n*(this.mix[k]??1))<=0)return k;return'sedan'}
+ /** put one on the road */
+ add(kind,j,s,dir,v){const b=new Body(kind,this.rnd),K=b.K,o=this.net.lane(j,s,dir,A,this.net.off(j,s,K));b.seg={j,dir,s};b.d=this.net.off(j,s,K);b.v=v??this.net.limit(j,s)*.8*K.v;const r=s-dir*K.wb,q=this.net.lane(j,r,dir,Bq,b.d);b.rx=q.x;b.rz=q.z;this.pose(b,o,1e-3);b.y=this.ground(b);b.fresh=1;this.L.push(b);return b}
+ /** the body hangs between the front wheels, which follow the lane, and the back wheels, which are dragged along */
+ pose(b,o,dt){const K=b.K;let dx=o.x-b.rx,dz=o.z-b.rz;const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;b.rx=o.x-dx*K.wb;b.rz=o.z-dz*K.wb;const p=Math.atan2(dz,dx);b.r=dt>0?cl(wrap(p-b.psi)/dt,-2,2):0;b.psi=p;b.x=o.x-dx*K.f;b.z=o.z-dz*K.f;b.vx=dx*b.v;b.vz=dz*b.v;b.steer+=(cl(wrap(o.psi-p),-.62,.62)-b.steer)*Math.min(1,dt*8);b.th=o.th??b.th??0}
+ ground(b){const t=this.t,j=b.seg?b.seg.j:0;if(this.land&&!(t.deck&&t.deck[b.s0|0])&&(b.mode!=='road'||b.turn))return this.land.y(b.x,b.z);const o=t.locate(b.x,b.z,b.s0??(b.seg?b.seg.s:0),C);b.s0=o.s;b.d0=o.d;return t.pos(o.s,cl(o.d,-t.at(t.hl,o.s),t.at(t.hr,o.s)),0,Bq).y}
+ // ---- the way ahead --------------------------------------------------------------------------------------------------------------------
+ /** points along the way in front of the bumper: [x,z,heading,metres] */
+ ahead(b,W){const N=this.net,K=b.K;let n=0,g=b.turn,s=b.seg.s,j=b.seg.j,dir=b.seg.dir,u=g?g.u:0;const nose=K.L/2-K.f;const reach=Math.min(LOOK,9+b.v*2.6);
+  for(let m=1;m<=reach+nose&&n<15;m+=m<10?2:4){let o;if(g){const q=u+m;if(q<g.len)o=along(g,q,A);else{const S=g.to.s+g.to.dir*(q-g.len);o=N.lane(g.to.j,S,g.to.dir,A,N.off(g.to.j,S,K))}}else{const S=s+dir*m;if(b.plan&&dir*(b.plan.s0-S)<0){const q=dir*(S-b.plan.s0);o=q<b.plan.len?along(b.plan,q,A):N.lane(b.plan.to.j,b.plan.to.s+b.plan.to.dir*(q-b.plan.len),b.plan.to.dir,A,N.off(b.plan.to.j,b.plan.to.s,K))}else o=N.lane(j,S,dir,A,b.over&&dir*(b.over.s-S)>0?N.off(j,S,K)+b.over.k+(b.d-N.off(j,s,K)-b.over.k)*Math.max(0,1-m/9):b.d)}
+   const w=W[n]||(W[n]=[0,0,0,0]);w[0]=o.x;w[1]=o.z;w[2]=o.psi;w[3]=m-nose;n++}return n}
+ /** a way round a corner */
+ curve(b,m,from,to){/* from: on which road it is now, to: which road it wants */const N=this.net,t=this.t,h=from.hw??m.h,c=(from.own?5.2:4.6+m.h)+(b.K.big?4:0),e=(to.own?6.2:5.0+m.h)+(b.K.big?4:0)
+  const S0=from.s-from.dir*c,S1=to.s+to.dir*e,a=N.lane(from.j,S0,from.dir,{},N.off(from.j,S0,b.K)),z=N.lane(to.j,S1,to.dir,{},N.off(to.j,S1,b.K)),L=Math.hypot(z.x-a.x,z.z-a.z)*.46,p=[a.x+Math.cos(a.psi)*L,a.z+Math.sin(a.psi)*L],q=[z.x-Math.cos(z.psi)*L,z.z-Math.sin(z.psi)*L],n=15,X=new Float32Array(n),Z=new Float32Array(n),U=new Float32Array(n)
+  for(let i=0;i<n;i++){const u=i/(n-1),v=1-u;X[i]=v*v*v*a.x+3*v*v*u*p[0]+3*v*u*u*q[0]+u*u*u*z.x;Z[i]=v*v*v*a.z+3*v*v*u*p[1]+3*v*u*u*q[1]+u*u*u*z.z;U[i]=i?U[i-1]+Math.hypot(X[i]-X[i-1],Z[i]-Z[i-1]):0}
+  return{X,Z,U,n,len:U[n-1],u:0,s0:S0,to:{j:to.j,dir:to.dir,s:S1},turn:Math.sign(wrap(z.psi-a.psi)),m,from:{j:from.j,dir:from.dir}}}
+ /** what to do at the next corner */
+ think(b){if(b.plan||b.turn)return;const N=this.net,g=b.seg,p=N.P[g.j],big=b.K.big;for(const m of p.out){const s=m.own?m.p:m.s,d=g.dir*(s-g.s);if(d<12||d>44||b.last===m.s+m.of*1e5)continue
+   if(m.own){/* my street ends there */if((m.end?1:-1)!==g.dir)continue;const o=N.P[m.on],w=this.rnd()<.55?m.sd:-m.sd;/* right turn out, or left across */b.plan=this.curve(b,m,{own:1,j:g.j,s:m.p,dir:g.dir},{j:m.on,s:m.s,dir:w});b.plan.give=1;b.last=m.s+m.of*1e5;return}
+   const q=N.P[m.of];b.last=m.s+m.of*1e5;if(q.dead||big&&q.hw<4.3||this.rnd()>(g.j?.45:.24))continue;const left=g.dir*m.sd<0;if(left&&b.K.two)continue;/* two wheels do not cut across from the kerb */b.plan=this.curve(b,m,{j:g.j,s:m.s,dir:g.dir,hw:m.h},{own:1,j:m.of,s:m.p,dir:m.end?-1:1});b.plan.cross=left?1:0;return}}
+ // ---- one step of thought and driving --------------------------------------------------------------------------------------------------
+ drive(b,dt,all){const N=this.net,K=b.K,t=this.t,g=b.seg;b.t+=dt;this.think(b)
+  let vmax=N.limit(g.j,g.s)*K.v*b.temper,a=1e9;const W=this.W||(this.W=[]),n=this.ahead(b,W)
+  // bends
+  for(let i=1;i<n;i++){const k=Math.abs(wrap(W[i][2]-W[i-1][2]))/Math.max(1,W[i][3]-W[i-1][3]);if(k>.004){const v=Math.sqrt((K.big?1.5:2.3)/k+2*BRAKE*.6*Math.max(0,W[i][3]));if(v<vmax)vmax=v}}
+  if(b.plan&&!b.turn){const d=g.dir*(b.plan.s0-g.s),v=Math.sqrt((K.big?9:16)+2*1.9*Math.max(0,d));vmax=Math.min(vmax,v)}if(b.turn)vmax=Math.min(vmax,K.big?3.4:4.9)
+  // who is in the way
+  let gap=1e9,dv=0,who=null;for(const q of all){if(q===b||q.gone)continue;const dx=q.x-b.x,dz=q.z-b.z,R=LOOK+8;if(dx*dx+dz*dz>R*R||Math.abs((q.yb??q.y)-b.y)>2.6)continue;const c=Math.cos(b.psi),s=Math.sin(b.psi);if(dx*c+dz*s<-1-(q.sp.L>5?q.sp.L/2:0))continue;const qc=Math.cos(q.psi),qs=Math.sin(q.psi),l=q.sp.L/2+.5,w=q.sp.W/2+K.W/2+(b.wait>5?.10:K.two||q.K&&q.K.two?.17:.32)+(q.turn&&q.turn.from.j!==g.j&&!b.turn&&(q.spd||0)>.3?.9:0)
+   for(let i=0;i<n;i++){const e=W[i],x=e[0]-q.x,z=e[1]-q.z,lx=x*qc+z*qs,lz=-x*qs+z*qc;if(Math.abs(lx)<l&&Math.abs(lz)<w){const along=(q.vx||0)*Math.cos(e[2])+(q.vz||0)*Math.sin(e[2]);/* somebody who comes towards me on his own side is not in my way */const f=Math.max(0,e[3]-.6);if(f<gap){gap=f;dv=b.v-Math.max(along,-3);who=q}break}}}
+  const idm=(gp,rel,s0=GAP)=>{const want=s0+Math.max(0,b.v*1.15+b.v*rel/(2*Math.sqrt(K.a*2.2)));return K.a*(1-(want/Math.max(gp,.4))**2)};a=K.a*(1-(b.v/Math.max(vmax,.3))**4);if(b.v>vmax*1.04)a=Math.max(a,-3.4);if(gap<LOOK)a=Math.min(a,idm(gap,dv))
+  // lights, and giving way
+  let hold=false;const stop=d=>{if(d>-1.4&&d<LOOK)a=Math.min(a,idm(Math.max(d,.25),b.v,.9));if(d<3)hold=true};const nose=K.L/2-K.f
+  if(!b.turn){for(const m of N.P[g.j].out){const L=m.light;if(!L)continue;const d=g.dir*((m.own?m.p:m.s)-g.s)-(m.own?K.two?3.0:3.6:m.h+(K.two?5.4:8.9))-nose;if(d<-2.5||d>LOOK||m.own&&(m.end?1:-1)!==g.dir)continue;const[c]=lightAt(this.time,L.off,m.own);if(c===2||c===1&&d>b.v*b.v/(2*3.0))stop(d)}
+   if(b.plan&&b.plan.give&&!b.plan.m.light){const m=b.plan.m,d=g.dir*(m.p-g.s)-3.0-nose;if(d>-1.6&&!this.clear_(b,m,all)){stop(d)}else if(d>.4&&b.t-(b.stood||-9)>9){/* always a short stop at the line */stop(d);if(b.v<.4&&d<2.2)b.stood=b.t}}
+   if(b.plan&&b.plan.cross){const d=g.dir*(b.plan.s0-g.s)-nose*.4;if(d>-1.4&&!this.oncoming(b,b.plan.m,g,all))stop(d)}
+   /* one at a time through the mouth of a street */
+   if(b.plan){const d=g.dir*(b.plan.s0-g.s)-nose*.6;if(d>-1.2&&d<LOOK&&this.busy(b))stop(d)}}
+  else if(b.turn.give&&b.turn.u<3.4&&!b.turn.m.light&&!this.clear_(b,b.turn.m,all))a=-6
+  b.held=hold||!!(who&&who.held&&gap<7);a=cl(a,-7.5,K.a);if(b.v<.25&&a<.12&&(hold||gap<4||b.turn&&a<-2)){b.v=0;a=0}b.acc+=(a-b.acc)*Math.min(1,dt*7);b.v=Math.max(0,b.v+a*dt);
+  // stuck behind something: first the horn, then a little courage
+  if(b.v<.3&&!b.held&&gap<5){b.wait+=dt;if(who&&who.me&&b.wait>2.2&&this.time-(b.honk||-9)>3.6+b.temper*2){b.honk=this.time;this.ev.push({t:'horn',x:b.x,y:b.y+1,z:b.z,kind:b.kind,k:b.wait>7?1:.5})}}else b.wait=Math.max(0,b.wait-dt*2)
+  if(b.wait>7&&who&&!who.me&&who.wait>3&&b.id<who.id&&gap>.9)b.v=Math.max(b.v,.9);if(b.wait>6&&b.plan&&!b.turn&&!b.plan.give)b.plan=null;if(b.wait>18)b.lost=1
+  // somebody stands there and does not move: round him, when nobody comes the other way
+  if(!b.over&&!b.turn&&!b.plan&&b.wait>(K.two?1.4:4.5)&&who&&(who.spd||0)<.35&&gap<7&&this.free(b,g,all,who)){const l=who.sp.L;b.over={s:g.s+g.dir*(gap+nose+l+K.L*.8+4),k:K.two?-2.7:-2*N.off(g.j,g.s)*(N.P[g.j].hw>4.2?.92:.84)}}
+  if(b.over&&(b.turn||g.dir*(g.s-b.over.s)>0||b.wait>16))b.over=null
+  // along the way
+  let ds=b.v*dt;if(b.turn){b.turn.u+=ds;if(b.turn.u>=b.turn.len){const T=b.turn.to;b.seg={j:T.j,dir:T.dir,s:T.s+T.dir*(b.turn.u-b.turn.len)};b.last=b.turn.m.s+b.turn.m.of*1e5;b.turn=b.plan=null;b.d=N.off(b.seg.j,b.seg.s,K);b.s0=b.seg.s}}
+  else{const k=t.at(t.k,g.s)*b.d*g.dir;g.s+=g.dir*ds/cl(1-k,.4,1.8);{const w=N.off(g.j,g.s,K)+(b.over?b.over.k:0),q=w-b.d;let e=cl(q*Math.min(1,dt*1.6),-.34*b.v*dt-.002,.34*b.v*dt+.002);if(Math.abs(q)>.06)for(const o of all){if(o===b||o.gone)continue;const dx=o.x-b.x,dz=o.z-b.z;if(dx*dx+dz*dz>90)continue;const c=Math.cos(b.psi),s=Math.sin(b.psi),u=dx*c+dz*s,y=dz*c-dx*s;if(Math.abs(u)<(o.sp.L+K.L)/2+.5&&y*e>0&&Math.abs(y)<(o.sp.W+K.W)/2+.45){e=0;break}}b.d+=e}if(b.plan&&g.dir*(g.s-b.plan.s0)>=0){b.turn=b.plan;b.turn.u=g.dir*(g.s-b.plan.s0)}}
+  const o=b.turn?along(b.turn,b.turn.u,A):N.lane(b.seg.j,b.seg.s,b.seg.dir,A,b.d);if(b.turn)o.th=b.th;this.pose(b,o,dt)
+  b.spin=(b.spin+ds/(K.m>5000?.5:K.two?.225:.31))%(2*PI)
+  // lamps
+  let f=0;if(b.acc<-.55||b.v<.2)f|=FLAG.brake;const tn=b.turn||b.plan&&g.dir*(b.plan.s0-g.s)<30&&b.plan;if(tn)f|=tn.turn>0?FLAG.right:FLAG.left;b.flags=f
+  this.lean(b,dt,b.acc,b.v*b.r)}
+ busy(b){const m=b.plan.m,k=m.s+m.of*1e5;for(const q of this.L)if(q!==b&&q.turn&&q.turn.m&&q.turn.m.s+q.turn.m.of*1e5===k&&!(q.turn.from.j===b.plan.from.j&&q.turn.from.dir===b.plan.from.dir&&q.turn.to.j===b.plan.to.j&&q.turn.to.dir===b.plan.to.dir))return true;return false}
+ /** may he leave his street now? Nobody close on the road he wants */
+ clear_(b,m,all){for(const q of all){if(q===b||q.gone)continue;const t=this.t,x=t.at(t.x,m.s),z=t.at(t.z,m.s),dx=x-q.x,dz=z-q.z,d=Math.hypot(dx,dz);if(d>70||Math.abs((q.yb??q.y)-b.y)>2.6)continue;const v=((q.vx||0)*dx+(q.vz||0)*dz)/Math.max(d,1);if(q.seg&&q.seg.j===b.seg.j&&!q.turn&&!q.me)continue;if(d<9&&!(q.seg&&q.seg.j===b.seg.j)&&(q.spd||0)>.6)return false;if(v>1&&(d-q.sp.L/2)/v<(b.K.big?7:5.6))return false}return true}
+ /** is the other lane empty far enough to go round him? */
+ free(b,g,all,who){const t=this.t,o=t.pos(g.s,0,0,C),h=o.th+(g.dir<0?PI:0),c=Math.cos(h),s=Math.sin(h);for(const q of all){if(q===b||q===who||q.gone)continue;const dx=q.x-o.x,dz=q.z-o.z,l=dx*c+dz*s,w=-dx*s+dz*c;if(l<-6||l>62||w>.8||w<-7)continue;return false}return true}
+ /** left across the other lane */
+ oncoming(b,m,g,all){const t=this.t,x=t.at(t.x,m.s),z=t.at(t.z,m.s),h=t.th_(m.s)+(g.dir<0?PI:0),c=Math.cos(h),s=Math.sin(h);for(const q of all){if(q===b||q.gone)continue;const dx=q.x-x,dz=q.z-z,l=dx*c+dz*s,w=-dx*s+dz*c;if(l<-3||l>44||w>1.0||w<-7)continue;const v=-((q.vx||0)*c+(q.vz||0)*s);if(l<7&&v>-.5||v>1&&l/v<3.3)return false}return true}
+ /** the body nods and rolls on its springs */
+ lean(b,dt,ax,ay){if(b.K.two){/* into the bend */const w=-Math.atan(cl(ay,-7,7)/9.8)*.95;b.rol+=(w-b.rol)*Math.min(1,dt*7);b.pit+=(cl(ax,-6,4)*.004-b.pit)*Math.min(1,dt*8);return}const big=b.K.m>5000,k=big?26:52,c=big?6.5:9;b.pv+=((cl(ax,-8,4)*(big?.0040:.0070)-b.pit)*k-b.pv*c)*dt;b.pit+=b.pv*dt;b.rv+=((cl(ay,-7,7)*(big?.0085:.0110)-b.rol)*k-b.rv*c)*dt;b.rol+=b.rv*dt}
+ // ---- knocked about ----------------------------------------------------------------------------------------------------------------------
+ loose(b){if(b.mode!=='free'){b.mode='free';b.turn=b.plan=b.over=null;b.t=0;b.wait=0}b.rest=0}
+ /** tyres dragged sideways, brakes on */
+ slide(b,dt){const c=Math.cos(b.psi),s=Math.sin(b.psi),big=b.K.m>5000;let u=b.vx*c+b.vz*s,w=-b.vx*s+b.vz*c;const v=Math.hypot(u,w),au=(b.t<.35?1.2:big?4.2:5.2),aw=big?6.2:7.4;const du=Math.min(Math.abs(u),au*dt),dw=Math.min(Math.abs(w),aw*dt);u-=Math.sign(u)*du;w-=Math.sign(w)*dw;b.vx=u*c-w*s;b.vz=u*s+w*c;b.r-=Math.sign(b.r)*Math.min(Math.abs(b.r),(1.1+Math.abs(b.r)*.9)*dt);b.x+=b.vx*dt;b.z+=b.vz*dt;b.psi=wrap(b.psi+b.r*dt);b.t+=dt;b.spin=(b.spin+u*dt*.6/.31)%(2*PI);b.skid=Math.abs(w)>1.2||v>3&&b.t>.35?1:0;this.lean(b,dt,-Math.sign(u)*(v>.3?au:0),-Math.sign(w)*(Math.abs(w)>.3?aw:0));this.solid(b,dt)
+  b.v=v;b.flags=FLAG.brake|FLAG.left|FLAG.right;if(v<.12&&Math.abs(b.r)<.06){b.vx=b.vz=b.r=0;b.rest+=dt;b.skid=0}
+  // off he goes again, if his car still will
+  if(b.rest>5.5&&b.hurt<.75){const o=this.t.locate(b.x,b.z,b.s0??0,C),t=this.t,dir=Math.cos(b.psi-t.th_(o.s))>=0?1:-1,j=t.pi?t.pi[o.s|0]:0,h=Math.abs(wrap(b.psi-t.th_(o.s)-(dir<0?PI:0)));const lim=o.d>0?t.at(t.hr,o.s):t.at(t.hl,o.s);if(h<.95&&Math.abs(o.d)<lim+2.2)this.back(b,j,o.s,dir);else if(b.rest>14)b.lost=1}}
+ back(b,j,s,dir){const N=this.net,K=b.K,S=s+dir*(K.two?9:15+K.L),q=N.lane(j,S,dir,{},N.off(j,S,K)),fx=b.x+Math.cos(b.psi)*K.f,fz=b.z+Math.sin(b.psi)*K.f,L=Math.hypot(q.x-fx,q.z-fz)*.42,p=[fx+Math.cos(b.psi)*L,fz+Math.sin(b.psi)*L],r=[q.x-Math.cos(q.psi)*L,q.z-Math.sin(q.psi)*L],n=15,X=new Float32Array(n),Z=new Float32Array(n),U=new Float32Array(n)
+  for(let i=0;i<n;i++){const u=i/(n-1),v=1-u;X[i]=v*v*v*fx+3*v*v*u*p[0]+3*v*u*u*r[0]+u*u*u*q.x;Z[i]=v*v*v*fz+3*v*v*u*p[1]+3*v*u*u*r[1]+u*u*u*q.z;U[i]=i?U[i-1]+Math.hypot(X[i]-X[i-1],Z[i]-Z[i-1]):0}
+  b.rx=fx-Math.cos(b.psi)*K.wb;b.rz=fz-Math.sin(b.psi)*K.wb;b.seg={j,dir,s};b.v=0;b.mode='road';b.t=0;b.turn={X,Z,U,n,len:U[n-1],u:0,to:{j,dir,s:S},turn:0,m:{s:-9,of:0},from:{j,dir}}}
+ /** walls, rails and what stands about */
+ solid(b,dt){const t=this.t,g=this.land,K=b.K,c=Math.cos(b.psi),s=Math.sin(b.psi),l=K.L/2,w=K.W/2;let best=0,nx=0,nz=0,px=0,pz=0;const o=this.O||(this.O={x:0,z:0}),loc=t.locate(b.x,b.z,b.s0??0,C);b.s0=loc.s
+  const open=g&&!(t.deck&&t.deck[loc.s|0]);for(let i=0;i<6;i++){const a=[l,l,-l,-l,0,0][i],d=[w,-w,w,-w,w,-w][i],x=b.x+c*a-s*d,z=b.z+s*a+c*d;if(open){const e=.06-g.sd(x,z);if(e>best&&g.out(x,z,o)){best=e;nx=o.x;nz=o.z;px=x;pz=z}}else{const q=t.locate(x,z,loc.s+a,Bq),R=q.d>0,e=Math.abs(q.d)-t.lim(q.s,R);if(e>best){const h=t.th_(q.s);best=e;nx=R?Math.sin(h):-Math.sin(h);nz=R?-Math.cos(h):Math.cos(h);px=x;pz=z}}}
+  if(best<=0)return;best=Math.min(best,.5);b.x+=nx*best;b.z+=nz*best;const rx=px-b.x,rz=pz-b.z,vx=b.vx-b.r*rz,vz=b.vz+b.r*rx,vn=vx*nx+vz*nz;if(vn<0){const rn=rx*nz-rz*nx,J=-vn*1.2/(1/K.m+rn*rn/b.Iz);b.vx+=nx*J/K.m;b.vz+=nz*J/K.m;b.r=cl(b.r+(rx*nz*J-rz*nx*J)/b.Iz,-3,3);if(vn<-1.6){this.dent(b,px,pz,-vn);this.ev.push({t:'crash',v:-vn,x:px,y:b.y+.6,z:pz,kind:b.kind,wall:1})}}}
+ /** a mark on the sheet metal, in the car's own frame */
+ dent(b,x,z,v){const dx=x-b.x,dz=z-b.z,c=Math.cos(b.psi),s=Math.sin(b.psi),lx=cl(dx*c+dz*s,-b.K.L/2,b.K.L/2),lz=cl(-dx*s+dz*c,-b.K.W/2,b.K.W/2),k=cl((v-1.2)*(b.K.m>5000?.014:.027),0,.46);if(k<.02)return;b.hurt=Math.min(1,b.hurt+k*1.05);const near=b.dents.find(d=>Math.hypot(d[0]-lx,d[1]-lz)<.7);if(near)near[2]=Math.min(.46,near[2]+k*.6);else if(b.dents.length<3)b.dents.push([lx,lz,k]);else{b.dents.sort((p,q)=>q[2]-p[2]);b.dents[2]=[lx,lz,Math.max(k,b.dents[2][2])]}
+  if(v>4&&Math.abs(lx)>b.K.L*.32)b.lamp&=~(lx>0?lz>0?1:2:lz>0?4:8)}
+ /** the player and everybody close to him, as often as the tyres are asked. p: the player's car (sim.js) */
+ touch(p,dt){for(const b of this.near){if(b.gone)continue;if(b.K.two){this.dodge(b,p,dt);continue}if(b.mode==='free')this.slide(b,dt);const R=b.K.L/2+3.4;const dx=b.x-p.x,dz=b.z-p.z;if(dx*dx+dz*dz<R*R){const y=b.y,v0=Math.hypot(p.vx,p.vz),bv=[b.vx,b.vz];if(b.mode==='road'){b.vx=Math.cos(b.psi)*b.v;b.vz=Math.sin(b.psi)*b.v}b.y=y+p.zcg;const x0=b.x,z0=b.z,h=collide(p,b);b.y=y;if(h){const kick=Math.hypot(b.vx-bv[0],b.vz-bv[1]);if(b.mode==='road'){if(h.v<.7&&kick<.35){/* only leaning against it */b.x=x0;b.z=z0;b.v*=.9;b.rx+=0}else this.loose(b)}
+      if(h.v>.6){const s=this.last_===b.id&&this.time-this.when<.25;this.last_=b.id;this.when=this.time;this.dent(b,h.x,h.z,h.v);if(h.v>1.4)p.dent(h.x,h.z,h.v*.085);if(!s||h.v>3){this.ev.push({t:'crash',v:h.v,x:h.x,y:b.y+.6,z:h.z,kind:b.kind,me:1,m:b.K.m});if(this.time-(b.honk||-9)>1.2){b.honk=this.time+.4;this.ev.push({t:'horn',x:b.x,y:b.y+1,z:b.z,kind:b.kind,k:.9})}}}}}}
+  // those who were knocked knock others
+  for(let i=0;i<this.near.length;i++){const a=this.near[i];if(a.mode!=='free')continue;for(const b of this.L){if(a===b||b.gone||b.mode==='free'&&b.id<a.id)continue;if(b.K.two){if(a.spd>.4)this.dodge(b,a,dt);continue}const R=(a.K.L+b.K.L)/2+.5,dx=b.x-a.x,dz=b.z-a.z;if(dx*dx+dz*dz>R*R||a.spd<.2&&b.spd<.2)continue;if(b.mode==='road'){b.vx=Math.cos(b.psi)*b.v;b.vz=Math.sin(b.psi)*b.v}const h=collide(a,b);if(h&&h.v>.5){this.loose(b);this.dent(a,h.x,h.z,h.v);this.dent(b,h.x,h.z,h.v);if(!this.near.includes(b))this.near.push(b);this.ev.push({t:'crash',v:h.v,x:h.x,y:b.y+.6,z:h.z,kind:b.kind,m:b.K.m})}}}}
+ /** people on scooters are never hit: they see it coming, throw the scooter to the side and stop. q: what comes at them */
+ dodge(b,q,dt){const vq=Math.hypot(q.vx,q.vz),slow=vq<1.2;if(slow&&b.mode==='road')return;const h=slow?q.psi:Math.atan2(q.vz,q.vx),c=Math.cos(h),s=Math.sin(h),dx=b.x-q.x,dz=b.z-q.z,u=dx*c+dz*s,w=-dx*s+dz*c,yaw=wrap(q.psi-h),L=Math.abs(Math.cos(yaw))*q.sp.L/2+Math.abs(Math.sin(yaw))*q.sp.W/2+1.0,W=Math.abs(Math.sin(yaw))*q.sp.L/2+Math.abs(Math.cos(yaw))*q.sp.W/2+.42,bv=b.mode==='road'?b.v:0,cs=vq-(Math.cos(b.psi)*c+Math.sin(b.psi)*s)*bv,far=slow?L:L+Math.max(0,cs)*.62;
+  if(u<-L||u>far||Math.abs(w)>W+.30||Math.abs((q.yb??(q.y-(q.zcg||0)))-b.y)>2.4)return;if(u>L&&Math.abs(w)>W+.06&&b.mode==='road')return
+  let e=b.mode==='dodge'&&b.side?b.side:0;if(!e){e=Math.sign(w)||1;const g=this.land;if(g&&g.sd&&Math.abs(w)<W*.72){const r=k=>g.sd(b.x-s*k*(W+.5-k*w),b.z+c*k*(W+.5-k*w));const a=r(1),z=r(-1);if(Math.min(a,z)<.5)e=a>z?1:-1}}
+  if(b.mode!=='dodge'){b.mode='dodge';b.turn=b.plan=b.over=null;b.t=0;b.side=e;b.dv=b.v;if(this.time-(b.honk||-9)>1.5){b.honk=this.time;this.ev.push({t:'horn',x:b.x,y:b.y+1,z:b.z,kind:b.kind,k:.7})}}b.t=Math.min(b.t,.3);b.side=e
+  const need=W+.32-e*w;if(need<=0)return;const T=u>L?(u-L)/Math.max(cs,.5):0,inner=u<L&&u>-L&&e*w<W;let m=inner?cs>14?W-e*w:Math.max(9*dt,(W-e*w)*.5):Math.min(need,cl(need/Math.max(T*.75,.05),1.5,9)*dt);const x0=b.x,z0=b.z;b.x-=s*e*m;b.z+=c*e*m;const wl=((b.x-x0)*-Math.sin(b.psi)+(b.z-z0)*Math.cos(b.psi))/dt;b.rol+=(-Math.atan(cl(wl,-6,6)*.09)-b.rol)*Math.min(1,dt*12);b.psi=wrap(b.psi+cl(wl,-5,5)*.10*dt)}
+ /** he has got out of the way: rolls to a stop, looks round, and goes on */
+ dodged(b,dt,p){b.t+=dt;b.v=Math.max(0,(b.dv??b.v)-6*dt);b.dv=b.v;b.x+=Math.cos(b.psi)*b.v*dt;b.z+=Math.sin(b.psi)*b.v*dt;b.vx=Math.cos(b.psi)*b.v;b.vz=Math.sin(b.psi)*b.v;b.r=0;b.spin=(b.spin+b.v*dt/.225)%(2*PI);b.rol+=(0-b.rol)*Math.min(1,dt*3);b.flags=FLAG.brake;b.steer*=1-Math.min(1,dt*4);const t=this.t,o=t.locate(b.x,b.z,b.s0??0,C);b.s0=o.s;if(b.t>1.6&&Math.hypot(b.x-p.x,b.z-p.z)>5.5){const dir=Math.cos(b.psi-t.th_(o.s))>=0?1:-1,j=t.pi?t.pi[o.s|0]:0,lim=o.d>0?t.at(t.hr,o.s):t.at(t.hl,o.s);b.side=0;if(Math.abs(o.d)<lim+3)this.back(b,j,o.s,dir);else if(b.t>9)b.lost=1}}
+ // ---- who is there at all ----------------------------------------------------------------------------------------------------------------
+ /** once every frame. p: {x,y,z,psi,vx,vz,spd,sp} the player as an obstacle; eye: where one looks from */
+ step(dt,p,eye){this.time+=dt;this.ev.length=0;const all=this.all||(this.all=[]);all.length=0;const me=this.meB||(this.meB={me:1,sp:p.sp});me.sp=p.sp;me.x=p.x;me.z=p.z;me.y=p.y;me.yb=p.y-(p.zcg||.5);me.psi=p.psi;me.vx=p.vx;me.vz=p.vz;me.spd=p.spd;all.push(me,...this.L)
+  const E=eye||p;for(const b of this.L){if(b.mode==='road'){const d=Math.hypot(b.x-p.x,b.z-p.z);/* far away it is enough to think now and then */b.lag=(b.lag||0)+dt;if(d<90||((this.tick+b.id)&3)===0){const T=Math.min(.12,b.lag);b.lag=0;for(let q=T;q>1e-4;){const h=Math.min(q,.05);this.drive(b,h,all);q-=h}const y=this.ground(b);b.y=b.fresh?y:b.y+(y-b.y)*Math.min(1,T*14);if(b.seg&&!b.turn){const t=this.t,g=b.seg,f=t.at(t.g,g.s-g.dir*b.K.f)*g.dir;b.gr=(b.gr||0)+(Math.atan(f)-(b.gr||0))*(b.fresh?1:Math.min(1,T*8))}b.fresh=0}}else if(b.mode==='dodge')this.dodged(b,dt,p);else if(!this.near.includes(b))this.slide(b,dt);
+   if(b.mode!=='road'){const y=this.ground(b);b.y+=(y-b.y)*Math.min(1,dt*14)}}
+  for(const b of this.L)this.lit(b)
+  this.near.length=0;for(const b of this.L)if(Math.hypot(b.x-p.x,b.z-p.z)<22+p.spd*.4||b.mode==='free'&&Math.hypot(b.x-p.x,b.z-p.z)<80)this.near.push(b)
+  // those far behind are taken off the road, new ones come round the corner
+  this.tick++;for(const b of this.L){const d=Math.hypot(b.x-E.x,b.z-E.z),g=b.seg,q=g&&this.net.P[g.j],end=g&&!b.turn?(g.dir>0?q.b-g.s:g.s-q.a):1e9;if(d>300||d>150&&this.unseen(b,E)&&(d>210||b.lost)||b.wait>26&&d>26&&this.unseen(b,E)||p.spd>4&&d>115&&(b.x-p.x)*p.vx+(b.z-p.z)*p.vz<-.7*d*p.spd/* left behind */||g&&g.j===0&&end<38||b.lost&&d>70&&this.unseen(b,E)||end<1)b.gone=true}
+  if(this.L.some(b=>b.gone))this.L=this.L.filter(b=>!b.gone);this.cool-=dt;if(this.L.length<this.want&&this.cool<=0){this.cool=.12;this.bring(p,E)}}
+ /** on which part of the road's picture of light it stands */
+ lit(b){const t=this.t,g=b.turn;if(g){const far=g.u>g.len*.5,h=far?g.to.s:g.s0;if(b.lk!==h){b.lk=h;b.s1=h}}else if(b.mode==='road'&&b.seg){b.s1=b.seg.s;b.lk=null}const o=t.locate(b.x,b.z,b.s1??b.s0??0,C);b.s1=o.s;b.ls=t.raw(o.s);b.ld=o.d;b.lth=t.th_(o.s)}
+ unseen(b,E){return!!(this.hide&&this.hide.on&&this.hide.spot(b.x,b.y+b.K.H,b.z,b.K.L/2))}
+ /** somebody new, where nobody is looking. first: at the very beginning also in plain sight */
+ bring(p,E,first){const t=this.t,N=this.net,R=this.rnd;for(let k=0;k<10;k++){const W=N.P.filter(q=>!q.dead);let w=R()*W.reduce((a,q)=>a+q.len*(q.i?.8:1),0),q=W[0];for(q of W)if((w-=q.len*(q.i?.8:1))<=0)break;let s;if(q.i===0){/* near him on the long road */const c=t.pi&&p.s0===undefined?null:p.s0;s=c!==null&&c!==undefined&&c<=t.L?c+(R()<(first?.66:p.spd>6?.8:.6)?1:-1)*(first?25+R()*240:55+R()*225)*(p.dir||1):q.a+R()*q.len}else s=q.a+8+R()*(q.len-16);if(s<q.a+45||s>q.b-(q.i?8:60))continue;const x=t.at(t.x,s),z=t.at(t.z,s),d=Math.hypot(x-E.x,z-E.z);const back=!first&&((x-E.x)*Math.cos(p.psi)+(z-E.z)*Math.sin(p.psi))<-.35*d;/* behind his back nobody notices; far ahead a car fades in as small as a match */if(d<(first?24:back?48:95)||d>285||back&&p.spd>10)continue;const y=t.at(t.y,s);if(!first&&!back&&d<190&&!(this.hide&&this.hide.on&&this.hide.spot(x,y+2,z,4)))continue;const along=Math.cos(p.psi-t.th_(s))>=0?1:-1,dir=back?along:q.i===0&&p.spd>4?along*(R()<.64?-1:1):R()<.5?1:-1;if(this.L.some(b=>Math.hypot(b.x-x,b.z-z)<17))continue;const big=q.hw>=4.3&&this.L.filter(b=>b.K.big).length<3;return this.add(this.pick(big),q.i,s,dir)}return null}
+ fill(p,E){for(let i=0;i<this.want*3&&this.L.length<this.want;i++)this.bring(p,E||p,true)}
+}
+function along(g,u,o){let i=1;while(i<g.n-1&&g.U[i]<u)i++;const a=g.U[i-1],b=g.U[i],f=cl((u-a)/Math.max(b-a,1e-4),0,1),dx=g.X[i]-g.X[i-1],dz=g.Z[i]-g.Z[i-1];o.x=g.X[i-1]+dx*f;o.z=g.Z[i-1]+dz*f;o.psi=Math.atan2(dz,dx);o.y=0;return o}

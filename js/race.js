@@ -43,7 +43,7 @@ export class Race{
   const W=this.air(),q=W&&W.q;for(const car of this.cars){car.rainTime=(q?q.w>.015:this.o.rain)?Math.max(0,this.time):null;car.wl=q?q.w:1;car.sky=q&&q.g>.01?W:null;if(!car.sky&&car.wind&&!this.t.gale)car.wind=0;car.clock=Math.max(0,this.time);}
   if(this.surge&&racing)this.surge.step(dt,this.time,this.cars,q.g,this.ev);
   // ---- player -----
-  const Q=this.I;Q.st=I.st;Q.thr=I.thr;Q.brk=I.brk;Q.hb=I.hb;Q.hold=!racing;Q.launchHold=!racing;
+  const Q=this.I;Q.st=I.st;Q.thr=I.thr;Q.brk=I.brk;Q.own=I.brk;/* his own foot: only that puts it in reverse */Q.hb=I.hb;Q.hold=!racing;Q.launchHold=!racing;
   if(!racing){// hold the car, let the engine sing; a soft limiter for launch
    p.step(dt,Q);const e=r.sp.eng;const want=this.cnt>0?.62+.05*Math.sin(this.time*9):.12;if(this.net&&this.net.ghost.step(this.time,dt)){this.net.due(this.time);return this.flush();}this.gI=this.gI||{};Object.assign(this.gI,{st:0,thr:r.rpm<e.red*want?.55:0,brk:0,hb:0,hold:true,launchHold:true});r.step(dt,this.gI);if(!this.net)this.time+=dt;return this.flush();}
   this.time+=dt;const A=p.asst;

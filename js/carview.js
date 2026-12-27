@@ -624,7 +624,7 @@ export class CarView{
   // spin the wheel about its own tilted axis
   const ax=new T.Vector3(Math.cos(-22*Math.PI/180),Math.sin(-22*Math.PI/180),0);this.parts.steer.quaternion.setFromAxisAngle(ax,(st.steerIn??st.steer*4.2));this.parts.shift.rotation.z=(st.shiftA||0)*.30;this.parts.shift.rotation.x=(st.shiftB||0)*.12;{const sa=st.steerIn??st.steer*4.2,q=this.parts.steer.position,k=this.parts.shift.position;this.u.uSt.value.set(q.x,q.y,q.z,sa);this.u.uSh.value.set(k.x-.02-(st.shiftA||0)*.05,k.y+.215,k.z+.02,st.hand||0);}
   if(this.parts.pop){const t=st.headOn?1:0;this.pop+=(Math.max(-1,Math.min(1,(t-this.pop)*8)))*Math.min(.05,dt)*2.6;this.pop=Math.max(0,Math.min(1,this.pop));const e=this.pop;this.parts.pop.rotation.z=e*e*(3-2*e)*.66;}
-  g.updateMatrixWorld(true);this.u.uObj.value.copy(b.matrixWorld).invert();const u=this.u;u.uTrk.value.set(st.x,st.y-st.hcg,st.z,st.s||0);u.uTrk2.value.set(Math.cos(st.th||0),Math.sin(st.th||0),st.d||0,0);u.uLamp.value.set(st.pos||0,st.head||0,st.tail||0,st.brake||0);u.uLamp2.value.set(st.turnL||0,st.turnR||0,st.rev||0,st.fog||0);u.uDisc.value=st.glow||0;
+  g.updateMatrixWorld(true);this.u.uObj.value.copy(b.matrixWorld).invert();const u=this.u;u.uTrk.value.set(st.x,st.y-st.hcg,st.z,(st.ls??st.s)||0);u.uTrk2.value.set(Math.cos((st.lth??st.th)||0),Math.sin((st.lth??st.th)||0),st.d||0,0);u.uLamp.value.set(st.pos||0,st.head||0,st.tail||0,st.brake||0);u.uLamp2.value.set(st.turnL||0,st.turnR||0,st.rev||0,st.fog||0);u.uDisc.value=st.glow||0;
   u.uRearHeat.value=Math.min(1,Math.max(0,((st.rearHeat||0)-310)/430));
   const d=st.damage;u.uDamage.value.set(d?.x||0,d?.z||0,d?.k||0);if(st.hurt)u.uHurt.value.fromArray(st.hurt);else u.uHurt.value.set(0,0,0,0);
   this.vibe=((this.vibe||0)+(st.rpm||900)*dt*.036)%6.283185;

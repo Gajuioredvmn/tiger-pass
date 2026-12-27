@@ -19,6 +19,8 @@ export class Track{
  piece(s){return this.P[this.pi[s<0?0:s>this.n-1?this.n-1:s|0]];}
  /** chainage in the file -> here */
  far(s){if(!this.P)return s;for(let j=this.P.length-1;j>0;j--)if(s>=this.P[j][2])return s-this.P[j][2]+this.P[j][0];return s;}
+ /** and back: the pictures of light are laid out as the file is */
+ raw(s){if(!this.P)return s;const q=this.piece(s);return s-q[0]+q[2];}
  /** the same place, counted from the other end of the piece */
  mir(s){if(!this.P)return this.L-s;const q=this.piece(s);return q[0]+q[1]-s;}
  /** an array along the road, turned round piece by piece */

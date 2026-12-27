@@ -352,7 +352,7 @@ export class Sound{
   const replay=game.state==='replay',active=replay||game.state==='race'||game.state==='grid';
   if(this.ok&&this.ctx&&game.v.post)this.rainSound(game,active);
   if(!this.ok||!active){this.pedals=null;this.swing=null;return;}
-  const inside=replay?game.rin:game.cam.mode==='cockpit';
+  const inside=replay?game.rin:game.cam.inside??game.cam.mode==='cockpit';
   const c=game.src[replay?game.rf||0:0];
   const source=replay?c:input;
   const at=(x,y,z)=>game.cam?.q?localSound(game.cam,c,-z,x,y,inside):[x,y,z];
