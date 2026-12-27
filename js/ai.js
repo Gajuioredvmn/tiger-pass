@@ -4,11 +4,12 @@ import {flood} from './climate.js';import {wrap} from './sim.js';import {ARC} fr
 const G=9.81,cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};
 export class Line{
  constructor(track,data){this.t=track;const n=this.n=track.n;const D=this.d=new Float32Array(n);for(let s=0;s<n;s++){const q=s/data.h,i=Math.min(data.d.length-2,q|0),f=Math.min(1,q-i);D[s]=data.d[i]*(1-f)+data.d[i+1]*f;}
+  /* 小路：靠右慢慢開 */if(track.P)for(let s=track.L+1;s<n;s++)D[s]=Math.max(0,Math.min(1.7,track.hr[s]-1.25));
   this.k=this.curv(D);}
  // curvature of the path at offset array D
  curv(D){const t=this.t,n=this.n,X=new Float64Array(n),Z=new Float64Array(n),k=new Float32Array(n),o=new Float32Array(n);for(let s=0;s<n;s++){X[s]=t.x[s]-Math.sin(t.th[s])*D[s];Z[s]=t.z[s]+Math.cos(t.th[s])*D[s];}
   const w=4;for(let s=w;s<n-w;s++){const x1=X[s]-X[s-w],z1=Z[s]-Z[s-w],x2=X[s+w]-X[s],z2=Z[s+w]-Z[s];k[s]=2*(x1*z2-z1*x2)/(Math.hypot(x1,z1)*Math.hypot(x2,z2)*Math.hypot(x1+x2,z1+z2));}
-  for(let s=0;s<n;s++){let a=0,c=0;for(let j=-3;j<=3;j++){const q=s+j;if(q<0||q>=n)continue;a+=k[q];c++;}o[s]=a/c;}return o;}
+  for(let s=0;s<n;s++){let a=0,c=0;for(let j=-3;j<=3;j++){const q=s+j;if(q<0||q>=n)continue;a+=k[q];c++;}o[s]=a/c;}if(t.P)for(let s=t.L-w;s<n;s++)o[s]=t.k[s];return o;}
  at(a,s){return this.t.at(a,s);}
  // variant of the line that drops the inside wheels into the open drain where there is one
  hooked(car){const t=this.t,n=this.n,D=Float32Array.from(this.d),H=new Float32Array(n);const seg=[];let a=-1;for(let s=0;s<=n;s++){const L=s<n&&t.gl[s]&&t.k[s]<-.012,R=s<n&&t.gr[s]&&t.k[s]>.012;if(L||R){if(a<0)a=s;}else if(a>=0){if(s-a>24)seg.push([a,s-1]);a=-1;}}

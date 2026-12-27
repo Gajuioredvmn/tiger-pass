@@ -51,7 +51,7 @@ export class Race{
   if(this.time<1.6&&this.launchQ===2)Q.thr=Math.min(Q.thr,1);
   if(this.phase==='race'&&I.thr<.05&&p.spd<2.4)Q.brk=Math.max(Q.brk,.4);// no gas, no go: it stands where you leave it
   if(this.hunt)this.hunt.feet(dt,Q);else if(this.phase==='after'){if(this.fin[0]){Q.thr=0;Q.brk=p.s>this.t.L-70?1:.28;}else{/* the other one is home already: roll down after him */const v=p.spd,w=this.t.at(this.vSafe,p.s+v*.9)*.72;Q.thr=cl((w-v)*.25,0,.6);Q.brk=cl((v-w*1.06)*.12,0,.5);}Q.hb=0;p.asst.line=1;/* the race is over and the film runs: now, and only now, the car keeps to the road by itself */{const v=Math.max(p.spd,4),cap=Math.min(p.sp.aM*9.81/v,v/4.6),s=p.s+v*.3;Q.st=cl((v*this.t.at(this.t.k,s)-wrap(p.psi-this.t.th_(s))*2.4-cl(p.d,-2,2)*.25)/cap,-.7,.7);}if(p.spd<1)Q.hold=true;}
-  if((this.autoGear||this.phase==='after')&&!(p.wait>0)&&!p.hs){const g=this.auto.step(dt,p,Q.thr,Q.brk);if(g)p.shift(g,false);}
+  if((this.autoGear||this.phase==='after')&&!(p.wait>0)&&!p.hs&&!p.rev){const g=this.auto.step(dt,p,Q.thr,Q.brk);if(g)p.shift(g,false);}
   const ps=p.s;p.step(dt,Q);
   // ---- rival -----
   let J;if(this.solo){/* one bend, over and over: nobody else is on the road */this.gaps();r.step(dt,STILL);r.ev.length=0;}else if(this.net){this.gaps();this.net.ghost.step(this.time,dt);this.net.due(this.time);}else if(this.hunt&&this.hunt.play.drive){this.gaps();this.hunt.play.drive(this.hunt,dt);}else if(this.hunt){const H=this.hunt;H.think(dt);J=this.ai.step(dt,p);if(H.phase==='stop'||H.phase==='held'){r.step(dt,H.wreck(dt,J));H.slide(dt);}else r.step(dt,J);}else{this.strategy(dt);if(this.phase==='after'&&this.fin[1]){J=this.endI||(this.endI={st:0,thr:0,brk:.28,hb:0});r.asst.line=1;J.brk=r.s>this.t.L-90?1:.28;const g=this.ai.auto.step(dt,r,0,J.brk);if(g)r.shift(g,false);if(r.spd<1)J.hold=true;}else J=this.ai.step(dt,p);r.step(dt,J);}
@@ -199,6 +199,6 @@ this.hT=(this.hT||0)-dt;if(h&&h.v>.30&&(this.hT<=0||h.v>1.5+(this.hV||0))){this.
   else if(N.host&&!a){this.away=Math.abs(this.gapT)>15&&Math.abs(this.gap)>240?this.away+1:0;if(this.away>360){w=this.gap>0?0:1;far=true;N.tooFar(w);}}
   if(w<0)return;this.phase='after';this.winner=w;this.gapWin=far;if(far)this.fin[w]=this.time;this.emit('finish',{w,time:this.fin[w],far});N.done(w);this.release();}
  rescue(dt,I){// put a hopelessly parked car back on the road
-  for(const[c,i]of this.net||this.solo?[[this.p,0]]:[[this.p,0],[this.r,1]]){const he=Math.abs(wrap(c.psi-this.t.th_(c.s)));const bad=(c.spd<1.6&&(i||I.thr>.3))||(he>1.75&&c.spd<9);c.stk=bad&&this.phase==='race'&&this.time>4?(c.stk||0)+dt:0;if(c.stk>(i?1.5:2.0)){c.stk=0;this.respawn(i);}}}
+  for(const[c,i]of this.net||this.solo?[[this.p,0]]:[[this.p,0],[this.r,1]]){const he=Math.abs(wrap(c.psi-this.t.th_(c.s)));const bad=c.free||c.offR?c.spd<.5&&I.thr>.4:(c.spd<1.6&&(i||I.thr>.3))||(he>1.75&&c.spd<9);c.stk=bad&&this.phase==='race'&&this.time>4?(c.stk||0)+dt:0;if(c.stk>(i?1.5:c.free||c.offR?5:2.0)){c.stk=0;this.respawn(i);}}}
  respawn(i){this.trial[i].spoil(4);if(this.phase==='race')this.pen[i].take('reset');if(i===0){this.mistake=true;this.p.cruise=false;}const c=this.cars[i],o=this.cars[1-i];let s=Math.max(this.t.start,c.s-2),d=0;if(Math.abs(o.s-s)<9)d=o.d>0?-1.7:1.7;c.reset(s,d,7);this.emit('reset',{w:i});}
 }

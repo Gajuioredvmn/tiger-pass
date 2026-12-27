@@ -2,19 +2,35 @@
 // s = chainage in metres along the centre line, d = lateral offset in metres (right of travel = +).
 import {bridgeSpans} from './weather.js'
 import {pave} from './surface.js'
+/** 路網：主線以外的小路一條接一條排在後面，中間空一段，誰也不會看到隔壁去。side streets come after the end of the main road, each in a stretch of s of its own; between two of them the numbers run on over GAP metres in which nothing changes */
+export const GAP=400
+const HALF=GAP/2
 export class Track{
- constructor(info,arr){this.info=info;this.n=info.n;this.L=info.n-1;Object.assign(this,arr);this.types=info.types;this.start=info.start;this.finish=info.finish;
-  const n=this.n;this.g=new Float32Array(n);for(let i=0;i<n;i++){const a=Math.max(0,i-2),b=Math.min(n-1,i+2);const ds=Math.hypot(this.x[b]-this.x[a],this.z[b]-this.z[a]);this.g[i]=(this.y[b]-this.y[a])/ds;}
+ constructor(info,arr){this.info=info;this.n=info.n;this.L=info.n-1;this.P=null;Object.assign(this,arr);this.types=info.types;this.start=info.start;this.finish=info.finish;if(info.pb&&info.pb.length)this.net(info.pb,info.n);else if(info.pieces){this.P=info.pieces;this.L=this.P[0][1];this.index();}this.E=this.P?this.n-1.001:this.L-.001;
+  const n=this.n;this.g=new Float32Array(n);for(let i=0;i<n;i++){const q=this.P?this.piece(i):null,a=q?Math.min(q[1]-2,Math.max(q[0],i-2)):Math.max(0,i-2),b=q?Math.max(q[0]+2,Math.min(q[1],i+2)):Math.min(n-1,i+2);const ds=Math.hypot(this.x[b]-this.x[a],this.z[b]-this.z[a]);this.g[i]=(this.y[b]-this.y[a])/ds;}
   this.bridges=bridgeSpans(this);this.ds=1;}
- at(a,s){s=s<0?0:s>this.L-.001?this.L-.001:s;const i=s|0,f=s-i;return a[i]*(1-f)+a[i+1]*f;}
- th_(s){s=s<0?0:s>this.L-.001?this.L-.001:s;const i=s|0,f=s-i;return this.th[i]+(this.th[i+1]-this.th[i])*f;}
+ at(a,s){s=s<0?0:s>this.E?this.E:s;const i=s|0,f=s-i;return a[i]*(1-f)+a[i+1]*f;}
+ /** the file has the pieces shoulder to shoulder; here they move apart. pb: where each side street begins in the file */
+ net(pb,m){const B=[0,...pb,m];this.P=[];let o=0;for(let j=0;j<B.length-1;j++){const len=B[j+1]-B[j];this.P.push([o,o+len-1,B[j]]);o+=len+GAP;}this.n=o;this.L=this.P[0][1];
+  for(const k of['x','y','z','th','k','e','hl','hr','ll','lr','tl','tr','gl','gr'])if(this[k]){const A=this[k],C=new A.constructor(o);for(const[a,b,f]of this.P)C.set(A.subarray(f,f+b-a+1),a);this[k]=this.fill(C);}this.index();}
+ fill(C){const P=this.P,n=C.length;P.forEach(([a,b],j)=>{for(let i=b+1;i<Math.min(n,b+1+(j===P.length-1?GAP:HALF));i++)C[i]=C[b];if(j)for(let i=a-HALF;i<a;i++)C[i]=C[a];});return C;}
+ index(){const w=this.pi=new Uint8Array(this.n);this.P.forEach(([a,b],j)=>w.fill(j,Math.max(0,a-HALF),j===this.P.length-1?this.n:b+1+HALF));}
+ /** the piece a chainage belongs to: [first, last] */
+ piece(s){return this.P[this.pi[s<0?0:s>this.n-1?this.n-1:s|0]];}
+ /** chainage in the file -> here */
+ far(s){if(!this.P)return s;for(let j=this.P.length-1;j>0;j--)if(s>=this.P[j][2])return s-this.P[j][2]+this.P[j][0];return s;}
+ /** the same place, counted from the other end of the piece */
+ mir(s){if(!this.P)return this.L-s;const q=this.piece(s);return q[0]+q[1]-s;}
+ /** an array along the road, turned round piece by piece */
+ turn(A,k=1,o=0){const n=A.length,B=new A.constructor(n);if(!this.P){for(let i=0;i<n;i++)B[i]=A[n-1-i]*k+o;return B;}for(const[a,b]of this.P)for(let i=a;i<=b;i++)B[i]=A[a+b-i]*k+o;return this.fill(B);}
+ th_(s){s=s<0?0:s>this.E?this.E:s;const i=s|0,f=s-i;return this.th[i]+(this.th[i+1]-this.th[i])*f;}
  // world position of (s,d) with height h over the road plane
  pos(s,d,h=0,o={}){const x=this.at(this.x,s),y=this.at(this.y,s),z=this.at(this.z,s),t=this.th_(s),c=Math.cos(t),sn=Math.sin(t);const e=this.at(this.e,s);const hl=d<0?this.at(this.hl,s):this.at(this.hr,s);const dc=Math.max(-hl-.3,Math.min(hl+.3,d));o.x=x-sn*d;o.y=y-e*dc+h;o.z=z+c*d;o.th=t;return o;}
  // project a world point; hint = previous chainage
- locate(x,z,hint,o){let s=hint<0?0:hint>this.L-.01?this.L-.01:hint,d=0;for(let k=0;k<4;k++){const i=s|0,f=s-i;const px=this.x[i]*(1-f)+this.x[i+1]*f,pz=this.z[i]*(1-f)+this.z[i+1]*f,t=this.th[i]+(this.th[i+1]-this.th[i])*f;const c=Math.cos(t),sn=Math.sin(t),dx=x-px,dz=z-pz;const a=dx*c+dz*sn;d=-dx*sn+dz*c;const kd=1-this.k[i]*d;const st=a/(kd<.25?.25:kd);s+=st;if(s<0)s=0;else if(s>this.L-.01)s=this.L-.01;if(st<.002&&st>-.002)break;}o.s=s;o.d=d;return o;}
- locateFull(x,z,o){let b=1e18,bi=0;for(let i=0;i<this.n;i+=4){const q=(x-this.x[i])**2+(z-this.z[i])**2;if(q<b){b=q;bi=i;}}return this.locate(x,z,bi,o);}
+ locate(x,z,hint,o){let lo=0,hi=this.L-.01;if(this.P){const q=this.piece(hint);lo=q[0];hi=q[1]-.01;}let s=hint<lo?lo:hint>hi?hi:hint,d=0;for(let k=0;k<4;k++){const i=s|0,f=s-i;const px=this.x[i]*(1-f)+this.x[i+1]*f,pz=this.z[i]*(1-f)+this.z[i+1]*f,t=this.th[i]+(this.th[i+1]-this.th[i])*f;const c=Math.cos(t),sn=Math.sin(t),dx=x-px,dz=z-pz;const a=dx*c+dz*sn;d=-dx*sn+dz*c;const kd=1-this.k[i]*d;const st=a/(kd<.25?.25:kd);s+=st;if(s<lo)s=lo;else if(s>hi)s=hi;if(st<.002&&st>-.002)break;}o.s=s;o.d=d;return o;}
+ locateFull(x,z,o){let b=1e18,bi=0;for(let i=0;i<=this.L;i+=4){const q=(x-this.x[i])**2+(z-this.z[i])**2;if(q<b){b=q;bi=i;}}return this.locate(x,z,bi,o);}
  // surface under a tyre: height, grip multiplier, roughness, gutter state
- surf(s,d,o){const i=s<0?0:s>this.L-1.01?this.L-2:s|0,f=s-i;const L=d<0;const hw=L?this.hl[i]*(1-f)+this.hl[i+1]*f:this.hr[i]*(1-f)+this.hr[i+1]*f;const ad=L?-d:d;const e=this.e[i]*(1-f)+this.e[i+1]*f;const over=ad-hw;const dc=over>.3?(L?-hw-.3:hw+.3):d;let y=this.y[i]*(1-f)+this.y[i+1]*f-e*dc;
+ surf(s,d,o){const i=s<0?0:s>this.E-1.01?this.E-1|0:s|0,f=s-i;const L=d<0;const hw=L?this.hl[i]*(1-f)+this.hl[i+1]*f:this.hr[i]*(1-f)+this.hr[i+1]*f;const ad=L?-d:d;const e=this.e[i]*(1-f)+this.e[i+1]*f;const over=ad-hw;const dc=over>.3?(L?-hw-.3:hw+.3):d;let y=this.y[i]*(1-f)+this.y[i+1]*f-e*dc;
   // gentle undulation and patchwork of an old mountain road
   y+=.0045*Math.sin(s*.83+d*.9)+.0035*Math.sin(s*1.71-d*1.3)+.006*Math.sin(s*.241+1.3*d);
   o.mu=1;o.rough=0;o.gut=0;o.edge=over;
@@ -38,9 +54,9 @@ export class Track{
  /** wind from a gap in the ridge (surface.js: blow) */
  wind(z){this.gale=z||null;return this;}
  /** the same road the other way round: what was its end is where it begins, right is left, down is up. Made once, and made again when the road is dressed again */
- flip(){const n=this.n,L=this.L,K=this.kit||{};if(this.rv&&this.rv.of===K&&this.rv.cold===this.cold)return this.rv;
-  const rev=(A,k=1,o=0)=>{const B=new A.constructor(n);for(let i=0;i<n;i++)B[i]=A[n-1-i]*k+o;return B;},turn=l=>l&&l.map(([a,b,...q])=>[L-b,L-a,...q]);
-  const t=new Track({...this.info,start:L-this.finish,finish:L-this.start},{x:rev(this.x),y:rev(this.y),z:rev(this.z),th:rev(this.th,1,Math.PI),k:rev(this.k,-1),e:rev(this.e,-1),hl:rev(this.hr),hr:rev(this.hl),ll:rev(this.lr),lr:rev(this.ll),tl:rev(this.tr),tr:rev(this.tl),gl:rev(this.gr),gr:rev(this.gl)});
+ flip(){const L=this.L,K=this.kit||{};if(this.rv&&this.rv.of===K&&this.rv.cold===this.cold)return this.rv;
+  const rev=(A,k,o)=>this.turn(A,k,o),turn=l=>l&&l.map(([a,b,...q])=>[L-b,L-a,...q]);
+  const t=new Track({...this.info,n:this.n,pb:null,pieces:this.P,start:L-this.finish,finish:L-this.start},{x:rev(this.x),y:rev(this.y),z:rev(this.z),th:rev(this.th,1,Math.PI),k:rev(this.k,-1),e:rev(this.e,-1),hl:rev(this.hr),hr:rev(this.hl),ll:rev(this.lr),lr:rev(this.ll),tl:rev(this.tr),tr:rev(this.tl),gl:rev(this.gr),gr:rev(this.gl)});
   // the pieces of ground lie where they lie (surface.js)
   const way=P=>P&&P.map(([s,d])=>[L-s,-d]).reverse();
   t.pave(K.surf&&K.surf.map(([a,b,kind,lo,hi,sl])=>lo&&typeof lo==='object'?[L-b,L-a,kind,{...lo,on:way(lo.on),off:way(lo.off)},undefined,sl]:[L-b,L-a,kind,...(lo===undefined||lo===null?[lo,hi]:[-(hi??9),-lo]),sl]),this.cold);

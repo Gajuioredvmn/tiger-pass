@@ -21,9 +21,9 @@ export class Cams{
  slide(k){this.dk=Math.max(this.dk,k);this.shake=Math.min(1.2,this.shake+.30*k);}
  hit(k){this.shake=Math.min(1.2,this.shake+k);}
  // keep the lens on the road side of walls and above the tarmac
- safe(p,hint,m=.30,min=.45){const o=this.t.locate(p.x,p.z,hint,this._o||(this._o={}));const R=o.d>0,ty=this.t.typeAt(o.s,R);let L=this.t.lim(o.s,R)-m;if(ty==='rail'||ty==='pipe')L+=p.y>this.t.pos(o.s,o.d,0,this._p||(this._p={})).y+1.05?.9:0;const d=cl(o.d,-this.t.lim(o.s,false)+(R?0:m-(ty==='rail'||ty==='pipe'?.9:0)),R?L:99);if(d!==o.d){const q=this.t.pos(o.s,d,0,{});p.x=q.x;p.z=q.z;o.d=d;}const y=this.t.pos(o.s,o.d,0,this._p||(this._p={})).y+min;if(p.y<y)p.y=y;return p;}
+ safe(p,hint,m=.30,min=.45){const C=this.car_,gr=this.t.land;if(gr&&C&&(C.offR||C.free||this.t.free(C.s,C.d>0))&&!(this.t.deck[C.s|0]&&!C.low)){/* open country: keep out of what stands there, and above the ground */const N=this._n||(this._n={x:0,z:0});for(let i=0;i<5;i++){const e=m+.12-gr.sd(p.x,p.z);if(e<=0)break;if(!gr.out(p.x,p.z,N))break;p.x+=N.x*Math.min(e,1.2);p.z+=N.z*Math.min(e,1.2);}const y=Math.max(gr.y(p.x,p.z)+min,gr.kind(p.x,p.z)===5?.95:-99);if(p.y<y)p.y=y;return p;}const o=this.t.locate(p.x,p.z,hint,this._o||(this._o={}));const R=o.d>0,ty=this.t.typeAt(o.s,R);let L=this.t.lim(o.s,R)-m;if(ty==='rail'||ty==='pipe')L+=p.y>this.t.pos(o.s,o.d,0,this._p||(this._p={})).y+1.05?.9:0;const d=cl(o.d,-this.t.lim(o.s,false)+(R?0:m-(ty==='rail'||ty==='pipe'?.9:0)),R?L:99);if(d!==o.d){const q=this.t.pos(o.s,d,0,{});p.x=q.x;p.z=q.z;o.d=d;}const y=this.t.pos(o.s,o.d,0,this._p||(this._p={})).y+min;if(p.y<y)p.y=y;return p;}
  /** normal driving views. c = sim car, cv = its model */
- drive(c,cv,dt,o={}){this.time+=dt;const T=this.t,sp=c.spd,m=this.mode;this.kick*=Math.exp(-dt*7);this.shake*=Math.exp(-dt*5);this.gx+=(c.ax-this.gx)*Math.min(1,dt*4);this.gy+=(c.ay-this.gy)*Math.min(1,dt*5);const ex=o.ex||0;const X=c.x+c.vx*ex,Z=c.z+c.vz*ex,psi=c.psi+c.r*ex;
+ drive(c,cv,dt,o={}){this.car_=c.tr&&c.tr.root?c:null;this.time+=dt;const T=this.t,sp=c.spd;let m=this.mode;/* 倒車：退了一下子以後，鏡頭繞到車頭前面往後看；坐在車裡的也換到外面 */this.rvT=c.rev?(this.rvT||0)+dt:Math.max(0,Math.min(this.rvT||0,.6)-dt*2);const look=c.rev&&this.rvT>.35;if(m!=='chase'&&m!=='far'&&(look||this.bk>.05&&this.bk0)){if(!this.bk0){this.bk0=1;this.yaw=null;this.ylag=null;this.bk=Math.PI;}if(!look){this.bk0=0;this.bk=0;this.yaw=null;}else m='chase';}else if(m==='chase'||m==='far')this.bk0=0;this.bk=(this.bk||0)+((look?Math.PI:0)-(this.bk||0))*Math.min(1,dt*(look?5.5:8));if(!look&&this.bk<.004)this.bk=0;this.kick*=Math.exp(-dt*7);this.shake*=Math.exp(-dt*5);this.gx+=(c.ax-this.gx)*Math.min(1,dt*4);this.gy+=(c.ay-this.gy)*Math.min(1,dt*5);const ex=o.ex||0;const X=c.x+c.vx*ex,Z=c.z+c.vz*ex,psi=c.psi+c.r*ex;
   this.recoil=(this.recoil||0)*Math.exp(-dt*8);
   const settle=this.recoil*Math.sin((this.time-(this.gripAt||0))*24);
   // Lateral speed drives the lens through the catch and recovery.
@@ -31,7 +31,7 @@ export class Cams{
   const prev=this.slipView||0;
   this.slipView=prev+(slip-prev)*(1-Math.exp(-dt*(slip>prev?10:5)));
   const vk=sm(2,9,sp);let ka=0;for(let i=1;i<=4;i++)ka+=T.at(T.k,c.s+sp*.22*i+3*i);ka/=4;this.dof=[0,10];
-  if(m==='chase'||m==='far'){const far=m==='far';const by=c.beta*vk;
+  if(m==='chase'||m==='far'){const far=m==='far';const by=c.rev||this.bk>.6?0:c.beta*vk;
    // The lens looks where the car is going and a third of the way to where it points, so in a slide you see its flank and the road you are sliding
    // towards. It always comes round in the direction the car turned: let the wheel go and the view swings on in behind the nose, never back
    const nose=-by,ty=psi+by*(1-SW.y+.12*this.slipView);this.dk*=Math.exp(-dt*3.4);if(this.yaw===null){this.yaw=ty;this.ph=ty;}const dy=cl(wrap(ty-this.ph),-.12,.12);this.ph=ty;this.yaw+=dy*SW.ff+wrap(ty-this.yaw-dy*SW.ff)*Math.min(1,dt*SW.w);
@@ -39,8 +39,8 @@ export class Cams{
    this.ka+=(cl(ka*.9,-.032,.032)*vk-this.ka)*Math.min(1,dt*1.5);this.sw=this.ka;{const a=SW.x*Math.sign(nose)*sm(.10,.55,Math.abs(nose));this.lx+=(a-this.lx)*Math.min(1,dt*SW.lw);}this.kdS+=((c.kd||0)-this.kdS)*Math.min(1,dt*4);
    // speed is felt through the lens, so it lets go of it slowly: a touch of the brake is no wall
    if(this.vs===null)this.vs=sp;this.vs+=(sp-this.vs)*Math.min(1,dt*(sp<this.vs?1.7:5));const vf=this.vs,ax=this.gx<0?this.gx*.4:this.gx;
-   const D=(far?6.5:4.25)+cl(ax*.060,-.30,.70)+vf*.017+this.kick*.16+this.dk*.30+this.kdS*.35;this.dist+=(D-this.dist)*Math.min(1,dt*4);const H=(far?2.10:1.40)-.18*sm(16,46,sp)-.085*this.slipView;const road=T.pos(c.s,c.d,0,this._r||(this._r={})).y;const yy=mix(road,c.y-c.zcg,.35);if(this.ylag===null)this.ylag=yy;const g=T.at(T.g,c.s);this.ylag+=c.fwd*g*dt;this.ylag+=(yy-this.ylag)*Math.min(1,dt*9);
-   const cy=Math.cos(this.yaw+this.sw),sy=Math.sin(this.yaw+this.sw);const p=this.p,ox=-sy*this.lx,oz=cy*this.lx;p.x=X-cy*this.dist+ox;p.z=Z-sy*this.dist+oz;p.y=this.ylag+H-g*this.dist*.86;this.safe(p,c.s-this.dist,.28,.62);const A=.012*Math.pow(cl(sp/52,0,1.15),2.2)+this.shake*.05+(c.scr>.1?.018:0)+(c.bz||0)*.015,ch=sm(.12,.45,Math.abs(nose))*sm(8,20,sp)*.0085;p.x+=nz(this.time,1)*A;p.y+=nz(this.time,2)*A+Math.sin(this.time*83)*ch;p.z+=nz(this.time,3)*A;
+   const D=(far?6.5:4.25)+cl(ax*.060,-.30,.70)+vf*.017+this.kick*.16+this.dk*.30+this.kdS*.35;this.dist+=(D-this.dist)*Math.min(1,dt*4);const H=(far?2.10:1.40)-.18*sm(16,46,sp)-.085*this.slipView;const road=c.offR||c.free?c.y-c.zcg:T.pos(c.s,c.d,0,this._r||(this._r={})).y;const yy=mix(road,c.y-c.zcg,.35);if(this.ylag===null)this.ylag=yy;const g=c.free?this.gf=(this.gf||0)+((c.fg||0)-(this.gf||0))*Math.min(1,dt*5):T.at(T.g,c.s);this.ylag+=c.fwd*g*dt;this.ylag+=(yy-this.ylag)*Math.min(1,dt*9);
+   const cy=Math.cos(this.yaw+this.sw+this.bk),sy=Math.sin(this.yaw+this.sw+this.bk);const p=this.p,ox=-sy*this.lx,oz=cy*this.lx;p.x=X-cy*this.dist+ox;p.z=Z-sy*this.dist+oz;p.y=this.ylag+H-g*this.dist*.86;this.safe(p,c.s-this.dist,.28,.62);const A=.012*Math.pow(cl(sp/52,0,1.15),2.2)+this.shake*.05+(c.scr>.1?.018:0)+(c.bz||0)*.015,ch=sm(.12,.45,Math.abs(nose))*sm(8,20,sp)*.0085;p.x+=nz(this.time,1)*A;p.y+=nz(this.time,2)*A+Math.sin(this.time*83)*ch;p.z+=nz(this.time,3)*A;
    const la=6.2;this.q.x=X+cy*la+ox;this.q.z=Z+sy*la+oz;this.q.y=this.ylag+.92+g*la*.92;this.fov=(far?57:60)+24*Math.pow(cl(vf/50,0,1.08),1.15)+cl(this.gx*.42,-.8,4.5)+this.kick*1.3+this.dk*5+this.kdS*2.5+2.8*this.slipView-14*(this.tight||0);/* tight: hemmed in between two lorries the view closes, and flies open when you slip out */this.rl+=(cl(this.gy*SW.r,-.06,.06)-this.rl)*Math.min(1,dt*3);this.roll=this.rl+settle*.026+nz(this.time*.7,5)*A*.5;}
   else{const E=EYE[c.sp.id],b=cv.body,mw=b.matrixWorld;const hood=m==='hood',e=mw.elements,w=(x,y,z,k)=>({x:e[0]*x+e[4]*y+e[8]*z+e[12]*k,y:e[1]*x+e[5]*y+e[9]*z+e[13]*k,z:e[2]*x+e[6]*y+e[10]*z+e[14]*k});
    // the seat. A driver braces himself: his head gives a little to the pedals and the bends, it is not thrown about
@@ -79,7 +79,7 @@ export class Cams{
    const om=mix(26,FP.w,this.kdS),er=wrap(want-this.yaw);this.yv+=(er*om*om-(this.yv-this.wv)*2*om)*Math.min(dt,.02);if(ss&&this.kdS>.25&&this.yv*ss<0&&wrap(psi-this.yaw)*ss>-.12)this.yv*=Math.max(0,1-dt*30);this.yaw=wrap(this.yaw+this.yv*Math.min(dt,.05));
    this.look=cl(wrap(this.yaw-psi),-.62,.62);this.yaw=wrap(psi+this.look);const lk=this.look+(o.lookBack?Math.PI:0);
    // the dive under the brakes moves the dashboard, not the road
-   const dy=Math.atan(T.at(T.g,c.s))-c.pit;this.dv=(this.dv||0)+(cl(dy,-.09,.09)-(this.dv||0))*Math.min(1,dt*12);const lp=(hood?-.055:FP.lp-.016*sm(2,12,-this.gx))+this.dv*FP.st;
+   const dy=Math.atan(c.free?c.fg||0:T.at(T.g,c.s))-c.pit;this.dv=(this.dv||0)+(cl(dy,-.09,.09)-(this.dv||0))*Math.min(1,dt*12);const lp=(hood?-.055:FP.lp-.016*sm(2,12,-this.gx))+this.dv*FP.st;
    const f=w(Math.cos(lk+(hood?0:FP.yw)),lp,Math.sin(lk+(hood?0:FP.yw)),0);Object.assign(this.p,p);this.q.x=p.x+f.x*10;this.q.y=p.y+f.y*10;this.q.z=p.z+f.z*10;
    // the lens lets go of speed slowly, as it does behind the car: a touch of the brake is no wall
    if(this.vs===null)this.vs=sp;
@@ -125,7 +125,7 @@ export class Director{
  constructor(track,world){this.t=track;this.world=world;this.sh=null;this.time=0;this.n=0;this.sd=5;}
  rnd(){this.sd=(this.sd*16807)%2147483647;return this.sd/2147483647;}
  // how much of the way from s0 to s1 a lens really sees: rays to the car's flank against the real ground and walls
- clear(p,s0,s1){const T=this.t,c={};let ok=0;const n=9;for(let i=0;i<n;i++){const s=s0+(s1-s0)*(i+.5)/n;if(s<4||s>T.L-4){ok++;continue;}T.pos(s,0,.42,c);if(Math.hypot(c.x-p.x,c.z-p.z)<3||!this.world.blocked(p,c))ok++;}return ok/n;}
+ clear(p,s0,s1){const T=this.t,c={};let ok=0;const n=9;for(let i=0;i<n;i++){const s=s0+(s1-s0)*(i+.5)/n;if(s<4||s>T.E-4||T.P&&T.piece(s)!==T.piece(s0)){ok++;continue;}T.pos(s,0,.42,c);if(Math.hypot(c.x-p.x,c.z-p.z)<3||!this.world.blocked(p,c))ok++;}return ok/n;}
  next(C){const T=this.t,a=C.a;const k=this.rnd();const v=Math.max(a.spd,6);let S;const ahead=a.s+v*(2.2+this.rnd()*1.4);const kv=T.at(T.k,ahead);const hair=Math.abs(kv)>1/40;const near=C.b&&Math.abs(C.b.s-a.s)<14;
   let set=null;if((k<.56||hair)&&ahead<T.finish+40&&a.spd>7){// try a few spots and keep the one with the best sight line
    let bv=.80;const end=ahead+v*.55+5;for(let q=0;q<10&&bv<.985;q++){if(hair&&(q&1))continue;// hairpins: only from the outside, where the whole slide comes at you

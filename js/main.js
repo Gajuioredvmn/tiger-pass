@@ -172,7 +172,7 @@ g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.cla
   if(s==='board'){ui.show('board');song.stop();ui.walkHint(g.board,desk?'key':inp.kind);}
   else if(s==='intro'){ui.show('film');song.stop();snd.bank(0,S.car);snd.bank(1,g.rv);}
   else if(s==='race'&&g.hu){ui.s.hud.classList.remove('drill');ui.show('hud');ui.startHud(g.race.p,desk);modeSetup();hud.start(g.hu);tips=[];sinceSay=0;g.cam.mode=S.cam||'chase';g.v.panels.on=Math.min(0,S.opt.comic??2);/* 這時候畫面上已經有無線電、喊話、鈑金，狀聲詞先收起來 */if(snd.ctx)song.play({from:'riff',lead:.1}).catch(()=>{});hunt.radio('go');try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{});}catch(e){}}
-  else if(s==='race'&&g.ro){const p=PEOPLE[night.at.i],e=ui.s.hud.querySelector('.ru');ui.s.hud.classList.remove('drill');ui.s.hud.classList.add('roam');ui.show('hud');ui.startHud(g.race.p,desk);modeSetup();tips=[];sinceSay=0;g.v.panels.on=Math.min(1,S.opt.comic??2);e.style.setProperty('--c',p.c);e.querySelector('img').src='tex/cast/'+p.id+'_i.webp';e.querySelector('b').textContent=TRACKS[S.track].n;e.querySelector('span').textContent=p.n;if(snd.ctx)song.play({from:'intro',lead:1.2}).catch(()=>{});try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{});}catch(e){}}
+  else if(s==='race'&&g.ro){const p=PEOPLE[night.at.i],e=ui.s.hud.querySelector('.ru');ui.s.hud.classList.remove('drill');ui.s.hud.classList.add('roam');ui.s.hud.classList.toggle('open',!!g.t.land);ui.show('hud');ui.startHud(g.race.p,desk);modeSetup();tips=[];sinceSay=0;g.v.panels.on=Math.min(1,S.opt.comic??2);e.style.setProperty('--c',p.c);e.querySelector('img').src='tex/cast/'+p.id+'_i.webp';e.querySelector('b').textContent=TRACKS[S.track].n;e.querySelector('span').textContent=p.n;if(snd.ctx)song.play({from:'intro',lead:1.2}).catch(()=>{});try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{});}catch(e){}}
   else if(s==='bust'||s==='lost'){}
   else if(s==='grid'||s==='race'&&g.dr){ui.s.hud.classList.toggle('drill',!!g.dr);ui.show('hud');ui.startHud(g.race.p,desk);modeSetup();{const kt=inp.kind==='key'||desk&&!coarse,all=(kt?KEYTIPS:TIPS)[S.mode],k=g.t.kit,own=k&&(kt?k.keytips:k.tips);tips=own?[all[0],...own[S.mode]]:all.slice();}if(S.seen>3||g.dr)tips=[];sinceSay=0;g.cam.mode=S.cam||'chase';g.v.panels.on=S.opt.comic??2;if(snd.ctx)song.play({from:g.dr?'sabi':'intro',lead:g.dr?.2:3.6}).catch(()=>{});try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{});}catch(e){}}
   else if(s==='finish'){ui.show();song.jump('end');buzz([30,60,90]);}
@@ -183,7 +183,8 @@ g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.cla
    replaySeat(g.seatIntro??0,autoSeat)
   }},
  /** 自由開：開到盡頭、掉頭、落地 */
- edge(end){night.over(end);},ahead(end){night.ahead(end);},about(up){night.at&&(night.at.up=!!up);ui.tip('掉頭',1500);buzz(18);},landed(){buzz(26);},
+ edge(end){night.over(end);},ahead(end){night.ahead(end);},about(up){night.at&&(night.at.up=!!up);if(!g.t.land){ui.tip('掉頭',1500);buzz(18);}},
+ note(t){ui.tip(t,3600);},dunk(k){if(!k){snd.play('splash',{v:1.5});snd.play('wave',{v:1.2});buzz([50,40,140]);}else ui.tip('掉進港裡，拖上來了',2200);},landed(){buzz(26);},
  count(n){ui.count(n);snd.blip(n?620:1240,n?.14:.42,.20,'triangle');if(n===3)say('start');if(!n){const q=g.race.launchQ;setTimeout(()=>ui.pop(['起跑慢了','起跑','起跑漂亮！'][q],q===2?'hot':q?'':'bad'),520);buzz(40);}},
  sfx(k){sfx[k]&&sfx[k]();},
  drill(D){ui.plate.clear();const G=g.t.kit.gates;ui.s.hud.querySelector('.dl span').textContent=`${G[D.i].n}　第 ${D.n} 趟`;},

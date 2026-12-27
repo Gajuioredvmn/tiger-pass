@@ -1,6 +1,6 @@
 // Vehicle dynamics: 4 tyres with combined slip and load sensitivity, sprung body, clutch, gearbox, LSD, turbo, open-gutter hooking. Pure logic.
 import {waterLevel,puddle,hydroplane,fitting,slippery} from './weather.js';
-import {flood,weigh} from './climate.js';import {curve} from './cars.js';import {arc,arcReset} from './arc.js';import {drive} from './drive.js';import {feel,feelReset,rough as ground,patchAt,blow} from './surface.js';
+import {flood,weigh} from './climate.js';import {roam,meet} from './open.js';import {backs,backing} from './backing.js';import {curve} from './cars.js';import {arc,arcReset} from './arc.js';import {drive} from './drive.js';import {feel,feelReset,rough as ground,patchAt,blow} from './surface.js';
 const G=9.81,PI=Math.PI,cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};
 const XF=[1,1,-1,-1],YR=[-1,1,-1,1];
 const mix1=(a,b,t)=>a+(b-a)*t;
@@ -18,7 +18,7 @@ export class Car{
   const dx=x-this.x,dz=z-this.z,s=Math.sin(this.psi),c=Math.cos(this.psi);
   this.damage={x:cl(dx*c+dz*s,-1.98,1.98),z:cl(-dx*s+dz*c,-.82,.82),k:Math.min(1,strength)};
  }
- reset(s,d,v0=0){this.powerSlide=false;this.axleShift=this.pushWide=this.trailLoad=this.gravelWait=this.swingBack=this.slidePeak=this.catchWait=0;this.surfaceSlip=0;this.hydro=0;this.pullWater=0;this.damage=null;this.resetId=(this.resetId||0)+1;const o=this.tr.pos(s,d);this.x=o.x;this.z=o.z;this.psi=o.th;this.y=o.y+this.zcg;this.vx=Math.cos(o.th)*v0;this.vz=Math.sin(o.th)*v0;this.vy=v0*this.tr.at(this.tr.g,s);this.r=0;this.pit=Math.atan(this.tr.at(this.tr.g,s));this.rol=0;this.pv=this.rv=0;this.s=s;this.d=d;this.loc={s,d};this.gear=1;this.rpm=this.sp.eng.idle;this.we=this.rpm*PI/30;this.boost=0;this.shT=0;this.shTo=0;this.shLen=.2;this.clutch=1;this.cut=0;this.steerA=0;this.thr=0;this.brk=0;this.hb=0;this.beta=0;this.u=0;this.v=0;this.spd=0;this.ax=0;this.ay=0;this.drift=0;this.driftT=0;this.slip=0;this.wallT=0;this.hook=0;this.hookL=0;this.hookR=0;this.time=0;this.launch=1;this.hs=null;arcReset(this);this.wait=0;this.da=null;this.shH=0;this.folT=0;this.di=0;this.tcf=1;this.perfT=0;this.draft=0;this.w.forEach(w=>{w.om=v0/this.sp.Rw;w.lo=null;w.yr=undefined;w.fitting='';w.pool=w.floatK=0;w.T=v0>0||!this.asst.lim?62:44;w.Fx=w.Fy=0;w.sl=0;w.wear=0;});this.brkT=[180,180];this.fwd=0;this.latA=0;this.lastG=0;this.air=0;this.bump=0;this.thR=0;this.wr=v0/this.sp.Rw;if(v0>2){let g=1;while(g<this.sp.gears.length&&this.rpmIn(g)>this.sp.eng.red*.9)g++;this.gear=g;this.we=this.wr*this.ratio();this.rpm=this.we*30/PI;this.launch=0;}feelReset(this);}
+ reset(s,d,v0=0){this.free=this.offR=this.low=this.turnT=this.rev=this.rvT=0;this.powerSlide=false;this.axleShift=this.pushWide=this.trailLoad=this.gravelWait=this.swingBack=this.slidePeak=this.catchWait=0;this.surfaceSlip=0;this.hydro=0;this.pullWater=0;this.damage=null;this.resetId=(this.resetId||0)+1;const o=this.tr.pos(s,d);this.x=o.x;this.z=o.z;this.psi=o.th;this.y=o.y+this.zcg;this.vx=Math.cos(o.th)*v0;this.vz=Math.sin(o.th)*v0;this.vy=v0*this.tr.at(this.tr.g,s);this.r=0;this.pit=Math.atan(this.tr.at(this.tr.g,s));this.rol=0;this.pv=this.rv=0;this.s=s;this.d=d;this.loc={s,d};this.gear=1;this.rpm=this.sp.eng.idle;this.we=this.rpm*PI/30;this.boost=0;this.shT=0;this.shTo=0;this.shLen=.2;this.clutch=1;this.cut=0;this.steerA=0;this.thr=0;this.brk=0;this.hb=0;this.beta=0;this.u=0;this.v=0;this.spd=0;this.ax=0;this.ay=0;this.drift=0;this.driftT=0;this.slip=0;this.wallT=0;this.hook=0;this.hookL=0;this.hookR=0;this.time=0;this.launch=1;this.hs=null;arcReset(this);this.wait=0;this.da=null;this.shH=0;this.folT=0;this.di=0;this.tcf=1;this.perfT=0;this.draft=0;this.w.forEach(w=>{w.om=v0/this.sp.Rw;w.lo=null;w.yr=undefined;w.fitting='';w.pool=w.floatK=0;w.T=v0>0||!this.asst.lim?62:44;w.Fx=w.Fy=0;w.sl=0;w.wear=0;});this.brkT=[180,180];this.fwd=0;this.latA=0;this.lastG=0;this.air=0;this.bump=0;this.thR=0;this.wr=v0/this.sp.Rw;if(v0>2){let g=1;while(g<this.sp.gears.length&&this.rpmIn(g)>this.sp.eng.red*.9)g++;this.gear=g;this.we=this.wr*this.ratio();this.rpm=this.we*30/PI;this.launch=0;}feelReset(this);}
  ratio(g=this.gear){return g>0?this.sp.gears[g-1]*this.sp.fd:0;}
  // rpm the engine would have in gear g at the present road speed
  rpmIn(g){return this.wr*this.ratio(g)*30/PI;}
@@ -34,7 +34,7 @@ export class Car{
   this.shM=manual?1:0;this.shLen=dir>0?(manual?[.25,.20,.105][q]:.235):.215;if(this.asst.arc>0)this.shLen=dir>0?(manual?[.13,.10,.075][q]:.085):.10;this.shT=this.shLen;this.shFrom=this.gear;this.shTo=g;this.shDir=dir;this.shQ=q;this.ev.push({t:'shift',dir:Math.sign(dir),q,manual,from:this.gear,to:g,rpm:this.rpm});if(dir>0&&this.boost>.35)this.ev.push({t:'bov',k:this.boost*(q===2?.45:1)});if(manual&&q===2)this.perfT=1;return true;}
  step(dt,I){const p=this.sp,e=p.eng,t=this.tr,W=this.w;this.time+=dt;
   // --- driver inputs --------------------------------------------------------------------------
-  const c=Math.cos(this.psi),sn=Math.sin(this.psi);let u=this.vx*c+this.vz*sn,v=-this.vx*sn+this.vz*c;const spd=Math.hypot(u,v);this.u=u;this.v=v;this.spd=spd;this.fwd=u;
+  const c=Math.cos(this.psi),sn=Math.sin(this.psi);let u=this.vx*c+this.vz*sn,v=-this.vx*sn+this.vz*c;const spd=Math.hypot(u,v);this.u=u;this.v=v;this.spd=spd;this.fwd=u;if(t.root)roam(this,dt,I);
   this.thr+=cl(I.thr-this.thr,-dt*9,dt*(this.asst.arc>0?15:7));this.brk+=cl(I.brk-this.brk,-dt*12,dt*7.5);this.hb=I.hb||0;
   this.beta=spd>2?Math.atan2(v,Math.abs(u)):0;const bf=spd>1?Math.atan2(v+this.r*this.a,Math.max(Math.abs(u),2)):0;
   const lk=p.lock*PI/180,A=this.asst;let st=cl(I.st,-1,1);
@@ -53,7 +53,7 @@ export class Car{
   const rainTime=this.rainTime;
   let floatSum=0,imbalance=0,slipSum=0;
   let Fzt=0,Mp=0,Mr=0;const cx=this.x,cz=this.z;let rough=0,hookL=0,hookR=0;const comp=[0,0,0,0];
-  for(let i=0;i<4;i++){const w=W[i];const wx=cx+c*w.x-sn*w.y,wz=cz+sn*w.x+c*w.y;const lo=t.locate(wx,wz,this.loc.s+w.x,w.lo||(w.lo={}));w.s=lo.s;w.d=lo.d;t.surf(lo.s,lo.d,w.sf);let yr=w.sf.y;
+  for(let i=0;i<4;i++){const w=W[i];const wx=cx+c*w.x-sn*w.y,wz=cz+sn*w.x+c*w.y;const lo=t.locate(wx,wz,this.loc.s+w.x,w.lo||(w.lo={}));w.s=lo.s;w.d=lo.d;if(t.root){w.sf.off=0;t.surf(lo.s,lo.d,w.sf,wx,wz,this.y-this.zcg);}else t.surf(lo.s,lo.d,w.sf);let yr=w.sf.y;
    const wet=rainTime!=null&&!(tunnel&&w.s>=tunnel[0]&&w.s<=tunnel[1])&&w.sf.edge<.16;
    // gravel, concrete rings, steel plates and the ford have no manholes, no drains and no paint
    const patch=t.pa?patchAt(t,w.s,w.d):null,bare=!!patch&&!patch.q.skin;
@@ -125,7 +125,7 @@ export class Car{
    this.ev.push({t:'gravel',pan:Math.sign(w.y)*.65,v:spd,k:w.sf.rough});
    this.gravelWait=.07+1.6/spd+.045*Math.abs(Math.sin(w.s*11));
   }
-  if(AC){const q=(A.lim>0?drive:arc)(this,dt,I,u,v,spd,gx,gz,rough);Fx=q.fx;Fy=q.fy;Tb=q.Tb;this.psi+=this.r*dt;}else{
+  if(AC){const q=backs(this,dt,I)?backing(this,dt,I,u,v,gx,gz):(A.lim>0?drive:arc)(this,dt,I,u,v,spd,gx,gz,rough);Fx=q.fx;Fy=q.fy;Tb=q.Tb;this.psi+=this.r*dt;}else{
   const R=this.ratio();let eng=this.shT>0||this.hs?0:1;if(this.reT>0){this.reT-=dt;eng=cl(1-this.reT/.10,.25,1);}
   const locked=I.launchHold;let thr=this.thr;if(this.da)thr*=mix1(1,this.da.tk,A.spin);if(this.stun>0){this.stun-=dt;thr=0;}if(this.hs)thr=this.hs.up&&this.hs.tb>.045?.92:0;else if(this.shT>0){if(this.shH){thr=0;if(this.shQ){const tg=this.rpmIn(this.shTo)*PI/30;this.we+=(tg-this.we)*Math.min(1,dt*(this.shQ===2?60:16));}}else thr=this.shDir<0?Math.max(thr,.72):thr*.06;}
   // throttle aid: holds the driven tyres near their best slip; once the car is deliberately sideways it lets them spin enough to keep the slide alive
@@ -191,7 +191,7 @@ export class Car{
   this.x+=this.vx*dt;this.z+=this.vz*dt;t.locate(this.x,this.z,lo.s,lo);this.s=lo.s;this.d=lo.d;this.slip=slm;this.air=S<p.m*G*.12?this.air+dt:0;
   // drift state
   const dg=adr>.17&&spd>8;this.driftT=dg?this.driftT+dt:0;this.drift+=((dg?1:0)-this.drift)*Math.min(1,dt*7);
-  this.walls(dt);
+  this.walls(dt);if(t.root)meet(this,dt);
   // brake temperature for the glow
   for(let q=0;q<2;q++){const P=Tb[q*2]*2*Math.abs(W[q*2].om);this.brkT[q]+=dt*(P*.0011-(this.brkT[q]-90)*(.05+spd*.006));}}
  // how slow a barrier can make the player at most: a share of what this piece of road can be taken at. A crash costs time, it never parks the car
