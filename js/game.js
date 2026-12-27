@@ -12,7 +12,7 @@ import {Climate,wxOf} from './climate.js';
 import {lie,hand,depth} from './open.js';
 import {Windshield,tyreWake,tunnelCover} from './fx.js';
 // Game flow: title -> garage -> intro film -> battle -> finish -> result -> replay
-import {View,poseOf} from './view.js';import {Race,MODES,DT} from './race.js';import {Line,LEVELS} from './ai.js';import {Cams,cabinLens,headUp,roadSpan,Director,SHOTS,trackside,local,lerp3,FP,SEAT,EYE} from './cam.js';import {CARS,PAINTS,WHEELS,TUNE,TUNE_DEF,buildSpec,stats,AR} from './cars.js';import {Car,wrap} from './sim.js';import {Recorder,Player} from './replay.js';import {HuntView} from './huntview.js';import {TRACKS} from './tracks.js';import {Trial} from './gates.js';
+import {View,poseOf} from './view.js';import {Race,MODES,DT} from './race.js';import {Line,LEVELS} from './ai.js';import {Cams,cabinLens,seated,roadSpan,Director,SHOTS,trackside,local,lerp3,FP,SEAT,EYE} from './cam.js';import {CARS,PAINTS,WHEELS,TUNE,TUNE_DEF,buildSpec,stats,AR} from './cars.js';import {Car,wrap} from './sim.js';import {Recorder,Player} from './replay.js';import {HuntView} from './huntview.js';import {TRACKS} from './tracks.js';import {Trial} from './gates.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};const ease=t=>t*t*(3-2*t);
 export const DEF={car:'tsubame',rival:'kitsune',level:0,mode:'normal',rain:false,wx:'auto',tod:'dusk',track:'tiger',cam:'chase',tune:{},look:{tsubame:{paint:0,livery:1,wheel:0,rim:0},kitsune:{paint:2,livery:0,wheel:2,rim:0},okami:{paint:5,livery:0,wheel:1,rim:2},shihu:{paint:3,livery:0,wheel:4,rim:3},mikado:{paint:8,livery:0,wheel:2,rim:0},rusa:{paint:9,livery:0,wheel:3,rim:2}},rubber:1,best:{},wins:[0,0,0,0,0,0],seen:0};
 const RLOOK={tsubame:{paint:3,livery:3,wheel:1,rim:1},kitsune:{paint:5,livery:0,wheel:0,rim:2},okami:{paint:1,livery:2,wheel:2,rim:2},shihu:{paint:2,livery:3,wheel:0,rim:3},mikado:{paint:7,livery:2,wheel:1,rim:0},rusa:{paint:6,livery:3,wheel:3,rim:2}};
@@ -438,7 +438,7 @@ export class Game{
  /** choosing a car, seen from its own seat: the hands are off the wheel and a finger turns the head; left alone, the eyes wander */
  sit(c,cv,dt){const L=this.gaze||(this.gaze={y:.10,p:-.20,ty:.10,tp:-.20,n:0});L.n=this.held?0:L.n+dt;const k=sm(2.4,5,L.n),t=this.time;L.ty=cl(L.ty,-1.0,1.35);L.tp=cl(L.tp,-.62,.20);
   const y=mix(L.ty,.24+.52*Math.sin(t*.21),k*.8),p=mix(L.tp,-.22+.06*Math.sin(t*.33+1),k*.8),q=Math.min(1,dt*(this.held?16:3.2));L.y+=(y-L.y)*q;L.p+=(p-L.p)*q;
-  const e=cv.body.matrixWorld.elements,E=EYE[cv.id],lx=E[0]+FP.x+.02-.05*(1-Math.cos(L.y)),ly=E[1]+headUp(E)-.004+.02*L.p,lz=SEAT+FP.z+.055*Math.sin(L.y),w=(x,y_,z,o)=>({x:e[0]*x+e[4]*y_+e[8]*z+o*e[12],y:e[1]*x+e[5]*y_+e[9]*z+o*e[13],z:e[2]*x+e[6]*y_+e[10]*z+o*e[14]});
+  const e=cv.body.matrixWorld.elements,Es=seated(EYE[cv.id],cv.geo),lx=Es[0]+.02-.05*(1-Math.cos(L.y)),ly=Es[1]-.004+.02*L.p,lz=SEAT+FP.z+.055*Math.sin(L.y),w=(x,y_,z,o)=>({x:e[0]*x+e[4]*y_+e[8]*z+o*e[12],y:e[1]*x+e[5]*y_+e[9]*z+o*e[13],z:e[2]*x+e[6]*y_+e[10]*z+o*e[14]});
   const cam=this.cam,P=cam.p=w(lx,ly,lz,1),f=w(Math.cos(L.p)*Math.cos(L.y),Math.sin(L.p),Math.cos(L.p)*Math.sin(L.y),0);cam.q={x:P.x+f.x*10,y:P.y+f.y*10,z:P.z+f.z*10};cam.fov=58;cam.roll=0;cam.dof=[0,10];return{car:c,cruise:false,steer:0,a:0,b:0,reach:0,ax:0,ay:0};}
  /** choose the camera and draw */
  draw(dt){const book=this.state==='replay'?this.book:null;if(book){if(!book.live()&&!this.v.quiet){book.still(dt);return;}dt=book.dt||1e-4;}

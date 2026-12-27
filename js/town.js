@@ -54,7 +54,7 @@ export const TOWN=`else if(vM==19){// walls. vP: 0 long tiles in bond, 1 upright
      /* close by: rooms behind the panes, blinds at different heights, every pane set a little crooked so that the sky breaks in it */vec2 b=q-sh*2.2;float cd=(hw.y+.35-q.y)/max(-sh.y,1e-3),up=step(sh.y,0.)*step(cd,3.4),li=up*(.45+4.*sat((.10-abs(fract(cd/1.3)-.5))*9.))+(1.-up)*(.42+.18*step(.5,fract(b.x*.6+r*3.)));float bl=ed(q.y-hw.y*(1.-1.7*r3*step(.45,r4)),w.y)*step(.45,r4)*(1.-bal);li=mix(li,.62+.25*step(.5,fract(q.y/.07)),bl);li=mix(1.,li,nr);
      glz=mix(glz,mix(vec3(.030,.036,.044)*(1.+.5*li),vec3(.26,.25,.23),bl*nr),(1.-mu)*nr);if(bal>.5)glz=mix(glz,wc*.36,nr*step(.30,abs(q.x/hw.x))*.8);
      /* the shadow the edge of the wall throws on the glass */float lz=dot(uSunDir,N);if(lz>.03&&uSunDir.y>0.){vec2 r2=abs(q+vec2(dot(uSunDir,tu),dot(uSunDir,tv))*(D/lz))-hw;glz*=mix(1.,.45,smoothstep(-.03,.03,max(r2.x,r2.y))*nr);}
-     a=mix(wc,mix(rv,glz,mix(in_/max(hole,.01),1.,far)),hole);
+     a=mix(wc,mix(rv,glz,mix(min(in_/max(hole,.01),1.),1.,far)),hole);
      float gz=in_*(1.-mu);
      if(bal>.5){/* in front of it, flush with the wall */float par=ed(-hw.y+1.02-f.y,w.y)*ed(f.y+hw.y,w.y)*ed(hw.x-abs(f.x),w.x)*nr,rail=ed(.030-abs(f.y+hw.y-1.12),w.y)*ed(hw.x-abs(f.x),w.x)*nr;vec3 pc=mix(wc*1.04,vec3(h21(vec2(id.x,3.+tone)),.42,.45)*.55,.30);a=mix(a,pc*(1.-.22*step(.5,fract(f.x/.24))),par);a=mix(a,vec3(.44),rail);gz*=(1.-par)*(1.-rail);}
      em+=gz*lt*lc*uEmis*uEmis*(.20+.45*fract(r*31.))*li;N=normalize(N+(tu*(r3-.5)+tv*(r4-.5))*.050*gz*nr);ro=mix(.86,.07,gz*(1.-far*.7));f0=.06;ao*=mix(.62,1.,smoothstep(-1.,16.,vU.y))*mix(1.,.8,gz*nr);}

@@ -12,16 +12,18 @@ export const EYE={
 /* the driver's eyes. go: how far they turn from the nose to the way the car really moves; w: how quickly they come round; ff: how soon they turn along with a steady bend; st: how much of the dive they take out */
 // The view pivots between the eyes. Acceleration moves the neck and
 // shoulder assembly, not the focal length or the scale of the cabin.
-/* A lens that is too wide pushes the road away until it is a strip between dashboard and sky. So: the head up and forward, the lens close to what an eye sees at town speed (f0), opening with the speed (f1) */
-export const FP={x:.075,y:.057,z:-.004,lp:-.112,yw:.037,f0:60,f1:69.5,go:.36,w:11,ff:7,st:.65};
+/* What has to be in the picture: the whole steering wheel down to its lowest point, the gear lever with its knob, and above them as much road as fits. So the head sits up and back and looks down a little; the lens opens with the speed (f0 to f1). A longer lens cuts the wheel and the lever off (V118 did), a wider one leaves a strip of road */
+export const FP={x:-.12,y:.085,z:-.004,lp:-.262,yw:.11,f0:68.5,f1:74,go:.36,w:11,ff:7,st:.65};
 // On a shorter display the car still has to fit between touch controls.
 // Preserve the width of a 19.35:9 windscreen, with an 81° tablet limit.
 export function cabinLens(fov,aspect){
  const scale=Math.min(1.23,Math.max(1,2.15/(aspect||2.15)))
- return scale===1?fov:360/Math.PI*Math.atan(scale*Math.tan(fov*Math.PI/360))
+ return scale===1?fov:Math.min(81,360/Math.PI*Math.atan(scale*Math.tan(fov*Math.PI/360)))
 }
 /** who already sits high keeps his eyes where they are: above him is the roof */
 export const headUp=E=>FP.y*cl((1.212-E[1])/.06,.28,1);
+/** where the head is in this car: nobody sits so close to his wheel, or so high above it, that he loses sight of its lower half */
+const AT_=[0,0];export function seated(E,geo){const c=geo&&geo.cab,x=E[0]+FP.x,y=E[1]+headUp(E);AT_[0]=c?Math.min(x,c[0]-1.036):x;AT_[1]=c?Math.min(y,c[1]+.312):y;return AT_}
 export const SEAT=-.360; // centre line of the steering column
 // Extra peripheral motion, using the same filtered speed as the camera.
 export function roadSpan(speed){
@@ -82,7 +84,7 @@ export class Cams{
    const focusLean=hood?0:.055*sm(12,50,this.vs??sp);
    const forward=focusLean+(torso?torso.eyeForward:h.x-cl(this.gx*.0048,-.056,.034));
    const lateral=torso?torso.eyeRight-side*.004*buffeting:h.y-cl(this.gy*.0012,-.018,.018);
-   const bob=(hood?0:buzz)+nz(this.time*.8,9)*(.0016+.0026*roadBuzz)*Math.min(1,sp/25)+this.shake*.012*nz(this.time,4)+(c.bz||0)*(hood?.004:.0031)*(nz(this.time*1.9,6)+.55*Math.sin(this.time*97));const p=w(hood?cv.geo.cab[0]+.16:E[0]+FP.x+forward-this.kick*.012,(hood?cv.geo.cab[1]+.235:E[1]+headUp(E))+bob-.010*lean-.012*sm(3,11,-this.gx),hood?0:SEAT+FP.z+lateral-.045*lean,1);
+   const bob=(hood?0:buzz)+nz(this.time*.8,9)*(.0016+.0026*roadBuzz)*Math.min(1,sp/25)+this.shake*.012*nz(this.time,4)+(c.bz||0)*(hood?.004:.0031)*(nz(this.time*1.9,6)+.55*Math.sin(this.time*97));const p=w(hood?cv.geo.cab[0]+.16:seated(E,cv.geo)[0]+forward-this.kick*.012,(hood?cv.geo.cab[1]+.235:seated(E,cv.geo)[1])+bob-.010*lean-.012*sm(3,11,-this.gx),hood?0:SEAT+FP.z+lateral-.045*lean,1);
    // the eyes. They hold still in the world while the nose swings under them, and look between the way the car goes and the way it points: into the bend.
    // As long as the tail is out they only ever move on round the bend, never back to the outside of it
    this.dk*=Math.exp(-dt*3.4);this.kdS+=((c.kd||0)-this.kdS)*Math.min(1,dt*6);const nose=-c.beta*vk,ss=nose>.09?1:nose<-.09?-1:0;const lim=hood?.42:.50;

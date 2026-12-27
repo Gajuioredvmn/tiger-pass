@@ -9,6 +9,7 @@ import {driverCues,driverSample} from '../js/foley.js'
 import {handoff} from '../js/routine.js'
 import {roadHands} from '../js/game.js'
 import {Cams,cabinLens,roadSpan} from '../js/cam.js'
+import {GEO} from '../js/carview.js'
 import {actor} from '../js/rival-cut.js'
 import {Player,Recorder} from '../js/replay.js'
 
@@ -378,17 +379,34 @@ console.log('Mouth alignment, distinct right grips and pre-corner returns passed
   view.drive(c,{body:new Group()},dt)
   return view.fov
  }
- // At town speed the lens is close to what an eye sees, so that the road
- // fills the windscreen. It opens with the speed, too slowly to be seen as
+ // At town speed the lens is as long as the wheel and the lever allow. It
+ // opens with the speed, too slowly to be seen as
  // a zoom on the hands. Most of the speed still comes from the periphery.
  const lens=[0,108,216].map(fov)
- close(lens[0],60);close(lens[2],69.5)
- assert.ok(lens[1]>62&&lens[1]<67.5,'in between')
+ close(lens[0],68.5);close(lens[2],74)
+ assert.ok(lens[1]>69.5&&lens[1]<72.5,'in between')
+ // The whole wheel and the knob of the gear lever belong in the picture,
+ // in every car, in town and on the mountain.
+ for(const id of ['tsubame','shihu','kitsune','mikado','rusa','okami']){
+  const {cab}=GEO[id]
+  const body=new Group(),position=new Vector3(cab[0]-.50,cab[1]-.035,-.36)
+  const low=position.clone().addScaledVector(new Vector3(Math.sin(22*Math.PI/180),Math.cos(22*Math.PI/180),0),-.180)
+  const knob=position.clone().add(new Vector3(-.32,.16,.12))// measured in the pictures of all six
+  for(const kph of [0,60,120]){
+   view.reset();for(const w of c.w)w.sf.rough=0;Object.assign(c,{sp:{id},spd:kph/4.32,pit:0,rol:0,rw:0,vx:0,vz:0});view.drive(c,{body,geo:GEO[id]},dt)
+   const eye=new PerspectiveCamera(cabinLens(view.fov,844/390),844/390,.05,100);eye.position.copy(view.p);eye.lookAt(view.q.x,view.q.y,view.q.z);eye.updateMatrixWorld()
+   const a=low.clone().project(eye),b=knob.clone().project(eye)
+   if(process.env.SHOW)console.log(id,kph,'wheel',a.y.toFixed(3),'knob',b.x.toFixed(2),b.y.toFixed(2))
+   assert.ok(a.y>-1.02,`${id} ${kph} km/h: the wheel is cut off below ${a.y.toFixed(3)}`)
+   assert.ok(b.y>-.99&&Math.abs(b.x)<.6,`${id} ${kph} km/h: no gear lever ${b.x.toFixed(2)} ${b.y.toFixed(2)}`)
+  }
+ }
+ c.sp={id:'okami'}
  for(let v=0;v<50;v+=1){const a=fov(v*4.32),b=fov(v*4.32+4.32);assert.ok(b>=a-1e-6&&b-a<.52,'no jump in the lens')}
  for(const kph of [0,108,216]){
   const base=fov(kph)
   close(cabinLens(view.fov,20/9),base)
-  assert.ok(cabinLens(view.fov,16/9)>base+8&&cabinLens(view.fov,4/3)<81.5)
+  assert.ok(cabinLens(view.fov,16/9)>base+6&&cabinLens(view.fov,4/3)<81.5)
   const flow=roadSpan(view.vs)
   assert.ok(kph===0?flow===1:kph===108?flow>1.08&&flow<1.13:flow>1.20)
  }
