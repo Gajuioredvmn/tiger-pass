@@ -9,7 +9,7 @@ function steeringAxis(raw,sens){
 export const travel=u=>u<=0?1:Math.max(.10,1-.90*Math.pow(Math.min(1,u),1.15))
 export class Input{
  constructor(root,onFoot=()=>false){this.root=root;this.st=0;this.thr=0;this.brk=0;this.hb=0;this.k={};this.act=[];this.kind='touch';this.touch={st:0,on:false,thr:0,brk:0,hb:0};this.gp=null;this.tilt={on:false,v:0,z:0};this.o={steer:'slide',autoThr:false,sens:1,rot:false,full:true};this.ks=0;this.bs=0;this.last=0;
-  addEventListener('keydown',e=>{if(e.repeat){if(/Arrow|Space/.test(e.code))e.preventDefault();return;}this.kind='key';this.k[e.code]=1;if((e.code==='ShiftLeft'||e.code==='ShiftRight')&&onFoot())return;const m={KeyE:'up',ShiftLeft:'up',ShiftRight:'up',KeyQ:'heel1',ControlLeft:'heel1',KeyC:'cam',KeyR:'reset',Escape:'pause',KeyP:'pause',KeyG:'vent',Enter:'ok',KeyV:'look',KeyM:'music',KeyF:'nos',ControlRight:'nos'};if(m[e.code])this.act.push(m[e.code]);if(/Arrow|Space/.test(e.code))e.preventDefault();});
+  addEventListener('keydown',e=>{if(e.repeat){if(/Arrow|Space/.test(e.code))e.preventDefault();return;}this.kind='key';this.k[e.code]=1;if((e.code==='ShiftLeft'||e.code==='ShiftRight')&&onFoot())return;const m={KeyE:'up',ShiftLeft:'up',ShiftRight:'up',KeyQ:'heel1',ControlLeft:'heel1',KeyC:'cam',KeyR:'reset',Escape:'pause',KeyP:'pause',KeyG:'vent',Enter:'ok',KeyV:'look',KeyM:'music',KeyF:'foot',ControlRight:'nos'};if(m[e.code])this.act.push(m[e.code]);if(/Arrow|Space/.test(e.code))e.preventDefault();});
   addEventListener('keyup',e=>{this.k[e.code]=0;if(e.code==='KeyQ'||e.code==='ControlLeft')this.act.push('heel0');});addEventListener('blur',()=>{this.k={};});
   // two thumbs on the glass must never be read as a pinch or a page swipe
   for(const n of['gesturestart','gesturechange','gestureend'])addEventListener(n,e=>e.preventDefault(),{passive:false});root.addEventListener('touchmove',e=>{if(e.cancelable&&!(e.target.closest&&e.target.closest('.scroll,.body,input')))e.preventDefault();},{passive:false});
@@ -34,6 +34,11 @@ export class Input{
    el.firstElementChild.style.transform=`translate(${r*x*s}px,${r*y*s}px)`;
   },true);
  }
+ /** on foot: the left thumb walks from wherever it lands, a finger on the right turns the head */
+ bindStroll(l,r){this.walk=this.walk||{side:0,forward:0};this.turned={x:0,y:0};let o=null,q=null;const knob=l.firstElementChild;
+  this.pad(l,(t,p)=>{if(t==='down'){const b=this.box(l);o={x:p.x,y:p.y,r:Math.max(34,b.h*.21)};knob.style.left=(p.x-b.x)+'px';knob.style.top=(p.y-b.y)+'px';l.classList.add('on')}if(t==='up'||!o){o=null;this.walk.side=this.walk.forward=0;l.classList.remove('on');return}const x=(p.x-o.x)/o.r,y=(p.y-o.y)/o.r,d=Math.hypot(x,y),s=d<.12?0:1/Math.max(1,d);this.walk.side=x*s;this.walk.forward=-y*s;knob.style.setProperty('--x',x*s*o.r+'px');knob.style.setProperty('--y',y*s*o.r+'px')},true);
+  this.pad(r,(t,p)=>{if(t==='up'){q=null;return}if(t==='move'&&q){this.turned.x+=(p.x-q.x)*.0062;this.turned.y+=(p.y-q.y)*-.0042}q={x:p.x,y:p.y}},true)}
+ looking(){const t=this.turned,k=[(t?.x||0)+(this.lookX||0)*.05,(t?.y||0)-(this.lookY||0)*.03];if(t)t.x=t.y=0;return k}
  walking(){
   const k=this.k,p=this.walk;
   const forward=+(!!(k.ArrowUp||k.KeyW))-+(!!(k.ArrowDown||k.KeyS));
@@ -79,7 +84,7 @@ export class Input{
   if(k.ArrowUp||k.KeyW)thr=1;if(k.ArrowDown||k.KeyS)brk=1;if(k.Space)hb=1;st=kst;
   // gamepad
   this.walkX=this.walkY=0;
-  let gs=[];if(!this.noPad&&navigator.getGamepads)try{gs=navigator.getGamepads();}catch(e){this.noPad=1;}let g=null;for(const q of gs)if(q&&q.connected&&q.axes.length>=2){g=q;break;}if(g){const dz=(v,d)=>Math.abs(v)<d?0:Math.sign(v)*(Math.abs(v)-d)/(1-d);const x=dz(g.axes[0],.10);this.walkX=x;this.walkY=-dz(g.axes[1],.10);const b=i=>g.buttons[i]?g.buttons[i].value||(g.buttons[i].pressed?1:0):0;const act=Math.abs(x)>.2||Math.abs(this.walkY)>.2||b(3)||b(7)>.2||b(6)>.2||b(0)||b(1);if(act)this.kind='pad';if(this.kind==='pad'){st+=Math.sign(x)*Math.pow(Math.abs(x),1.35);thr=Math.max(thr,b(7));brk=Math.max(brk,b(6));hb=Math.max(hb,b(0)>.5?1:0);const e=(i,n)=>{const v=b(i)>.5,o=this.pb&&this.pb[i];if(v&&!o)this.act.push(n);else if(!v&&o&&n==='heel1')this.act.push('heel0');return v;};const pb={};for(const[i,n]of[[5,'up'],[4,'heel1'],[2,'heel1'],[1,'nos'],[3,'cam'],[9,'pause'],[8,'reset'],[0,'ok']])pb[i]=e(i,n);this.pb=pb;}}
+  let gs=[];if(!this.noPad&&navigator.getGamepads)try{gs=navigator.getGamepads();}catch(e){this.noPad=1;}let g=null;for(const q of gs)if(q&&q.connected&&q.axes.length>=2){g=q;break;}if(g){const dz=(v,d)=>Math.abs(v)<d?0:Math.sign(v)*(Math.abs(v)-d)/(1-d);const x=dz(g.axes[0],.10);this.walkX=x;this.walkY=-dz(g.axes[1],.10);this.lookX=g.axes.length>3?dz(g.axes[2],.14):0;this.lookY=g.axes.length>3?dz(g.axes[3],.14):0;const b=i=>g.buttons[i]?g.buttons[i].value||(g.buttons[i].pressed?1:0):0;const act=Math.abs(x)>.2||Math.abs(this.walkY)>.2||b(3)||b(7)>.2||b(6)>.2||b(0)||b(1);if(act)this.kind='pad';if(this.kind==='pad'){st+=Math.sign(x)*Math.pow(Math.abs(x),1.35);thr=Math.max(thr,b(7));brk=Math.max(brk,b(6));hb=Math.max(hb,b(0)>.5?1:0);const e=(i,n)=>{const v=b(i)>.5,o=this.pb&&this.pb[i];if(v&&!o)this.act.push(n);else if(!v&&o&&n==='heel1')this.act.push('heel0');return v;};const pb={};for(const[i,n]of[[5,'up'],[4,'heel1'],[2,'heel1'],[1,'nos'],[3,'cam'],[9,'pause'],[8,'reset'],[0,'ok']])pb[i]=e(i,n);this.pb=pb;}}
   // touch
   if(T.on||T.thr||T.brk||T.hb||this.kind==='touch'){const s=steeringAxis(T.st,this.o.sens);st+=Math.sign(s)*Math.pow(Math.min(1,Math.abs(s)),1.12);const bd=T.dir||0,br=bd?(bd*this.bs<0?14:5.2*this.o.sens):10;this.bs+=cl(bd-this.bs,-dt*br,dt*br);if(this.o.steer==='btn')st+=Math.sign(this.bs)*Math.pow(Math.abs(this.bs),1.2);thr=Math.max(thr,T.thr);brk=Math.max(brk,T.brk);hb=Math.max(hb,T.hb);}
   if(this.o.steer==='tilt'&&this.tilt.on&&!T.on&&this.kind==='touch'){const v=steeringAxis((this.tilt.raw-this.tilt.z)/24,this.o.sens);const q=Math.abs(v)<.05?0:v;st+=Math.sign(q)*Math.pow(Math.abs(q),1.4);}

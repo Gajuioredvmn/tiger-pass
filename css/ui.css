@@ -567,3 +567,13 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
 #pause.pal [data-a=vent]{display:none}
 #pause:not(.pal) .lst button{padding-block:.405em}
 #pause [data-a=vent]{color:#9a3a20}
+
+/* 自己下車走一走 */
+#bout{position:absolute;right:calc(var(--sr) + 23.8em);bottom:calc(var(--sb) + 13.6em);height:3.6em;padding:0 1.7em;pointer-events:auto;color:#181818;background:#ffc448;clip-path:polygon(.9em 0,100% 0,calc(100% - .9em) 100%,0 100%)}#bout b{font:400 1.75em/1 Dela,GB}#bout:active{transform:scale(.95)}#hud.m-easy #bout{right:calc(var(--sr) + 17.8em)}#hud.desk:not(:has(#touch.on)) #bout{right:calc(var(--sr) + 6em);bottom:21.6em}#bout[hidden]{display:none}
+#hud.afoot :is(#touch,#tach,.spd,#bcam,#bvent,#bout,#map){visibility:hidden!important;pointer-events:none!important}#hud.afoot #touch *{visibility:hidden!important;pointer-events:none!important}
+#foot .fpad{position:absolute;bottom:0;touch-action:none}#foot .fl{left:0;width:50%;height:82%}#foot .fr{right:0;width:50%;height:82%}#foot.on .fpad{pointer-events:auto}
+#foot .fl i{position:absolute;left:calc(var(--sl) + 9em);top:68%;width:11em;height:11em;margin:-5.5em 0 0 -5.5em;border-radius:50%;border:.2em solid #fff6;background:#0c101430;opacity:.5;transition:opacity .2s}#foot .fl.on i{opacity:1;border-color:#fffb}
+#foot .fl i::after{content:"";position:absolute;left:50%;top:50%;width:4.6em;height:4.6em;margin:-2.3em 0 0 -2.3em;border-radius:50%;background:#fff7e2c8;box-shadow:0 .25em .7em #0005;transform:translate(var(--x,0),var(--y,0))}#foot .fl:not(.on) i::after{transform:none}
+#foot .fin{position:absolute;right:calc(var(--sr) + 1.8em);bottom:calc(var(--sb) + 1.8em);min-width:11em;height:5.4em;padding:0 2.2em;pointer-events:auto;color:#181818;background:#ffc448;clip-path:polygon(1.5em 0,100% 0,calc(100% - 1.5em) 100%,0 100%)}#foot .fin b{font:400 2.1em/1 Dela,GB}#foot .fin:active{transform:scale(.96)}
+#foot .fcar{position:absolute;right:calc(var(--sr) + 2.4em);bottom:calc(var(--sb) + 8.2em);display:flex;align-items:center;gap:.7em;font:800 1.45em/1 Got,GB;color:#fff;text-shadow:0 .1em .5em #000c}#foot .fcar i{width:1.1em;height:1.1em;background:#ffc448;clip-path:polygon(100% 50%,0 0,28% 50%,0 100%)}
+#foot.by .fcar,#foot[data-st=busy] :is(.fcar,.fin,.fl i){visibility:hidden}#foot[data-st=mid] .fin{display:none}#foot[data-st=auto] .fin{opacity:.45}

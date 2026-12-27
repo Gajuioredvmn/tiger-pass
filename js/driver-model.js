@@ -319,12 +319,21 @@ const courierFS=`
 function surface(uniforms,head,line=false,weave=''){
  const move=head?'vec3 p=facePosition(),up=normal*(1./127.);':'vec3 p,up;bend(p,up);'
  return new T.RawShaderMaterial({
-  defines:{...(!head&&uniforms.sitCloth?{TROUSER:1}:{}),...(!head&&uniforms.satchel?{DISPATCH:1}:{}),...(!head&&uniforms.drape?{APRON:1}:{}),...(!head&&uniforms.settling?{WALK_UP:1}:{})},
+  defines:{...(!head&&uniforms.sitCloth?{TROUSER:1}:{}),...(!head&&uniforms.satchel?{DISPATCH:1}:{}),...(!head&&uniforms.drape?{APRON:1}:{}),...(!head&&uniforms.settling?{WALK_UP:1}:{}),...(uniforms.uStand?{STREET:1}:{})},
   uniforms,glslVersion:T.GLSL3,side:line?T.BackSide:T.DoubleSide,
   vertexShader:VCOM+(head?portraitVS:bodyVS)+(weave?'in vec2 weave;out vec3 tartan;':'')+`
    out vec3 albedo,n;
    flat out float skin;
+   #ifdef STREET
+   // Where he stands on the road: metres along, metres to the side. The light there was worked out with the houses.
+   uniform vec4 uStand;uniform highp sampler2D uLMs,uLMa,uLM2;uniform highp vec4 uTk;
+   flat out vec3 lamps;flat out vec2 light;
+   #endif
    void main(){
+    #ifdef STREET
+    float r=floor(uStand.x/512.);vec2 q=vec2((uStand.x-r*512.)/512.,(r*113.+56.5+clamp(uStand.y,-13.8,13.8)*4.)*uTk.w);
+    light=vec2(textureLod(uLMs,q,0.).r,textureLod(uLMa,q,0.).r);lamps=textureLod(uLM2,q,0.).rgb;lamps*=lamps;
+    #endif
     `+move+`
     n=mat3(modelMatrix)*up;
     // Join the complexion across the skull and its moving neck. Only
@@ -339,6 +348,9 @@ function surface(uniforms,head,line=false,weave=''){
    in vec3 albedo,n;
    flat in float skin;
    uniform float shelter;
+   #ifdef STREET
+   uniform vec4 uStand;flat in vec3 lamps;flat in vec2 light;
+   #endif
    void main(){
     vec3 V=normalize(cameraPosition-vW);
     vec3 N=normalize(n+V*.00001);
@@ -355,6 +367,12 @@ function surface(uniforms,head,line=false,weave=''){
     col*=sun*(.79+.155*skin+(.16-.112*skin)*N.y+(.18-.116*skin)*max(0.,key))+.07*shelter;
     col+=vec3(.004,.004,.006)*(1.-.6*uNight);
     col+=shelter*vec3(.018,.012,.007)*uNight;
+    #ifdef STREET
+    // Shade under the arcade by day, the signs and street lamps by night.
+    float open=mix(.40,1.,light.y*(.45+.55*light.x));
+    col*=mix(1.,mix(open,1.,uNight*.7),uStand.z);
+    col+=uStand.z*uNight*lamps*albedo*(.85+.35*N.y)*.95;
+    #endif
     oC=vec4(fogC(col,vW),-1./vZ);
    }`
  })

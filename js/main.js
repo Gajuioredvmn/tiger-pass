@@ -113,7 +113,10 @@ ui.s.hud.append((()=>{const e=document.createElement('div');e.className='ru';e.i
 /* one bend over and over (單練): in from the road book, out to the road book */
 Object.assign(ui.cb,{drill(i){save();unlock();S.seen++;const w=[g.v.fit(),snd.pend()].filter(Boolean);const go=()=>{ui.l.classList.remove('on');g.drill(i);};if(!w.length)return go();ui.prog(.5,'把車開到彎前面');ui.l.classList.add('on');Promise.race([Promise.all(w),new Promise(r=>setTimeout(r,8000))]).then(go);},
  dprev(){g.dr&&g.turn(-1);},dnext(){g.dr&&g.turn(1);},dquit(){const D=g.dr;if(!D)return;song.stop();g.title();sel.open('road');sel.book.open(S.track,D.i);}});
-inp.bindWalking($('#board .walkStick'));
+inp.bindWalking($('#board .walkStick'));inp.bindStroll($('#foot .fl'),$('#foot .fr'));
+/** 下車、上車：同一顆按鈕 */
+const step_=()=>{if(!g.foot){g.alight();return;}if(g.foot.leaving||g.foot.enter)return;sfx.tick();if(g.foot.far>30)g.offFoot(true);else g.foot.use();};
+$('#bout').addEventListener('click',e=>{e.stopPropagation();step_();});$('#foot .fin').addEventListener('click',step_);
 $('#board .boardAct').addEventListener('click',()=>g.board?.use());
 $('#board .boardView').addEventListener('click',()=>g.board?.inspect());
 $('#board .boardSkip').addEventListener('click',()=>g.board?.skip());
@@ -175,7 +178,7 @@ function replaySeat(i,inside){
 g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.classList.remove('pal');}
   // the key is out in the menus and when the film opens; it is in and turned everywhere else
   {const v=s==='title'||s==='garage'||s==='intro'||s==='board'||s==='saga'?0:1;snd.engine(0,v);snd.engine(1,v);}
-  if(s!=='race'&&s!=='bust')hud.stop();if(!(s==='race'&&g.ro))ui.s.hud.classList.remove('roam');
+  if(s!=='race'&&s!=='bust')hud.stop();if(!(s==='race'&&g.ro))ui.s.hud.classList.remove('roam');ui.s.hud.classList.remove('afoot');
   if(s==='grid'||s==='race'&&(g.dr||g.hu||g.ro)){
    box.clear();
    // A retry or a direct start can skip the intro that normally selects both motors.
@@ -205,6 +208,12 @@ g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.cla
  sfx(k){sfx[k]&&sfx[k]();},
  drill(D){ui.plate.clear();const G=g.t.kit.gates;ui.s.hud.querySelector('.dl span').textContent=`${G[D.i].n}　第 ${D.n} 趟`;},
  alone(why){if(pal.vs)pal.vs.alone=true;ui.tip(why==='bye'?'朋友離開了，電腦接手他的車':'朋友斷線了，電腦接手他的車',5200);},
+ /** 自己下車走路：車熄火、按鈕換一組；上車再發動 */
+ foot(name,p){const H=ui.s.hud;if(p){g.hooks.boarding(name,p);return;}
+  if(name==='go'){H.classList.add('afoot');ui.show('hud','foot');ui.s.foot.dataset.st='busy';ui.plate.clear();snd.engine(0,0);snd.play('detent',{v:.2,r:1.2});}
+  else if(name==='out')buzz(14);
+  else if(name==='seated'){H.classList.remove('afoot');ui.show('hud');const t=snd.ignite(0,S.car);setTimeout(()=>{if(g.state==='race'&&!g.foot)snd.engine(0,1);},Math.max(200,(t||.7)*1000));}
+ },
  boarding(name,p){
   const at=project(g.cam,p.x,p.y,p.z);
   const hit=(sample,v,r,d=0)=>snd.play(sample,{v,r,d,at});
@@ -230,9 +239,9 @@ g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.cla
 let hitAt=-9e3,lastJump=-99;function climax(k){const R=g.race;if(!song.on||S.opt.station!=='koguchi')return;const n=song.cur&&song.cur.n;if(n==='sabi'||n==='sabi2')return;if(R.time-lastJump<18&&R.time>lastJump)return;lastJump=R.time;song.jump(R.p.s>(g.t.kit?.rise||2700)?'sabi2':'sabi');}
 function say(k){if(g.pal||g.hu||g.ro)return;/* a friend says what he has to say himself */const L=RIVALS[S.level],t=Array.isArray(L[k])?pick(L[k]):L[k];ui.say(t);sinceSay=0;}
 // ---- per-frame race presentation ----
-let mus_=null;/** 在街上音樂小聲一點，像車上開著的收音機；他認真起來就全開，漫畫格也才出來 */
+let still_=0,mus_=null;/** 在街上音樂小聲一點，像車上開著的收音機；他認真起來就全開，漫畫格也才出來 */
 function ease(p){const c=g.ro?p.calm||0:0,w=S.opt.vmus*(1-.42*c);if(mus_===null?c>0:Math.abs(w-mus_)>.008){mus_=w;snd.ctx&&snd.level('music',w);if(!c)mus_=null;}if(g.ro)g.v.panels.on=c>.35?0:Math.min(1,S.opt.comic??2);}
-function present(dt){const R=g.race,p=R.p;ease(p);ui.hud(R,dt,{grid:g.state==='grid',t:g.time});if(R.hunt)hud.frame(dt,R);sinceSay+=dt;
+function present(dt){const R=g.race,p=R.p;ease(p);{const b=$('#bout'),on=g.canAlight&&(still_+=dt)>.45;if(!g.canAlight)still_=0;if(b.hidden===!!on)b.hidden=!on;if(g.foot)ui.footHint(g.foot,g.cam);}ui.hud(R,dt,{grid:g.state==='grid',t:g.time});if(R.hunt)hud.frame(dt,R);sinceSay+=dt;
  {const D=R.net;if(D){if(g.state==='grid'&&!D.goAt){if(!pal.wait&&g.stT>.9){pal.wait=1;ui.tip('等朋友到起跑線',6e5);}}else if(pal.wait===1){pal.wait=2;ui.tip('');}if(g.state==='race'&&D.ghost.late>.7&&!(pal.weak>R.time)){pal.weak=R.time+9;ui.tip('朋友的訊號不穩');}}}
  if(g.state==='race'){if(tips.length&&(typeof tips[0][0]==='string'?p.s>+tips[0][0].slice(1):R.time>tips[0][0])){ui.tip(tips.shift()[1]);}/* a hint comes by the clock, or where the road asks for it ('s520') */if(!g.only&&!g.hu&&R.ai.press>.42&&sinceSay>11&&R.gap<0)say('press');if(!g.only&&!g.hu&&p.s>(g.t.kit?.climax||3930)&&p.s<(g.t.kit?.climax||3930)+60)climax(2);
   // a lamp on the brake pedal, never a foot on it: it lights when the bend ahead is coming too fast
@@ -256,6 +265,7 @@ function frame(t){requestAnimationFrame(frame);if(!running)return;const ms=t-las
  const timed=st==='race'||st==='grid'||st==='replay';
  const dt=cl(ms/1000,.001,timed?.10:.05);try{tick(dt);}catch(e){if(errs++<3)console.error(e);}if(st==='race')box.push(dt,g.race.p,inp,ms,AR.show);if(!calm&&st!=='garage'&&!g.book){const p=g.race.p;g.v.adapt(ms,ms<34&&(p.kd>.2||p.brk>.05||p.wallT>0));}}
 function tick(dt){const st=g.state,a=g.src[0];inp.poll(dt,a.spd||0);for(const c of inp.take())act(c);const I=g.I;I.st=inp.st;I.thr=inp.thr;I.brk=inp.brk;I.hb=inp.hb;if(g.race&&g.race.p){feet(g.race.p,dt);feelWheel();}
+ if(g.foot&&!paused){g.foot.move(...inp.walking());const l=inp.looking();if(l[0]||l[1])g.foot.look(l[0],l[1]);}
  if(g.board){g.board.move(...inp.walking());ui.walkHint(g.board,inp.kind==='touch'&&desk?'key':inp.kind);}
  g.step(dt,I);
  const instruments=g.v.cabin?.live;
@@ -275,6 +285,8 @@ function act(a){const st=g.state;
   if(a==='pause')g.board.skip();
   return;
  }
+ if(a==='foot'){if(st==='race'&&g.ro){step_();return;}a='nos';}
+ if(g.foot&&['cam','up','down','heel1','heel0','reset','nos','vent','ok'].includes(a)){if(a==='ok'||a==='up')step_();return;}
  if(a==='vent'){ui.cb.vent();return;}
  if(st==='garage'){if(a==='pause')shop.esc();return;}if(st==='intro'&&(a==='ok'||a==='pause')){ui.cb.skip();return;}if(a==='pause'){pause(!(paused||menu_));return;}if(a==='cam'&&(st==='race'||st==='grid')){const M=['cockpit','chase','far','hood'];g.cam.mode=S.cam=M[(M.indexOf(g.cam.mode)+1)%4];g.cam.reset();g.v.cut=true;save();return;}if(st==='race'){if(a==='up')g.race.p.shift(1,true);else if(a==='down')g.race.p.shift(-1,true);else if(a==='heel1')g.race.p.heel(true);else if(a==='heel0')g.race.p.heel(false);else if(a==='reset')g.race.respawn(0);else if(a==='nos'&&g.race.hunt)g.race.hunt.dash();}if(st==='result'&&a==='ok')ui.cb.again();}
 // A paused race stops polling Input. Handle its shortcuts before they

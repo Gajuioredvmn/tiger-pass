@@ -34,13 +34,23 @@ export const artwork={
  rusa:   {az: .539,up:-.078,yaw:-.056,roll: .015,nod:.016,gaze: .88,blink:0,jaw:0},
  okami:  {az: .605,up:-.013,yaw:-.012,roll:-.023,nod:.036,gaze: .84,blink:0,jaw:0}
 }
-const finish=4.96
+export const finish=4.96
 // Weight moves back to let the door pass, then to the foot by the
 // sill. Only after the far foot is on the floor can the near one lift.
 const backL=[.21,.52],backR=[.52,.87],plant=[.958,1.565]
 const enterR=[1.565,2.805],enterL=[2.83,3.78]
-const cues=[[.39,'latch'],[backL[1],'step',-1],[backR[1],'step',1],
+export const cues=[[.39,'latch'],[backL[1],'step',-1],[backR[1],'step',1],
  [plant[1],'step',-1],[enterR[1],'mat',1],[2.93,'seat'],[4.13,'close']]
+
+// Take more time to transfer the load to the bent leg. Both the
+// latch and the footsteps are timed on the same continuous clock.
+export function clock(time,id){
+ const pace=time-.096*blend(.672,1.107,time)
+ const arc=pace-.481*blend(.973,3.003,pace)
+ // The tall driver's leading knee turns through a longer arc at the
+ // sill. Give it two extra frames and recover them while he settles.
+ return arc-(id==='mikado'?.045*blend(2.14,2.423,arc)*(1-blend(2.5,3.5,arc)):0)
+}
 
 // The pole sets the plane in which the two fixed-length arm bones bend.
 // Times are authored on the same clock as the footsteps and door, in s.
@@ -213,7 +223,7 @@ export class Boarding{
   // Shorter drivers sit a little closer to the wheel. Keep a small
   // reserve for elbow flexion, even after leaning against the seat.
   this.end.x+=clamp(.561-actor.lengths[8]-actor.lengths[9],.029,.105)
-  this.figure=new Figure(actor,view.sh)
+  this.figure=new Figure(actor,this.light(view.sh))
   const u=this.figure.U
   u.columnHub.value.copy(cv.parts.steer.position)
   u.leftPalm.value.copy(this.rim[0].space)
@@ -246,12 +256,30 @@ export class Boarding{
   cv.walker=this.figure.g
   this.figure.skin.layers.enable(1);this.figure.head.layers.enable(1)
  }
+ // A walk through the town (onfoot.js) replaces these: the frame he
+ // moves in, the next place to go, how far he may walk, what is solid.
+ get space(){return this.car.body.matrixWorld}
+ light(sh){return sh}
+ goal(){return this.start}
+ clearance(target,manual){
+  const p=this.pos
+  const roomX=target.x>0?2.48-p.x:p.x+4.15
+  const roomZ=target.z>0?(manual?-1.5:-1.17)-p.z:p.z+2.61
+  return Math.min(roomX/Math.max(.05,Math.abs(target.x)),roomZ/Math.max(.05,Math.abs(target.z)))
+ }
+ // The starting grid is shared with the other parked car. Leave
+ // clearance for both mirrors even if both cars wear the wide kit.
+ confine(p,x,z,manual){
+  p.x=clamp(p.x,-4.15,2.48)
+  p.z=clamp(p.z,-2.61,manual?-1.50:-1.14-.16*(1-blend(.12,.54,Math.abs(p.x-.52))))
+ }
+ keep(at){at.z=Math.min(at.z,-this.door.spec.width-.14)}
  // Project each planted sole onto the actual bank and gradient at the
  // starting line. The suspended car body is not the pavement.
  floor(x,z){
   const road=this.view.track
   if(!road)return 0
-  const m=this.car.body.matrixWorld,p=V(x,0,z).applyMatrix4(m)
+  const m=this.space,p=V(x,0,z).applyMatrix4(m)
   const k=road.locate(p.x,p.z,road.start,{})
   const ground=road.pos(k.s,k.d)
   return (ground.y-p.y)/m.elements[5]
@@ -315,7 +343,7 @@ export class Boarding{
   }
  }
  sound(name,point){
-  this.event(name,point.clone().applyMatrix4(this.car.body.matrixWorld))
+  this.event(name,point.clone().applyMatrix4(this.space))
  }
  step(dt){
   if(this.done)return
@@ -338,14 +366,7 @@ export class Boarding{
   if(this.enter){
    const last=this.elapsed
    const time=this.entryTime=(this.entryTime||0)+dt
-   // Take more time to transfer the load to the bent leg. Both the
-   // latch and the footsteps are timed on the same continuous clock.
-   const pace=time-.096*blend(.672,1.107,time)
-   const arc=pace-.481*blend(.973,3.003,pace)
-   // The tall driver's leading knee turns through a longer arc at the
-   // sill. Give it two extra frames and recover them while he settles.
-   const easeKnee=this.car.id==='mikado'?.045*blend(2.14,2.423,arc)*(1-blend(2.5,3.5,arc)):0
-   const t=this.elapsed=arc-easeKnee
+   const t=this.elapsed=clock(time,this.car.id)
    for(const [time,cue,side] of cues){
     if(last>=time||t<time)continue
     const at=side?this.ground[+(side>0)].position.clone().add(V(0,cue==='mat'?.2:0,0)):
@@ -364,7 +385,7 @@ export class Boarding{
    this.orbit=clamp(this.orbit+this.input.z*dt*1.81,-1.51-this.art.az,1.50-this.art.az)
    this.zoom=clamp(this.zoom+this.input.x*dt*1.51,-1.83,.40)
   }
-  const target=this.portrait>0?V():this.auto?this.start.clone().sub(p).multiplyScalar(3.75).clampLength(0,1):this.input
+  const target=this.portrait>0?V():this.auto?this.goal().clone().sub(p).multiplyScalar(3.75).clampLength(0,1):this.input
   const r=target.length()
   // Slide the last half-step up to the lock. A centimetre of travel
   // past the mark must not make the driver turn and face backwards.
@@ -382,12 +403,10 @@ export class Boarding{
   // Shorten the next step before a pivot or a boundary. Waiting to
   // brake until the hip stops would send the swing foot into the car.
   const facing=blend(.80,.988,straight)
-  const roomX=target.x>0?2.48-p.x:p.x+4.15
   // In the interactive room the driver may approach the mirror at any
   // heading. Allow space to complete the stride and swing the outside arm.
   const manual=this.view.inspectionLane&&!this.auto
-  const roomZ=target.z>0?(manual?-1.5:-1.17)-p.z:p.z+2.61
-  const room=Math.min(roomX/Math.max(.05,Math.abs(target.x)),roomZ/Math.max(.05,Math.abs(target.z)))
+  const room=this.clearance(target,manual)
   const rush=this.auto?(this.runUp?facing*blend(.52,1.31,p.distanceTo(this.start)):0):
     this.jog*facing*blend(.21,.93,room)
   const sprint=1.72*s.speed+.16
@@ -413,10 +432,7 @@ export class Boarding{
   }
   const x=p.x,z=p.z
   p.addScaledVector(travelVelocity,dt)
-  // The starting grid is shared with the other parked car. Leave
-  // clearance for both mirrors even if both cars wear the wide kit.
-  p.x=clamp(p.x,-4.15,2.48)
-  p.z=clamp(p.z,-2.61,manual?-1.50:-1.14-.16*(1-blend(.12,.54,Math.abs(p.x-.52))))
+  this.confine(p,x,z,manual)
   const length=Math.hypot(p.x-x,p.z-z)
   this.stride+=(Math.min(1,length/(dt*s.speed))-this.stride)*(1-Math.exp(-14*dt))
   this.run+=(pace-this.run)*(1-Math.exp(-11*dt))
@@ -441,7 +457,7 @@ export class Boarding{
    at.z*=1-.27*clamp(speed/s.speed,0,1)
    at.applyQuaternion(q(0,yaw,0)).add(pos)
    if(walking)at.addScaledVector(v,Math.min((.59+.52*run)/speed,lead+(.488-.184*run)*pace))
-   at.z=Math.min(at.z,-this.door.spec.width-.14)
+   this.keep(at)
    return at
   }
   // A running stride has a short flight. The leading shoe is still
@@ -988,7 +1004,7 @@ export class Boarding{
  }
  draw(cam){
   this.pose()
-  this.group.matrix.copy(this.car.body.matrixWorld)
+  this.group.matrix.copy(this.space)
   this.group.updateMatrixWorld(true)
   const t=this.elapsed
   const approach=blend(-3.35,-.63,this.pos.x),a=blend(.24,2.99,t)

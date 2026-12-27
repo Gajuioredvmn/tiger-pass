@@ -44,7 +44,7 @@ export class Track{
    else{o.mu=over>.35?.78:.95;o.rough=over>.35?.6:.1;y-=.02;}}
   o.y=y;return o;}
  /** cars stand in the bays beside the road there: nobody drives further than their noses. [right side?, from, to] */
- fence(list,m=3.95){for(const[r,a,b]of list||[]){const A=r?this.lr:this.ll;for(let i=a;i<=b;i++)A[i]=Math.min(A[i],m);}return this;}
+ fence(list,m=3.95){if(list&&list.length&&!this.bays)this.bays=[Float32Array.from(this.ll),Float32Array.from(this.lr)];for(const[r,a,b]of list||[]){const A=r?this.lr:this.ll;for(let i=a;i<=b;i++)A[i]=Math.min(A[i],m);}return this;}
  /** lay the pieces that are not tarmac (surface.js) */
  pave(list,cold,frost){this.cold=!!cold;return pave(this,list,cold,frost);}
  /** barriers stand on the road there: [right side?, from, to, metres left on that side of the middle]. They close in over fourteen metres at either end */

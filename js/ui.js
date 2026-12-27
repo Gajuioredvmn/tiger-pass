@@ -41,7 +41,7 @@ export class UI{
      <path class="pane" stroke="none" fill="currentColor" fill-opacity=".32" d="M4 18V14L11 6H22V18Z"/>
      <path class="arrow" stroke-width="2.1" stroke-linecap="round" d="M15 8V16M11.8 13L15 16.2 18.2 13"/>
     </svg>
-   </button><button class="ibtn" id="bcam" aria-label="切換視角"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button><button class="ibtn" id="bpause" aria-label="暫停"><svg viewBox="0 0 24 24" fill="#fff"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>`);
+   </button><button id="bout" type="button" hidden><b>下車</b></button><button class="ibtn" id="bcam" aria-label="切換視角"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button><button class="ibtn" id="bpause" aria-label="暫停"><svg viewBox="0 0 24 24" fill="#fff"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>`);
   this.q={};for(const k of['.spd','.spd b','.gap','.gap .w','.gap .v','.nerve','.nerve i','.dr','.pop','.count','.tipbar','.say'])this.q[k]=U.querySelector(k);this.tc=U.querySelector('#tach');this.tx=this.tc.getContext('2d');this.mc=U.querySelector('#map');this.mx=this.mc.getContext('2d');
   this.vent=U.querySelector('#bvent');this.ventPane=this.vent.querySelector('.pane');
   this.plate=new Plate(U.querySelector('.bend'));U.querySelectorAll('.dl button').forEach(b=>b.addEventListener('click',()=>{this.cb.sfx('tick');this.cb[b.dataset.a]();}));
@@ -55,8 +55,11 @@ export class UI{
    <button class="boardAct" data-a="walk"><span>自動上車</span></button>
    <button class="boardView" data-a="viewBoard" aria-pressed="false">看角色</button>
    <button class="boardSkip" data-a="skipBoard">略過</button>`);
+  A('foot',`<div class="fpad fl" aria-label="走路"><i></i></div><div class="fpad fr" aria-label="轉頭看"></div><div class="fcar"><span></span><i></i></div><button class="fin" data-a="foot"><b>上車</b></button>`);
   A('film',`<button id="skip">略過</button>`).querySelector('button').addEventListener('click',()=>this.cb.skip());
   this.face={};this.last={};}
+ /** on foot: how far the car is and which way, and the button that brings him back into it */
+ footHint(w,cam){const f=this.s.foot,far=w.far,st=w.leaving||w.enter?'busy':w.auto?'auto':far<5.5?'near':far<30?'mid':'far';if(f.dataset.st!==st){f.dataset.st=st;f.querySelector('.fin b').textContent=st==='far'?'直接回車上':'上車'}const m=Math.round(far);f.classList.toggle('by',far<5.5);if(far>=5.5&&this.fm!==m){this.fm=m;f.querySelector('.fcar span').textContent='車子 '+m+' 公尺'}const a=w.world(w.start.x,w.start.z,{}),b=w.world(w.pos.x,w.pos.z,{});f.querySelector('.fcar i').style.transform='rotate('+((Math.atan2(a.z-b.z,a.x-b.x)-w.cy)*57.3|0)+'deg)'}
  walkHint(w,kind){
   const b=this.s.board,phase=w.enter?'sit':w.auto?'auto':w.inspecting?'portrait':w.near?'near':'far';
   if(b.dataset.phase===phase&&b.dataset.input===kind&&b.dataset.car===w.car.id)return;
