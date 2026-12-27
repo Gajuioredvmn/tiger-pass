@@ -34,6 +34,9 @@ export function roadHands(c,now,dt,dry=true){
  }
  const h=c.handRoutine;
  h.last=now;
+ // A crossing hand needs the full sweep to return to its side.
+ // Use the simulated steering column so both seats and replays agree.
+ if(id==='rusa'&&Math.abs(steeringAngle(c))>.97)h.crossUntil=now+.42;
  const active=!!c.roadGesture,smoke=id==='okami';
  if(smoke){
   // The normal draw, a corner and a drink can all take the filter
@@ -103,7 +106,7 @@ export function roadHands(c,now,dt,dry=true){
    const prev=c.flick;
    c.flick+=dt;
    if(prev<1.88&&c.flick>=1.88)c.ashLength=0;
-   if(c.flick>=2.55){c.flick=0;h.ashDue=0;c.routine.due=Math.max(c.routine.due,now+1.15);}
+   if(c.flick>=2.55){c.flick=0;h.ashDue=0;c.routine.due=Math.max(c.routine.due,now+1.85);}
   }else{
    if(c.flick>=1.88||now>=h.due-3)h.ashDue=0;
    c.flick=0;
@@ -138,7 +141,9 @@ export function roadHands(c,now,dt,dry=true){
    return;
   }
   // Once the wad has left the mouth, the next action must be a bite.
-  h.due=now+(smoke?2:t>=BETEL.bite?22:h.ready?.28:.55);
+  // A completed bite needs the same chewing time even if braking
+  // shortens the return of the hand to the wheel.
+  h.due=now+(smoke?2:t>=BETEL.bite?BETEL.chew:h.ready?.28:.55);
   c.roadGesture=c.roadExit=0;
   return;
  }
@@ -147,8 +152,20 @@ export function roadHands(c,now,dt,dry=true){
  const finishDraw=smoke&&t>=DRAW.home&&calm&&h.bend;
  h.quiet+=dt;
  if(!finishDraw&&h.quiet<(smoke?.42:h.ready?.12:.48))return;
+ // The right hand may leave the lever for the cup after the detent.
+ // For a left-handed pickup it must be back on the rim first.
+ if(!active&&!smoke&&(now<h.crossUntil||now<c.response?.stickUntil))return;
  // Let the player see the liquid and fibres land before lowering the cup.
- if(!finishDraw)c.roadGesture+=dt*(cup?(t<-.92&&t> -1.32?-.82:-1.27):smoke||t<1.17?1:1.45);
+ if(!smoke){
+  // Keep the unhurried reach on a clear stretch. If a bend delayed
+  // the start, take up the slack on the approach, never at contact.
+  if(!active)h.hurry=sm(.63,1.62,now-h.due)*sm(11,29,c.spd);
+  const pace=h.hurry||0;
+  if(cup){
+   const pass=t<-.92&&t> -1.32;
+   c.roadGesture-=dt*(pass?.82:1.27+(t>-.92?.18*pace:0));
+  }else c.roadGesture+=dt*(t<1.17?1+.31*pace:1.45);
+ }else if(!finishDraw)c.roadGesture+=dt;
  // Commit only at contact. Aborted reaches are retried without
  // consuming a second roll or adding another wad to the cup.
  if(!smoke){
@@ -163,7 +180,7 @@ export function roadHands(c,now,dt,dry=true){
  c.roadGesture=0;
  if(smoke&&dry)h.ashDue=now+3;
  h.quiet=0;
- h.due=now+(cup?.1:smoke?21:28);
+ h.due=now+(cup?.1:smoke?21:BETEL.chew);
 }
 export class Game{
  constructor(cv,o={}){this.o=o;this.S=o.save||JSON.parse(JSON.stringify(DEF));this.v=new View(cv,o);this.state='load';this.ts=1;this.acc=0;this.time=0;this.rec=new Recorder();this.lev=[{a:0,b:0,h:0},{a:0,b:0,h:0}];this.I={st:0,thr:0,brk:0,hb:0};this.hooks={};this.post={lb:0,fade:0,flash:0,zone:0,rad:0,ca:0};this.pev=[];}

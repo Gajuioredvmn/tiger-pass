@@ -24,11 +24,18 @@ export class Recorder{
  event(e){if(this.on&&this.n<this.cap)this.ev.push({...e,f:this.n});}
  get len(){return this.n/HZ;}
 }
+// Subtracting one tick from the recording length can put an exact
+// frame one rounding error early. Snap that residue only. Discrete
+// contacts (a breath, a bite, a gear change) all use the same edge.
+function frameAt(t){
+ const f=t*HZ,n=Math.round(f);
+ return Math.abs(f-n)<1e-8?n:f;
+}
 export class Player{
  constructor(rec,cars){this.R=rec;this.t=0;this.ei=0;this.c=cars.map(c=>({sp:c.sp,tr:c.tr,zcg:c.zcg,w:[0,1,2,3].map(()=>({sf:{rough:0,mu:1,gut:0},Fz:2500})),vy:0,r:0,brkT:[150,150],stat:1,shT:0}));this.seek(0);}
- seek(t){this.t=t;const f=t*HZ;this.ei=0;while(this.ei<this.R.ev.length&&this.R.ev[this.ei].f<f)this.ei++;this.apply();}
- step(dt,out){this.t+=dt;const f=this.t*HZ;while(this.ei<this.R.ev.length&&this.R.ev[this.ei].f<=f){out&&out.push(this.R.ev[this.ei]);this.ei++;}this.apply();return this.t>=this.R.len-.05;}
- apply(){const R=this.R,n=R.n;if(!n)return;const f=Math.max(0,Math.min(n-1,this.t*HZ)),i=f|0,u=f-i;for(let k=0;k<2;k++){const A=R.a[k],o=i*F,c=this.c[k];
+ seek(t){this.t=t;const f=frameAt(t);this.ei=0;while(this.ei<this.R.ev.length&&this.R.ev[this.ei].f<f)this.ei++;this.apply();}
+ step(dt,out){this.t+=dt;const f=frameAt(this.t);while(this.ei<this.R.ev.length&&this.R.ev[this.ei].f<=f){out&&out.push(this.R.ev[this.ei]);this.ei++;}this.apply();return this.t>=this.R.len-.05;}
+ apply(){const R=this.R,n=R.n;if(!n)return;const f=Math.max(0,Math.min(n-1,frameAt(this.t))),i=f|0,u=f-i;for(let k=0;k<2;k++){const A=R.a[k],o=i*F,c=this.c[k];
  // A recovery is a cut, not a drive through the barrier. Hold the last
  // complete sample until the first post-reset frame (including velocities).
  const p=i+1<n&&A[o+44]===A[o+F+44]?o+F:o;

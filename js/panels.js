@@ -111,6 +111,17 @@ export function fitReplayWord(x,y,width,height,cs,sn,w,h){
  return [cl(x,.02*w+rx*scale,.98*w-rx*scale),
   cl(y,.02*h+ry*scale,.90*h-ry*scale),width*scale,height*scale];
 }
+// Keep live lettering on the side of the action, below the glass
+// and above the pedals. Fit the rotating corners, including the
+// first impact frame when each word is still expanding.
+export function fitCabinWord(x,y,width,height,cs,sn,w,h){
+ const rx=(Math.abs(cs)*width+Math.abs(sn)*height)*.5;
+ const ry=(Math.abs(sn)*width+Math.abs(cs)*height)*.5;
+ const right=x>=w*.5,top=(right?.322:.295)*h,bottom=(right?.464:.488)*h;
+ const scale=Math.min(.62,.145*w/rx,(bottom-top)*.5/ry);
+ return [cl(x,(right?.675:.017)*w+rx*scale,(right?.983:.325)*w-rx*scale),
+  cl(y+.064*h,top+ry*scale,bottom-ry*scale),width*scale,height*scale];
+}
 /* how each pair of eyes was drawn (tools2/cast2/strips.py): upper lid, lower lid, both measured down the strip, and the width of one eye; calm, then rattled. ANY: you, and the two moods of a friend, who wears a helmet */
 const lid=(top,low,w)=>{const h=w*2.75;return[((low-top)/h-.1972)/.2283,.31,low-h*.1856,w,0];};
 const EYES={tsubame:[[.495,.688,.203],[.370,.780,.186]],shihu:[[.430,.690,.200],[.344,.760,.196]],kitsune:[[.484,.710,.190],[.375,.760,.188]],mikado:[[.484,.710,.197],[.385,.734,.174]],rusa:[[.515,.640,.210],[.396,.713,.192]],okami:[[.500,.640,.236],[.396,.700,.208]]},ANY=[[.470,.700,.197],[.510,.720,.218],[.396,.770,.208]];
@@ -525,6 +536,8 @@ export class Panels{
    const a=f.rot+.053*shake+(hit?hit*.14*wave:(f.t<.08?.12*(1-f.t/.08):0)),cs=Math.cos(a),sn=Math.sin(a);const A=q.geometry.attributes.position.array,V=q.geometry.attributes.uv.array;
    let x=(f.x+hit*((f.travel?.014:.006)*wave+(rush?.082*eo(u)-.053:0)))*w,y=(f.y+.013*shake+(rush?.056*(u-.5):0)+Math.abs(hit)*.026*wave)*h;
    if(g.state==='replay')[x,y,S,Hh]=fitReplayWord(x,y,S,Hh,cs,sn,w,h);
+   else if(g.state==='race'&&g.cam.mode==='cockpit'&&hit&&!f.film)
+    [x,y,S,Hh]=fitCabinWord(x,y,S,Hh,cs,sn,w,h);
    [[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].forEach(([e,d],j)=>{const px=e*S,py=d*Hh;A[j*3]=x+px*cs-py*sn;A[j*3+1]=y+px*sn+py*cs;V[j*2]=brush?e+.5:((f.c%4)+(e+.5))/4;V[j*2+1]=brush?d+.5:(Math.floor(f.c/4)+(d+.5))/5;});q.geometry.attributes.position.needsUpdate=true;q.geometry.attributes.uv.needsUpdate=true;q.material.uniforms.scr.value.set(w,h);q.material.uniforms.a.value=f.t>f.life-.10?cl((f.life-f.t)/.10,0,1):1;}
   for(let j=i;j<8;j++)this.sq[j].visible=false;if(i){r.setRenderTarget(null);r.render(this.ss,M.qc);}}
 }

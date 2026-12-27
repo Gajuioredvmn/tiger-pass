@@ -1545,7 +1545,10 @@ function smokingPose(t,anchor,wheelHand){
 function liftCup(cab,o,m,el,u){
  if(!cab.packet)return;
  const t=-o.road,exit=o.exit||0;
- const active=t>0&&o.habit==='rusa'&&grips.has('cup')&&!cab.phase&&!cab.reach&&!cab.lean;
+ // m already contains the right hand's return from the lever. Once
+ // the gate has seated, blend from that moving wrist, never skip the
+ // beginning of a reach. A crossover still needs the other grip.
+ const active=t>0&&o.habit==='rusa'&&grips.has('cup')&&!cab.phase&&!cab.lean;
  const pose=new T.Matrix4().setPosition(cupSeat);
  if(!active){
   if(cab.cupRaised)cab.packet.moveCup(pose,0,0);

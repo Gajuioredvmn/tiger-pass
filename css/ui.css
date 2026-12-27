@@ -118,7 +118,7 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
 /* race hud */
 #hud{pointer-events:none}#hud canvas{position:absolute}
 #tach{right:calc(var(--sr) + 22em);bottom:calc(var(--sb) + .5em);width:12.4em;height:12.4em}#hud.m-easy #tach{right:calc(var(--sr) + 16em)}
-.spd{position:absolute;left:calc(var(--sl) + 25em);bottom:calc(var(--sb) + 1.1em);display:none;align-items:baseline;gap:.4em;color:#fff;text-shadow:0 .1em .35em rgba(0,0,0,.8);transition:opacity .12s}.fp .spd{display:flex;left:calc(50% - 15.5em);bottom:auto;top:calc(var(--st) + 2.35em)}.fp .spd::after{top:auto;bottom:-.95em}.comic .spd,.left .spd{opacity:0}.spd b{font:4.7em/.85 Num;letter-spacing:-.01em;min-width:1.42em;text-align:right}.spd i{font:800 1.15em/1 Got,sans-serif;font-style:normal;color:#ffb42a}.m-expert .spd{bottom:calc(var(--sb) + 1.1em)}
+.spd{position:absolute;left:calc(var(--sl) + 25em);bottom:calc(var(--sb) + 1.1em);display:none;align-items:baseline;gap:.4em;color:#fff;text-shadow:0 .1em .35em rgba(0,0,0,.8);transition:opacity .12s}.fp .spd{display:flex;left:calc(50% - 16.4em);bottom:auto;top:calc(var(--st) + 3em)}.fp .spd::after{top:auto;bottom:-.95em}.comic .spd,.left .spd{opacity:0}.spd b{font:4.7em/.85 Num;letter-spacing:-.01em;min-width:1.42em;text-align:right}.spd i{font:800 1.15em/1 Got,sans-serif;font-style:normal;color:#ffb42a}.m-expert .spd{bottom:calc(var(--sb) + 1.1em)}
 #pause,#set,#how{z-index:5}#load{z-index:9}
 #hud.desk:not(:has(#touch.on)) #tach{right:calc(var(--sr) + 2em);bottom:1.6em;width:19em;height:19em}
 #map{left:calc(var(--sl) + 1.2em);top:calc(var(--st) + 1em);width:11em;height:11em;opacity:.95}
@@ -126,13 +126,21 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
 .nerve{position:absolute;left:50%;top:calc(var(--st) + 7.1em);width:15em;margin-left:-7.5em;height:.62em;background:rgba(10,11,14,.5);transform:skewX(-22deg);opacity:0;transition:opacity .3s}.nerve i{position:absolute;left:0;top:0;bottom:0;background:repeating-linear-gradient(90deg,var(--tiger) 0 .55em,#c2410c .55em .75em);width:0}.nerve span{position:absolute;right:calc(100% + .7em);top:-.55em;font-size:1.15em;font-weight:800;transform:skewX(22deg);white-space:nowrap;text-shadow:0 0 .3em #000}
 .pop{position:absolute;left:50%;top:calc(var(--st) + 3.35em);transform:translate(-50%,0);text-align:center;font:400 2.15em/1.05 Dela,GB;color:#fff;-webkit-text-stroke:.16em var(--ink);paint-order:stroke fill;white-space:nowrap;opacity:0}.pop.go{animation:pop .95s cubic-bezier(.2,1.3,.4,1) both}.pop.big{font-size:2.9em;top:calc(var(--st) + 2.5em)}.pop.hot{color:var(--amber)}.pop.bad{color:#ff6a55}@keyframes pop{0%{opacity:0;transform:translate(-50%,.4em) scale(1.5) rotate(-6deg)}16%{opacity:1;transform:translate(-50%,0) scale(1) rotate(-3deg)}74%{opacity:1;transform:translate(-50%,-.04em) rotate(-3deg)}100%{opacity:0;transform:translate(-46%,-.12em) rotate(-3deg)}}
 .dr{position:absolute;left:calc(50% + 8.2em);top:calc(var(--st) + 1.1em);transform:rotate(-3deg);font:2.4em/1 Num;color:var(--amber);opacity:0;transition:opacity .2s;-webkit-text-stroke:.10em var(--ink);paint-order:stroke fill}
-/* Cabin text stays on the headliner between the gap and camera controls. */
+/* The centre mirror sweeps up and right when cornering. Use the strip
+   between map and speed for cabin replies, including rotated phones. */
 .say{position:absolute;display:none;opacity:0;transition:opacity .15s;pointer-events:none}
 .say span{display:block;font-weight:800;line-height:1.25;white-space:nowrap}
 .say.on{opacity:1}
-.fp .say:not(.roof){display:block;left:calc(50% + 6.2em);right:calc(var(--sr) + max(14.9em,108px));top:calc(var(--st) + 1.25em);container-type:inline-size;padding:.32em .5em .42em .72em;color:#fffdf5;text-shadow:0 .1em .18em #000;border-left:.28em solid var(--amber);background:linear-gradient(90deg,#090b10bf,#090b1055 82%,transparent)}
-.fp .say span{font-size:1.3em;font-size:min(1.4em,6.55cqw)}
-.fp .say.on+.dr{top:calc(var(--st) + 1.82em)}
+.fp .gap{left:calc(50% - 11.55em);top:calc(var(--st) + .34em);display:flex;gap:.4em;align-items:baseline;white-space:nowrap}
+.fp .gap .v{font-size:2.48em}
+.fp .nerve{left:calc(var(--sl) + var(--side-map) + 5em);right:calc(50% + 17.1em);top:calc(var(--st) + 7em);width:auto;margin-left:0}
+.fp{--side-map:clamp(8.3em,max(50vw,50vh) - var(--sl) - 28.55em,11em)}
+.fp #map{width:var(--side-map);height:var(--side-map);left:calc(var(--sl) + .9em)}
+.fp .say:not(.roof){display:block;left:calc(var(--sl) + var(--side-map) + 1.35em);right:calc(50% + 16.8em);top:calc(var(--st) + 1.1em);container-type:inline-size;padding:.32em .5em .42em .72em;color:#fffdf5;text-shadow:0 .1em .18em #000;border-left:.28em solid var(--amber);background:linear-gradient(90deg,#090b10bf,#090b1055 82%,transparent)}
+.fp .say:not(.roof) span{font-size:1.28em;font-size:clamp(1em,12cqw,1.38em);white-space:normal;text-wrap:balance;overflow-wrap:anywhere}
+/* The glass sweeps left in countersteer. Stack the drift total
+   below the speed and rev strip, clear of the reflected eyes. */
+.fp .dr{left:calc(50% - 7.4em);top:calc(var(--st) + 4.23em);font-size:2.02em}
 #hud:not(.fp) .say.roof{display:block;left:0;top:0;padding:.36em .93em .42em;background:#fffdf6;color:var(--ink);border-radius:1.45em;filter:drop-shadow(0 .14em .23em #090b1080)}
 .say.roof span{font-size:1.32em}
 .say.roof::after{content:"";position:absolute;left:12%;bottom:-.62em;border:.43em solid transparent;border-top-color:#fffdf6;border-left-color:#fffdf6}
@@ -160,6 +168,15 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
 #hbr{right:calc(var(--sr) + 12.8em);bottom:calc(var(--sb) + 13.6em)}.m-expert #hbr{right:calc(var(--sr) + 12em);bottom:calc(var(--sb) + 22.4em);width:6.4em;height:6.4em}#sup{right:calc(var(--sr) + 1.8em);bottom:calc(var(--sb) + 19.4em)}#sdn{right:calc(var(--sr) + 11.6em);bottom:calc(var(--sb) + 14.2em)}
 .at #hbr{right:calc(var(--sr) + 4.4em);bottom:calc(var(--sb) + 16.8em);width:7.8em;height:7.8em}.at #sup,.at #sdn{display:none}
 .auto #sup,.auto #sdn{display:none}
+/* Cockpit only. The route and the instruments stay visible through
+   the pedal faces. Keep the depth marks, ABS and heel/toe feedback. */
+.fp .pedal svg>rect{fill:rgba(15,20,29,.16);stroke:#f3f2e7;stroke-opacity:.83;stroke-width:2.1}
+.fp .pedal svg>g{display:none}
+.fp .pedal svg>text{fill:#fffdf6;stroke:#10151c;stroke-width:3.6;paint-order:stroke}
+.fp .pedal.on svg>rect{stroke:var(--amber);stroke-opacity:1;stroke-width:3}
+.fp #pbrk.on svg>rect{stroke:#ff7338}
+.fp .rb{background:rgba(15,21,31,.50)}
+.fp .rb span{text-shadow:0 .07em .16em #10151c}
 /* result slip */
 #result .paper{right:calc(var(--sr) + 2.4em);top:1.4em;bottom:1.2em;width:35em;transform:rotate(1.2deg);padding:1.6em 1.9em}
 #result.on .paper{animation:slip .5s cubic-bezier(.2,.9,.3,1.1)}@keyframes slip{from{transform:translateY(-105%) rotate(1.2deg)}}

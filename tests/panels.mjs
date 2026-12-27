@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {Panels,fitReplayWord} from '../js/panels.js'
+import {Panels,fitReplayWord,fitCabinWord} from '../js/panels.js'
 
 const panels=Object.assign(Object.create(Panels.prototype),{t:0,k:0,seq:[],fx:[],on:2})
 const car=d=>({d,x:0,y:.5,z:d,zcg:.5,psi:0,s:100,spd:30,beta:0})
@@ -316,3 +316,17 @@ for(const id of['tsubame','shihu','kitsune','mikado','rusa','okami','']){
  }
 }
 console.log('Both eyes of everybody stay inside the driving shot')
+
+// Check the whole animated footprint, not only its centre.
+for(const [w,h] of [[640,360],[920,414],[1180,820],[2048,922]]){
+ for(const side of [-1,1])for(const spin of [-.38,-.21,0,.17,.38])for(const factor of [.7,1,1.45]){
+  const cs=Math.cos(spin),sn=Math.sin(spin)
+  const [x,y,W,H]=fitCabinWord((.5+side*.307)*w,.325*h,w*.36*factor,w*.13*factor,cs,sn,w,h)
+  assert.ok(W>70&&H>22)
+  for(const a of [-.5,.5])for(const b of [-.5,.5]){
+   const u=(x+a*W*cs-b*H*sn)/w,v=(y+a*W*sn+b*H*cs)/h
+   assert.ok(u>.016&&u<.984&&(side<0?u<.326:u>.674))
+   assert.ok(v>(side<0?.294:.321)&&v<(side<0?.489:.465))
+  }
+ }
+}

@@ -21,10 +21,21 @@ const framing={
 }
 // The six skull centres differ. Keep the eyes on the rear-window
 // horizon and the original viewing angle when changing seats.
+const reading={
+ tsubame:[.103,.001],
+ shihu:[.104,.003],
+ kitsune:[.110,.003],
+ mikado:[.101,.010],
+ rusa:[.102,.020],
+ okami:[.101,.021]
+}
 const mirrorFit={
  tsubame:[.82,.010],shihu:[.82,.005],kitsune:[.84,.013],
  mikado:[.80,.018],rusa:[.80,.021],okami:[.88,.027]
 }
+// Cabin +Z points back towards the seat. The head in the glass
+// faces +Z, so map the raised cup into the same forward frame.
+const toGlass=new T.Quaternion(0,1,0,0)
 const assets=new Map()
 export function decodeHead(id,bytes){
  const {h,get}=parsePack(bytes)
@@ -41,6 +52,11 @@ export function loadHead(id,retry=false){
  if(!assets.has(id)||retry&&(!prev||prev.isBufferGeometry&&!prev.userData.driver)){
   const pending=Promise.resolve(loadActor(id,retry)).then(async actor=>{
    let mesh=actor?.face
+   if(mesh){
+    const [scale,offset]=mirrorFit[id]
+    const lip=actor.mouth
+    mesh.userData.lip=new T.Vector3(-lip.z*scale,lip.y*scale+offset,lip.x*scale)
+   }
    if(!mesh&&prev?.isBufferGeometry)mesh=prev
    if(!mesh){
     // Offline fallback for clients retaining only the last mirror kit.
@@ -104,7 +120,7 @@ export function expression(o,cab={}){
  const bite=o.activity==='meal'?cab.toLips||0:0
  // Lift the chin and ease back a little to keep the moving lip and
  // the end of the utensil together in the narrow centre glass.
- const eating=id==='shihu'?Math.max(sip,bite):0
+ const eating=Math.max(sip,bite)
  const back=1-ramp(0,.67,o.actExit||0)
  const reach=(o.activity==='drink'?-1:o.activity==='meal'?1:0)*
   ramp(0,.40,at)*(1-ramp(.61,1.10,at))*back
@@ -193,27 +209,31 @@ function stem(){
 // colours. Draw both directly into the mirror's linear render target.
 function utensilMaterial(light,packed=false){
  return new T.RawShaderMaterial({glslVersion:T.GLSL3,side:T.DoubleSide,
-  uniforms:{light},
+  uniforms:packed?{light,atlas:{value:null},us:{value:1}}:{light},
   vertexShader:HEAD+`
    in vec3 position;
-   ${packed?'in vec4 aC,aN;':'in vec3 color,normal;'}
+   ${packed?'in vec4 aC,aN;in vec2 aU;uniform float us;out vec2 uv;flat out int label;':'in vec3 color,normal;'}
    uniform mat4 projectionMatrix,modelViewMatrix;
    uniform mat3 normalMatrix;
    out vec3 base,N;
    void main(){
     base=${packed?'pow(aC.rgb,vec3(2.2))':'color'};
+    ${packed?'uv=aU*us;label=(int(aC.a*255.+.5)&15)==6?1:0;':''}
     N=normalMatrix*${packed?'aN.xyz':'normal'};
     gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
    }`,
   fragmentShader:HEAD+`
    in vec3 base,N;
+   ${packed?'uniform sampler2D atlas;in vec2 uv;flat in int label;':''}
    uniform vec3 light;
    out vec4 outColor;
    void main(){
     vec3 n=normalize(N);
     float diffuse=dot(n,normalize(vec3(light.x,.8,.55)));
     float edge=smoothstep(.02,.32,abs(n.z));
-    outColor=vec4((base*(.58+.52*smoothstep(-.3,.6,diffuse))+.005)
+    vec3 albedo=base;
+    ${packed?'if(label!=0){vec4 ink=texture(atlas,uv);albedo=mix(base,ink.rgb,ink.a);}':''}
+    outColor=vec4((albedo*(.58+.52*smoothstep(-.3,.6,diffuse))+.005)
         *(.42+.58*edge)*light.y,1.);
    }`
  })
@@ -237,10 +257,11 @@ export class DriverReflection{
  meal(cab,o,f){
   if(this.utensil)this.utensil.visible=false
   const lift=cab.toLips
-  if(o.habit!=='shihu'||!lift)return
-  const drink=o.activity==='drink'&&cab.drinkPose
-  const spoon=o.activity==='meal'&&cab.snacks?.spoon
-  const source=drink?cab.beverage?.top:spoon
+  if(!lift)return
+  const b=cab.beverage
+  const drink=o.activity==='drink'&&cab.drinkPose&&b?.id===o.habit&&b.mesh.visible
+  const spoon=o.habit==='shihu'&&o.activity==='meal'&&cab.snacks?.spoon
+  const source=drink?b.top||b.mesh:spoon
   if(!source?.visible)return
   if(!this.utensil){
    const light=this.head.material.uniforms.light,mat=utensilMaterial(light)
@@ -255,16 +276,31 @@ export class DriverReflection{
   const group=this.utensil,tool=this.tool,rice=this.rice
   group.visible=true
   tool.geometry=source.geometry
-  this.cup.visible=!!drink
-  const gap=1-lift,y=-.041-.005*f.jaw
+  tool.visible=!!(spoon||b?.top)
+  this.cup.visible=!!(drink&&b.mesh.geometry.index.count)
+  const gap=1-lift,lip=this.head.geometry.userData.lip
+  const y=(lip?.y??-.041)-.005*f.jaw
   rice.visible=!!(spoon&&cab.snacks.food.visible)
   if(drink){
-   tool.position.copy(cab.beverage.lip).negate()
-   this.cup.geometry=cab.beverage.mesh.geometry
-   this.cup.scale.setScalar(cab.p.shell.material.uniforms.sc.value)
-   this.cup.position.copy(tool.position).sub(cab.beverage.base)
-   group.rotation.set(-.70,0,.75,'YXZ')
-   group.position.set(.001+.065*gap,y-.165*gap,.096+.035*gap)
+   // Straw, flask and open can meet the same anchor. The two cans
+   // have no separate cap mesh. The amber cup lives entirely in top.
+   tool.position.copy(b.lip).negate()
+   this.cup.geometry=b.mesh.geometry
+   const shell=cab.p.shell.material.uniforms
+   this.cup.scale.setScalar(shell.sc.value)
+   const ink=this.cup.material.uniforms
+   ink.atlas.value=cab.kit.face
+   ink.us.value=shell.us.value
+   this.cup.position.copy(tool.position).sub(b.base)
+   group.quaternion.setFromRotationMatrix(cab.drinkPose).premultiply(toGlass)
+   // An upright rim reaches farther towards the chin at the start
+   // and end of a sip. Use the tilt of the actual drink, even when
+   // returning early. A straw already ends at the contact point.
+   const upright=Math.max(0,.84-cab.drinkPose.elements[6])
+   const clear=b.straw?.002:b.top?.0145+.016*upright:
+    (b.id==='kitsune'?.006:.0098)+.012*upright
+   group.position.set((lip?.x||0)+.065*gap,y-.165*gap,
+    (lip?.z??.094)+clear+.060*gap)
   }else{
    tool.position.set(-.098,0,0)
    rice.position.copy(tool.position)
@@ -280,18 +316,18 @@ export class DriverReflection{
   this.active=null
   const mesh=loadHead(id)
   if(!mesh?.isBufferGeometry||cab.kit?.id!==id)return
-  if(this.framed!==id){
-   const [aspect,h,x,y]=framing[id],w=h*aspect*portraitSpan
+  if(this.head.geometry!==mesh){
+   const [aspect,fallbackHeight,x,fallbackY]=framing[id]
+   const [h,y]=mesh.userData.driver?reading[id]:[fallbackHeight,fallbackY]
+   const w=h*aspect*portraitSpan
    const cam=this.cam
    cam.left=-w/2;cam.right=w/2;cam.top=h/2;cam.bottom=-h/2
    cam.position.set(x,y,.5)
    cam.updateProjectionMatrix()
-   this.framed=id
   }
   const f=expression(o,cab),head=this.head,u=head.material.uniforms
   head.geometry=mesh
   u.fit.value.fromArray(mesh.userData.driver?mirrorFit[id]:[1,0])
-  head.scale.setScalar(f.scale)
   u.face.value.set(f.blink,f.brow,f.gaze,f.jaw)
   u.pose.value.set(cab.U.uWindow.value*Math.min(1,(o.car.spd||0)/32),f.smile,f.down,f.attention)
   const night=cab.U.uNight.value
@@ -312,16 +348,29 @@ export class DriverReflection{
     const glow=cab.props?.draw?.value||0
     item.material.uniforms.sweet.value=+candy
     item.material.uniforms.hot.value=glow
-    item.position.set(-.006,(candy?-.049:-.037)-.004*f.jaw,.09)
-    item.rotation.set(0,-.99,candy?-.51:-.21)
+    const lip=mesh.userData.lip
+    item.position.set(-.006,(lip?.y??(candy?-.049:-.037))-.004*f.jaw,lip?.z??.09)
+    item.rotation.set(0,-.99,candy?-.245:-.115)
     item.scale.set(candy?.86:1-(o.car.burn||0)/.078,candy?.54:1,candy?.54:1)
     if(!candy)u.light.value.z=glow*.42
    }
   }
   // Tip the chin a little as the hand reaches the mouth. The stem
   // remains a child of the moving head, including during braking.
-  head.rotation.set(f.nod-.126*chin,f.yaw,f.roll,'YXZ')
-  head.position.set(f.x,f.y+.004*chin,0)
+  const nod=f.nod-.126*chin
+  head.rotation.set(nod,f.yaw,f.roll,'YXZ')
+  const scale=f.scale-.034*chin
+  head.scale.setScalar(scale)
+  let y=f.y+.004*chin
+  if(mesh.userData.driver){
+   // The head turns about the skull. A small counter-movement of the
+   // neck limits how far the face can rise or fall as the chin tips.
+   const dy=y-.014-.078*scale*Math.sin(nod)
+   y+=.004*Math.tanh(dy/.004)-dy
+   const sip=o.activity==='drink'?cab.toLips||0:0
+   y+=Math.max((cab.beverage?.straw?.003:.0005)*sip,.004*f.jaw)
+  }
+  head.position.set(f.x,y,0)
   const old=r.getRenderTarget(),alpha=r.getClearAlpha()
   r.getClearColor(this.clear)
   r.setRenderTarget(this.target)
