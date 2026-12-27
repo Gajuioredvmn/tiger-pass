@@ -107,7 +107,7 @@ export class Select{
  hours(k=this.pick){return TRACKS[k].hours||['day','dusk','night'];}
  hour(h,k=this.pick){const t=TRACKS[k];return t.todn&&t.todn[h]||TODN[h];}
  // ---- coming and going ----
- open(p='road'){this.on=true;if(this.g.duel)this.pal=true;this.busy=0;this.pick=this.S.track;this.p=p;this.e.dataset.p=p;this.gate.at=PG.indexOf(p);this.gate.put(this.gate.P[this.gate.at]);this.ui.show('sel');this.fill();this.loop();}
+ open(p='road'){this.on=true;if(this.g.duel)this.pal=true;this.busy=0;/* 台北只有自由開，對決從上次那條山路選起 */if(Object.keys(TRACKS).includes(this.S.track))this.last=this.S.track;this.pick=this.last||'beiyi';this.p=p;this.e.dataset.p=p;this.gate.at=PG.indexOf(p);this.gate.put(this.gate.P[this.gate.at]);this.ui.show('sel');this.fill();this.loop();}
  leave(){this.on=false;const g=this.g;g.sel=null;g.fadeK=1;const U=g.v.post.U;if(U.ttl)U.ttl.value.y=0;g.v.cars[1]&&(g.v.cars[1].g.visible=true);}
  /** gear 0..2 are the pages, 3 is the road, -1 or 4 (R) the way back */
  async shift(i,walk=false){if(this.busy)return;const at=PG.indexOf(this.p),D=this.g.duel;if(i===at)return;if(i<0||i===4){this.gate.to(4);this.o.gear(-1);this.busy=1;setTimeout(()=>{this.leave();this.cb.home();},210);return;}

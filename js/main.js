@@ -168,6 +168,7 @@ g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.cla
    if(snd.want?.[0]!==S.car)snd.bank(0,S.car);
    if(g.rv&&snd.want?.[1]!==g.rv)snd.bank(1,g.rv);
   }
+  if(night.air&&['board','intro','grid','race','result'].includes(s))night.leave();
   if(s==='board'){ui.show('board');song.stop();ui.walkHint(g.board,desk?'key':inp.kind);}
   else if(s==='intro'){ui.show('film');song.stop();snd.bank(0,S.car);snd.bank(1,g.rv);}
   else if(s==='race'&&g.hu){ui.s.hud.classList.remove('drill');ui.show('hud');ui.startHud(g.race.p,desk);modeSetup();hud.start(g.hu);tips=[];sinceSay=0;g.cam.mode=S.cam||'chase';g.v.panels.on=Math.min(0,S.opt.comic??2);/* 這時候畫面上已經有無線電、喊話、鈑金，狀聲詞先收起來 */if(snd.ctx)song.play({from:'riff',lead:.1}).catch(()=>{});hunt.radio('go');try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{});}catch(e){}}
@@ -264,7 +265,7 @@ addEventListener('pagehide',()=>{if(g.duel)g.duel.say({k:'bye'});});
 $('#c').addEventListener('webglcontextlost',e=>{e.preventDefault();running=false;try{snd.pause(true);save();}catch(_){}ui.prog(1,'手機把畫面收走了，點一下重新開');ui.l.querySelector('.pc').textContent='';ui.l.classList.add('on');ui.l.onclick=()=>location.reload();});
 const T=id=>document.getElementById(id);inp.bindSteer(T('steer'));inp.bindPedals(T('pbrk'),T('pthr'));inp.bindHold(T('hbr'),'hb');inp.bindTap(T('sup'),'up');inp.bindPress(T('sdn'),'heel1','heel0');inp.bindTap(T('nos'),'nos');inp.bindTap(T('bvent'),'vent');inp.bindTap(T('bcam'),'cam');inp.bindTap(T('bpause'),'pause');
 const LN=[TRACKS[S.track]?.ln||'先別發動，老街的人還在睡','機油壓力正常，水溫還低','確認對向沒有來車','胎壓冷胎 1.9，剛好','落葉有點多，內側小心'];
-(async()=>{layout();try{let k=0;await g.load(p=>{ui.prog(p,LN[Math.min(4,(p*5.2)|0)]);});layout();await snd.load([S.car,S.rival]);song.load(S.opt.station).catch(()=>{});g.title();await night.load();night.home();for(let i=0;i<2;i++)tick(.016);ui.l.classList.remove('on');running=true;last=performance.now();requestAnimationFrame(frame);window.READY=1;
+(async()=>{layout();/* 上次在哪裡，打開就先鋪哪裡；第一次是台北 */S.track=S.night&&TRACKS[S.night.k]?S.night.k:'tp';if(!TRACKS[S.track].tod[S.tod])S.tod='day';try{let k=0;await g.load(p=>{ui.prog(p,LN[Math.min(4,(p*5.2)|0)]);});layout();await snd.load([S.car,S.rival]);song.load(S.opt.station).catch(()=>{});g.title();await night.load();night.home();for(let i=0;i<2;i++)tick(.016);ui.l.classList.remove('on');running=true;last=performance.now();requestAnimationFrame(frame);window.READY=1;
  // a friend's link: straight to the cars, the line is dialled meanwhile
  const rm=qs.get('room');if(/^\d{4}$/.test(rm||'')&&!shut()){sel.open('car');sel.pal=true;pal.call(false,rm);}}catch(e){console.error(e);ui.prog(0,'發不動：'+(e.message||e)+'。重新整理再試一次');}})();
 Object.assign(window,qs.has('dev')?{G:g,UI_:ui,SEL:sel,SND:snd,SONG:song,INP:inp,TICK:tick,STOP:()=>{running=false;},S_:S,PAUSE:pause,BOX:box,PAL:pal,SHOP:shop,HUNT:hunt,HUD:hud,SIREN:siren,SAGA:saga,NIGHT:night}:{});
