@@ -3,7 +3,7 @@
 import {Island,ROADS} from './island.js';import {PEOPLE,RING,HOLE,next} from './people.js';import {TRACKS} from './tracks.js';import {CARS} from './cars.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,sl=ms=>new Promise(r=>setTimeout(r,ms)),H=s=>{const t=document.createElement('template');t.innerHTML=s.trim();return t.content.firstElementChild;};
 const shield=k=>`<i class="sh ${k.sh[0]}">${k.sh[1]}</i>`,HOURS={day:12.4,dusk:17.55,night:21.5,snow:9.6,fog:7.4,snight:1.5},TODN={day:'白天',dusk:'黃昏',night:'夜晚',snow:'雪天',fog:'大霧'};
-/* 地圖資料裡沒有畫線的地方，走過哪裡先記在這 */const EXTRA={tp:[[.6144,.1099],[.6298,.1141],[.6358,.1173],[.6480,.1207],[.6601,.1226],[.6723,.1279]]};
+/* 地圖資料裡沒有畫線的地方，走過哪裡先記在這 */const EXTRA={tp:[[.6144,.1099],[.6298,.1141],[.6358,.1173],[.6480,.1207],[.6601,.1226],[.6723,.1279]],nfa:[[.7735,.2372],[.7766,.2390],[.7792,.2408],[.7801,.2426],[.7784,.2442]]};
 const PL=RING.map(r=>r[0]);
 export class Night{
  /** o: g ui S save snd sfx buzz unlock road(id) back() */
@@ -66,10 +66,10 @@ export class Night{
  /** 快到盡頭了：先把下一條路的檔案抓下來 */
  ahead(end){const N=next(this.at.road,end);if(!N||this.pre===N.n)return;this.pre=N.n;const v=this.g.v;v.fetchAll(v.roadFiles(TRACKS[N.n])).catch(()=>{this.pre=null;});}
  /** 開到路的盡頭：鑽進山洞或雲霧裡，出來就是下一條。天色和天氣有時候會跟著變 */
- async over(end){const A=this.at,g=this.g,S=this.S;if(this.busy||!A)return;const N=next(A.road,end);if(!N)return;this.busy=1;const K=TRACKS[N.n],hole=!!(HOLE[A.road]&&HOLE[A.road][end]||HOLE[N.n]&&HOLE[N.n][N.up?1:0]),v=cl(g.race.p.spd,12,26);this.cloud(true,`往 ${K.n}`,hole);this.buzz(12);await sl(hole?620:480);const T0=performance.now();/* 看不到路了，車子先停住，等下一條鋪好 */this.hold(true);
+ async over(end){const A=this.at,g=this.g,S=this.S;if(this.busy||!A)return;const N=next(A.road,end);if(!N)return;this.busy=1;const K=TRACKS[N.n],hole=!!(HOLE[A.road]&&HOLE[A.road][end]),v=cl(g.race.p.spd,12,26);this.cloud(true,`往 ${K.n}`,hole);this.buzz(12);await sl(hole?620:480);const T0=performance.now();/* 看不到路了，車子先停住，等下一條鋪好 */this.hold(true);
   try{await this.get(N.n,2600);}catch(e){console.warn(e);this.hold(false);this.tell('前面的路還沒通，先掉頭');this.busy=0;this.cloud(false);setTimeout(()=>this.tell(''),2600);g.roam({s:120,up:A.up?0:1,v,holes:HOLE[A.road]});this.at.up=!A.up;return;}
   this.st.n=(this.st.n|0)+1;if(!K.tod[S.tod])S.tod='day';else if(this.st.n%2===0){const L=['day','dusk','night'].filter(t=>K.tod[t]);S.tod=L[(L.indexOf(S.tod)+1)%L.length];}if(Math.random()<.35)S.rain=!S.rain;this.shade();this.k=this.st.k=N.n;this.up=N.up;
-  if(!await this.land(N.n,{s:hole&&HOLE[N.n]?48:44,up:N.up,v,fly:0})){this.busy=0;this.cloud(false);return this.home();}
+  if(!await this.land(N.n,{s:HOLE[N.n]?48:44,up:N.up,v,fly:0})){this.busy=0;this.cloud(false);return this.home();}
   await sl(Math.max(120,(hole?1500:1100)-(performance.now()-T0)));this.pre=null;this.cloud(false,'',hole);this.say(K);this.busy=0;this.save();}
  // ---- 每一格 ----
  draw(dt){const I=this.I,Q=this.q;this.t+=dt;this.idle=(this.idle||0)+dt;if(this.mode==='home'){I.want.az=.22+.10*Math.sin(this.t*.05);if(I.hour>18.05)I.run=0;}else if(this.hour!==undefined){const d=((this.hour-I.hour)%24+36)%24-12;I.hour=(I.hour+d*Math.min(1,dt*2.6)+24)%24;if(this.mode==='pick'&&this.idle>5)I.want.az+=dt*.006;}

@@ -173,6 +173,8 @@ vec3 glim(vec3 P,float b){vec2 g=P.xz/19.,i=floor(g),f=fract(g)-.5;float r=h21(i
 void woods(inout vec3 a,inout vec3 N,vec3 n,vec3 P,float cv,float f){if(f<.02)return;vec2 q=P.xz;float a1=vns(q/7.),a2=vns(q/23.+5.),a4=vns(q/3.1);vec3 c=mix(vec3(.018,.040,.014),vec3(.060,.092,.026),a1*.6+a2*.4)*(.50+.80*a4*a1+.35*a4)*(.68+.55*cv);vec3 b=vec3(vns((q-vec2(1.,0.))/5.)-vns((q+vec2(1.,0.))/5.),0.,vns((q-vec2(0.,1.))/5.)-vns((q+vec2(0.,1.))/5.));a=mix(a,c,f);N=normalize(mix(N,normalize(n+b*2.3),f));}
 `,
 };
+// 南方澳: the same roofs and tarmac, the pebbles of 內埤 where a river bank was, and water below
+LAND.nfa=LAND.tp.replace('b=mix(b,a*.9,smoothstep(.60,.72,vns(p/13.+31.))*.8)','b=mix(b*vec3(.86,.88,.90),a*.8,smoothstep(.66,.80,vns(p/13.+31.))*.35)').replace('mix(t*.92,c*.52,lot)','mix(t*.92,c*.44,lot)').replace('#define ROCKC vec3(1.2)','#define ROCKC vec3(.58,.56,.50)\n#define WATER').replace('vec2 w=qn.xy*2.-1.;',`float be=smoothstep(.30,.62,gm.r+(n2-.5)*.22);if(be>.01){vec3 e1=texture(uA,vec3(p/1.7,13.)).rgb,e2=texture(uA,vec3(p/7.5,13.)).rgb,s=mix(e1,e2,mix(.35,.8,far))*mix(vec3(.46,.43,.37),vec3(.74,.68,.57),n1*.6+n2*.4);float we=smoothstep(1.2,.35,P.y+.5*(n3-.5));s*=mix(1.,.46,we)*(.85+.3*vns(p*5.));a=mix(a,s,be);ro=mix(ro,mix(.9,.35,we),be);}vec2 w=qn.xy*2.-1.;`);
 /** the terrain tiles and the far mesh use the same words */
 export const TERR=`in vec3 vN;in vec4 vLt;in float vFw;void main(){
 #ifdef WATER
@@ -200,7 +202,7 @@ if(vW.y<0.)discard;
 #endif
 vec2 q=(vW.xz-uNr.xy)*uNr.z;float cv,in_;vec3 m=ndN(q,cv,in_),N;float ro;vec3 V=normalize(cameraPosition-vW);vec3 a=ground(vW,m,1.,N,ro);N=normalize(mix(N,m,smoothstep(2000.,6000.,vZ)*.7));woods(a,N,m,vW,cv,smoothstep(.40,.60,texture(uGm,q).g+(vns(vW.xz/60.)-.5)*.3));
    // the land shades itself: a slope turned from a low sun lies in the dark of the ridge in front of it
-   float sd=smoothstep(-.06,.20,dot(m,uSunDir)+(cv-.5)*.25);vec3 c=a*shI(N)*mix(.52,1.,cv)+uSunCol*sd*lit(uSunDir,N,V,a,ro,.03);${kind==='tp'?'if(uEmis>.2)c+=glim(vW,smoothstep(.3,.6,texture(uGm,q).b))*uEmis*uEmis;':''}fin(c,vW);}`,side:T.DoubleSide});
+   float sd=smoothstep(-.06,.20,dot(m,uSunDir)+(cv-.5)*.25);vec3 c=a*shI(N)*mix(.52,1.,cv)+uSunCol*sd*lit(uSunDir,N,V,a,ro,.03);${kind==='tp'||kind==='nfa'?'if(uEmis>.2)c+=glim(vW,smoothstep(.3,.6,texture(uGm,q).b))*uEmis*uEmis;':''}fin(c,vW);}`,side:T.DoubleSide});
  const q=new T.Mesh(g,m);q.frustumCulled=false;q.renderOrder=16;q.matrixAutoUpdate=false;q.matrix.makeScale(f.sc,f.sc,f.sc);q.matrix.setPosition(...f.o);q.matrixWorld.copy(q.matrix);q.matrixWorldAutoUpdate=false;group.add(q);
  const S=tex.shore?buildSea(sh,{...tex,fr:h.fr}):h.pond?buildPonds(pk,sh,tex):null;if(S)for(const o of[...S.group.children])group.add(o);
  return{group,U,sea:S,update(cam,time,q,ph){S&&S.update(cam,time,q,ph);},dispose(){}};}

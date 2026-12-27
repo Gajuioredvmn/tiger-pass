@@ -10,13 +10,15 @@ float cloudS(vec3 P){float h=smoothstep(.45,.62,uSunDir.y);if(h<.01)return 1.;ve
 float shoreD(vec2 p,out float b){vec2 a=(p-uNr.xy)*uNr.z,f=(p-uFr.xy)*uFr.z;vec3 t=texture(uSho,a).rgb;float e=smoothstep(0.,.02,min(min(a.x,a.y),min(1.-a.x,1.-a.y)));t.r=(t.r-.08)/.92;float n=t.r*abs(t.r)*400.,g=texture(uSho,f).g;g=g*g*4000.;b=t.b*e;return mix(g,n>392.?max(g,392.):n,e);}
 vec3 wv(vec2 q){vec3 t=texture(uWv,q).xyz;return vec3((t.xy*2.-1.)*.6,t.z);}
 `;
-export function buildSea(sh,tex){
+/** a harbour: the same picture of the shore says where the water is quiet (0), where there is rock (a half) and where there is a beach (1) */
+const QUIET=SEA.replace('b=t.b*e;','float w=mix(.5,t.b,e);gQ=sat(1.-2.*w);b=sat(2.*w-1.);').replace('float shoreD(','float gQ=0.;float shoreD(');
+export function buildSea(sh,tex){const HB=!!tex.quiet,SEA_=HB?QUIET:SEA;
  const U=Object.assign({},sh,{uSho:{value:tex.shore},uWv:{value:tex.wave},uSkyT:tex.sky.uSkyT,uSkyR:tex.sky.uSkyR,uSkyK:tex.sky.uSkyK,uShift:tex.sky.uShift,uNr:{value:new T.Vector4(...tex.nr,0)},uFr:{value:new T.Vector4(...tex.fr,0)},uLp:{value:Array.from({length:6},()=>new T.Vector4(0,-1,0,0))}});
  // rings round the camera, wider and wider, out to the horizon
  const P=[0,0,0],I=[],m=72;let r=2.5,n=0;while(r<64000){for(let i=0;i<m;i++){const a=(i+(n&1)*.5)/m*Math.PI*2;P.push(Math.cos(a)*r,0,Math.sin(a)*r);}n++;r*=1.185;}
  for(let i=0;i<m;i++)I.push(0,1+(i+1)%m,1+i);for(let k=0;k<n-1;k++)for(let i=0;i<m;i++){const a=1+k*m+i,b=1+k*m+(i+1)%m,c=a+m,d=b+m;if(k&1)I.push(a,d,c,a,b,d);else I.push(a,b,c,b,d,c);}
  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array(P),3));g.setIndex(I);
- const mt=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,side:T.DoubleSide,vertexShader:VCOM+`uniform float uTime;in vec3 position;void main(){vec3 w=(modelMatrix*vec4(position,1.)).xyz;w.y+=.10*sin(uTime*.52);place(w);${FAR}}`,fragmentShader:FCOM+SEA+`
+ const mt=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,side:T.DoubleSide,vertexShader:VCOM+`uniform float uTime;in vec3 position;void main(){vec3 w=(modelMatrix*vec4(position,1.)).xyz;w.y+=.10*sin(uTime*.52);place(w);${FAR}}`,fragmentShader:FCOM+(HB?'\n#define HARBOUR\n':'')+SEA_+`
  void main(){vec2 p=vW.xz;float t=uTime,z=vZ,b;float ds=shoreD(p,b);vec3 V=normalize(cameraPosition-vW);if(ds<-1.2){fin(vec3(.022,.030,.014)*shI(vec3(0.,1.,0.)),vW);return;}ds=max(ds,0.);
   float w1=vns(p/95.+vec2(t*.010,0.)),w2=vns(p/310.+3.),w3=vns(p/27.-t*.02);
   // four sizes of the same sea, turned and running at their own speed
@@ -24,11 +26,17 @@ export function buildSea(sh,tex){
   vec3 a1=wv(p/17.+vec2(.040,.021)*t),a2=wv(r1/43.+vec2(.022,-.012)*t),a3=wv(r2/131.+vec2(-.011,.013)*t),a4=wv(r3/520.+vec2(.004,.005)*t);
   float calm=mix(.55,1.,smoothstep(0.,90.,ds)),nr=1.-smoothstep(500.,4200.,z);
   vec2 s=(a1.xy*.42+vec2(a2.x*.82+a2.y*.57,-a2.x*.57+a2.y*.82)*.50+vec2(a3.x*.31-a3.y*.95,a3.x*.95+a3.y*.31)*.42+vec2(-a4.x*.71-a4.y*.70,a4.x*.70-a4.y*.71)*.30)*calm*(.85+.35*w2);
+#ifdef HARBOUR
+  s=mix(s,(a1.xy*.16+vec2(a2.x*.82+a2.y*.57,-a2.x*.57+a2.y*.82)*.10)*(.6+.5*w3),gQ);
+#endif
   vec3 M=normalize(vec3(-s.x,1.,-s.y));
   // the water itself: chalk and marble dust make it milky under the cliffs, then a clear line, then the deep
   float d=ds+(w1-.5)*70.*smoothstep(0.,60.,ds)+(w2-.5)*150.*smoothstep(30.,200.,ds)+(w3-.5)*12.;
   vec3 wt=mix(vec3(.200,.330,.290),vec3(.050,.245,.245),smoothstep(4.,85.,d));wt=mix(wt,vec3(.012,.112,.160),smoothstep(70.,210.,d));wt=mix(wt,vec3(.0045,.034,.078),smoothstep(190.,620.,d));wt=mix(wt,vec3(.0028,.020,.055),smoothstep(700.,3600.,ds));
   wt*=.84+.32*w2;wt=mix(wt,wt*vec3(1.25,1.18,1.08),smoothstep(.55,.8,vns(vec2(dot(p,vec2(.8,-.6))/60.,dot(p,vec2(.6,.8))/420.)+t*.004))*.5);
+#ifdef HARBOUR
+  wt=mix(wt,mix(vec3(.006,.024,.026),vec3(.013,.036,.032),w3*.6+w1*.4),gQ*.92);
+#endif
   float cs=cloudS(vW);vec3 up=vec3(0.,1.,0.);vec3 c=wt*(shI(up)+uSunCol*max(uSunDir.y,0.)*.34*cs);
   // light shining through the crests
   c+=wt*uSunCol*cs*pow(sat(dot(-V,uSunDir)*.5+.5),3.)*sat(a2.z*1.6-.45)*.22*nr;
@@ -46,6 +54,9 @@ export function buildSea(sh,tex){
   float tr=smoothstep(46.,8.,ds+(w1-.5)*34.)*smoothstep(.46,.72,pt*.75+w3*.35+.12*sw)*.62;fo=max(fo,tr*(1.-b*.5));
   if(b>.05)for(int i=0;i<3;i++){float ph=fract(t*.060+float(i)*.3333+w2*.35),x=74.*pow(1.-ph,1.3)-1.,q=x-ds-(w3-.5)*9.-(w1-.5)*16.,wi=mix(1.2,7.5,ph);float l=smoothstep(-wi*.22,0.,q)*smoothstep(wi*2.2,0.,q)*smoothstep(0.,.18,ph);fo=max(fo,b*l*smoothstep(.24,.56,pt+.16));}
   fo=max(fo,smoothstep(.70,.92,a3.z*.62+a2.z*.46)*smoothstep(120.,420.,ds)*.55*smoothstep(.5,.75,w2)*(1.-far));
+#ifdef HARBOUR
+  fo*=1.-gQ;
+#endif
   c=mix(c,vec3(.74,.78,.78)*(shI(up)*.95+uSunCol*max(uSunDir.y,.12)*.33*cs),sat(fo)*.93);fin(c,vW);}`});
  const q=new T.Mesh(g,mt);q.frustumCulled=false;q.renderOrder=15;q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;
  // ---- boats: small white ones by day, by night only their lamps -------------------------------------------------------------------------------------
@@ -59,4 +70,9 @@ export function buildSea(sh,tex){
   // lamps: a ball of light on the mast, seen for miles
   const L=new T.InstancedBufferGeometry();L.setAttribute('position',new T.BufferAttribute(new Float32Array([-1,-1,0,1,-1,0,1,1,0,-1,1,0]),3));L.setIndex([0,1,2,0,2,3]);L.setAttribute('iA',G.attributes.iA);L.setAttribute('iB',G.attributes.iB);L.instanceCount=B.length;
   const lm=new T.Mesh(L,new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,vertexShader:VCOM+`in vec3 position;${PO}out vec2 vU;flat out float vK;void main(){vec2 f;vec3 o=seat(f);o.y+=iB.w>4.5?26.:7.;vec3 e=o-cameraPosition;float d=length(e);vec3 r=normalize(cross(e,vec3(0.,1.,0.))),u=normalize(cross(r,e));float s=max(5.,d*.0135);vU=position.xy;vK=(iB.w>4.5?.35:1.)*uNight*uNight/(1.+d*.00016);place(o+(r*position.x+u*position.y)*s);${FAR}if(uNight<.1)gl_Position=vec4(2.,2.,2.,1.);}`,fragmentShader:FCOM+`in vec2 vU;flat in float vK;void main(){float r=dot(vU,vU);if(r>1.)discard;float g=1.-r;oC=vec4(vec3(1.,.96,.80)*(g*g*g*.42+smoothstep(.030,.0,r)*7.)*vK,0.);}`}));lm.frustumCulled=false;lm.renderOrder=60;lm.matrixAutoUpdate=false;lm.userData.lite=true;group.add(lm);}
+ /** lamps on the quays and what the water makes of them: a broken streak from the foot of every lamp toward whoever looks */
+ group.userData.shine=list=>{const n=list.length;if(!n)return;const G=new T.InstancedBufferGeometry(),A=new Float32Array(n*4),C=new Float32Array(n*4);list.forEach((q,i)=>{A.set(q.slice(0,4),i*4);C.set([q[4],q[5],q[6],i*.618%1],i*4);});G.setAttribute('position',new T.BufferAttribute(new Float32Array([-1,0,0,1,0,0,1,1,0,-1,1,0]),3));G.setIndex([0,1,2,0,2,3]);G.setAttribute('iA',new T.InstancedBufferAttribute(A,4));G.setAttribute('iC',new T.InstancedBufferAttribute(C,4));G.instanceCount=n;
+  const m=new T.Mesh(G,new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-8,
+   vertexShader:VCOM+`in vec3 position;in vec4 iA,iC;uniform float uNight;out vec2 vU;out vec3 vK;flat out float vS;void main(){vec3 L=iA.xyz;vec2 d=cameraPosition.xz-L.xz;float D=length(d),H=max(cameraPosition.y,.6);d/=max(D,.01);float r=D*L.y/(L.y+H),a=r*.42,b=min(D*.97,r*2.1+3.);float w=.28+.012*D;vec2 s=vec2(-d.y,d.x);vU=vec2(position.x,position.y);vS=iC.w;vK=iC.rgb*iA.w*uNight*smoothstep(420.,160.,D)*smoothstep(.0,.05,uNight);vec2 q=L.xz+d*mix(a,b,position.y)+s*position.x*w;place(vec3(q.x,.05,q.y));if(uNight<.05||D>420.)gl_Position=vec4(2.,2.,2.,1.);}`,
+   fragmentShader:FCOM+`in vec2 vU;in vec3 vK;flat in float vS;void main(){float y=vU.y,e=smoothstep(0.,.30,y)*smoothstep(1.,.42,y);vec2 p=vW.xz;float n=vns(p*vec2(1.3,1.3)+vec2(uTime*.9,vS*40.))*.6+vns(p*3.1-uTime*1.3+vS*9.)*.4,x=vU.x+(n-.5)*.9;float g=exp(-x*x*5.)*e*smoothstep(.30,.62,n+.10*e);oC=vec4(min(vK*g*.55,vec3(2.2)),0.);}`}));m.frustumCulled=false;m.renderOrder=16;m.matrixAutoUpdate=false;m.userData.lite=true;m.name='shine';group.add(m);return m;};
  return{group,U,update(cam,time){const e=q.matrix.elements;e[12]=cam.position.x;e[14]=cam.position.z;q.matrixWorld.copy(q.matrix);let j=0;for(const[x,z,a,v,k]of B){if(j>5)break;if(k>4.5)continue;const h=a+.10*Math.sin(time*.05+k*3);U.uLp.value[j++].set(x+Math.cos(h)*v*time,7,z+Math.sin(h)*v*time,2.6e4);}},dispose(){}};}
