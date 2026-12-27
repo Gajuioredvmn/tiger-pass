@@ -150,6 +150,129 @@ export function carMaterials(sh,tex){
      float dt=(1.-smoothstep(.12,.55,vO.y))*.075;a=mix(a,vec3(.12,.10,.075),dt*nx);}
    else if(m==2){a=vec3(.016);ro=.52;if(vON.x<-.5&&vO.x<-1.){vec2 a3=vec2((vO.z+uBd.y*.5)/uBd.y,(vO.y-uBd.x)/(uBd.y*.27));vec4 dc=textureLod(uDec,(vec2(16.+a3.x*480.,10.+(1.-a3.y)*112.)+vec2(0.,uRow*256.))/vec2(1024.,2048.),clamp(log2(vZ*.32),0.,5.));if(a3.x>0.&&a3.x<1.&&a3.y>0.&&a3.y<1.){a=mix(a,vec3(.42,.42,.44),dc.a);sp=mix(sp,vec3(.3),dc.a);ro=mix(ro,.25,dc.a);}}}
    else if(m==3){a=vec3(.002);ro=1.;sp=vec3(0.);ao*=.4;}
+   // Blackbear GT-4. Paired optics on a shallow, continuous upper datum.
+   else if(m>=96&&m<=112){
+     vec2 p=vU*2.-1.;
+     float rz=abs(vO.z),facing=sat(dot(N,V));
+     float resol=1.-smoothstep(4.5,12.,vZ);
+     float iso=.5+.5*cos(vO.y*886.);
+     float steps=.5+.5*cos(rz*901.);
+     float flute=(steps*.58+iso*.42)*resol+.45*(1.-resol);
+     float flash=vO.z>0.?uLamp2.y:uLamp2.x;
+     float edge=max(abs(p.x),abs(p.y));
+     float crown=1.-smoothstep(.75,1.,edge);
+     float intact=uHurt.x>.42&&vO.z>0.?0.:uHurt.x>.8?.12:1.;
+     if(m==96||m==101){
+       a=m==96?vec3(.006,.007,.008):vec3(.032,.036,.041);
+       a*=.66+.32*crown;
+       ro=m==96?.61:.375;sp=m==96?vec3(.013):vec3(.058,.062,.065);
+     }else if(m==97){
+       float skirt=.6+.4*crown;
+       a=vec3(.009,.014,.021)*skirt*(.65+flute*.55);
+       sp=vec3(.035,.05,.064);ro=.34;
+       float ring=smoothstep(.72,.75,p.x);
+       a+=vec3(.115,.080,.038)*ring;
+       em=vec3(.55,.40,.28)*(.12*uLamp.y+.032*uLamp.x);
+     }else if(m==98||m==99||m==106||m==105){
+       bool fog=m==106;
+       vec2 lens=p+vec2(dot(V,vec3(-N.z,0.,N.x)),V.y)*.155;
+       float r=length(lens),theta=atan(lens.y,lens.x+.00001);
+       float circle=.5+.5*cos(r*33.+.2*sin(theta*9.));
+       float rib=.5+.5*sin(theta*18.+.68);
+       float scoop=.1+.55*pow(max(.0,-lens.y+.14),.45)+.12*circle;
+       float caustic=pow(max(.0,1.-abs(lens.y+.29-.19*lens.x)),9.);
+       float sparkle=.11+.89*pow(max(.0,1.-abs(r-.61)),8.);
+       float filament=exp(-dot(lens,lens)*13.);
+       vec3 optic=fog?vec3(.78,.44,.115):vec3(.65,.75,.80);
+       float skirt=1.-smoothstep(.68,1.04,r);
+       float facets=.4*rib+.6*circle;
+       float bevel=exp(-122.*(r-.85)*(r-.85));
+       float sweep=exp(-28.*abs(lens.y+.49-.23*lens.x*lens.x));
+       a=optic*((.56*scoop+.125*caustic+.088*flute+.14*facets*sparkle)*(.55+.39*skirt)
+        +.21*bevel+.18*sweep);
+       sp=vec3(.17,.185,.19)*(.21+sparkle*.63+bevel*.35);ro=.215;cc=.36;
+       if(m==105){
+         float arc=exp(-20.*abs(lens.y-.34+.54*lens.x*lens.x));
+         float pupil=pow(max(0.,1.-.8*dot(lens,lens)),4.);
+         a=vec3(.026,.042,.062)*(.35+1.66*pupil)+vec3(.21,.3,.33)*caustic+vec3(.12,.19,.24)*arc;
+         sp=vec3(.12,.145,.19);ro=.145;cc=.54;
+       }else if(!fog){
+         a+=vec3(.51,.48,.42)*bevel*facets;
+         a+=vec3(.08,.062,.045)*exp(-length(lens)*4.);
+       }
+       float lampPower=(fog?uLamp2.w:m==98?max(.24*uLamp.y,uLamp.x):uLamp.y);
+       em=(fog?vec3(1.,.59,.145):vec3(1.,.889,.67))*
+         lampPower*(fog?.63:1.75)*(1.05+filament*6.2+1.44*sparkle+.35*flute);
+     }else if(m==100||m==110||m==111){
+       bool clearLens=m==110;
+       float bulb=exp(-dot(p,p)*3.2);
+       float backing=clearLens?.18+.09*flute:.28+.19*flute;
+       a=backing*(clearLens?vec3(.75,.768,.79):vec3(1.,.326,.049))*(.52+.48*crown)*(.72+bulb);
+       ro=.23;cc=.58;sp=vec3(.037);
+       em=(clearLens?vec3(1.,.93,.76):vec3(1.,.26,.018))*(clearLens?uLamp2.z:flash)*(1.8+bulb*8.+flute*1.9);
+       if(m==100)em+=vec3(.39,.12,.008)*uLamp.x*(.48+bulb);
+     }else if(m==102){
+       vec2 ribs=vO.zy*vec2(72.,142.);
+       float yCell=floor(ribs.y);
+       float zigzag=.5*mod(yCell,2.);
+       float wire=max(abs(fract(ribs.y)-.5),abs(fract(ribs.x+zigzag)-.5));
+       float screen=smoothstep(.30,.48,wire)*resol+.087*(1.-resol);
+       float through=p.y*.08+.59;
+       a=vec3(.009,.011,.012)*(1.+.99*screen);
+       sp=vec3(.009+.024*screen);ro=.45;
+       if(vO.y<.49){
+         float cooler=smoothstep(.03,.25,1.-edge)*through;
+         float fin=.48+.52*sin(vO.y*1098.);
+         a+=vec3(.026,.03,.031)*cooler*(.65+.46*resol*fin);
+       }
+     }else if(m==103||m==104){
+       float brushed=.65+.19*flute+.13*(1.-facing);
+       a=vec3(.077,.086,.093)*brushed;sp=vec3(.245,.26,.27)*brushed;
+       if(m==104){a*=1.75;sp*=1.57;}
+       ro=m==103?.347:.228;cc=.14;
+     }else if(m==107){
+       // Split ridge in a dark enamel badge. Shared by grille and deck.
+       float h=abs(p.y-.92*abs(p.x)+.39);
+       float ridge=(1.-smoothstep(.105,.159,h))*(1.-smoothstep(.58,.65,abs(p.x)));
+       float frame=smoothstep(.85,.933,edge);
+       float k=max(ridge,frame);
+       a=mix(vec3(.011,.013,.014),vec3(.55,.56,.56),k);sp=vec3(.042+.26*k);ro=.255;cc=.52;
+     }else{
+       vec2 q=vec2(p.x*.94,p.y);
+       float r=length(q);
+       float cell=.5+.5*cos(930.*rz)*sin(vO.y*884.);
+       float jewel=pow(.5+.5*cos(r*38.),1.5)*resol;
+       float flashback=.19+.41*max(.0,-p.y)+flute*.19;
+       float hot=exp(-dot(q,q)*3.);
+       float red=m==112?.33+.15*hot+.08*jewel+.084*cell*resol:m==108?.137:.059;
+       a=vec3(red,.007,.008)*(.48+.27*flute+.27*flashback)*(.76+.24*crown);
+       ro=.178;cc=.42;sp=vec3(.023,.009,.008);
+       if(m==112||m==108)em+=vec3(1.,.014,.003)*intact*(m==112?.22+1.18*hot+.11*jewel:.035)*(uLamp.z*.77+uLamp.w*4.1);
+     }
+   }
+
+   else if(m>=113&&m<=116){
+     vec3 alloy=mix(vec3(.30,.338,.372),clamp(uRim*.64,vec3(.084),vec3(.88)),.42);
+     float metal=length(wheelLocal.xy);
+     float radial=clamp(.48+metal*2.65,0.,1.);
+     float feather=1.-smoothstep(2.6,7.,vZ);
+     float tool=.94+feather*.06*sin(metal*1330.);
+     if(m==113){
+       a=alloy*.24;sp=alloy*.52;ro=.36;cc=.33;
+     }else if(m==114){
+       a=alloy*.086;sp=alloy*.245;ro=.53;
+     }else if(m==115){
+       a=alloy*.61*tool;sp=alloy*.84*tool;ro=.29;cc=.17;
+     }else{
+       vec2 p=wheelLocal.xy*52.;
+       float crest=(1.-smoothstep(.123,.189,abs(p.y-.82*abs(p.x)+.29)))*(1.-smoothstep(.58,.67,abs(p.x)));
+       a=mix(vec3(.006,.009,.018),vec3(.57),crest);sp=vec3(.048+.30*crest);ro=.23;cc=.54;
+     }
+     // Reflected lamp-light stays softer inside the rim than on its lip.
+     sp*=.78+.22*radial;
+     ao*=(.53+.47*smoothstep(.0,.26,vO.y))*(1.-.47*smoothstep(1.03,1.93,vO.y/uAxle.y));
+   }
+
    else if(m==6||m==7||m==8||m==17||m==18){
      // Glass flutes over a chromed bowl. Use the popup pivot radius
      // so the reflector stays centred as the housing rotates.
@@ -304,12 +427,19 @@ export function carMaterials(sh,tex){
     if(m==38||m==39)ro=clamp(ro+.055*(vns(vO.xy*vec2(18.,140.))-.5),.12,.36);
    }
    float ik=1.-.80*inn;
+   float gt=uBd.w;
+   float valance=gt*(1.-smoothstep(.42,.76,vO.y));
+   if(gt>.5&&(m==0||m==1)){
+    ro=max(ro,.252+.155*valance);
+    sp*=.71-.32*valance;
+    cc*=.88-.32*valance;
+   }
    vec4 rl=roadLight(vW);float sn=rl.x*(uSelf>.5?selfShadow(vW,N):1.);float sky=mix(.35,1.,rl.y);float nv=abs(dot(N,V))+.001;vec3 R=reflect(-V,N);
    vec3 c=a*shI(N)*mix(ao,ao*.55+.45,inn*step(-90.,uEye))*sky*(1.+inn*(step(-90.,uEye)*(1.35-1.25*uNight)-.30));vec3 L=uSunDir;float nl=dot(N,L);
    if(nl>0.){vec3 H=normalize(L+V);float nh=sat(dot(N,H)),al=ro*ro;float F=pow(1.-sat(dot(L,H)),5.);vec3 s=(sp+(1.-sp)*F)*min(ggx(nh,al)*vis(nl,nv,al),4.);c+=uSunCol*sn*nl*(a/PI+s);if(cc>0.)c+=uSunCol*sn*nl*cc*(.05+.95*F)*min(ggx(nh,.026)*vis(nl,nv,.08),5.)*.45;}
    float fr=pow(max(1.-nv,0.),5.);float so=mix(sat(ao*1.5-.15),1.,.15);c+=env(R,ro*1.05)*(sp+(max(vec3(1.-ro),sp)-sp)*fr)*so*(m==3?0.:1.)*(1.-.72*inn);if(cc>0.){
      bool paint=m==0||m==1;
-     vec3 coat=env(probeRay(vW,R),paint?max(.015,ro-.27):.025);
+     vec3 coat=env(probeRay(vW,R),paint?max(.015+.175*gt+.145*valance,ro-.27):.025);
      if(paint){
        // A broad sky reflection and a narrow horizon line trace curved fenders.
        // Flakes below the clear coat use object coordinates, not screen noise.
@@ -340,6 +470,13 @@ export function carMaterials(sh,tex){
        float facing=smoothstep(-.46,.48,vON.y);
        c*=mix(.67,1.09,facing);
        coat*=mix(.54,1.10,facing);
+       if(gt>.5){
+
+        float road=1.-smoothstep(-.36,.12,R.y);
+        float diffuse=dot(coat,vec3(.2126,.7152,.0722));
+        coat=mix(coat,vec3(diffuse),road*.71);
+        coat*=.73-.35*valance*road;
+       }
        // Diffuse road bounce along the lower valance instead of a mirror-white strip.
        float sill=1.-smoothstep(.18,.51,vO.y);
        coat=mix(coat,min(coat,vec3(.45,.39,.34)),sill);
@@ -462,7 +599,7 @@ export class CarView{
   for(let i=0;i<(this.geo.axles?this.geo.axles.length*2:4);i++){const w=new T.Group(),sp2=new T.Group();w.add(sp2);const ls=Object.keys(d).filter(k=>k.startsWith('wheel')).map((_,k)=>{const q=new T.Group();sp2.add(q);d['wheel'+k].forEach((l,j)=>{const m=mesh(l,M.solid,q);m.visible=j===0;});return q;});const cal=mesh(d.caliper[0],M.solid,w);const L=i%2===0;if(L){sp2.scale.z=-1;cal.scale.z*=-1;}cal.rotation.z=0;if(i>=2){}else cal.rotation.z=Math.PI;this.g.add(w);this.wheels.push({g:w,s:sp2,k:ls,L,cal});}
   const bg=blurDisc();this.wheels.forEach(w=>{const m=new T.Mesh(bg,M.blur);m.scale.set(this.geo.R*.70,this.geo.R*.70,1);m.position.z=this.geo.W*.5-.030;m.renderOrder=39;m.frustumCulled=false;w.s.add(m);w.blur=m;});
   this.setLod(0);this.config({});this.pop=0;this.popT=0;}
- config(c){const p=PAINTS[c.paint??0],col=new T.Color(p[1]);this.u.uPaint.value.set(col.r,col.g,col.b,p[3]);const dk=(col.r+col.g+col.b)>.55;this.u.uPaint2.value.set(...(dk?[.012,.012,.013]:[.55,.55,.52]),p[2]);this.u.uOpt.value.x=c.livery??0;const H=shapeOf(this.id);this.u.uRow.value=Math.max(0,ROWS.indexOf(this.id));this.u.uBd.value.set(H.badge[0],H.badge[1],H.lamp,0);this.u.uDk.value.set(-.40,H.door,H.side,.29);H.k.forEach((v,i)=>this.u.uKy.value[i].fromArray(v));const t=c.tune||{};this.u.uOpt.value.y=(t.weight===2)?1:0;if(this.parts.aero1)this.parts.aero1.visible=t.aero===1;if(this.parts.aero2)this.parts.aero2.visible=t.aero===2;const on=(k,v)=>{if(this.parts[k])this.parts[k].visible=v;};on('kit1',t.kit===1);on('kit2',t.kit===2);for(const i of[0,1,2])on('ex'+i,(t.pipe||0)===i);
+ config(c){const p=PAINTS[c.paint??0],col=new T.Color(p[1]);this.u.uPaint.value.set(col.r,col.g,col.b,p[3]);const dk=(col.r+col.g+col.b)>.55;this.u.uPaint2.value.set(...(dk?[.012,.012,.013]:[.55,.55,.52]),p[2]);this.u.uOpt.value.x=c.livery??0;const H=shapeOf(this.id);this.u.uRow.value=Math.max(0,ROWS.indexOf(this.id));this.u.uBd.value.set(H.badge[0],H.badge[1],H.lamp,this.id==='okami'?1:0);this.u.uDk.value.set(-.40,H.door,H.side,.29);H.k.forEach((v,i)=>this.u.uKy.value[i].fromArray(v));const t=c.tune||{};this.u.uOpt.value.y=(t.weight===2)?1:0;if(this.parts.aero1)this.parts.aero1.visible=t.aero===1;if(this.parts.aero2)this.parts.aero2.visible=t.aero===2;const on=(k,v)=>{if(this.parts[k])this.parts[k].visible=v;};on('kit1',t.kit===1);on('kit2',t.kit===2);for(const i of[0,1,2])on('ex'+i,(t.pipe||0)===i);
   /* under wide arches the wheels stand further out, on wider rubber */this.off=t.kit===2?.044:0;this.wheels.forEach(w=>{w.s.scale.z=(w.L?-1:1)*(t.kit===2?1.10:1);});if(this.parts.cage)this.parts.cage.visible=(t.weight||0)>=1;const rk=c.wheel??H.wheel;this.rk=rk;this.wheels.forEach((w,j)=>{const r=this.geo.axles?this.geo.axles[j>>1][2]:rk;w.k.forEach((g,i)=>g.visible=i===r);});const rc=[[.62,.62,.64],[.07,.07,.075],[.62,.40,.16],[.85,.85,.84]][c.rim??0];this.u.uRim.value.set(...rc);}
  /** height of the outer skin above a point of the plan (x forward, z right) */
  roofAt(x,z){const l=this.d.body[0],P=this.meshL[0].geometry.getAttribute('position'),s=l.sc,a=P.array;let y=0;for(let i=0;i<a.length;i+=4){const dx=a[i]*s-x,dz=a[i+2]*s-z;if(dx*dx+dz*dz<.022&&a[i+1]*s>y)y=a[i+1]*s;}return y||this.geo.cab[2]-.04;}

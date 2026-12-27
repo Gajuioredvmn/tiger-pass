@@ -47,7 +47,7 @@ class State{constructor(){this.eq=new Float32Array(8);this.his=new Float32Array(
 const LVS=VCOM+`in vec4 position;in vec4 aN;in vec2 aU;in vec4 aC;in vec4 aK;uniform float sc,us;uniform mat4 uCab;uniform float uV[64];uniform vec3 uPc[12],uPa[12];uniform float uW[64],uAux;out vec3 vN,vC,vP;out vec2 vU;flat out int vM;flat out float vV;
 vec3 turn(vec3 p,vec3 a,float t){float c=cos(t),s=sin(t);return p*c+cross(a,p)*s+a*dot(a,p)*(1.-c);}
 void main(){int kind=int(aK.x+.5),i=int(aK.y+.5);vec3 p=position.xyz*sc,n=aN.xyz;vV=uV[i];vU=aU*us;if(kind==0||kind==6){int j=int(aK.z+.5);vec3 o=kind==6?uPa[j]*0.+vec3(.0012,-.0022,0.):vec3(0.);p=uPc[j]+turn(p-uPc[j],uPa[j],vV)+o;n=turn(n,uPa[j],vV);}if(kind==1)vU.x+=uW[i]*vV;vM=kind;vP=p;vN=mat3(uCab)*n;vC=pow(aC.rgb,vec3(2.2));place((uCab*vec4(p,1.)).xyz);if(aK.w>.5&&uAux<.5)gl_Position=vec4(2.,2.,2.,1.);}`;
-const LFS=FCOM+`uniform sampler2D uFace;uniform vec3 uGlow;uniform float uAmb;in vec3 vN,vC,vP;in vec2 vU;flat in int vM;flat in float vV;
+const LFS=FCOM+`uniform sampler2D uScreen;uniform sampler2D uFace;uniform vec3 uGlow;uniform float uAmb;in vec3 vN,vC,vP;in vec2 vU;flat in int vM;flat in float vV;
 void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vW);if(!gl_FrontFacing)N=-N;vec3 am=shI(N)*uAmb*.42+vec3(.05,.06,.075)*(1.-uNight);vec3 c=vec3(0.);float a=1.;
  if(vM==0){c=vC*(am*1.6+.10+1.15*uNight*(.35+uGlow));}
  else if(vM==5){vec3 H=normalize(V+normalize(vec3(.2,1.,.3)));c=vC*am*1.5+pow(max(dot(N,H),0.),26.)*.10*mix(1.,.25,uNight);}
@@ -57,11 +57,122 @@ void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vW);if(!gl_FrontFaci
  else if(vM==3){c=vC*(.06*(am+.3)+vV*2.1)+pow(max(dot(N,normalize(V+vec3(.2,1.,.3))),0.),30.)*.12;}
  else if(vM==4){float q=smoothstep(.052,.040,abs(vU.x-vV)/max(vV,.05));if(vV<0.)q=0.;c=vC*q*1.7;a=q;}
  else if(vM==7){float f=texture(uFace,vU).a;c=vC*f*(.035+1.9*vV);a=f;}
+ else if(vM==8){
+   float glare=pow(1.-clamp(abs(dot(N,V)),0.,1.),3.);
+   c=texture(uScreen,vU).rgb*mix(.89,.56,uNight);
+   c+=vec3(.032,.054,.073)*(glare+.08)*(1.-.7*uNight);
+ }
  oC=vec4(min(c,vec3(20.))*a,a);}`;
+// Blackbear's multifunction display. A backlit automotive LCD with a
+// signed boost gauge, temperatures, and live fore/aft torque indication.
+// Keep its refresh independent of wheel animation and the tachometer.
+class GrandTour {
+ constructor(){
+  this.display=document.createElement('canvas')
+  this.display.width=576
+  this.display.height=315
+  this.ink=this.display.getContext('2d',{alpha:false})
+  this.tex=new T.CanvasTexture(this.display)
+  this.tex.colorSpace=T.SRGBColorSpace
+  this.tex.anisotropy=3
+  this.clock=-Infinity
+  this.signature=''
+  const backdrop=document.createElement('canvas')
+  backdrop.width=576;backdrop.height=315
+  this.dial=backdrop
+  const d=this.ink=backdrop.getContext('2d',{alpha:false})
+  const grad=d.createLinearGradient(0,0,39,315)
+  grad.addColorStop(0,'#1d3545');grad.addColorStop(.62,'#0b1820');grad.addColorStop(1,'#122331')
+  d.fillStyle=grad;d.fillRect(0,0,576,315)
+  this.rect(8,8,560,36,'#254d65')
+  this.rect(8,8,6,36,'#d6923d')
+  this.type('GT-4',24,26,24,'#e7ebeb')
+  this.type('MULTI   METER',104,26,19,'#95d6f0')
+  this.type('AWD',547,26,21,'#dce8ec','right')
+  this.rect(10,47,558,2,'#567487')
+  this.rect(272,58,2,235,'#425b69')
+  this.rect(291,137,263,2,'#375466')
+  this.rect(291,217,263,2,'#375466')
+  const x=135,y=186
+  d.fillStyle='#081118'
+  d.beginPath();d.arc(x,y,112,0,2*Math.PI);d.fill()
+  for(let j=0;j<=60;j++){
+   const a=this.angle(j/60),co=Math.cos(a),si=Math.sin(a)
+   const r=j%10===0?88:j%2?100:94
+   const c=j>=48?'#f99461':j<20?'#87bad4':'#e2efea'
+   this.line(x+108*co,y+108*si,x+r*co,y+r*si,j%10?3:6,c)
+   if(j%10===0){
+    const v=j/20-1
+    this.type(v.toFixed(v%1?1:0),x+70*co,y+70*si,17,c,'center')
+   }
+  }
+  this.type('BOOST',x,y+56,18,'#83d7ee','center')
+  this.type('bar',x,y+83,16,'#b1cad6','center')
+  this.type('OIL TEMP',291,82,22,'#8acde3')
+  this.type('WATER',291,161,22,'#8acde3')
+  this.type('F TORQUE',291,241,22,'#8acde3')
+  this.ink=this.display.getContext('2d')
+ }
+ rect(x,y,w,h,color){const d=this.ink;d.fillStyle=color;d.fillRect(x,y,w,h)}
+ line(x,y,r,s,w,c){
+  const d=this.ink;d.strokeStyle=c;d.lineWidth=w
+  d.beginPath();d.moveTo(x,y);d.lineTo(r,s);d.stroke()
+ }
+ type(t,x,y,size,color,align='left'){
+  const d=this.ink
+  d.font='bold '+size+'px "Arial",sans-serif'
+  d.textAlign=align;d.textBaseline='middle';d.fillStyle=color
+  d.fillText(t,x,y+1)
+ }
+ angle(v){return Math.PI*(.76+1.48*v)}
+ step(S){
+  const now=S.time
+  if(this.clock<=now&&now-this.clock<1/16)return
+  this.clock=now
+  const boost=cl(S.bst,0,1)
+  const oil=Math.floor(50+S.ot*100),water=Math.floor(40+S.wt*90),split=Math.floor(50*cl(S.split,0,1))
+  const last=[Math.round(boost*265),oil,water,split].join('-')
+  if(last===this.signature)return
+  this.signature=last
+  const d=this.ink
+  d.drawImage(this.dial,0,0)
+  const a=this.angle(boost),co=Math.cos(a),si=Math.sin(a)
+  d.strokeStyle='#4eb1dc';d.lineWidth=4
+  d.beginPath();d.arc(135,186,113,.76*Math.PI,a);d.stroke()
+  d.beginPath()
+  d.moveTo(135+85*co,186+85*si)
+  d.lineTo(135+112*co+10*si,186+112*si-10*co)
+  d.lineTo(135+112*co-10*si,186+112*si+10*co)
+  d.fillStyle='#ff714b';d.fill()
+  d.strokeStyle='#ff603f';d.lineWidth=1.5;d.stroke()
+  let bar=boost*3-1
+  this.type(Math.abs(bar)<.05?'0.0':bar.toFixed(1),135,186,40,'#fff5d9','center')
+  for(let k=0;k<3;k++){
+   const val=[oil,water,split][k],y=82+80*k,step=cl(val/[151,122,50][k],0,1)
+   this.type(String(val),510,y+2,43,'#e5f5ed','right')
+   this.type(k===2?'%':'°C',524,y+4,21,'#b6dfed')
+   for(let j=0;j<26;j++){
+    const lit=j<Math.round(26*step),red=j>21&&k<2
+    this.rect(292+10*j,y+29,8,13,lit?(red?'#f78f5c':'#69bbdf'):red?'#583e34':'#234053')
+   }
+  }
+  d.fillStyle='rgba(8,15,24,.13)'
+  for(let y=2;y<315;y+=3)d.fillRect(0,y,576,1)
+  this.tex.needsUpdate=true
+ }
+}
+
+
 export class Live{
- constructor(sh,cab){const v=x=>({value:x});this.S=new State();this.val=new Float32Array(64);this.U={...sh,uCab:cab.U.uCab,sc:v(1),us:v(1),uFace:v(null),uGlow:cab.U.uGlow,uAmb:v(1),uAux:cab.U.uAux,uV:v(this.val),uW:v(new Float32Array(64)),uPc:v(Array.from({length:12},()=>new T.Vector3())),uPa:v(Array.from({length:12},()=>new T.Vector3(0,0,1)))};
+ constructor(sh,cab){const v=x=>({value:x});this.S=new State();this.val=new Float32Array(64);this.U={...sh,uCab:cab.U.uCab,sc:v(1),us:v(1),uFace:v(null),uScreen:v(null),uGlow:cab.U.uGlow,uAmb:v(1),uAux:cab.U.uAux,uV:v(this.val),uW:v(new Float32Array(64)),uPc:v(Array.from({length:12},()=>new T.Vector3())),uPa:v(Array.from({length:12},()=>new T.Vector3(0,0,1)))};
   this.m=new T.Mesh(new T.BufferGeometry(),new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:LVS,fragmentShader:LFS,uniforms:this.U,side:T.DoubleSide,transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor}));this.m.frustumCulled=false;this.m.matrixAutoUpdate=false;this.m.matrixWorldAutoUpdate=false;this.m.renderOrder=12;cab.g.add(this.m);this.m.visible=false;this.L=[];}
  dress(kit){const h=this.h=kit.h,p=h.parts.live,g=new T.BufferGeometry(),pk=kit.pk;this.m.geometry.dispose();this.m.geometry=g;this.m.visible=!!p;this.L=h.live||[];if(!p)return;g.setAttribute('position',new T.BufferAttribute(pk.get(p.p),4));g.setAttribute('aN',new T.BufferAttribute(pk.get(p.n),4,true));g.setAttribute('aU',new T.BufferAttribute(pk.get(p.u),2));g.setAttribute('aC',new T.BufferAttribute(pk.get(p.c),4,true));g.setAttribute('aK',new T.BufferAttribute(pk.get(p.k),4));g.setIndex(new T.BufferAttribute(pk.get(p.i),1));this.U.sc.value=p.sc;this.U.us.value=p.us;this.U.uFace.value=kit.face;
+  this.hasDisplay=h.id==='okami'&&typeof document!=='undefined'&&!!document.createElement;
+  if(this.hasDisplay){
+    this.dials??=new GrandTour();
+    this.dials.step(this.S);
+    this.U.uScreen.value=this.dials.tex;
+  }else this.U.uScreen.value=kit.face;
   let j=0;this.L.forEach((q,i)=>{this.U.uW.value[i]=q.w||0;q.f=V[q.v]||V.off;if(!V[q.v])console.warn('dial without a source',q.v);if(q.c){this.U.uPc.value[j].fromArray(q.c);this.U.uPa.value[j].fromArray(q.a);j++;}});}
- step(c,time,night){if(!this.m.visible)return;this.S.step(c,time,this.h,night);const S=this.S;this.L.forEach((q,i)=>{const v=q.f(c,S);this.val[i]=q.r?q.r[0]+(q.r[1]-q.r[0])*cl(v,-.02,1.04):v;});}
+ step(c,time,night){if(!this.m.visible)return;this.S.step(c,time,this.h,night);if(this.hasDisplay)this.dials.step(this.S);const S=this.S;this.L.forEach((q,i)=>{const v=q.f(c,S);this.val[i]=q.r?q.r[0]+(q.r[1]-q.r[0])*cl(v,-.02,1.04):v;});}
 }
