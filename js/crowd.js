@@ -4,7 +4,7 @@ import * as T from '../lib/three.module.min.js'
 import {VCOM,FCOM} from './glsl.js'
 export const FREE=40                                        // that many may be moved about by the game itself: riders, people at a crossing
 const lin=c=>Math.pow(c/255,2.2)
-const VS=(get,line)=>VCOM+get+`uniform sampler2D uWho,uPal;uniform highp sampler2D uLMs,uLMa,uLM2;uniform highp vec4 uTk;uniform vec4 uLmSel;in vec4 position;in vec4 aN;in vec4 aG;uniform vec4 uJa,uJb;uniform vec3 uHd,uTone[10];uniform float uSc,uRow;uniform int uDo;
+const VS=(get,line)=>VCOM+get+`uniform sampler2D uWho,uPal;uniform highp sampler2D uLMs,uLMa,uLM2;uniform highp vec4 uTk;uniform vec4 uLmSel;in vec4 position;in vec4 aN;in vec4 aG;uniform vec4 uJa,uJb;uniform vec3 uHd,uTone[10];uniform float uSc,uRow,uFN;uniform int uDo;
 out vec4 vN;out vec3 vP,vC,vE;out float vSh;flat out vec4 vF;flat out int vM,vPt;flat out vec2 vS;
 void bend(inout vec3 p,inout vec3 n,vec2 o,float a){float c=cos(a),s=sin(a);vec2 q=p.yz-o;p.yz=o+vec2(q.x*c+q.y*s,q.y*c-q.x*s);q=n.yz;n.yz=vec2(q.x*c+q.y*s,q.y*c-q.x*s);}
 vec2 luv(vec2 q){float r=floor(q.x/512.);return vec2((q.x-r*512.)/512.,(r*113.+56.5+clamp(q.y,-13.8,13.8)*4.)*uTk.w);}
@@ -20,15 +20,15 @@ void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;vP=p;vM=int(position.w+.5
  else if(g==5){/* looks about: at the street, at whoever it is talking to */float y=.42*sin(t*.31+sd*20.)*smoothstep(-.2,.6,sin(t*.17+sd*9.))*(1.-.6*k);if(uDo==2||uDo==4)y*=.35;if(free)y=who.w>1.5?y*.6:0.;float c=cos(y),s=sin(y);vec2 q=p.xz-uHd.xz*vec2(1.,.4);p.xz=uHd.xz*vec2(1.,.4)+vec2(q.x*c+q.y*s,q.y*c-q.x*s);q=n.xz;n.xz=vec2(q.x*c+q.y*s,q.y*c-q.x*s);float d=(uDo==4?.10:uDo==2?.06:.0)+.04*sin(t*.53+sd*7.);bend(p,n,uHd.yz-vec2(.10,.02),-d);}
  if(!free){p.y+=k*.020*cos(fU*2.);if(!step_)p.x+=(1.-k)*.010*sin(t*.55)*p.y*float(g!=1&&g!=2);}else{float a=fW.z,c=cos(a),s=sin(a);p.yz=vec2(p.y*c-p.z*s,p.z*c+p.y*s);n.yz=vec2(n.y*c-n.z*s,n.z*c+n.y*s);a=fW.y;c=cos(a);s=sin(a);p.xy=vec2(p.x*c+p.y*s,p.y*c-p.x*s);n.xy=vec2(n.x*c+n.y*s,n.y*c-n.x*s);}
  p*=fW.w;n=normalize(n);float c=cos(fA_),s=sin(fA_);p=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);n=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);vN=vec4(n,aN.w);
- vec4 q=texelFetch(uPal,ivec2(vM,int(uRow)+int(who.x)%4),0);vec3 al=pow(q.rgb,vec3(2.2))*(aG.w*255./200.);vPt=int(q.a*255.+.5);int hi=int(who.z),sk=hi%8,hr=hi/8;if(vM<=1)al=uTone[sk]*(aG.w*255./200.);else if(vM==2)al=uTone[5+hr];vC=al;
- vF=vec4(mod(who.y,4.),floor(who.y/4.),sd,0.);vS=vec2(-1.,1.);vE=fE.rgb;
+ vec4 q=texelFetch(uPal,ivec2(vM,int(uRow)+int(who.x)%4),0);vec3 al=pow(q.rgb,vec3(2.2))*(aG.w*255./200.);vPt=int(q.a*255.+.5);int hi=int(who.z),sk=hi%8,hr=hi/8;if(vM<=1)al=uTone[sk]*(aG.w*255./200.);else if(vM==2)al=uTone[5+hr];else if(vM==12){al=uTone[5+hr];al=dot(al,vec3(.333))<.05?al*1.6+.055:al*.34;}vC=al;
+ vF=vec4(mod(who.y,uFN),floor(who.y/uFN),sd,0.);vS=vec2(-1.,1.);vE=fE.rgb;
  if(who.w>.5){vec4 a=texelFetch(uDat,ivec2((fI&127)*4+2,fI/128),0);vec2 r=vec2(fA.x*255.*256.+fA.y*255.,(fA.z*255.-127.)*.125);/* moves about: it stands in whatever light the road has there */vS.y=texture(uLMa,luv(r)).r;vSh=texture(uLMs,luv(r)).r;vec3 l=texture(uLM2,luv(r)).rgb;vE=l*1.7;}
  else{vSh=dot(fL,uLmSel);vS.y=fL.b;if(fE.a<.998){vS.x=fE.a*255.;vSh=0.;vS.y=fE.r;vE=vec3(0.);}}
- ${line?'float z=length(o+p-cameraPosition);p+=n*clamp(.00115*z,.0016,.0085)*(vM==1?.75:1.);':''}
+ ${line?'float z=length(o+p-cameraPosition);float w=.72+.56*sin(vP.y*23.+vP.x*31.+sd*40.)*sin(vP.y*9.+vP.z*17.+sd*9.);/* the hand presses, and lets go */p+=n*clamp(.00150*z,.0026,.0100)*w*(vM==1?.85:1.);':'if(vM>10){vec3 e=cameraPosition-o-p;p+=e*clamp(.0007,.0,.012/length(e));}'}
  place(o+p);}`
 const LIGHT=`in vec4 vN;in vec3 vP,vC,vE;in float vSh;flat in vec4 vF;flat in int vM,vPt;flat in vec2 vS;uniform vec3 uHd;`
 const LINE=FCOM+LIGHT+`void main(){if(beyondRange(vW,uRange.x))discard;vec3 c=vec3(.020,.015,.018)*(.55+.45*uNight*0.+.45*vS.y)*(1.-.5*uNight);if(vS.x>=0.)c=vec3(.03,.02,.02);fin(c,vW);}`
-const FS=FCOM+LIGHT+`uniform sampler2D uFc;uniform float uNear;
+const FS=FCOM+LIGHT+`uniform sampler2D uFc;uniform float uNear,uFN;
 float hx1(vec2 q){return fract(sin(dot(q,vec2(12.98,78.23)))*43758.5);}
 vec3 cloth(vec3 a,vec3 p,float px){float lu=dot(a,vec3(.3,.6,.1));vec3 dk=a*.42,lt=mix(a,vec3(.75,.73,.68),.62);vec3 on=lu>.22?dk:lt;int k=vPt;bool top=vM==3;float ang=atan(p.x,p.z+.02),r=length(p.xz);
  float fade=1.-smoothstep(.006,.020,px);
@@ -40,15 +40,17 @@ vec3 cloth(vec3 a,vec3 p,float px){float lu=dot(a,vec3(.3,.6,.1));vec3 dk=a*.42,
  if(top&&(k==4||k==6||k==7)&&p.z>.03){float y=uHd.y-.235-p.y;float l=(1.-smoothstep(.0012,.0030+px,abs(p.x-.014)))*step(0.,y);a=mix(a,a*.45,l*fade*.75);vec2 b=vec2(p.x+.002,(fract(y/.085)-.5)*.085);a=mix(a,vec3(.30),(1.-smoothstep(.0045,.0065+px,length(b)))*step(0.,y)*fade);if(k==4){vec2 q=abs(p.xy-vec2(.074,uHd.y-.345))-vec2(.036,.040);float d=max(q.x,q.y);a=mix(a,a*.5,(1.-smoothstep(.0012,.003+px,abs(d)))*fade*.7);}}
  return a;}
 void main(){if(beyondRange(vW,uRange.x))discard;vec3 N=normalize(vN.xyz),V=normalize(cameraPosition-vW);if(dot(N,V)<0.)N=-N;float px=length(fwidth(vP))*.7;vec3 a=vC;float sk=vM<=1?1.:0.;
- if(vM==3||vM==4)a=cloth(a,vP,px);
- if(vM==1&&vP.z>uHd.z){vec2 u=vec2((vP.x-uHd.x)/.24+.5,.5-(vP.y-uHd.y)/.24);if(all(greaterThan(u,vec2(.01)))&&all(lessThan(u,vec2(.99)))){vec4 f=texture(uFc,(vF.xy+u)/4.,-1.1);f.a=min(1.,f.a*1.25);a=mix(a,f.rgb*f.rgb,f.a);}}
- if(vM==2){/* locks: a few lighter strokes where the head turns to the light */vec3 h=vP-uHd;float an=atan(h.x,h.z);float s=vns(vec2(an*11.+vF.z*30.,h.y*7.)),r=smoothstep(.62,.72,s)*smoothstep(.0,.05,h.y+.02)*(1.-smoothstep(.07,.10,h.y));a=mix(a,a*1.8+.045,r*(1.-smoothstep(.004,.012,px)));}
+ if(vM==3||vM==4||(vM==8&&vPt>0))a=cloth(a,vP,px);
+ if(vM==1&&vP.z>uHd.z){vec2 u=vec2((vP.x-uHd.x)/.24+.5,.5-(vP.y-uHd.y)/.24);if(all(greaterThan(u,vec2(.01)))&&all(lessThan(u,vec2(.99)))){vec4 f=texture(uFc,(vF.xy+u)/uFN,-1.0);f.a=min(1.,f.a*1.2);a=mix(a,f.rgb*f.rgb,f.a);}}
+ if(vM==11){vec3 c=vec3(.020,.015,.018)*(.55+.45*vS.y)*(1.-.5*uNight);if(vS.x>=0.)c=vec3(.03,.02,.02);fin(c,vW);return;}
+ /* the tooth of the paper: colour lies a little uneven, as on the sheet of the six */
+ if(px<.004){vec2 g=vP.xy*vec2(1.,.93)+vP.zx*.7;float q=vns(g*420.)*.6+vns(g*190.+7.)*.4;a*=1.+(q-.5)*(sk>.5?.10:.24)*(1.-smoothstep(.0016,.004,px));}
  float ao=vN.w,sn=vSh;vec3 L=uSunDir;float key=dot(N,normalize(L+vec3(.02,.22,.01)));
  /* two tones with a soft edge between them, and the second one warm on skin, cool on cloth */
- float t=smoothstep(-.05,.13,key+(ao-.62)*.35),hem=smoothstep(.20,.55,ao);vec3 tint=mix(vec3(.80,.80,.90),vec3(.96,.74,.66),sk);
- vec3 amb=shI(normalize(N*.45+vec3(0.,.55,0.)))*mix(.14,1.,vS.y)*(.55+.45*hem),c;
+ float t=smoothstep(.0,.075,key+(ao-.62)*.35),hem=smoothstep(.20,.55,ao);vec3 tint=mix(vec3(.84,.83,.91),vec3(1.0,.85,.76),sk);
+ vec3 am=shI(normalize(N*.25+vec3(0.,.75,0.)));am=mix(am,vec3(dot(am,vec3(.3,.59,.11)))*vec3(1.02,1.,.97),.60);/* their own colours, whatever the sky says */vec3 amb=am*mix(vec3(1.12),vec3(1.34,1.22,1.05),sk)*mix(.14,1.,vS.y)*(.70+.30*hem),c;
  if(vS.x>=0.){float lp=vS.x;vec3 R=vec3(mix(.62,1.42,uEmis))+(1.-uEmis)*vec3(.95,1.,1.08)*exp(-lp*.045)*.55;float u=smoothstep(-.25,.15,N.y*.8+dot(N,V)*.5);c=a*1.8*R*max(vS.y,.25)*mix(tint*.72,vec3(1.),u)*(.5+.5*hem);}
- else{c=a*amb*mix(tint*1.02,vec3(1.),t);c+=a*uSunCol*sn*t*(mix(.70,.56,sk)/PI)*(.6+.4*hem);
+ else{c=a*amb*mix(tint*1.02,vec3(1.),t);c+=a*uSunCol*sn*t*(mix(.70,.47,sk)/PI)*(.6+.4*hem);
   float u=smoothstep(-.12,.18,N.y+.35*dot(N,V));c+=vE*vE*uLampK*a/PI*2.0*mix(tint*.55,vec3(1.),u);c+=beams(vW,N,V,a,.9)+tails(vW,N,a);
   float rim=pow(1.-abs(dot(N,V)),3.)*sat(dot(L,-V)*.5+.5)*sn;c+=uSunCol*rim*.05*(.3+a);}
  /* pen strokes in the shade, only close by */
@@ -66,12 +68,12 @@ export function buildCrowd(pk,faces,get,U,n){
  const H=pk.h,A=H.a,g=new T.Group(),W=128,h=Math.ceil(n/W),who=new Uint8Array(W*h*4),pal=new Uint8Array(16*A.length*4*4)
  A.forEach((a,i)=>a.pal.forEach((v,j)=>v.forEach((c,m)=>pal.set(c,((i*4+j)*16+m)*4))))
  const tx=(a,w,q)=>{const t=new T.DataTexture(a,w,q,T.RGBAFormat,T.UnsignedByteType);t.needsUpdate=true;return t}
- const S=Object.assign({},U,{uWho:{value:tx(who,W,h)},uPal:{value:tx(pal,16,A.length*4)},uFc:{value:faces},uTone:{value:[...H.skins,...H.hairs,[0,0,0]].slice(0,10).map(c=>new T.Vector3(...c.map(lin)))}})
+ const S=Object.assign({},U,{uWho:{value:tx(who,W,h)},uPal:{value:tx(pal,16,A.length*4)},uFc:{value:faces},uFN:{value:H.faces||4},uTone:{value:[...H.skins,...H.hairs,[0,0,0]].slice(0,10).map(c=>new T.Vector3(...c.map(lin)))}})
  while(S.uTone.value.length<10)S.uTone.value.push(new T.Vector3())
  const K=A.map((a,i)=>{const u=Object.assign({},S,{uJa:{value:new T.Vector4(...a.ja)},uJb:{value:new T.Vector4(...a.jb)},uHd:{value:new T.Vector3(...a.head)},uSc:{value:a.l[0].sc},uRow:{value:i*4},uDo:{value:a.do},uRange:{value:new T.Vector4(130,130,130,130)}})
   const mat=(line,near)=>new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:Object.assign({},u,{uNear:{value:near?1:0}}),side:line?T.BackSide:T.DoubleSide,vertexShader:VS(get,line),fragmentShader:line?LINE:FS}),m0=mat(false,true),m1=mat(false,false),ml=mat(true)
-  return a.l.map((l,j)=>{const q=new T.InstancedBufferGeometry(),at=(n,b,c,z)=>q.setAttribute(n,new T.BufferAttribute(pk.get(b),c,z));at('position',l.p,4,false);at('aN',l.n,4,true);at('aG',l.g,4,true);q.setIndex(new T.BufferAttribute(pk.get(l.i),1));const ar=new Float32Array(256),ia=new T.InstancedBufferAttribute(ar,1);ia.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',ia);q.instanceCount=0;q.boundingSphere=new T.Sphere(new T.Vector3(),1e5)
-   const mk=m=>{const o=new T.Mesh(q,m);o.frustumCulled=false;o.matrixAutoUpdate=false;o.visible=false;g.add(o);return o};return{q,ar,ia,n:0,t:l.t,o:[mk(j===0?m0:m1),...(j<2?[mk(ml)]:[])]}})})
+  return a.l.map((l,j)=>{const q=new T.InstancedBufferGeometry(),at=(n,b,c,z)=>q.setAttribute(n,new T.BufferAttribute(pk.get(b),c,z));at('position',l.p,4,false);at('aN',l.n,4,true);at('aG',l.g,4,true);q.setIndex(new T.BufferAttribute(pk.get(l.i),1));const ar=new Float32Array(256),ia=new T.InstancedBufferAttribute(ar,1);ia.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',ia);q.instanceCount=0;q.boundingSphere=new T.Sphere(new T.Vector3(),1e5);const qs=Object.assign(new T.InstancedBufferGeometry(),{index:q.index,attributes:q.attributes,boundingSphere:q.boundingSphere,instanceCount:0});qs.setDrawRange(0,(l.ts||l.t)*3)
+   const mk=(m,q_=q)=>{const o=new T.Mesh(q_,m);o.frustumCulled=false;o.matrixAutoUpdate=false;o.visible=false;g.add(o);return o};return{q,qs,ar,ia,n:0,t:l.t,ts:l.ts||l.t,o:[mk(j===0?m0:m1),...(j<2?[mk(ml,qs)]:[])]}})})
  const SN=700,sq=new T.InstancedBufferGeometry(),sa=new Float32Array(SN),sh_=new Float32Array(SN);sq.setAttribute('position',new T.BufferAttribute(new Float32Array([-1,-1,1,-1,-1,1,1,1]),2));sq.setIndex([0,2,1,1,2,3]);sq.boundingSphere=new T.Sphere(new T.Vector3(),1e5);const sA=new T.InstancedBufferAttribute(sa,1),sH=new T.InstancedBufferAttribute(sh_,1);sA.setUsage(T.DynamicDrawUsage);sH.setUsage(T.DynamicDrawUsage);sq.setAttribute('aI',sA);sq.setAttribute('aH',sH);sq.instanceCount=0;
  const sm_=new T.Mesh(sq,new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:S,vertexShader:SHV(get),fragmentShader:SHF,side:T.DoubleSide,transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.ZeroFactor,blendDst:T.SrcColorFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-5}));sm_.frustumCulled=false;sm_.matrixAutoUpdate=false;sm_.renderOrder=1;g.add(sm_);let sn=0,s0=0;const HGT=A.map(a=>/^dog|^cat/.test(a.n)?.30:/^sit/.test(a.n)?.0:/^ride/.test(a.n)?-1:1.70*(a.n==='child'?.72:1)),shade=(i,a,d2)=>{if(d2<6400&&HGT[a]>=0&&sn<SN){sa[sn]=i;sh_[sn++]=HGT[a]}},sup=()=>{sq.instanceCount=sn;sm_.visible=sn>0;if(sn)for(const t of[sA,sH]){t.clearUpdateRanges();t.addUpdateRange(0,sn);t.needsUpdate=true}};
  const by={};A.forEach((a,i)=>by[a.n]=i)
@@ -81,9 +83,9 @@ export function buildCrowd(pk,faces,get,U,n){
   begin(){sn=0;for(const k of K)for(const l of k)l.n=0},
   /** those who move about, counted anew for every picture. d2: how far off */more(i,a,d2){shade(i,a,d2);const l=K[a][d2<46?0:d2<420?1:2];if(l.n<256){l.ar[l.n++]=i;l.late=true}},
   fresh(){sn=s0;for(const k of K)for(const l of k)if(l.late){l.n=l.n0||0;l.late=false;l.was=true}},
-  late(){sup();for(const k of K)for(const l of k)if(l.late||l.was){l.was=false;l.q.instanceCount=l.n;for(const o of l.o)o.visible=l.n>0;if(l.n){l.ia.clearUpdateRanges();l.ia.addUpdateRange(0,l.n);l.ia.needsUpdate=true}}},
+  late(){sup();for(const k of K)for(const l of k)if(l.late||l.was){l.was=false;l.q.instanceCount=l.qs.instanceCount=l.n;for(const o of l.o)o.visible=l.n>0;if(l.n){l.ia.clearUpdateRanges();l.ia.addUpdateRange(0,l.n);l.ia.needsUpdate=true}}},
   put(i,a,d2,k=1){shade(i,a,d2);const l=K[a][d2<46*k?0:d2<420*k?1:2];if(l.n<256)l.ar[l.n++]=i},
-  end(){s0=sn;sup();let t=0,c=0;for(const k of K)for(let j=0;j<3;j++){const l=k[j];l.n0=l.n;l.late=false;l.q.instanceCount=l.n;l.o[0].visible=l.n>0;if(l.o[1])l.o[1].visible=l.n>0;if(l.n){l.ia.clearUpdateRanges();l.ia.addUpdateRange(0,l.n);l.ia.needsUpdate=true;t+=l.n*l.t*(l.o[1]?2:1);c+=l.n}}this.st.t=t;this.st.n=c},
+  end(){s0=sn;sup();let t=0,c=0;for(const k of K)for(let j=0;j<3;j++){const l=k[j];l.n0=l.n;l.late=false;l.q.instanceCount=l.qs.instanceCount=l.n;l.o[0].visible=l.n>0;if(l.o[1])l.o[1].visible=l.n>0;if(l.n){l.ia.clearUpdateRanges();l.ia.addUpdateRange(0,l.n);l.ia.needsUpdate=true;t+=l.n*(l.t+(l.o[1]?l.ts:0));c+=l.n}}this.st.t=t;this.st.n=c},
   dispose(){S.uWho.value.dispose();S.uPal.value.dispose();g.traverse(m=>{m.geometry&&m.geometry.dispose();m.material&&m.material.dispose()})}}
 }
 /** who might stand here. kind: 0..6 from the tools (man, man in a cap, woman, woman in a skirt, man and woman on a stool, rider); job: what the tools know about the spot */

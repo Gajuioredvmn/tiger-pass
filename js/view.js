@@ -1,4 +1,4 @@
-import {TrafficView} from './traffic-view.js';import {Signals} from './signals.js';import {Hide,around} from './hide.js';import {prepareSeat,showSeat} from './seated-driver.js';
+import{TrafficView,join}from'./traffic-view.js';import {Signals} from './signals.js';import {Hide,around} from './hide.js';import {prepareSeat,showSeat} from './seated-driver.js';
 import {DriverReflection,loadHead} from './mirror-driver.js';
 // Everything on screen: asset loading, the shared scene, lighting rig, effects, post, and quality scaling
 import * as T from '../lib/three.module.min.js';
@@ -96,7 +96,7 @@ export class View{
  moving(W,F,cam){const C=W.C,p=cam.position;this.tv.men=true;C.fresh();let j=0;for(const b of this.tv.O||[]){if(!b.K.two||b.parked||b.gone||j>=26)continue;const K=b.K,c=Math.cos(b.psi),s=Math.sin(b.psi),f=-.26-K.x0,wm=b.no%5<2;const o=b.rd||(b.rd={});o.id=(wm?'rideW':'rideM')+(b.footPose>.5?'d':'');o.seed=b.no;o.x=b.x+c*f;o.y=b.y;o.z=b.z+s*f;o.yaw=Math.PI/2-b.psi;o.roll=b.rol;o.pitch=-(b.pit+(b.gr||0));o.s=b.ls;o.d=b.ld;o.q=(b.x-p.x)**2+(b.z-p.z)**2;W.free(j++,o)}
   const T_=F&&F.walk;if(T_&&!W.away_)for(const g of T_.G){if(g.far>130)continue;for(const q of g.P){if(j>=40)break;const o=q.rd||(q.rd={id:q.who,seed:q.seed,step:1});o.x=q.x;o.y=q.y;o.z=q.z;o.yaw=q.yaw;o.roll=q.k;o.pitch=q.u%(Math.PI*2);o.k=q.k_;o.s=this.track.raw(g.s);o.d=q.d;o.q=(q.x-p.x)**2+(q.z-p.z)**2;W.free(j++,o)}}
   C.late();if(j){W.U.uPos.value.needsUpdate=true;W.U.uDat.value.needsUpdate=true}}
- street(){return this.tvp||(this.tvp=(async()=>{const b=await fetchBuf('data/cars/street.png');const q=new TrafficView(parsePack(b),this.sh,this);q.ready=0;try{await this.r.compileAsync(q.g,this.cam,this.scene);}catch(e){}return this.tv=q;})().catch(e=>{console.warn('traffic',e);this.tvp=null;return null;}));}
+ street(){return this.tvp||(this.tvp=(async()=>{const[b,b2]=await Promise.all(['street','street2'].map(f=>fetchBuf(`data/cars/${f}.png`)));const q=new TrafficView(join(parsePack(b),parsePack(b2)),this.sh,this);q.ready=0;try{await this.r.compileAsync(q.g,this.cam,this.scene);}catch(e){}return this.tv=q;})().catch(e=>{console.warn('traffic',e);this.tvp=null;return null;}));}
  async rest(ids){for(const id of ids)try{await this.body(id);}catch(e){return;}}
  /** the eyes that look at you in the cuts are those of the one you race. null: a friend, whom nobody has drawn */
  async faceOf(id){const P=this.panels;if(!P||this.eyed===id)return;this.eyed=id;P.face(null);if(!id)return;const u=`tex/eyes_${id}.webp`;try{await this.fetchAll([u]);const t=await this.io().tx(u,0,1);if(this.eyed!==id){t.dispose();return;}this.r.initTexture(t);P.face(t,id);}catch(e){if(this.eyed===id)this.eyed=undefined;console.warn('eyes',id,e);}}

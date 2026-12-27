@@ -2,11 +2,12 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {fetchBuf,parsePack} from '../js/pack.js'
 import {KIND} from '../js/traffic.js'
-import {TrafficView} from '../js/traffic-view.js'
+import {TrafficView,join} from '../js/traffic-view.js'
 
 // Run the live instance and level-of-detail code without a GPU.
-const file=await readFile(new URL('../data/cars/street.png',import.meta.url))
-const data=parsePack(await fetchBuf('data:image/png;base64,'+file.toString('base64')))
+const load=async f=>parsePack(await fetchBuf('data:image/png;base64,'+(await readFile(new URL('../data/cars/'+f,import.meta.url))).toString('base64')))
+// The second pack brings the lorries, the coach and the services.
+const data=join(await load('street.png'),await load('street2.png'))
 const {h,get}=data
 const ctx=new Proxy({},{get(){return ()=>{}}})
 globalThis.document={createElement:()=>({getContext:()=>ctx})}
