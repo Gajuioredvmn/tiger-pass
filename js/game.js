@@ -1,4 +1,4 @@
-import {Traffic} from './traffic.js';import {Boarding} from './boarding.js';
+import {Traffic} from './traffic.js';import {Errands} from './errands.js';import {Boarding} from './boarding.js';
 import {driversStep} from './driver-response.js';
 import {steeringAngle} from './steering.js';
 import {LIGHT_EXHALE,FADE,exchangeAtLips} from './smoke.js';
@@ -195,10 +195,10 @@ export class Game{
  /** 自由開。o.s 從哪裡（照開的方向算）、o.v 多快、o.up 往山上 */
  roam(o={}){this.dr=this.hu=null;this.hv?.clear();this.way(false);this.toRoam=true;this.setup(this.S.tod);this.toRoam=false;this.ro={fly:o.fly===0?0:1,lift:0,end:0,t:0,back:0,holes:o.holes||[0,0],fog:this.v.sh.uFog.value.x};this.cam.mode=o.fly===0?this.S.cam||'chase':'chase';const R=this.race,p=R.p;R.solo=true;R.phase='race';R.time=14;R.r.reset(26,-2,0);if(o.up)this.about(false);const T=this.t;if(T.land)p.tr=hand(T,p);const s=cl(o.s??60,34,T.L-70);p.reset(s,Math.max(0,Math.min(1.7,T.at(T.hr,s)-1.15)),o.v??15);p.ev.length=R.ev.length=0;p.cruise=false;this.rec.clear();this.rec.on=false;this.v.fx.clear();this.cam.reset();this.v.cut=true;this.fadeK=1;this.post.fade=1;this.acc=0;this.ts=1;this.go('race');this.streets();}
  /** 路上有別人的車（traffic.js）。車的模型第一次用到才去拿，拿到之前路上先空著 */
- streets(){this.tf=null;const O=this.ro,v=this.v;const w=(v.track.kit||{}).crowd??(v.track.kit&&(v.track.kit.open?1:v.track.kit.city?.9:0));/* 山路上的車等兩邊接起來再放 */if(!O||this.noTraffic||!w)return;v.street().then(q=>{if(!q||this.ro!==O||this.tf)return;const B=v.track,K=B.kit||{},n=w,T=this.tf=new Traffic(B,{n:Math.round({high:11,mid:10,low:7}[v.qn]*n)||0,hide:v.hide,land:B.land,mix:K.mix,areas:K.areas});T.fill(this.me_(),this.cam.p);});}
+ streets(){this.tf=null;const O=this.ro,v=this.v;const w=(v.track.kit||{}).crowd??(v.track.kit&&(v.track.kit.open?1:v.track.kit.city?.9:0));/* 山路上的車等兩邊接起來再放 */if(!O||this.noTraffic||!w)return;v.street().then(q=>{if(!q||this.ro!==O||this.tf)return;const B=v.track,K=B.kit||{},n=w,T=this.tf=new Traffic(B,{n:Math.round({high:11,mid:10,low:7}[v.qn]*n)||0,hide:v.hide,land:B.land,mix:K.mix,areas:K.areas});T.fill(this.me_(),this.cam.p);if(B.land&&v.folk&&v.folk.C)T.err=new Errands(T,{folk:v.folk});});}
  me_(){const p=this.race.p,t=this.t,m=this.tm||(this.tm={});for(const k of['x','y','z','psi','vx','vz','spd','zcg','sp'])m[k]=p[k];const on=p.s<=t.L+1;m.s0=on?(t.up?t.L-p.s:p.s):undefined;m.dir=t.up?-1:1;return m;}
  /** 車流的每一格：剛才撞到的先算，再讓大家往前開 */
- flow(d){const T=this.tf,E=T.ev;for(const e of E)if(e.t==='crash'&&e.me)this.pev.push({t:'hit',v:e.v,x:e.x,z:e.z,m:e.m,kind:e.kind});if(E.length)this.emit('street',E);T.step(d,this.me_(),this.cam.p);if(T.ev.length){this.emit('street',T.ev);T.ev.length=0;}}
+ flow(d){const T=this.tf,E=T.ev;for(const e of E)if(e.t==='crash'&&e.me)this.pev.push({t:'hit',v:e.v,x:e.x,z:e.z,m:e.m,kind:e.kind});if(E.length)this.emit('street',E);T.step(d,this.me_(),this.cam.p);if(T.err){const E=this.eye_||(this.eye_={}),e=this.v.cam.matrixWorld.elements,l=Math.hypot(e[8],e[10])||1;E.x=this.cam.p.x;E.z=this.cam.p.z;E.fx=-e[8]/l;E.fz=-e[10]/l;T.err.step(d,T.meB,E);if(T.err.ev.length){T.ev.push(...T.err.ev);T.err.ev.length=0}}if(T.ev.length){this.emit('street',T.ev);T.ev.length=0;}}
  /** 掉頭：車子不動，路換一個方向算 */
  about(keep=true){const R=this.race,p=R.p,M=this.t;this.way(!this.t.up);const T=this.t;R.t=T;R.line=this.line;R.vSafe=this.line.profile(p.sp,.96,null,!!R.o.rain);R.ai.t=T;R.ai.line=this.line;if(R.two)R.pairs();if(R.surge)R.surge.to(T);for(const c of R.cars){c.tr=c===p&&T.land&&this.ro?hand(T,c):T;c.loc.s=M.mir(c.loc.s);c.loc.d=-c.loc.d;c.s=c.loc.s;c.d=c.loc.d;for(const w of c.w){if(w.s!==undefined)w.s=M.mir(w.s);if(w.d!==undefined)w.d=-w.d;}c.stk=0;}R.trial=[new Trial(T.kit?.gates),new Trial(T.kit?.gates)];if(keep){this.cam.yaw=null;this.emit('about',T.up);}}
  /** 離開路面，往天上去 */

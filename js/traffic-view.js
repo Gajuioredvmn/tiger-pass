@@ -3,6 +3,7 @@
 import * as T from '../lib/three.module.min.js'
 import {VCOM,FCOM} from './glsl.js'
 import {FLAG} from './traffic.js'
+import {DOOR,cut} from './street-door.js'
 import {TrafficMirror} from './traffic-mirror.js'
 import {contactPlane,spring,sprayBudget,roadSpray} from './street-contact.js'
 const ROWS=120,GLARES=10*ROWS,COLS=8,T3=T.CanvasTexture,T_LIN=T.LinearMipmapLinearFilter
@@ -69,7 +70,7 @@ void sweep(inout vec3 p,inout vec3 n,bool left){
 void main(){load();vec3 p=position.xyz*modelMatrix[0].x,n=normalize(aN.xyz);vM=int(position.w+.5);
  // A signed AO tags all occupants, including shoes and accessories.
  // A parked and a moving vehicle may share a single instanced draw.
- if(aN.w<0.&&(vPk.w>.5||((vFl&128)!=0&&!uTrafficMirror))){gl_Position=vec4(2.,2.,2.,1.);return;}
+ if(aN.w<0.&&(vPk.w>.5||(vLb&16)!=0||((vFl&128)!=0&&!uTrafficMirror))){gl_Position=vec4(2.,2.,2.,1.);return;}
  if(vM==uWipeA||vM==uWipeB)sweep(p,n,vM==uWipeA);
  vP=p;
  // The two-wheelers turn the bars, brake levers, cowl and mirrors
@@ -108,6 +109,9 @@ void main(){load();vCr=0.;vec4 e=row(7);vec3 p=position.xyz*modelMatrix[0].x,n=n
  vec2 angles=vec2(R2.w,abs(aW.y)<.0015?R1.y:vPt.w);
  p+=vec3(aW.x,abs(aW.z),aW.y);
  vN=vec4(turnY(tilt(n,angles))*sg,aN.w);place(org+turnY(tilt(p,angles)));}`
+// a door on its hinge: the front edge stays, the rest swings out
+const SWING=`uniform vec4 uHg;in float aD;void swing(inout vec3 p,inout vec3 n){float a=aD*uHg.w,c=cos(a),s=sin(a);p-=uHg.xyz;p=vec3(c*p.x+s*p.z,p.y,c*p.z-s*p.x)+uHg.xyz;n=vec3(c*n.x+s*n.z,n.y,c*n.z-s*n.x);}
+`
 const LIGHTF=`uniform samplerCube uEnv;uniform float uMip;uniform sampler2D uLMs,uLMa,uLM2;uniform highp sampler2D uMt;
 flat in vec4 vO1,vO2,vPt,vPk;flat in float vSk;flat in int vFl,vLb;
 vec3 env(vec3 r,float l){vec3 c=textureLod(uEnv,r,l*uMip).rgb;float m=max(c.r,max(c.g,c.b));return c*(min(m,mix(9.,3.2,uNight))/max(m,.001));}
@@ -191,6 +195,7 @@ void main(){${''}float thr=h21(gl_FragCoord.xy*.731);if(vO2.w<.995&&vO2.w<thr)di
  c+=beams(vW,N,V,a+sp*.2,ro)+tails(vW,N,a);
  // Very sheltered surfaces under a sill get no direct light.
  c*=mix(.16,1.,smoothstep(.02,.45,ao+max(0.,vP.y-.2)*1.9));
+ /* the door is open: daylight falls in, and the little lamp in the roof comes on */if((vLb&32)!=0&&(CABIN)){vec3 l=vec3(-.12,uBox.y-.13,0.)-vP;float d=dot(l,l)+.10;c+=(a*1.3+vec3(.026,.025,.024))*(vec3(1.,.86,.62)*(.30+.70*sat(dot(N,normalize(l))))/d*mix(.10,.50,uNight)+shI(vec3(0.,1.,0.))*sky*.15);}
  c+=em;oC=vec4(min(max(fogC(c,vW),0.),vec3(60.)),-1./vZ);}`
 const GLASSF=FCOM+LIGHTF+`in vec4 vN;in vec3 vP;flat in int vM;in float vCr;uniform vec3 uBox;
 void main(){float thr=h21(gl_FragCoord.xy*.731);if(vO2.w<.995&&vO2.w<thr)discard;vec3 N=normalize(vN.xyz),V=normalize(cameraPosition-vW);if(dot(N,V)<0.)N=-N;float nv=dot(N,V)+.001,F=.045+.955*pow(max(1.-nv,0.),5.);float sn=sunAt(vW),sky=mix(.32,1.,skyAt(vW));vec3 R=reflect(-V,N);
@@ -235,7 +240,7 @@ export class TrafficView{
   this.data=new Float32Array(ROWS*COLS*4);this.tex=new T.DataTexture(this.data,COLS,ROWS,T.RGBAFormat,T.FloatType)
   const n=h.mats.length,m=new Float32Array(n*2*4);h.mats.forEach((k,i)=>{const s=STUFF[k]||STUFF.black;m.set(s.slice(0,4),i*4);m.set([s[4],s[5],s[6],0],(n+i)*4)});const mt=new T.DataTexture(m,n,2,T.RGBAFormat,T.FloatType);mt.needsUpdate=true
   const U=this.U=Object.assign({},sh,{uCar:{value:this.tex},uTrafficMirror:{value:false},uMt:{value:mt},uEnv:{value:null},uMip:{value:1},uSg:{value:writing()}}),def=`const int uTurnF=${h.mats.indexOf('turnf')},uPos1=${h.mats.indexOf('posl')},uLower=${h.mats.indexOf('fogw')},uPlate=${h.mats.indexOf('plate')},uCover=${h.mats.indexOf('cover')},uFilm=${h.mats.indexOf('film')};\n`
-  const mk=(vs,fs,o={})=>new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:vs,fragmentShader:fs,side:T.DoubleSide,...o}),bodyF=put(BODYF,def),bodyV=put(BODYV,`const int uWipeA=${h.mats.indexOf('wipeA')},uWipeB=${h.mats.indexOf('wipeB')};\n`)
+  const mk=(vs,fs,o={})=>new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:vs,fragmentShader:fs,side:T.DoubleSide,...o}),bodyF=put(BODYF,def).replace('CABIN',['int','cloth','cloth2','leather','metal','gauge','suit'].map(k=>'vM=='+h.mats.indexOf(k)).join('||')),bodyV=put(BODYV,`const int uWipeA=${h.mats.indexOf('wipeA')},uWipeB=${h.mats.indexOf('wipeB')};\n`)
   const blend={transparent:true,depthWrite:false,blending:T.CustomBlending,blendEquation:T.AddEquation}
   this.parts={};const pk0=pk;for(const id in h.cars){const c=h.cars[id],pk=c.pk||pk0,P=c.parts,box=new T.Vector3(c.L/2,c.H,c.W/2),X=TEXT[id],Y=BAND[id],v4=(a)=>({value:new T.Vector4(...a)}),v3=a=>({value:new T.Vector3(...a)}),pane=c.pane||[],u=Object.assign({},U,{uScreen:v4(pane[0]||[]),uSpindles:v4(pane[1]||[]),uSweep:v4(pane[2]||[]),uBox:{value:box},uPw:{value:id==='moto'||id==='scoot'?.26:.33},uDc:v4(X?X[0]:[0,-9,1,1]),uInsert:v3(FRONT_LENS[id]||[0,0,0]),uCa:v3(X?X[1]:[1,1,1]),uCb:v3(X?X[2]:[1,1,1]),uBn:v4(Y?Y[0]:[0,0,0,0]),uBa:v3(Y?Y[1]:[1,1,1]),uBb:v3(Y?Y[2]:[1,1,1]),uPl:v4([...this.plates(pk,P.body[0],h.mats.indexOf('plate')),X&&X[4]?X[4][0]:0,X&&X[4]?X[4][1]:0])}),bm=mk(bodyV,bodyF,{uniforms:u}),gm=mk(bodyV,put(GLASSF,def),{uniforms:u,...blend,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor}),wm=mk(WHEELV,bodyF,{uniforms:u})
    const geo=(l,wheel)=>{const q=new T.InstancedBufferGeometry();q.setAttribute('position',new T.BufferAttribute(pk.get(l.p),4));q.setAttribute('aN',new T.BufferAttribute(pk.get(l.n),4,true));q.setIndex(new T.BufferAttribute(pk.get(l.i),1));q.boundingSphere=new T.Sphere(new T.Vector3(),1e6);const cap=wheel?ROWS*6:ROWS;const I=new T.InstancedBufferAttribute(new Float32Array(cap),1);I.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',I);if(wheel){const W=new T.InstancedBufferAttribute(new Float32Array(cap*4),4);W.setUsage(T.DynamicDrawUsage);q.setAttribute('aW',W)}q.instanceCount=0;return q}
@@ -251,7 +256,9 @@ export class TrafficView{
      return o
     })
    }
-   this.parts[id]={body:[mesh(P.body[0],bm),mesh(P.body[1],bm),mesh(P.far[0],bm)],glass:P.glass?P.glass.slice(0,2).map(l=>mesh(l,gm,0,36)):[],legs,wheel:[P.wheel0,P.wheel1].filter(Boolean).map(L=>L.map(l=>mesh(l,wm,1))),c}}
+   const hang=DOOR[id]&&(()=>{const D=DOOR[id],a=cut(pk,P.body[0],D,h.mats),g=cut(pk,P.glass[0],D,h.mats,false),hg={value:new T.Vector4(...a.hinge,D.side)},uL=Object.assign({},u,{uHg:hg}),vs=v=>put(v,SWING).replace('vP=p;','vP=p;swing(p,n);'),geo=q=>{const o=new T.InstancedBufferGeometry(),I=new T.InstancedBufferAttribute(new Float32Array(8),1),A=new T.InstancedBufferAttribute(new Float32Array(8),1);I.setUsage(T.DynamicDrawUsage);A.setUsage(T.DynamicDrawUsage);o.setAttribute('position',new T.BufferAttribute(q.p,4));o.setAttribute('aN',new T.BufferAttribute(q.n,4));o.setIndex(new T.BufferAttribute(q.i,1));o.setAttribute('aI',I);o.setAttribute('aD',A);o.instanceCount=0;o.boundingSphere=new T.Sphere(new T.Vector3(),1e6);return o},add=(q,m,ro)=>{const o=new T.Mesh(geo(q),m);o.frustumCulled=false;o.matrixAutoUpdate=false;o.matrixWorldAutoUpdate=false;o.renderOrder=ro;o.visible=false;o.n=0;this.g.add(o);return o}
+     return[add(a.shell,bm,0),add(a.leaf,mk(vs(bm.vertexShader),bodyF,{uniforms:uL}),0),add(g.shell,gm,36),add(g.leaf,mk(vs(gm.vertexShader),gm.fragmentShader,{uniforms:uL,...blend,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor}),36)]})
+   this.parts[id]={hang,open:null,body:[mesh(P.body[0],bm),mesh(P.body[1],bm),mesh(P.far[0],bm)],glass:P.glass?P.glass.slice(0,2).map(l=>mesh(l,gm,0,36)):[],legs,wheel:[P.wheel0,P.wheel1].filter(Boolean).map(L=>L.map(l=>mesh(l,wm,1))),c}}
   // shadows, light on the road, lamps that dazzle
   const quad=new T.BufferAttribute(new Float32Array([-1,-1,1,-1,-1,1,1,1]),2),sheet=(vs,fs,cap,attrs,o,ro)=>{const q=new T.InstancedBufferGeometry();q.setAttribute('position',quad);q.setIndex([0,2,1,1,2,3]);q.boundingSphere=new T.Sphere(new T.Vector3(),1e6);for(const[k,n]of attrs){const a=new T.InstancedBufferAttribute(new Float32Array(cap*n),n);a.setUsage(T.DynamicDrawUsage);q.setAttribute(k,a)}q.instanceCount=0;const e=new T.Mesh(q,mk(vs,fs,{...blend,...o}));e.frustumCulled=false;e.matrixAutoUpdate=false;e.renderOrder=ro;this.g.add(e);return e}
   const flat={polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-6}
@@ -275,8 +282,10 @@ export class TrafficView{
  dispose(){this.v.scene.remove(this.g);this.g.traverse(m=>{m.geometry&&m.geometry.dispose();m.material&&m.material.dispose()});this.tex.dispose();this.U.uMt.value.dispose()}
  /** the number and the text this one goes about with */
  no(b){if(b.say_===undefined){const X=TEXT[b.kind];b.say_=X?X[3][b.no%X[3].length]:-1;b.pl_=(b.kind==='taxi'?16:b.kind==='bus'||b.kind==='coach'?32+b.no%8:b.kind==='garbage'?48:b.K.m>5000?40+b.no%8:0)+(b.K.m>5000&&b.kind!=='garbage'?0:b.no%16)}return b.pl_}
+ /** the doors are cut while the place is still being loaded: one kind at a time */
+ carve(){for(const k in this.parts){const q=this.parts[k];if(q.hang&&!q.open){q.open=q.hang();return true}}return false}
  /** L: the cars (traffic.js). night: 0..1 lamps on. cam: the eye. hide: what stands behind houses */
- draw(L,cam,dt,night,hide,time,still=null){const D=this.data,P=this.parts,p=cam.position;for(const k in P){const q=P[k];for(const m of q.body){m.n=0;m.occupied=false}for(const m of q.glass)m.n=0;for(const w of q.wheel)for(const m of w){m.n=0;m.rearCount=0}if(q.legs)for(const m of q.legs)m.n=0}let ns=0,np=0,ng=0;const zoom=Math.tan(cam.fov*.00873)/.55,low=this.v.qn==='low';this.st={near:0,mid:0,far:0}
+ draw(L,cam,dt,night,hide,time,still=null){const D=this.data,P=this.parts,p=cam.position;for(const k in P){const q=P[k];for(const m of q.body){m.n=0;m.occupied=false}for(const m of q.glass)m.n=0;for(const w of q.wheel)for(const m of w){m.n=0;m.rearCount=0}if(q.legs)for(const m of q.legs)m.n=0;if(q.open)for(const m of q.open)m.n=0}let ns=0,np=0,ng=0;const zoom=Math.tan(cam.fov*.00873)/.55,low=this.v.qn==='low';this.st={near:0,mid:0,far:0}
   const e=this.v.cars[0];if(e){this.U.uEnv.value=e.u.uEnv.value;this.U.uMip.value=e.u.uMip.value}
   // the nearest first: only two or three are worth every screw
   const O=this.O||(this.O=[]);O.length=0;for(const b of L){const d=Math.hypot(b.x-p.x,b.z-p.z)*zoom;b.fade=Math.min(1,(b.fade??0)+dt*1.4);if(d>430)continue;if(hide&&hide.on&&hide.spot(b.x,b.y+b.K.H,b.z,b.K.L/2))continue;b.far_=d;O.push(b)}if(still)for(const b of still){b.far_=Math.hypot(b.x-p.x,b.z-p.z)*zoom;O.push(b)}O.sort((a,b)=>a.far_-b.far_);this.O=O;if(O.length>ROWS)O.length=ROWS
@@ -319,12 +328,17 @@ export class TrafficView{
    if((time+(b.no%23)*(.84/23))%.84>=.44)f&=~(FLAG.left|FLAG.right)
    const plane=contactPlane(this.v.track,b,P[b.kind].c.ax,d,this.plane,c,s)
    D[o]=b.x-c*K.x0;D[o+1]=plane.y;D[o+2]=b.z-s*K.x0;D[o+3]=b.psi;D[o+4]=b.pit+plane.pitch;D[o+5]=b.rol+plane.bank;D[o+6]=b.ls||0;D[o+7]=b.ld||0;D[o+8]=Math.cos(b.lth||0);D[o+9]=Math.sin(b.lth||0);D[o+10]=f;D[o+11]=plane.pitch;D[o+12]=b.paint[0];D[o+13]=b.paint[1];D[o+14]=b.paint[2];D[o+15]=plane.bank
-   for(let k=0;k<3;k++){const q=b.dents[k];D[o+16+k*4]=q?q[0]+K.x0:0;D[o+17+k*4]=q?q[1]:0;D[o+18+k*4]=q?q[2]:0;D[o+19+k*4]=k===0?this.no(b):k===1?b.say_:b.no%256}if(P_){D[o+11]+=10;D[o+20]=b.lr;D[o+21]=b.lg;D[o+22]=b.lb;D[o+24]=b.sun;D[o+25]=b.sky}D[o+28]=b.lamp;D[o+29]=b.spin;D[o+30]=b.steer;D[o+31]=b.fade
+   for(let k=0;k<3;k++){const q=b.dents[k];D[o+16+k*4]=q?q[0]+K.x0:0;D[o+17+k*4]=q?q[1]:0;D[o+18+k*4]=q?q[2]:0;D[o+19+k*4]=k===0?this.no(b):k===1?b.say_:b.no%256}if(P_){D[o+11]+=10;D[o+20]=b.lr;D[o+21]=b.lg;D[o+22]=b.lb;D[o+24]=b.sun;D[o+25]=b.sky}D[o+28]=b.lamp|(b.empty?16:0)|(b.door>.03?32:0);D[o+29]=b.spin;D[o+30]=b.steer;D[o+31]=b.fade
+   // A car with a door standing open is drawn in its cut pieces.
+   const wide=visible&&b.door>0&&b.far_<95&&(q.open||q.hang&&(q.open=q.hang()))&&q.open[0].n<8
+   if(wide)for(const m of q.open){const a=m.geometry.attributes,v=b.door;a.aD.array[m.n]=1.26*v*v*(3-2*v);a.aI.array[m.n++]=i}
    if(visible){
-    const m=q.body[l]
-    if(!P_&&!replace)m.occupied=true
-    m.geometry.attributes.aI.array[m.n++]=i
     this.st[['near','mid','far'][l]]++
+   }
+   if(visible&&!wide){
+    const m=q.body[l]
+    if(!P_&&!replace&&!b.empty)m.occupied=true
+    m.geometry.attributes.aI.array[m.n++]=i
     if(l<2&&q.glass[l]){const g=q.glass[l];g.geometry.attributes.aI.array[g.n++]=i}
    }
    if(q.legs){
@@ -406,5 +420,5 @@ export class TrafficView{
    // All parked or all crowd riders: stop at the last chassis triangle.
    m.geometry.setDrawRange(0,m.occupied?Infinity:(m.frame??Infinity))
    up(m,m.n)
-  }for(const m of q.glass)up(m,m.n);for(const w of q.wheel)for(const m of w)up(m,m.n);if(q.legs)for(const m of q.legs)up(m,m.n)}up(this.sh,ns);up(this.pool,np);up(this.glow,ng);if(O.length)this.tex.needsUpdate=true}
+  }for(const m of q.glass)up(m,m.n);for(const w of q.wheel)for(const m of w)up(m,m.n);if(q.legs)for(const m of q.legs)up(m,m.n);if(q.open)for(const m of q.open)up(m,m.n)}up(this.sh,ns);up(this.pool,np);up(this.glow,ng);if(O.length)this.tex.needsUpdate=true}
 }

@@ -65,17 +65,18 @@ void scooter(inout vec3 p,inout vec3 n,int m,int g,float t){
  c=cos(fW.z);s=sin(fW.z);
  p.yz=vec2(p.y*c-p.z*s,p.z*c+p.y*s);n.yz=vec2(n.y*c-n.z*s,n.z*c+n.y*s);
 }
-void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;vP=p;vM=int(position.w+.5);int g=int(aG.x*255.+.5);float w1=aG.y,w2=aG.z,sd=fract(fP.x*.731+fP.z*.417+float(fI)*.6180),t=uTime+sd*90.;vec4 who=floor(texelFetch(uWho,ivec2(fI%${128},fI/${128}),0)*255.+.5);bool step_=who.w>2.5&&who.w<3.5,free=who.w>.5&&who.w<2.5;bool rider=free&&fW.x<-.5;if(step_){fK=fW.y;fU=fW.z;}
+void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;vP=p;vM=int(position.w+.5);int g=int(aG.x*255.+.5);float w1=aG.y,w2=aG.z,sd=fract(fP.x*.731+fP.z*.417+float(fI)*.6180),t=uTime+sd*90.;vec4 who=floor(texelFetch(uWho,ivec2(fI%${128},fI/${128}),0)*255.+.5);bool step_=who.w>2.5&&who.w<3.5,free=who.w>.5&&who.w<2.5;bool rider=free&&fW.x<-.5;float cr=0.,ln=0.,lf=0.;if(step_){fK=fW.y;fU=fW.z;if(fW.x<-.0005){/* gets into a car: how far the knees give way, how far he bends, how far the shins reach out */float q=-fW.x;ln=floor(q)/64.;cr=fract(q)*1.3;lf=fW.y;fK=0.;fU=0.;}}
  float k=free?0.:fK,sw=g==1||g==4?0.:PI;
  if(rider){scooter(p,n,vM,g,-1.-fW.x);}
- else if(g==1||g==2){float f=fU+sw;bend(p,n,uJb.zw,-w2*k*(.08+.95*max(0.,cos(f))));bend(p,n,uJb.xy,w1*k*(.46*sin(f)+.05));}
+ else if(g==1||g==2){float f=fU+sw;bend(p,n,uJb.zw,-w2*k*(.08+.95*max(0.,cos(f))));bend(p,n,uJb.xy,w1*k*(.46*sin(f)+.05));if(cr>0.){bend(p,n,uJb.zw,-w2*(1.45*cr-lf));bend(p,n,uJb.xy,w1*1.45*cr);}}
  else if(g==3||g==4){float f=fU+sw,el=k*(.40+.22*sin(f))*w2,sh=k*.42*sin(f);
   if(uDo==1){float a=sin(t*2.1+(g==3?0.:2.2)),b=sin(t*.37);el+=.16*a*step(-.3,b);sh+=.10*sin(t*1.3+float(g))*step(-.3,b);}
   else if(uDo==2&&g==4){float a=smoothstep(.25,.75,sin(t*1.15)*.5+.5);el+=.42*a;sh+=.10*a;}
   else if(uDo==3&&g==4){float a=step(.0,sin(t*.42));el+=a*.22*sin(t*2.6);}
   else if(uDo==4&&g==4)el+=.03*sin(t*.8);
-  bend(p,n,uJa.zw,el);bend(p,n,uJa.xy,w1*sh+(1.-k)*w1*.02*sin(t*.9));}
+  el+=.80*cr*w2;sh+=.42*cr;bend(p,n,uJa.zw,el);bend(p,n,uJa.xy,w1*sh+(1.-k)*w1*.02*sin(t*.9));}
  else if(g==5){/* looks about: at the street, at whoever it is talking to */float y=.42*sin(t*.31+sd*20.)*smoothstep(-.2,.6,sin(t*.17+sd*9.))*(1.-.6*k);if(uDo==2||uDo==4)y*=.35;if(free)y=who.w>1.5?y*.6:0.;float c=cos(y),s=sin(y);vec2 q=p.xz-uHd.xz*vec2(1.,.4);p.xz=uHd.xz*vec2(1.,.4)+vec2(q.x*c+q.y*s,q.y*c-q.x*s);q=n.xz;n.xz=vec2(q.x*c+q.y*s,q.y*c-q.x*s);float d=(uDo==4?.10:uDo==2?.06:.0)+.04*sin(t*.53+sd*7.);bend(p,n,uHd.yz-vec2(.10,.02),-d);}
+ if(ln>0.){float f=g>=3?1.:smoothstep(-.02,.17,p.y-uJb.x)*(g>0?1.-w1:1.);bend(p,n,vec2(uJb.x,0.),-ln*f);}
  if(!free){p.y+=k*.020*cos(fU*2.);if(!step_)p.x+=(1.-k)*.010*sin(t*.55)*p.y*float(g!=1&&g!=2);}else if(!rider){float a=fW.z,c=cos(a),s=sin(a);p.yz=vec2(p.y*c-p.z*s,p.z*c+p.y*s);n.yz=vec2(n.y*c-n.z*s,n.z*c+n.y*s);a=fW.y;c=cos(a);s=sin(a);p.xy=vec2(p.x*c+p.y*s,p.y*c-p.x*s);n.xy=vec2(n.x*c+n.y*s,n.y*c-n.x*s);}
  if(!rider)p*=fW.w;n=normalize(n);float c=cos(fA_),s=sin(fA_);p=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);n=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);vN=vec4(n,aN.w);
  vec4 q=texelFetch(uPal,ivec2(vM,int(uRow)+int(who.x)%4),0);vec3 al=pow(q.rgb,vec3(2.2))*(aG.w*255./200.);vPt=int(q.a*255.+.5);int hi=int(who.z),sk=hi%8,hr=hi/8;if(vM<=1)al=uTone[sk]*(aG.w*255./200.);else if(vM==2)al=uTone[5+hr];else if(vM==12){al=uTone[5+hr];al=dot(al,vec3(.333))<.05?al*1.6+.055:al*.34;}vC=al;
