@@ -171,10 +171,20 @@ for(const [turn,kph,fov,lo,hi] of [
   const [w,e,s]=[0,3,6].map(j=>new Vector3().fromArray(joints,j))
   assert.ok(Math.abs(w.distanceTo(e)-.28)<1e-5&&Math.abs(e.distanceTo(s)-.32)<1e-5)
   w.project(cam);e.project(cam)
+  // Straight ahead the right elbow is carried out to the side on purpose:
+  // the gear lever, low beside the wheel, has to show below the forearm.
+  if(side===1&&Math.abs(turn)<.5){
+   const m=c.p.lever.matrixWorld.elements,knob=new Vector3(m[12],m[13]+.15,m[14]).project(cam)
+   const k=(knob.x-w.x)/(e.x-w.x),above=(w.y+(e.y-w.y)*k-knob.y)*461
+   if(process.env.SHOW)console.log(id,turn,fov,'arm above the knob',above.toFixed(0),'px')
+   assert.ok(e.x>w.x&&above>200,`the arm lies over the gear lever ${id} ${turn} ${above}`)
+   continue
+  }
   const span=Math.hypot((w.x-e.x)*1024,(w.y-e.y)*461)*Math.min(1,(1+w.y)/(w.y-e.y))
   assert.ok(span>lo&&span<hi,'visible wrist to elbow '+[id,steer,span])
   spans.push(span)
  }
+ if(!spans.length)continue
  if(turn===0&&fov===69.5){
   const [ming,fen,snow,lu,tree,chen]=spans
   assert.ok(chen<101&&ming>296&&snow>210&&snow<253)

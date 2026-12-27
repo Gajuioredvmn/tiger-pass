@@ -2436,7 +2436,12 @@ export class Cabin{
    // bones. Ease back to the prop pose as the fingers release the rim.
    const slope=Math.atan2(-d.y,Math.max(.15,d.x*side));
    const release=stage?0:(side>0?p.handR:p.handL).material.uniforms.releaseGrip.value;
-   const relaxed=mix(-1.13-.16*cl(slope-.5,-.6,.6),-.79,release);
+   // From the driver's own eyes the right elbow is carried out to the side,
+   // so that the gear lever shows below the forearm; it comes back to the
+   // ribs as the wheel goes round. Seen from outside it hangs as before.
+   const out=side>0&&!o.posture?.anchors?(1-sm(.3,1.6,Math.abs(this.travel)))*(1-Math.abs(layer))*(1-this.reach):0;
+   const airy=side>0?this.airy=mix(this.airy??out,out,dt>0?1-Math.exp(-dt*7):1):0;
+   const relaxed=mix(mix(-1.13-.16*cl(slope-.5,-.6,.6),-.79,release),(o.habit==='rusa'||o.habit==='okami')?.06:-.12,airy);
    // Let the leading elbow clear the other cuff near centre, then
    // tuck it back beside the ribs as the driver settles at deep lock.
    // Keep the inside elbow near the ribs as the upper body shifts.
