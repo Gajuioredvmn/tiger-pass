@@ -22,12 +22,12 @@ const style={
 // Camera azimuth, head yaw and facial controls sampled from each
 // rig's artwork pose (frame 510). The straw hat stays off in the car.
 export const artwork={
- tsubame:{az:-.228,up: .012,yaw:-.017,gaze:-.78,blink:0,jaw:0},
- shihu:  {az: .468,up:-.062,yaw:-.087,gaze: .46,blink:1,jaw:0},
- kitsune:{az:-.352,up: .006,yaw: .140,gaze:-.79,blink:0,jaw:0},
- mikado: {az: .247,up:-.067,yaw:-.087,gaze: .77,blink:0,jaw:.7},
- rusa:   {az: .539,up:-.078,yaw:-.105,gaze: .88,blink:0,jaw:0},
- okami:  {az: .605,up:-.013,yaw:-.052,gaze: .84,blink:0,jaw:0}
+ tsubame:{az:-.228,up: .012,yaw: .030,roll: .014,nod:0,   gaze:-.78,blink:0,jaw:0},
+ shihu:  {az: .468,up:-.062,yaw:-.138,roll:-.017,nod:.002,gaze: .46,blink:.55,jaw:0},
+ kitsune:{az:-.352,up: .006,yaw: .101,roll:-.037,nod:.012,gaze:-.79,blink:0,jaw:0},
+ mikado: {az: .247,up:-.067,yaw:-.032,roll: .036,nod:.014,gaze: .77,blink:0,jaw:.7},
+ rusa:   {az: .539,up:-.078,yaw:-.056,roll: .015,nod:.016,gaze: .88,blink:0,jaw:0},
+ okami:  {az: .605,up:-.013,yaw:-.012,roll:-.023,nod:.036,gaze: .84,blink:0,jaw:0}
 }
 const finish=4.28
 // Weight moves back to let the door pass, then to the foot by the
@@ -278,8 +278,8 @@ export class Boarding{
   const hold=portrait*(1-blend(2.14,3.06,this.viewAge))*(1-blend(.09,.85,Math.abs(this.orbit)))
   const scan=lerp(.14*Math.sin(age*1.6)*(1-reach)*(1-k)*(1-.72*portrait)
    +portrait*(art.yaw-.065*this.orbit),art.yaw,hold)
-  const look=q(-.03*reach-.03*sway,yaw+scan-.34*reach*(1-inSeat)+.35*draw*(1-rest)+.13*rest,
-   -.044*(1-hold)-.24*reach*(1-inSeat)-.14*tuck-.02*swing)
+  const look=q(art.roll*hold-.03*reach-.03*sway,yaw+scan-.34*reach*(1-inSeat)+.35*draw*(1-rest)+.13*rest,
+   lerp(-.044,art.nod,hold)-.24*reach*(1-inSeat)-.14*tuck-.02*swing)
   const crouch=clamp(.6*(j[14][0].y-d.handle.y-.376),.048,.138)
   const center=this.pos.clone()
   center.x-=.12*back-.17*face
@@ -423,7 +423,9 @@ export class Boarding{
    pos.z=head.z+Math.sin(angle)*radius
    const wide=blend(0,1.83,-this.zoom)
    const actor=this.figure.actor
-   const high=Math.max(0,.17-actor.centre.y+1.47)
+   // Raise the lens for the neighbouring car only as the player orbits.
+   // Chen's three-quarter artwork already has a strong side angle.
+   const high=Math.max(0,.17-actor.centre.y+1.47)*blend(.02,.34,Math.abs(this.orbit))
    const elevation=lerp(this.art.up*1.24,.018,Math.max(wide,blend(.18,.74,Math.abs(this.orbit))))
    pos.y=lerp(pos.y,head.y+elevation+wide*.11+high*blend(.41,1.22,Math.abs(angle)),u)+.49*lift
    // In the wide shot frame both shoes and any flyaway hairs, even

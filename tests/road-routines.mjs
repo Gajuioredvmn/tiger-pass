@@ -2,6 +2,50 @@ import assert from 'node:assert/strict'
 import {load} from './steady.js'
 import {Race,DT} from '../js/race.js'
 import {roadHands} from '../js/game.js'
+import {driversStep,toggleWindow} from '../js/driver-response.js'
+import {DRAW,transferTimes,takeTime} from '../js/routine.js'
+
+// Queue while both hands are steering, including on the long hold
+// between a pickup and a drink. Keep the prop at the lips through contact.
+for(const id of ['kitsune','okami'])for(const stage of ['offer','retrieve','drag']){
+ if(stage==='drag'&&id!=='okami')continue
+ const c={sp:{id},spd:23,brk:0,gear:3,beta:0,r:0,steerA:.18,resetId:0}
+ const h=1/120
+ let j=0
+ const step=()=>{
+  const t=++j*h
+  roadHands(c,t,h,false)
+  driversStep([c],[],t,h,true)
+ }
+ step()
+ const drag=stage==='drag',at=stage==='offer'?transferTimes[id].lips:takeTime
+ if(drag){
+  c.roadGesture=DRAW.wait
+  c.handRoutine.due=0
+ }else{
+  c.activity=stage
+  c.actTime=at
+ }
+ assert.equal(toggleWindow(c),1)
+ for(let i=0;i<420;i++)step()
+ assert.equal(c.response.button,0)
+ c.steerA=.02
+ let pressed=false
+ for(let i=0;i<174;i++){
+  step()
+  if(c.response.button>.01){
+   if(drag)assert.equal(c.roadGesture,DRAW.wait)
+   else{
+    assert.equal(c.activity,stage)
+    assert.equal(c.actTime,at)
+   }
+   if(c.response.button>.99)pressed=true
+  }
+  if(c.response.vent>0)assert.ok(pressed)
+ }
+ assert.ok(c.response.vent>.98)
+ assert.ok(drag?c.roadGesture>DRAW.wait:c.actTime>at||c.activity!==stage)
+}
 
 // Race the real lines, including shifts and braking. Isolate the driver
 // from passing/traffic so the same bends interrupt the same hand motions.

@@ -42,7 +42,7 @@ export function loadActor(id,retry=false){
  // A failed request stays quiet in prepareSeat's frame loop. Returning
  // to the grid or explicitly walking up to the car can retry the asset.
  if(!library.has(id)||retry&&library.get(id)===null){
-  const loading=fetchBuf('data/drivers/'+id+'.bin?v=13').then(async buffer=>{
+  const loading=fetchBuf('data/drivers/'+id+'.bin?v=14').then(async buffer=>{
    if(new Uint8Array(buffer)[0]===31){
     buffer=await new Response(new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
    }
@@ -201,16 +201,21 @@ function surface(uniforms,head,line=false,weave=''){
   uniforms,glslVersion:T.GLSL3,side:line?T.BackSide:T.DoubleSide,
   vertexShader:VCOM+(head?portraitVS:bodyVS)+(weave?'in vec2 weave;out vec3 tartan;':'')+`
    out vec3 albedo,n;
+   flat out float skin;
    void main(){
     `+move+`
     n=mat3(modelMatrix)*up;
-    `+(weave?'tartan=vec3(weave/512.,paint.a);':'')+`
+    // Join the complexion across the skull and its moving neck. Only
+    // the first cloth material has woven checks or the courier tape.
+    skin=`+(head?'1.':'float(paint.a==3.)')+`;
+    `+(weave?'tartan=vec3(weave/512.,float(paint.a==1.));':'')+`
     albedo=pow(paint.rgb/255.,vec3(2.2));
     `+(line?'p+=up*'+(head?'.00176;':'.00145;'):'')+`
     place((modelMatrix*vec4(p,1.)).xyz);
    }`,
   fragmentShader:FCOM+weave+`
    in vec3 albedo,n;
+   flat in float skin;
    uniform float shelter;
    void main(){
     vec3 V=normalize(cameraPosition-vW);
@@ -219,15 +224,13 @@ function surface(uniforms,head,line=false,weave=''){
     // Smooth face tones leave the hand-inked lower lids and smile in charge.
     float key=dot(N,normalize(uSunDir+vec3(.03,.29,.01)));
     float ink=smoothstep(.72,.97,1.-dot(N,V));
-    vec3 shade=`+(head?
-      'mix(vec3(.87,.74,.69),vec3(1.,.98,.96),smoothstep(-.43,.45,key+.18*N.y));':
-      'mix(vec3(.66,.57,.53),vec3(1.,.98,.95),smoothstep(-.13,.2,key+.15*N.y));')+`
+    vec3 shade=mix(mix(vec3(.66,.57,.53),vec3(.87,.74,.69),skin),
+      vec3(1.,.98,.95+.01*skin),smoothstep(-.13-.30*skin,.20+.25*skin,key+(.15+.03*skin)*N.y));
     vec3 day=mix(vec3(1.,.98,.96),vec3(.71,.80,.97),.57*uRain);
     vec3 col=`+(line?'vec3(.023,.017,.021);':
-      head?'albedo*day*shade*(1.-.26*ink);':
-      (weave?'woven(albedo)':'albedo')+'*day*shade*(1.-.43*ink);')+`
+      (weave?'woven(albedo)':'albedo')+'*day*shade*(1.-(.43-.17*skin)*ink);')+`
     float sun=(1.-.65*shelter)*(1.-.67*uNight);
-    col*=sun*(`+(head?'.945+.048*N.y+.064*max(0.,key)':'.79+.16*N.y+.18*max(0.,key)')+`)+.07*shelter;
+    col*=sun*(.79+.155*skin+(.16-.112*skin)*N.y+(.18-.116*skin)*max(0.,key))+.07*shelter;
     col+=vec3(.004,.004,.006)*(1.-.6*uNight);
     col+=shelter*vec3(.018,.012,.007)*uNight;
     oC=vec4(fogC(col,vW),-1./vZ);

@@ -351,10 +351,13 @@ export function carMaterials(sh,tex){
   uniform mat4 uObj;uniform float uWindow;
   void main(){
    vec3 N=normalize(vN.xyz),V=normalize(cameraPosition-vW);
+   float lip=mix(uCab.z+.035,uCab.y-.07,uWindow)-vO.y;
+   float pixel=max(.00055,fwidth(lip));
+   float crown=0.;
    if(vM==4){
      if(uWindow>0.&&vON.z<-.62&&vO.x>-.55&&vO.x<uCab.x){
-       float lip=mix(uCab.z+.035,uCab.y-.07,uWindow)-vO.y;
        if(lip<0.)discard;
+       crown=smoothstep(.004,.036,uWindow)*(1.-smoothstep(.005,.005+pixel,lip));
      }
      // Bow the reflection across the width of each pane in car space.
      vec3 tangent=mix(vec3(0.,0.,vO.z),vec3(vO.x,0.,0.),smoothstep(.45,.85,abs(vON.z)));
@@ -386,6 +389,12 @@ export function carMaterials(sh,tex){
      if(vON.x<-.25&&vO.x<-.40){
        float wire=abs(fract(vO.y*22.)-.5);
        c+=vec3(.070,.041,.018)*(1.-smoothstep(.0,.045,wire))*(1.-smoothstep(5.,10.,vZ));
+     }
+     if(crown>0.){
+       float rimLight=1.-smoothstep(0.,max(.0023,pixel),lip);
+       vec3 edge=mix(vec3(.019,.069,.068)+scene*.09,
+         vec3(.42,.66,.64)*(1.-.84*uNight)+scene*.42,rimLight);
+       c=mix(c,edge,crown);al=mix(al,.92,crown);
      }
    }al=max(al,F);c=c+tint*al;c=fogC(c,vW);oC=vec4(min(max(c,0.),vec3(60.)),al);}`});
   glass.blending=T.CustomBlending;glass.blendSrc=T.OneFactor;glass.blendDst=T.OneMinusSrcAlphaFactor;glass.blendSrcAlpha=T.ZeroFactor;glass.blendDstAlpha=T.OneFactor;

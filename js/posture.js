@@ -1,3 +1,5 @@
+import {turnEffort} from './steering.js';
+
 // Driver coordinates in metres: positive right and forward. Ax and ay
 // are accelerations in the car's frame, irrespective of camera yaw.
 const limit=(x,r)=>r*Math.tanh(x/r);
@@ -28,10 +30,10 @@ const ramp=(x,a,b)=>{
  const t=Math.min(1,Math.max(0,(x-a)/(b-a)));
  return t*t*(3-2*t);
 };
-export function seatMotion(car,clock,dt,shift=0,other){
+export function seatMotion(car,clock,dt,shift=0,other,column){
  let p=car.posture;
  if(!p||p.reset!==car.resetId||clock<p.clock||clock-p.clock>.25){
-  p=car.posture={reset:car.resetId,forward:0,right:0,reach:0,brace:0,
+  p=car.posture={reset:car.resetId,forward:0,right:0,reach:0,brace:0,bank:0,
    roll:0,pitch:0,shoulderTurn:0,eyeForward:0,eyeRight:0,sloshX:0,sloshZ:0,pearlX:0,pearlZ:0,strawX:0,strawZ:0,rag:0,
    belt:0,beltV:0,shock:0,breath:0,flinch:0,mirror:0,roadKick:0,hips:0,twist:0,anticipate:0,pressure:0,release:0,load:0};
  }
@@ -73,19 +75,27 @@ export function seatMotion(car,clock,dt,shift=0,other){
    (.0018*Math.sin(clock*2.75)+.003*p.shock*Math.sin(8.2*clock))*(1-hold)-.004*sigh;
  // Seat back arrests acceleration sooner than the belt arrests braking.
  const lean=id==='shihu'?.017*(response.tension||0):0;
- const seat=lean-.018*(response.thrust||0)-.019*spray-.006*sigh;
+ // A deep turn is an active movement into the bend, independent
+ // of the outward inertial load. Keep the pelvis against the bolster,
+ // then move the ribs, shoulders and eyes in that order. The signed
+ // spring carries its velocity through a release or a rapid reversal.
+ follow(p,'bank',turnEffort(car,column),21,step);
+ const bank=p.bank,effort=Math.abs(bank);
+ const seat=lean-.018*(response.thrust||0)-.019*spray-.006*sigh+.014*effort;
  follow(p,'forward',limit(-ax*.0075,ax<0?.083:.034)+seat,16,step);
  // The hips stay supported by the seat bolsters. The chest follows
  // sooner, carrying some of the previous turn through a change of side.
  follow(p,'hips',limit(-ay*.0016,.015),8,step);
- follow(p,'right',limit(-ay*.0046,.048)+p.hips,13,step);
+ const carried=limit(-ay*.0046,.048)+p.hips;
+ follow(p,'right',carried*(1-.82*effort)+.071*bank,15,step);
  follow(p,'twist',limit((car.r||0)*.074-ay*.006,.105),10,step);
  // Belt and bolsters carry the trunk first. The shoulder line rolls
  // a little later. Return through level with the velocity from entry.
  const give=id==='kitsune'?1.13:id==='rusa'?.81:id==='okami'?.9:1;
- follow(p,'roll',give*limit((p.right-p.hips)*1.62+.002*p.rightV,.081),15,step);
+ const passive=limit((p.right-p.hips)*1.62+.002*p.rightV,.081);
+ follow(p,'roll',give*passive*(1-.83*effort)+.137*bank,15,step);
  follow(p,'pitch',limit(1.46*p.forward+.019*p.forwardV+.84*p.belt,.106),18,step);
- follow(p,'shoulderTurn',limit((car.steerA||0)*.34-.002*ay,.078),13,step);
+ follow(p,'shoulderTurn',limit((car.steerA||0)*.34-.002*ay,.078)+.071*bank,13,step);
  // A little head lead in a slide, using the road ahead, even when
  // the front wheels are already pointing the other way.
  const tr=car.tr;
@@ -110,7 +120,7 @@ export function seatMotion(car,clock,dt,shift=0,other){
  follow(p,'brace',limit((response.recoil||0)*.6+spray*.83+p.shock*1.3+p.load*.98+Math.abs(ay)*.035+slip*.26,1),22,step);
  // The neck compensates for lateral load so the horizon remains stable.
  follow(p,'eyeForward',p.forward*.77+.083*p.pitch+.013*p.reach-.009*p.release+.71*p.belt+.014*p.pressure-.008*p.flinch,24,step);
- follow(p,'eyeRight',p.right*(.62-.21*slip)+.078*p.roll+.009*p.reach,21,step);
+ follow(p,'eyeRight',p.right*(.62-.21*slip)+.078*p.roll+.009*p.reach+.008*bank,21,step);
  // Free surface slope. Liquid rises opposite the acceleration.
  follow(p,'sloshX',limit(-ay/9.81,.39),14,step);
  follow(p,'sloshZ',limit(ax/9.81,.39),14,step);

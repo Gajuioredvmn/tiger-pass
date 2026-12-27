@@ -80,3 +80,40 @@ for(const sign of [-1,1]){
  }
 }
 console.log('Listener rotation, Doppler, cockpit swaps, impact, gear, intake, pipe and tyres passed')
+
+// The pane, unlike general road noise, sits at the driver's left ear.
+// An outside camera, mute, or a different listener must not inherit it.
+cs[0].glassOpen=.94
+assert.ok(frame(cam)[0].panePan<-.8&&frame(back)[0].panePan>.8)
+assert.equal(frame(cam)[0].pane,.94)
+assert.equal(frame(cam)[1].pane,0)
+assert.equal(frame(cam,1)[0].pane,0)
+for(const mode of ['cockpit','chase']){
+ s.frame(cs,cam,mode,1/60,{focus:0,mute:mode==='cockpit'})
+ assert.equal(params.c[0].pane,0)
+}
+function sideEnergy(pane,spd,ear=0,pan=-.94){
+ const synth=new Synth()
+ const c=[{wind:0,vol:0},{wind:0,vol:0}]
+ Object.assign(c[ear],{spd,pane,panePan:pan})
+ synth.msg({t:'p',ear,c})
+ const out=c.concat({}).map(()=>[new Float32Array(128),new Float32Array(128)])
+ const energy=[0,0]
+ for(let j=0;j<240;j++){
+  out[2].forEach(buffer=>buffer.fill(0))
+  synth.process([],out)
+  if(j<48)continue
+  for(const i of [0,1])for(const x of out[2][i]){
+   assert.ok(Number.isFinite(x)&&Math.abs(x)<1)
+   energy[i]+=x*x
+  }
+ }
+ return energy
+}
+assert.deepEqual(sideEnergy(0,54),[0,0])
+assert.deepEqual(sideEnergy(1,0),[0,0])
+const [full,rHalf]=sideEnergy(1,25)
+assert.ok(full>rHalf*4&&full>sideEnergy(.39,25)[0])
+assert.ok(full>sideEnergy(1,12)[0]&&full<sideEnergy(1,50)[0])
+assert.deepEqual(sideEnergy(1,25,1,.94),[rHalf,full])
+console.log('Window stereo follows glass travel, speed and the selected ear')

@@ -183,9 +183,21 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
 
 // The front wheel limit falls with speed. Keep enough steering-column
 // travel for the driver to feed the rim and make small corrections.
+const steeringGain=spd=>5.2+7.55*smooth(7,23,spd||0);
 export function steeringAngle(car){
- const gain=5.2+7.55*smooth(7,23,car.spd||0);
- return clamp(car.steerA*gain,-3.8,3.8);
+ return clamp((car.steerA||0)*steeringGain(car.spd),-3.8,3.8);
+}
+
+// Voluntary weight shift follows the actual direction of the rack,
+// including a countersteer. The same 3.8 rad pose is not attainable at
+// motorway speed. Normalise by the wheel travel available at this speed
+// (Car.step, before assistance) and ignore small corrections entirely.
+export function turnEffort(car,column=steeringAngle(car)){
+ const v=car.spd||0;
+ const limit=Math.min((car.sp?.lock||40)*Math.PI/180,
+   Math.atan((car.sp?.wb||2.52)*11.5/Math.max(9,v*v))*1.15+.125);
+ const travel=Math.min(3.8,limit*steeringGain(v));
+ return Math.sign(column)*smooth(.48,.96,Math.abs(column)/travel);
 }
 
 // Resistance is a short tactile cue. Do not slow the input or inject a

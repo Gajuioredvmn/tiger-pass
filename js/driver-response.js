@@ -1,3 +1,5 @@
+import {handsAtRim} from './routine.js'
+
 // Recorded on the simulation clock for both seats. None of the responses
 // below writes steering input, tyre force, grip, collision or vehicle speed.
 const sat=x=>Math.min(1,Math.max(0,x))
@@ -8,11 +10,23 @@ const delay={tsubame:.52,shihu:.73,kitsune:.61,mikado:.67,rusa:.8,okami:.48}
 // Only continuous values go into the 60 Hz recording. Avoid timing
 // offsets from a different seat, a camera cut or a replay seek.
 export const recordedResponse=['vent','button','spray','blink','recoil','rack','left','right',
- 'vibration','thrust','hold','sigh','glance','tension','apex','drift','lift','seal']
+ 'vibration','thrust','hold','sigh','glance','tension','apex','drift','lift','seal',
+ 'puffAir','puffBend','draftTurn']
 
 export function windowRequested(c){
  if(c.windowChoice)return c.windowChoice>0
- return !!c.response?.open||c.glassOpen>.25||c.response?.vent>.25
+ const s=c.response
+ // Once the switch has reversed, a second tap means reverse again,
+ // even when the pane still has a long way to travel.
+ if(s?.pressAt>=0&&s.time<s.lowerAt+1.05)return !!s.open
+ return !!s?.open||c.glassOpen>.25||s?.vent>.25
+}
+
+export function windowWaiting(c){
+ const choice=c.windowChoice
+ if(!choice)return false
+ const s=c.response
+ return (choice>0)!==!!s?.open||s?.pressAt>=0&&s.time<s.lowerAt
 }
 
 // Positive and negative are explicit requests for this run. A fresh
@@ -30,72 +44,111 @@ function motor(s,c,now,dt,rain){
  const danger=soaked||s.hold>.42
  // shT ends when the gear engages, before the hand reaches the rim.
  if(c.shT||c.hs)s.stickUntil=now+.69
- const free=(!s.stickUntil||now>=s.stickUntil)&&(!c.activity||c.activity==='pop'&&c.actTime>=1.84&&c.actTime<4.78)
- const handsSafe=free&&!c.roadGesture&&!c.flick&&!c.shT&&!c.scr&&!soaked&&
-  Math.abs(c.steerA||0)<.032&&Math.abs(c.beta||0)<.08&&Math.abs(c.r||0)<.29&&
-  ((c.brk||0)<.11||speed<.7)&&Math.abs(c.ay||0)<5.6
+ // Let the right hand make a small correction during a tap without
+ // yanking the left wrist back. Keep both hands for a slide or braking.
+ const tapping=now-s.pressAt<.81
+ const free=(!s.stickUntil||now>=s.stickUntil)&&handsAtRim(c.sp.id,c.activity,c.actTime,c.roadGesture,tapping)
+ const extended=!!c.windowChoice||tapping
+ const handsSafe=free&&!c.roadExit&&!c.flick&&!c.shT&&!c.scr&&!soaked&&
+  Math.abs(c.steerA||0)<(tapping?.059:extended?.044:.032)&&
+  Math.abs(c.beta||0)<(extended?.093:.08)&&Math.abs(c.r||0)<(extended?.33:.29)&&
+  ((c.brk||0)<(extended?.16:.11)||speed<.7)&&Math.abs(c.ay||0)<(extended?7:5.6)
  const calm=!danger&&handsSafe
  const request=c.windowChoice||0
- if(request!==s.choice){
-  s.choice=request
-  s.queued=now
- }
- // A one-touch request can arrive during a shift, a counter-steer,
- // or at a standstill. Let the hands finish first. After a long
- // corner the motor may run without taking a hand off the wheel.
+ // Wait for a hand, even after a string of hairpins. The only
+ // motor-only close is the anti-splash response. Manual taps queue
+ // the same hand movement while the race continues.
  if(request){
   const lower=request===1&&!soaked
   if(soaked){
    s.open=false
-   s.queued=now
    s.pressAt=-10
-  }else if(!!s.open!==lower&&(calm||now-s.queued>1.5)){
-   s.used=true
+   s.lowerAt=now
+  }else if(!!s.open!==lower&&calm&&now-s.pressAt>.81){
    s.open=lower
-   s.pressAt=calm?now:-10
-   s.lowerAt=now+(calm?.32:0)
+   if(lower)s.height=.94
+   s.pressAt=now
+   s.lowerAt=now+.32
   }
- }else if(now>=s.due&&speed>2.5&&!soaked&&!s.open){
-  // Use a quiet interval for the switch. A long series of corners
-  // can delay the hand, but it must not keep the window sealed.
-  if(calm||now>s.due+3.15){
-   s.open=s.used=true
-   s.pressAt=calm?now:-10
-   s.lowerAt=now+(calm?.32:0)
-   s.until=s.lowerAt+(rain?3.55:5.25)
+ }else if(s.open){
+  if(soaked||now>=s.until&&calm&&!c.roadGesture){
+   s.open=false
+   s.pressAt=soaked?-10:now
+   s.lowerAt=now+(soaked?0:.32)
+   s.due=now+(soaked?4.5:rain?22:17)+(delay[c.sp.id]||1.7)
   }
- }
- if(!request&&s.open&&(soaked||now>=s.until)){
-  s.open=false
-  s.due=now+(soaked?4.5:rain?29:21)+(delay[c.sp.id]||1.7)
+ }else if(calm&&speed>2.5&&now>=s.due){
+  s.open=true
+  s.height=rain?.426:.94
+  s.pressAt=now
+  s.lowerAt=now+.32
+  s.until=s.lowerAt+(rain?3.55:5.25)
  }
  // Once the fingers are on their way, a rival drawing alongside is
  // not a reason to miss the switch. Interrupt for an actual manoeuvre.
  // If a real manoeuvre interrupts before contact, don't count a brief
  // twitch as a press. Requeue the automatic glass during the next gap.
  if(!handsSafe||!calm&&now-s.pressAt<.15){
-  if(!request&&s.pressAt>=0&&now-s.pressAt<.32&&s.open){
-   s.open=false
-   s.used=false
+  if(!soaked&&s.pressAt>=0&&now<s.lowerAt){
+   s.open=!s.open
+   if(!request)s.due=now
+   s.lowerAt=now
   }
   s.pressAt=-10
  }
  const hand=pulse(now-s.pressAt,.32,.43,.81)
  // A brief spring return if a shift/turn interrupts the press.
  s.button=Math.max(hand,s.button-dt*6.8)
- s.seal=soaked||request<0?1:0
- const waiting=request&&now<s.lowerAt&&!soaked
- const goal=waiting?s.pos:s.open&&now>=s.lowerAt?(rain&&!request?.426:.94):0
+ s.seal=soaked||request<0||!s.open&&hand>0?1:0
+ const waiting=now<s.lowerAt&&!soaked
+ // Latch the height with the switch. A queued close while cornering
+ // must not turn the rain opening into a full opening first.
+ const goal=waiting?s.pos:s.open?s.height:0
  const speedLimit=soaked?1.47:goal>s.pos?1.04:.94
  s.pos+=Math.max(-speedLimit*dt,Math.min(speedLimit*dt,goal-s.pos))
  s.vent=rise(0,1,s.pos)
+}
+
+// Air through the left window. A stopped car has no ram pressure.
+// Keep the physical aperture separate from the damper on the recirculation.
+export function windowDraft(speed,opening){
+ const v=sat((speed-1.5)/34.5)
+ return opening*v*(.68+.32*v)
+}
+function smokeFlow(s,c,dt,rain){
+ if(c.sp.id!=='okami'){
+  s.puffAir=s.puffBend=s.draftTurn=0
+  return
+ }
+ // A dry drag also holds the pane down while the left hand is at
+ // the lips. Follow that opening on the race clock, even off camera.
+ const drag=c.roadGesture||0
+ const vent=!s.seal&&!rain&&!c.roadExit&&drag>0&&drag<6.28
+ const gap=Math.max(s.vent,vent?rise(0,.96,drag):0)
+ const side=Math.tanh((c.beta||0)*2.4-(c.r||0)*.48-(c.ay||0)*.052)
+ const wind=windowDraft(c.spd||0,gap)
+ s.draftTurn=(s.draftTurn||0)+(side-(s.draftTurn||0))*(1-Math.exp(-dt*6.8))
+ // Integral since the last exhale. Closing the window removes the
+ // source of the air jet, it cannot reel an old cloud back to the lips.
+ const age=Math.max(0,c.exhaleTime||0)
+ if(!s.lastPuff||age<s.lastPuff||!age){
+  s.puffAir=s.puffBend=0
+  s.wake=wind
+ }
+ if(age>0){
+  s.wake+=(wind-s.wake)*(1-Math.exp(-dt*(wind>s.wake?7:3.6)))
+  const advect=Math.min(dt,age)*s.wake
+  s.puffAir+=advect
+  s.puffBend+=advect*s.draftTurn
+ }
+ s.lastPuff=age
 }
 
 function response(c,other,i,events,now,dt,rain){
  const id=c.sp.id,speed=c.spd||0
  let s=c.response
  if(!s||s.id!==id||s.reset!==c.resetId||s.time>now||!Number.isFinite(s.time)){
-  s=c.response={id,reset:c.resetId,choice:0,due:now+(delay[id]||1.7),pos:0,pressAt:-10,
+  s=c.response={id,reset:c.resetId,due:now+(delay[id]||1.7),pos:0,pressAt:-10,
    sprayAt:-10,gripAt:-10,seamAt:-10,scare:-10,glanceAt:-10,relax:-10,
    thrust:0,shaft:0,prevBoost:c.boost||0,lastLook:-10,button:0,hold:0,glance:0}
  }
@@ -175,6 +228,7 @@ function response(c,other,i,events,now,dt,rain){
  s.apex=(s.apex||0)+(apex-(s.apex||0))*(1-Math.exp(-dt*9))
  s.lift=(.017*s.spray+.007*s.hold+.004*s.recoil-.006*s.sigh)*(id==='okami'?.82:1)
  motor(s,c,now,dt,rain)
+ smokeFlow(s,c,dt,rain)
 }
 
 export function driversStep(cars,events,now,dt,rain){

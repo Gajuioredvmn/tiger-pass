@@ -1,4 +1,4 @@
-"""Export the Study 13 six-head cast for the door, cockpit and track cameras.
+"""Export the Study 14 six-head cast for the door, cockpit and track cameras.
 
 blender -b -t 4 --python-exit-code 1 -P tools/drivers.py -- CAST [role ...]
 Blender coordinates (ahead, left, up) are converted to the car basis once.
@@ -75,6 +75,27 @@ def cheek_shading(pts, norms, eye):
     soft = np.stack((x+.015, .66*(y+.026), 1.40*z), axis=1)
     soft /= np.maximum(np.linalg.norm(soft, axis=1, keepdims=True), 1.e-8)
     merged = norms*(1.-k) + soft*k
+    return merged/np.maximum(np.linalg.norm(merged, axis=1, keepdims=True), 1.e-8)
+
+
+def nape_shading(pts, norms, eye, chin, front):
+    """Use a single curved light field up to the occipital hairline.
+
+    The articulated neck and the face use different reduction levels and
+    bend separately. Blend just the back, leaving the inked jaw untouched.
+    """
+    x, _, z = (pts-eye).T
+    h = pts[:, 1]-chin
+    def ramp(u):
+        t = u.clip(0, 1)
+        return t*t*(3.-2.*t)
+    # Continue under the ear up to the throat, below the mandibular
+    # contour. Blending above that would wash out the cheeks and nose.
+    jaw = ramp((x+.015)/.048)
+    weight = ramp((front+.020-x)/.022)*ramp((h+.037)/.038)*ramp((.095-.059*jaw-h)/.026)
+    normal = np.stack((x-.003, -.013-.27*h-.31*np.maximum(x, 0.), 1.09*z), axis=1)
+    normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1.e-8)
+    merged = norms+(normal-norms)*weight[:, None]
     return merged/np.maximum(np.linalg.norm(merged, axis=1, keepdims=True), 1.e-8)
 
 
@@ -289,6 +310,8 @@ def export(role):
     joints = {b: [world(rig.pose.bones[b].head), world(rig.pose.bones[b].tail)] for b in bones}
     layout = {'driver': role, 'height': scene['Stature mm']/1000.,
               'joints': joints, 'centre': eye.round(6).tolist()}
+    neck = bpy.data.objects['Neck']
+    forward = max((neck.matrix_world @ v.co).x for v in neck.data.vertices)-eye[0]
     chunks = bytearray()
     def add(table, key, values):
         a = np.concatenate(values)
@@ -419,6 +442,10 @@ def export(role):
             continue
         if name.startswith('Head • continuous'):
             norms = cheek_shading(pts, norms, eye)
+        if name == 'Neck' or name.startswith('Head • continuous'):
+            norms = nape_shading(pts, norms, eye, layout['height']*(5/6), forward)
+            if name == 'Neck':
+                kind = 3
         paint = np.clip(props['color'], 0, 1)**(1/2.2)
         attr = {'normal':np.rint(norms*127).astype('i1'),
                 'paint':np.column_stack([np.rint(255*paint), np.full(len(pts), kind)]).astype('u1')}

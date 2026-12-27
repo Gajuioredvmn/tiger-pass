@@ -61,6 +61,28 @@ for(const [ord,id] of ids.entries()){
  assert.ok(actor.crown>.09&&actor.crown<.24)
  assert.equal(actor.lengths.length,17)
  closed(actor.body,actor.h.body.liningEnd)
+ // The nape has its own complexion in body space. It must bridge the
+ // chest, neck and head without sharing a triangle with cloth or trim.
+ {
+  const {position,normal,bones,paint}=actor.body.attributes
+  const index=actor.body.index.array,anchors=new Set()
+  let low=Infinity,high=-Infinity
+  for(let j=0;j<index.length;j+=3){
+   const neck=paint.getW(index[j])===3
+   for(let k=0;k<3;k++){
+    const p=index[j+k]
+    assert.equal(paint.getW(p)===3,neck)
+    if(!neck)continue
+    assert.ok(Math.abs(Math.hypot(normal.getX(p),normal.getY(p),normal.getZ(p))-127)<1)
+    anchors.add(bones.getX(p))
+    const y=position.getY(p)/16000
+    low=Math.min(low,y);high=Math.max(high,y)
+   }
+  }
+  const chin=actor.h.height*(5/6)
+  assert.ok(low<chin-.04&&high>chin+.04)
+  assert.deepEqual([...anchors].sort(),[2,3,4])
+ }
  const sh=sharedUniforms()
  const kit=await pack('cab/'+id)
  const cv=new CarView(id,await pack('cars/'+id),carMaterials(sh,{sg:{value:null}}),0)
@@ -119,7 +141,7 @@ for(const [ord,id] of ids.entries()){
    assert.equal(h.geometry,inHand.geometry)
    assert.equal(h.geometry.userData.driverStyle,ord+1)
    const e=h.material.uniforms,a=inHand.material.uniforms
-   for(const k of ['hiddenHand','releaseGrip','thumb','pinch','candy','foil'])near(e[k].value,a[k].value)
+   for(const k of ['hiddenHand','releaseGrip','rocker','thumb','pinch','candy','foil'])near(e[k].value,a[k].value)
    assert.ok(e.fingers.value.equals(a.fingers.value))
   }
  }
@@ -127,12 +149,61 @@ for(const [ord,id] of ids.entries()){
  closed(ext.p.handL.geometry)
  hands.add(ext.p.handL.geometry)
  // Full lock, recovery with fingers sliding and an immediate reversal.
+ // Reach the side control on both door trims. Check every transition
+ // frame: an aligned wrist on the switch can still fold on the way there.
+ for(const weight of [0,2]){
+  for(const cab of [interior,ext])cab.tune({weight})
+  for(let j=0;j<=54;j++){
+   car.response.button=T.MathUtils.smoothstep(j,0,19)*(1-T.MathUtils.smoothstep(j,26,49))
+   sample({},j===0)
+   near(interior.press,ext.press)
+   for(const cab of [interior,ext]){
+    const f=cab.p.handL
+    const a=f.material.uniforms.pickupArm.value.elements
+    const fore=V().fromArray(a,3).sub(V().fromArray(a))
+    assert.ok(V(0,0,1).transformDirection(f.matrix).angleTo(fore)<.81,id+' folded wrist on window')
+    near(fore.length(),.28)
+    near(V().fromArray(a,3).distanceTo(V().fromArray(a,6)),.32)
+    const key=cab.p.soft.material.uniforms.windowKey.value
+    if(!weight&&j===22)assert.ok(key.y!==0)
+    if(weight||j===54)near(key.y,0)
+    if(j===22){
+     near(cab.press,1)
+     near(cab.p.handR.material.uniforms.releaseGrip.value,0)
+     if(id==='okami')near(f.material.uniforms.pinch.value,1)
+    }
+   }
+  }
+ }
+ for(const cab of [interior,ext])cab.tune({})
  let opened=0,caught=0
  for(const side of [-1,1]){
   for(let j=0;j<175;j++){
    car.beta=j<98?.21*side:0
    const steer=side*(j<46?3.73*j/46:j<66?3.73:Math.max(0,3.73-(j-66)*.107))
+   car.steerA=steer/12.75
+   car.ay=steer*2.8
    sample({steer})
+   if(j===64){
+    // Follow the actual posed head and shoulders. The pelvis stays
+    // in the seat when both arms bank to the inside of the turn.
+    const head=actor.centre.clone().applyMatrix4(man.m[4])
+    const hip=actor.joints[0][0].clone().applyMatrix4(man.m[0])
+    const p=car.posture
+    assert.ok(p.right*side>.043&&p.roll*side>.10&&p.eyeRight*side>.035,id+' torso')
+    assert.ok((head.z-seat.fit.z)*side>.04&&Math.abs(hip.z-seat.fit.z)<.034,id+' seat')
+    for(const cab of [interior,ext]){
+     const [l,r]=['L','R'].map(k=>cab.p['hand'+k].material.uniforms.pickupArm.value.elements)
+     assert.ok((l[6]+r[6])*side>.023&&(l[3]+r[3])*side>.065,id+' arm lean')
+    }
+   }
+   for(const cab of [interior,ext])for(const hand of ['L','R']){
+    const palm=cab.p['hand'+hand]
+    if(palm.material.uniforms.releaseGrip.value<=.95)continue
+    const pts=cab.p['sl'+hand].material.uniforms.pickupArm.value.elements
+    const fore=V().fromArray(pts,3).sub(V().fromArray(pts))
+    assert.ok(V(0,0,1).transformDirection(palm.matrix).angleTo(fore)<.80,id+' folded wrist '+hand)
+   }
    opened=Math.max(opened,ext.column.pose.glide)
    caught=Math.max(caught,ext.column.pose.grab)
   }

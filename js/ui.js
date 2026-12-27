@@ -1,3 +1,4 @@
+import {windowRequested,windowWaiting} from './driver-response.js';
 // Interface: road-sign title, paper work orders, instrument HUD, touch controls, result slip
 import {CARS,AR} from './cars.js';import {LEVELS} from './ai.js';import {RIVALS,TODN,MODEN,HOW,advice,VER} from './story.js';import {STATIONS} from './audio.js';import {TRACKS} from './tracks.js';import {Plate,seal} from './roadbook.js';
 const H=(s)=>{const t=document.createElement('template');t.innerHTML=s.trim();return t.content.firstElementChild;};const cl=(v,a,b)=>v<a?a:v>b?b:v;
@@ -34,8 +35,15 @@ export class UI{
   // --- hud ---
   const U=A('hud',`<canvas id="map" width="220" height="220"></canvas><div class="gap"><div class="w"></div><div class="v"></div></div><div class="nerve"><span>動搖</span><i></i></div><canvas id="tach" width="380" height="380"></canvas><div class="spd"><b>0</b><i>km/h</i></div><div class="say"><span></span></div><div class="dr"></div><div class="bend"></div><div class="dl"><button data-a="dprev" aria-label="上一個彎"><b>◀</b></button><span></span><button data-a="dnext" aria-label="下一個彎"><b>▶</b></button><button data-a="dquit"><b>回路書</b></button></div><div class="tipbar"></div><div class="pop"></div><div class="count"></div>
    <div id="touch"><div id="steer">${ARR('la')}${ARR('ra')}</div><div class="pedal" id="pbrk">${PED(102,114,4,3,'煞車')}</div><div class="pedal" id="pthr">${PED(86,170,3,6,'油門')}</div><div class="rb" id="hbr"><span>手煞</span></div><div class="rb" id="sup"><span>＋檔</span></div><div class="rb" id="sdn"><span>－檔</span></div></div>
-   <div class="vr">第 ${VER} 版</div><button class="ibtn" id="bcam" aria-label="切換視角"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button><button class="ibtn" id="bpause" aria-label="暫停"><svg viewBox="0 0 24 24" fill="#fff"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>`);
+   <div class="vr">第 ${VER} 版</div><button class="ibtn" id="bvent" type="button" aria-label="開側窗" hidden>
+    <svg viewBox="0 0 26 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true">
+     <path d="M2 20V13L9 5Q10 4 12 4H24V20Z"/>
+     <path class="pane" stroke="none" fill="currentColor" fill-opacity=".32" d="M4 18V14L11 6H22V18Z"/>
+     <path class="arrow" stroke-width="2.1" stroke-linecap="round" d="M15 8V16M11.8 13L15 16.2 18.2 13"/>
+    </svg>
+   </button><button class="ibtn" id="bcam" aria-label="切換視角"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.6"/></svg></button><button class="ibtn" id="bpause" aria-label="暫停"><svg viewBox="0 0 24 24" fill="#fff"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>`);
   this.q={};for(const k of['.spd','.spd b','.gap','.gap .w','.gap .v','.nerve','.nerve i','.dr','.pop','.count','.tipbar','.say'])this.q[k]=U.querySelector(k);this.tc=U.querySelector('#tach');this.tx=this.tc.getContext('2d');this.mc=U.querySelector('#map');this.mx=this.mc.getContext('2d');
+  this.vent=U.querySelector('#bvent');this.ventPane=this.vent.querySelector('.pane');
   this.plate=new Plate(U.querySelector('.bend'));U.querySelectorAll('.dl button').forEach(b=>b.addEventListener('click',()=>{this.cb.sfx('tick');this.cb[b.dataset.a]();}));
   A('result',`<div class="paper"><div class="hd"><h2>成績單</h2><span class="no"></span></div><div class="big"><b></b><span></span></div><table class="tb"></table><p class="quote"></p><div class="stamp"></div></div><div class="btns"><button class="okb" data-a="again">再戰</button><button class="ln hot" data-a="book">看漫畫</button><button class="ln" data-a="watch">看重播</button><button class="ln" data-a="garage">改車</button><button class="ln" data-a="home">回山頂</button></div>`).querySelectorAll('.btns button').forEach(b=>b.addEventListener('click',()=>{this.cb.sfx('tick');this.cb[b.dataset.a]();}));
   A('replay',`<div class="rec">重播</div><div class="rb2"><button data-a="rfocus">看對手</button><button data-a="rcam">車內</button><button data-a="rslow">慢動作</button><button data-a="rexit">離開</button></div>`).querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>this.cb[b.dataset.a](b)));
@@ -99,7 +107,27 @@ export class UI{
  mkMap(){const t=this.g.t,n=this.mc.width;let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;const a=-.0;const P=[];for(let s=60;s<=t.finish+10;s+=14){const x=t.at(t.x,s),z=t.at(t.z,s);P.push([x,z]);x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);}const k=(n-26)/Math.max(x1-x0,z1-z0);this.mp=(x,z)=>[(x-x0)*k+13,(z-z0)*k+13];const c=document.createElement('canvas');c.width=c.height=n;const q=c.getContext('2d');q.lineJoin=q.lineCap='round';for(const[w,col]of[[11,'rgba(12,13,17,.72)'],[5,'#f3ead3']]){q.lineWidth=w;q.strokeStyle=col;q.beginPath();P.forEach((p,i)=>{const m=this.mp(...p);i?q.lineTo(...m):q.moveTo(...m);});q.stroke();}const f=this.mp(...P[P.length-1]);q.fillStyle='#15171d';q.fillRect(f[0]-6,f[1]-6,12,12);q.fillStyle='#fff';q.fillRect(f[0]-6,f[1]-6,6,6);q.fillRect(f[0],f[1],6,6);this.mf=c;this.mt=0;}
  map(a,b,dt){if(this.g.dr)b=a;this.mt-=dt;if(this.mt>0)return;this.mt=.1;const x=this.mx,n=this.mc.width;x.clearRect(0,0,n,n);x.drawImage(this.mf,0,0);for(const[c,col,r]of[[b,'#15171d',9],[b,'#f2681c',6.5],[a,'#15171d',10],[a,'#ffe14a',7.5]]){const m=this.mp(c.x,c.z);x.fillStyle=col;x.beginPath();x.arc(m[0],m[1],r,0,7);x.fill();}}
  set(k,v){if(this.last[k]===v)return false;this.last[k]=v;return true;}
- hud(R,dt,o){const p=R.p,r=R.r;if(!o.grid)this.plate.step(dt,R.trial[0],p,R.time,!!R.o.rain);const fp=this.g.cam.mode==='cockpit',cm=!!(this.g.v.panels&&this.g.v.panels.top),cu=!!(p.hs&&p.hs.go),cl_=fp&&!!(this.g.v.panels&&this.g.v.panels.left);const kc=(fp?1:0)+(cm?2:0)+(cu?4:0)+(cl_?8:0);if(kc!==this.kc){this.kc=kc;const L=this.s.hud.classList;L.toggle('fp',fp);L.toggle('comic',cm);L.toggle('left',cl_);L.toggle('cue',cu);}if(!fp)this.tach(p,o);else{const v=Math.round(p.spd*3.6*AR.show);if(this.set('spd',v))this.q['.spd b'].textContent=v;/* from the seat the slide lamp is a bar under the speed */const E=this.q['.spd'],l=p.lamp||0,q=l>1?1:Math.min(1,(p.lampT||0)/.95);if(this.set('lp',l)){E.classList.toggle('lit',l===1);E.classList.toggle('gold',l>1);}if(l&&this.set('lq',(q*20)|0))E.style.setProperty('--q',q.toFixed(2));}this.map(p,r,dt);const Q=this.q;if(o.grid){if(this.set('g','grid')){Q['.gap .w'].textContent='';Q['.gap .v'].textContent='';}}
+ windowControl(R){
+  const key=this.vent;
+  if(this.set('ventHidden',!!R.net))key.hidden=!!R.net;
+  if(R.net)return;
+  const p=R.p,asked=windowRequested(p);
+  const opening=cl(p.glassOpen??p.response?.vent??0,0,1);
+  const drop=Math.round(opening*24);
+  if(this.set('ventOpen',asked)){
+   const label=asked?'關側窗':'開側窗';
+   key.setAttribute('aria-label',label);
+   key.title=label+'（G）';
+   key.classList.toggle('open',asked);
+  }
+  const pending=windowWaiting(p);
+  if(this.set('ventWait',pending))key.classList.toggle('queued',pending);
+  if(this.set('ventDrop',drop)){
+   this.ventPane.style.clipPath='inset('+(drop*100/24)+'% 0 0)';
+   key.classList.toggle('lowered',drop>0);
+  }
+ }
+ hud(R,dt,o){const p=R.p,r=R.r;this.windowControl(R);if(!o.grid)this.plate.step(dt,R.trial[0],p,R.time,!!R.o.rain);const fp=this.g.cam.mode==='cockpit',cm=!!(this.g.v.panels&&this.g.v.panels.top),cu=!!(p.hs&&p.hs.go),cl_=fp&&!!(this.g.v.panels&&this.g.v.panels.left);const kc=(fp?1:0)+(cm?2:0)+(cu?4:0)+(cl_?8:0);if(kc!==this.kc){this.kc=kc;const L=this.s.hud.classList;L.toggle('fp',fp);L.toggle('comic',cm);L.toggle('left',cl_);L.toggle('cue',cu);}if(!fp)this.tach(p,o);else{const v=Math.round(p.spd*3.6*AR.show);if(this.set('spd',v))this.q['.spd b'].textContent=v;/* from the seat the slide lamp is a bar under the speed */const E=this.q['.spd'],l=p.lamp||0,q=l>1?1:Math.min(1,(p.lampT||0)/.95);if(this.set('lp',l)){E.classList.toggle('lit',l===1);E.classList.toggle('gold',l>1);}if(l&&this.set('lq',(q*20)|0))E.style.setProperty('--q',q.toFixed(2));}this.map(p,r,dt);const Q=this.q;if(o.grid){if(this.set('g','grid')){Q['.gap .w'].textContent='';Q['.gap .v'].textContent='';}}
   else{const g=R.gap,ld=g>0;const d=Math.abs(g);this.gt=(this.gt||0)-dt;if(this.gt<=0){this.gt=.12;const sec=Math.abs(R.gapT);if(this.set('ld',ld)){Q['.gap'].classList.toggle('lead',ld);Q['.gap .w'].textContent=ld?'領先':'落後';}const t=d<4?'並排':d<100?`${Math.round(d)}<small>公尺</small>`:`${sec.toFixed(1)}<small>秒</small>`;if(this.set('gv',t)){Q['.gap .v'].innerHTML=t;Q['.gap .w'].style.visibility=d<4?'hidden':'';}const pr=cl(R.ai.press/(.62+.3*R.ai.lv.nerve),0,1);const vis=!ld&&pr>.05?1:0;if(this.set('nv',vis))Q['.nerve'].style.opacity=vis;if(vis)Q['.nerve i'].style.width=(pr*100).toFixed(0)+'%';}}
   const dn=R.stat.driftNow;const dv=dn>60?Math.round(dn/10)*10:0;if(this.set('dv',dv)){Q['.dr'].style.opacity=dv?1:0;if(dv)Q['.dr'].textContent=dv.toLocaleString('en-US');}}
  /** the last seconds on the pause sheet; info = what the car, the view and the controls were set to */

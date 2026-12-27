@@ -43,7 +43,7 @@ Object.assign(ui.cb,{sfx:k=>sfx[k]&&sfx[k](),
   let figure=null;
   const model=walk===true&&Promise.resolve(loadActor(S.car,true)).then(a=>{figure=a;});
   const w=[g.v.fit(),snd.pend(),model].filter(Boolean);if(!w.length)return g.intro();const f=Promise.race([Promise.all(w),new Promise(r=>setTimeout(r,8000))]);let ok=0;f.then(()=>{ok=1;ui.l.classList.remove('on');if(figure)g.boarding(figure);else g.intro();});setTimeout(()=>{if(!ok){ui.prog(.5,CARS[S.car].name.split(' ')[0]+'，整理車內');ui.l.classList.add('on');}},280);},skip(){if(g.state==='intro'){g.si=99;g.sT=99;}},
- vent(){if((g.state==='race'||g.state==='grid')&&!g.race.net){toggleWindow(g.race.p);pause(false);}},
+ vent(){if((g.state==='race'||g.state==='grid')&&!g.race.net){toggleWindow(g.race.p);if(paused)pause(false);}},
  resume(){pause(false);},retry(){pause(false);if(g.dr)g.retry();else if(g.hu)hunt.go(hunt.K);else begin();},quit(){pause(false);if(g.dr){ui.cb.dquit();return;}if(g.hu){ui.cb.hquit();return;}song.stop();if(g.race.net||g.duel)pal.hang();ui.cb.home();},
  call:(h,c)=>pal.call(h,c),hang:()=>pal.hang(),share:()=>pal.share(),yes:v=>pal.set(v),laid:()=>pal.laid(),mine:()=>pal.mine(),
  again(){if(g.duel){pal.set(!g.duel.me.ready);return;}if(pal.gone){pal.gone=0;song.stop();g.title();sel.open('rival');return;}pal.vs=null;song.stop();begin();},watch(){if(g.book)book.close();g.replay();},book(){openBook();},rexit(){g.v.fx.clear();g.src=g.race.cars;g.ts=1;g.result();},rfocus(b){autoSeat=false;g.rf=g.rf?0:1;g.dir.sh=null;b.textContent=g.rf?'看自己':'看對手';},rcam(b){autoSeat=false;g.rin=!g.rin;b.textContent=g.rin?'車外':'車內';g.v.cut=true;},rslow(b){g.ts=g.ts<.9?1:.3;b.textContent=g.ts<.9?'正常速度':'慢動作';}});
@@ -255,7 +255,7 @@ addEventListener('keydown',e=>{
 addEventListener('pagehide',()=>{if(g.duel)g.duel.say({k:'bye'});});
 // the phone can take the picture away (memory, another app): say so and start again on a tap
 $('#c').addEventListener('webglcontextlost',e=>{e.preventDefault();running=false;try{snd.pause(true);save();}catch(_){}ui.prog(1,'手機把畫面收走了，點一下重新開');ui.l.querySelector('.pc').textContent='';ui.l.classList.add('on');ui.l.onclick=()=>location.reload();});
-const T=id=>document.getElementById(id);inp.bindSteer(T('steer'));inp.bindPedals(T('pbrk'),T('pthr'));inp.bindHold(T('hbr'),'hb');inp.bindTap(T('sup'),'up');inp.bindPress(T('sdn'),'heel1','heel0');inp.bindTap(T('nos'),'nos');inp.bindTap(T('bcam'),'cam');inp.bindTap(T('bpause'),'pause');
+const T=id=>document.getElementById(id);inp.bindSteer(T('steer'));inp.bindPedals(T('pbrk'),T('pthr'));inp.bindHold(T('hbr'),'hb');inp.bindTap(T('sup'),'up');inp.bindPress(T('sdn'),'heel1','heel0');inp.bindTap(T('nos'),'nos');inp.bindTap(T('bvent'),'vent');inp.bindTap(T('bcam'),'cam');inp.bindTap(T('bpause'),'pause');
 const LN=[TRACKS[S.track]?.ln||'先別發動，老街的人還在睡','機油壓力正常，水溫還低','確認對向沒有來車','胎壓冷胎 1.9，剛好','落葉有點多，內側小心'];
 (async()=>{layout();try{let k=0;await g.load(p=>{ui.prog(p,LN[Math.min(4,(p*5.2)|0)]);});layout();await snd.load([S.car,S.rival]);song.load(S.opt.station).catch(()=>{});g.title();for(let i=0;i<2;i++)tick(.016);ui.show('title');ui.l.classList.remove('on');running=true;last=performance.now();requestAnimationFrame(frame);window.READY=1;
  // a friend's link: straight to the cars, the line is dialled meanwhile

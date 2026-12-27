@@ -2,7 +2,7 @@ import {Boarding} from './boarding.js';
 import {driversStep} from './driver-response.js';
 import {steeringAngle} from './steering.js';
 import {LIGHT_EXHALE,FADE,exchangeAtLips} from './smoke.js';
-import {BETEL,handoff,routine} from './routine.js';
+import {BETEL,handoff,routine,reservedForWindow} from './routine.js';
 import {driverCues} from './foley.js';
 import {seatMotion,passResponse} from './posture.js';
 import {loadGrips,DRAW,pickupLean} from "./cabin.js";
@@ -64,6 +64,7 @@ export function roadHands(c,now,dt,dry=true){
  }
  // Keep a previous exchange plume independent of the next draw.
  if(c.activity||smoke&&!active&&c.exhaleTime>0)return;
+ if(!active&&!c.flick&&reservedForWindow(c,now))return;
  if(now<h.due&&!(smoke&&h.ashDue&&now>=h.ashDue))return;
  // Countdown puts the first of six rolls in the mouth. A reset on
  // the road must preserve an empty mouth and the number left in the box.
@@ -94,7 +95,7 @@ export function roadHands(c,now,dt,dry=true){
  // Lower the window and rest the forearm before tapping off ash.
  // A shift or a bend always takes precedence, including on the return.
  if(smoke&&h.ashDue&&now>=h.ashDue){
-  const clear=dry&&calm&&!h.bend&&Math.abs(c.steerA)<.058&&Math.abs(c.beta)<.055&&
+  const clear=dry&&!(c.windowChoice<0)&&calm&&!h.bend&&Math.abs(c.steerA)<.058&&Math.abs(c.beta)<.055&&
     Math.abs(c.r||0)<.20&&c.brk<.075;
   if(clear&&now<h.due-3){
    const prev=c.flick;
@@ -115,6 +116,7 @@ export function roadHands(c,now,dt,dry=true){
   return;
  }
  if(smoke&&t>=DRAW.lips&&t<=DRAW.wait){
+  if(t>=DRAW.held&&reservedForWindow(c,now)){h.quiet=0;return;}
   h.quiet=calm&&!h.bend?h.quiet+dt:0;
   if(t<DRAW.wait||h.quiet<.42){
    // A sudden reversal needs both grips within a quarter second.

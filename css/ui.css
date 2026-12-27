@@ -130,7 +130,7 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
 .say{position:absolute;display:none;opacity:0;transition:opacity .15s;pointer-events:none}
 .say span{display:block;font-weight:800;line-height:1.25;white-space:nowrap}
 .say.on{opacity:1}
-.fp .say:not(.roof){display:block;left:calc(50% + 6.2em);right:calc(var(--sr) + 10.3em);top:calc(var(--st) + 1.25em);container-type:inline-size;padding:.32em .5em .42em .72em;color:#fffdf5;text-shadow:0 .1em .18em #000;border-left:.28em solid var(--amber);background:linear-gradient(90deg,#090b10bf,#090b1055 82%,transparent)}
+.fp .say:not(.roof){display:block;left:calc(50% + 6.2em);right:calc(var(--sr) + max(14.9em,108px));top:calc(var(--st) + 1.25em);container-type:inline-size;padding:.32em .5em .42em .72em;color:#fffdf5;text-shadow:0 .1em .18em #000;border-left:.28em solid var(--amber);background:linear-gradient(90deg,#090b10bf,#090b1055 82%,transparent)}
 .fp .say span{font-size:1.3em;font-size:min(1.4em,6.55cqw)}
 .fp .say.on+.dr{top:calc(var(--st) + 1.82em)}
 #hud:not(.fp) .say.roof{display:block;left:0;top:0;padding:.36em .93em .42em;background:#fffdf6;color:var(--ink);border-radius:1.45em;filter:drop-shadow(0 .14em .23em #090b1080)}
@@ -140,6 +140,13 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
 .count{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);font:13em/1 Num;color:#fff;-webkit-text-stroke:.05em var(--ink);paint-order:stroke fill;opacity:0}.count.go{animation:cnt .9s both}@keyframes cnt{0%{opacity:0;transform:translate(-50%,-50%) scale(2.1)}18%{opacity:1;transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(.9)}}
 .tipbar{position:absolute;left:50%;top:calc(var(--st) + 5.45em);transform:translateX(-50%);background:rgba(16,17,22,.80);font-size:1.5em;font-weight:800;padding:.42em .9em .48em;clip-path:polygon(.6em 0,100% 0,calc(100% - .6em) 100%,0 100%);opacity:0;transition:opacity .3s;white-space:nowrap}.tipbar.on{opacity:1}.tipbar.on~.pop{top:calc(var(--st) + 5.7em)}
 .ibtn{position:absolute;width:max(4.4em,35px);height:max(4.4em,35px);display:grid;place-items:center;pointer-events:auto;opacity:.85}.ibtn svg{width:2.5em;height:2.5em;filter:drop-shadow(0 .1em .2em #000)}
+#bvent{right:calc(var(--sr) + max(9.8em,72px));top:calc(var(--st) + .4em);color:#fff}
+#bvent[hidden]{display:none}
+#bvent .pane{clip-path:inset(0);transform-box:fill-box}
+#bvent .arrow{transform-origin:15px 12px;transition:transform .18s ease-out}
+#bvent.open .arrow{transform:rotate(180deg)}
+#bvent.lowered{color:#aff0ff}
+#bvent.queued .arrow{stroke:#ffca67}
 #bpause{right:calc(var(--sr) + .6em);top:calc(var(--st) + .4em)}#bcam{right:calc(var(--sr) + 5.2em);top:calc(var(--st) + .4em)}
 /* touch controls */
 #touch,#touch *{touch-action:none}#touch{position:absolute;inset:0;visibility:hidden}#touch.on{visibility:visible}#touch>*{position:absolute;pointer-events:auto}

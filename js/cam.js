@@ -90,7 +90,7 @@ export class Cams{
    const speedLens=hood?62+20*Math.pow(cl(this.vs/50,0,1.05),1.15):
     FP.f0+FP.f1*Math.tanh(Math.max(0,this.vs-2)/31)+1.7*sm(29,52,this.vs);
    this.fov=speedLens+cl(this.gx*.25,-.4,2.5)+this.kick*.8+this.dk*2.5+2.1*this.slipView;
-   this.rl+=(-c.rol*.40-cl(this.gy*.0012,-.02,.02)-this.rl)*Math.min(1,dt*6);this.roll=this.rl+.022*lean+settle*.021;if(!hood)this.dof=[.003*h.focus,cl(gap,4,16)];}
+   this.rl+=(-c.rol*.40-cl(this.gy*.0012,-.02,.02)-this.rl)*Math.min(1,dt*6);this.roll=this.rl+.022*lean+settle*.021-(hood?0:.024*(torso?.bank||0));if(!hood)this.dof=[.003*h.focus,cl(gap,4,16)];}
   return this;}
  /** the driver turns his head: yaw to the right, pitch up */
  head(c,cv,yaw,pit,fov,dof){const E=EYE[c.sp.id],e=cv.body.matrixWorld.elements;const w=(x,y,z,k)=>({x:e[0]*x+e[4]*y+e[8]*z+e[12]*k,y:e[1]*x+e[5]*y+e[9]*z+e[13]*k,z:e[2]*x+e[6]*y+e[10]*z+e[14]*k});const n=nz(this.time*.22,3)*.004;const p=w(E[0]+.05*Math.max(0,-Math.sin(pit)),E[1]+n*.5-.03*Math.max(0,-Math.sin(pit)),SEAT+.05*Math.sin(yaw),1),k=Math.cos(pit),f=w(Math.cos(yaw+n)*k,Math.sin(pit+n),Math.sin(yaw+n)*k,0);Object.assign(this.p,p);this.q.x=p.x+f.x*10;this.q.y=p.y+f.y*10;this.q.z=p.z+f.z*10;this.fov=fov;this.roll=Math.sin(yaw)*.02;this.dof=dof||[0,6];return this;}

@@ -34,9 +34,11 @@ function sit(man,rest,cab,o,inverse){
  const roll=p.roll||0,forward=p.forward||0
  const bent=p.pitch||0
  const back=.084-bent-.19*pickup-.78*forward-.10*(p.reach||0)
- const chest=quat(-roll,-turn,back)
+ // This frame points forward along +X, up along +Y and right along
+ // +Z. Positive roll lowers the right shoulder, as it does in the cab.
+ const chest=quat(roll,-turn,back)
  const head=quat(-f.roll,.13-f.yaw,-f.nod-.055)
- const hips=quat(-roll*.2,-turn*.28,.075)
+ const hips=quat(roll*.2,-turn*.28,.075)
  const {joints:j,centre}=man.actor
  // One articulated chain for the collar and head. Each target includes
  // the suspension and the glance, plus a little neck compensation.

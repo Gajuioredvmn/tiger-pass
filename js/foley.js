@@ -21,6 +21,10 @@ export function driverCues(prev,cab,car,clock,gesture,emit){
  const dir=Math.abs(speed)>.1?Math.sign(speed):0;
  current.motor=dir;
  if(dir&&dir!==prev.motor&&prev.motor!==undefined)cue('window',-.77,.78);
+ // The soft stop in the upper channel is separate from the motor.
+ // Track real travel so a short crack and a full opening end on time.
+ current.closing=dir<0||!dir&&prev.closing&&prev.window>.002;
+ if(current.closing&&current.window<=.002&&prev.window>.002)cue('seal',-.77,.84);
  const cross=at=>prev.t<at&&t>=at&&t-prev.t<.4;
  if(!contact&&!prev.contact&&prev.relief<.31&&current.relief>=.31&&!t&&!f&&(car.brk||0)<.08&&
     clock-(prev.breath??-9)>2.7){
@@ -85,7 +89,7 @@ export function driverCues(prev,cab,car,clock,gesture,emit){
 // Short filtered noise bursts and damped plastic resonances. Cached
 // mono buffers use the same SFX bus and pan law as the steering clicks.
 export function driverSample(ctx,kind){
- const seconds={window:.49,chew:.241,spit:.34,catch:.113,gasp:.62,sip:.44,leather:.19,cloth:.31,ash:.087,lift:.155,set:.22,drop:.16,inhale:1.37,exhale:2.32}[kind];
+ const seconds={window:.49,seal:.164,chew:.241,spit:.34,catch:.113,gasp:.62,sip:.44,leather:.19,cloth:.31,ash:.087,lift:.155,set:.22,drop:.16,inhale:1.37,exhale:2.32}[kind];
  const rate=24000,b=ctx.createBuffer(1,Math.ceil(rate*seconds),rate);
  const data=b.getChannelData(0);
  let seed=37141,high=0,low=0,air=0;
@@ -96,7 +100,11 @@ export function driverSample(ctx,kind){
   const rasp=high-low,soft=low-air;
   const env=Math.sin(Math.PI*u);
   let sample;
-  if(kind==='window'){
+  if(kind==='seal'){
+   const pad=Math.sin(830*t)*Math.exp(-48*t);
+   const felt=(soft+.45*rasp)*Math.exp(-83*t);
+   sample=.52*pad+.42*felt+.29*Math.sin(1470*t)*Math.exp(-64*t);
+  }else if(kind==='window'){
    // Door relay, then a damped regulator under load.
    const rot=t*1090-12*Math.exp(-t*26)-14*Math.exp((t-seconds)*27);
    sample=(.21*Math.sin(rot)+.12*Math.sin(2*rot)+.25*soft+.18*air)*

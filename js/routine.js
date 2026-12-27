@@ -2,6 +2,7 @@
 // time, including the interrupted part, so a camera cut cannot restart it.
 export const activities=['','drink','pop','meal','beat','cuff','offer','retrieve','unwrap'];
 // Shared by inventory, animated props, replay and driver audio.
+export const DRAW={lips:.93,held:1.8,wait:2.85,taken:3.7,exhale:4.02,home:4.53,end:6.72};
 export const BETEL={rolls:6,juice:.955,release:1.025,land:1.235,bite:1.62};
 const order={
  tsubame:['drink','cuff'],kitsune:['drink','pop','cuff'],
@@ -13,6 +14,21 @@ const duration={drink:2.65,pop:7.2,meal:2.6,beat:2.1,cuff:1.1};
 // object later. Only the middle "drink" phase moves the cup.
 export const transferTimes={okami:{lips:1.12},kitsune:{lips:1.86}};
 export const takeTime=1.14;
+// An exchange can wait at the lips for many turns. At that stop both
+// hands are back on the wheel. Include the rounded replay timestamps.
+export function handsAtRim(id,kind,t,road,tapping=false){
+ if(road)return id==='okami'&&road>=DRAW.held-1e-6&&road<=DRAW.wait+1e-6;
+ if(!kind)return true;
+ if(kind==='pop')return t>=1.86&&t<(tapping?5.55:4.72);
+ if((kind!=='offer'&&kind!=='retrieve')||!transferTimes[id])return false;
+ const stop=kind==='offer'?transferTimes[id].lips:takeTime;
+ return Math.abs(t-stop)<1e-6;
+}
+export function reservedForWindow(c,t){
+ const s=c.response;
+ return s&&(t-s.pressAt<.84||s.button>.01||
+  c.windowChoice&&(c.windowChoice>0)!==!!s.open&&t>=s.sprayAt+2.8);
+}
 const exchanging=kind=>kind==='offer'||kind==='drink'||kind==='retrieve';
 export function handoff(id,kind,t){
  const timing=transferTimes[id];
@@ -56,6 +72,7 @@ function carry(c,s,t,h,steady,urgent){
  }
  const idle=at===stop;
  if(idle){
+  if(reservedForWindow(c,t)){s.settle=0;return;}
   s.settle=steady&&!s.bend?(s.settle||0)+h:0;
   if(s.settle<.36)return;
   s.settle=0;
@@ -87,7 +104,7 @@ export function routine(c,t,h){
  s.last=t;
  if(c.roadGesture||c.flick)return;
  // Wait for the wrist to leave the door before starting a new pickup.
- if(!c.activity&&c.response&&t-c.response.pressAt<.84)return;
+ if(!c.activity&&c.response&&(t-c.response.pressAt<.84||c.response.button>.01))return;
  const active=c.activity,kind=active||list[s.i%list.length];
  const held=active==='pop'&&c.actTime>=1.1&&c.actTime<=5.65;
  const urgent=c.scr||c.hs||c.shT>0||c.brk>.22||Math.abs(c.beta)>.115||
@@ -110,7 +127,7 @@ export function routine(c,t,h){
  // The first drink can wait for the short ventilation cycle after
  // lighting up. Offering the cigarette before a corner still wins.
  if(!active&&id==='okami'&&c.response&&!c.response.used&&t<c.response.due+3.2)return;
- if(t<s.due)return;
+ if(t<s.due||!active&&reservedForWindow(c,t))return;
  if(!active){
   if(c.handRoutine?.ashDue&&t>=c.handRoutine.ashDue-(kind==='drink'?9:1)&&t<c.handRoutine.due-3)return;
   s.quiet=steady?s.quiet+h:0;

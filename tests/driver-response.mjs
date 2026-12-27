@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
-import {driversStep,recordedResponse,toggleWindow,windowRequested} from '../js/driver-response.js'
+import {Group,Matrix4,Vector3} from '../lib/three.module.min.js'
+import {makeBreath,poseBreath} from '../js/smoke.js'
+import {driversStep,recordedResponse,toggleWindow,windowRequested,windowWaiting,windowDraft} from '../js/driver-response.js'
 import {seatMotion} from '../js/posture.js'
 import {Recorder,Player} from '../js/replay.js'
 import {expression} from '../js/mirror-driver.js'
@@ -41,16 +43,19 @@ function run(cars,wet=false){
 // Turning at the start should queue this press, never freeze the pane.
 for(const id of ids)for(const rain of [false,true]){
  const c=vehicle(id),step=run([c],rain)
- let button=0,contact,lower,open=0,prior=0
+ let button=0,contact,lower,closeContact,raising,open=0,prior=0
  step(1050,[],(s,t)=>{
   button=Math.max(button,s.button)
   open=Math.max(open,s.vent)
   if(s.button>.98)contact??=t
   if(s.vent>0)lower??=t
+  if(!s.open&&s.button>.98)closeContact??=t
+  if(prior>s.vent)raising??=t
   assert.ok(Math.abs(prior-s.vent)<.02)
   prior=s.vent
  })
  assert.ok(contact<1.15&&lower>=contact&&button===1,id+' window contact')
+ assert.ok(closeContact>lower+3&&raising>=closeContact,id+' automatic close contact')
  near(open,rain?.38981:.989632,.0001)
  near(c.response.vent,0)
  assert.equal(windowRequested(c),false)
@@ -60,9 +65,66 @@ for(const id of ids)for(const rain of [false,true]){
   assert.equal(s.button,0)
   repeat=Math.max(repeat,s.vent)
  })
- assert.ok(repeat>.38)
+ assert.equal(repeat,0,'no ghost press with both hands steering')
  c.steerA=0
- step(1100)
+ let press=false
+ step(1100,[],s=>{
+  if(s.button>.98)press=true
+  if(s.vent>.01)assert.ok(press)
+  repeat=Math.max(repeat,s.vent)
+ })
+ assert.ok(repeat>.38)
+ near(c.response.vent,0)
+}
+// Half-open rain glass still shows a pending close while cornering.
+// A tap on a closing automatic window reverses it without a second tap.
+{
+ const c=vehicle('shihu'),step=run([c],true)
+ step(312)
+ near(c.response.vent,.38981,.0001)
+ c.steerA=.12
+ toggleWindow(c)
+ step(45,[],s=>near(s.vent,.38981,.0001))
+ assert.ok(windowWaiting(c))
+ c.steerA=0
+ step(25)
+ assert.ok(windowWaiting(c))
+ step(18)
+ assert.ok(!windowWaiting(c)&&c.response.vent<.3898)
+}
+{
+ const c=vehicle('okami'),step=run([c],true)
+ step(540)
+ assert.ok(!c.response.open&&c.response.vent>.25)
+ assert.equal(toggleWindow(c),1)
+ step(230)
+ assert.ok(!windowWaiting(c)&&c.response.vent>.98)
+}
+// On-demand presses wait for the steering arm. A turn that starts
+// before the switch clicks cancels the reach, then retries it.
+for(const rain of [false,true]){
+ const c=vehicle('shihu'),step=run([c],rain)
+ c.steerA=-.13
+ assert.equal(toggleWindow(c),1)
+ step(480,[],s=>{near(s.vent,0);near(s.button,0)})
+ c.steerA=0
+ step(21)
+ assert.ok(c.response.button>.35)
+ c.steerA=.12
+ step(97,[],s=>near(s.vent,0))
+ assert.equal(windowRequested(c),true)
+ c.steerA=0
+ let contact=false
+ step(184,[],s=>{
+  if(s.button>.99)contact=true
+  if(s.vent>0)assert.ok(contact)
+ })
+ assert.ok(c.response.vent>.98)
+ c.activity='meal'
+ assert.equal(toggleWindow(c),-1)
+ step(150,[],s=>{near(s.button,0);assert.ok(s.vent>.98)})
+ c.activity=''
+ step(174)
  near(c.response.vent,0)
 }
 {
@@ -166,6 +228,8 @@ for(const id of ids)for(const rain of [false,true]){
  rec.clear()
  const step=run(cars)
  for(let i=0;i<540;i++){
+  cars[0].exhaleTime=Math.max(0,(i-89)*dt)
+  cars[0].r=.3*Math.sin(i*dt*4)
   if(i===243)toggleWindow(cars[1])
   const ev=i===274?[{t:'surf',w:0,v:1}]:i===203?[{t:'grip',w:1,force:.9,side:1}]:[]
   step(1,ev)
@@ -179,4 +243,61 @@ for(const id of ids)for(const rain of [false,true]){
    near(player.c[j].response[field],rows[frame][j][field])
  }
 }
-console.log('Six independent driver responses, side glass, water, grip and replay passed')
+// Observe the real draw buffers. One stream goes out at the sill, a
+// separate roll crosses below the wheel and rises past the passenger.
+{
+ const lips=new Vector3()
+ const m=makeBreath(new Group(),null,{value:new Matrix4()})
+ const out=makeBreath(new Group())
+ const {cloud,life}=m.geometry.attributes
+ const first=m.geometry.instanceCount
+ const snapshot=(speed,choice,turn=0,close=false)=>{
+  const c=vehicle('okami')
+  c.spd=speed
+  c.windowChoice=choice
+  const step=run([c])
+  step(240)
+  c.r=turn
+  let x=-1,returnX=0,peak=0,frame
+  for(let j=1;j<=397;j++){
+   if(close&&j===96)toggleWindow(c)
+   c.exhaleTime=dt*j
+   step(1)
+   const air=windowDraft(speed,c.response.vent)
+   poseBreath(m,c.exhaleTime,lips,air,c.response)
+   const n=m.geometry.instanceCount
+   for(let k=0;k<n;k++){
+    if(life.getX(k)<.1)continue
+    x=Math.max(x,cloud.getX(k))
+    if(k>=first&&cloud.getX(k)>.16)peak=Math.max(peak,life.getX(k))
+   }
+   if(j===175){
+    poseBreath(out,c.exhaleTime,lips,air,c.response)
+    const a=out.geometry.attributes.cloud
+    for(let k=0;k<n;k++){
+     near(cloud.getX(k),a.getZ(k))
+     near(cloud.getY(k),a.getY(k))
+     near(cloud.getZ(k),-a.getX(k))
+    }
+    frame=cloud.getX(0)
+    if(n>first)returnX=cloud.getX(first)
+   }
+   if(j===299&&close){
+    near(c.response.vent,0)
+    assert.ok(c.response.puffAir>.56&&cloud.getX(first)>.32,'cloud sucked back')
+   }
+  }
+  c.exhaleTime=0
+  step(1)
+  near(c.response.puffAir,0)
+  near(c.response.puffBend,0)
+  return {x,peak,frame,returnX}
+ }
+ assert.ok(snapshot(0,1).x<.05&&snapshot(32,-1).x<.05)
+ const slow=snapshot(9,1),full=snapshot(32,1)
+ assert.ok(full.x>.49&&full.x>slow.x+.22&&full.peak>.35)
+ assert.ok(full.frame<-.25&&full.returnX>.45)
+ assert.ok(snapshot(32,1,-.5).returnX>snapshot(32,1,.5).returnX+.07)
+ snapshot(32,1,0,true)
+}
+console.log('Six independent driver responses, side glass, cabin airflow, water, grip and replay passed')

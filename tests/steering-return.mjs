@@ -9,7 +9,7 @@ import {seatMotion} from '../js/posture.js'
 const bytes=await readFile(new URL('../data/cabin.png',import.meta.url))
 const pack=parsePack(await fetchBuf('data:image/png;base64,'+bytes.toString('base64')))
 const cab=new Cabin({},pack,{})
-let cases=0
+let cases=0,lifted=0
 
 function check(hz,lock,hold,seconds,reverse){
  const dt=1/hz,onset=.5+hold
@@ -29,6 +29,15 @@ function check(hz,lock,hold,seconds,reverse){
 
   const next=[cab.p.slL,cab.p.slR].map(h=>
    new Vector3().fromArray(h.material.uniforms.pickupArm.value.elements))
+  // Measure the actual angle to the solved forearm while transferring.
+  // The old elbow proxy alone missed a sharp bend in the passing hand.
+  for(let j=0;j<2;j++)if(hands[j].material.uniforms.releaseGrip.value>.95){
+   const arm=j?cab.p.slR:cab.p.slL
+   const fore=new Vector3().fromArray(arm.material.uniforms.pickupArm.value.elements,3).sub(next[j])
+   const bend=new Vector3(0,0,1).transformDirection(hands[j].matrix).angleTo(fore)
+   assert.ok(bend<.80,'wrist folded on release '+name+' '+bend)
+   lifted++
+  }
   const v=pos&&next.map((p,j)=>p.clone().sub(pos[j]).multiplyScalar(hz))
   if(t>onset&&vel){
    for(let j=0;j<2;j++){
@@ -63,4 +72,5 @@ for(const hz of [30,60,120])for(const sign of [-1,1]){
  // Change direction before the first and second transfers can finish.
  for(const lock of [1.29,2.95,3.76])check(hz,sign*lock,.08,.31,1)
 }
+assert.ok(lifted>90,'no hand-over coverage')
 console.log(cases+' returns: full and partial lock, mid-transfer reversal and one continuous catch')

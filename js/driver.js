@@ -262,7 +262,7 @@ function pose(rig,car,rest,clock,air,dt,shift,steer){
  const t=car.roadGesture||0;
  const atMouth=exchange?exchangeAtLips(exchange):t>=DRAW.lips&&t<DRAW.taken;
  const lips=V(.097,-.057,-.014).applyQuaternion(rig.head.quaternion).add(rig.head.position);
- poseBreath(rig.breath,car.exhaleTime,lips,air);
+ poseBreath(rig.breath,car.exhaleTime,lips,air,car.response);
  const extend=smoothstep(rest,.22,.66),lower=smoothstep(rest,.63,1);
  const f=car.flick||0;
  const flick=(smoothstep(f,1.59,1.79)-1.65*smoothstep(f,1.79,1.88)+.65*smoothstep(f,1.88,2.09))*lower;

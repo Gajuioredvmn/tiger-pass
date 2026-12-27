@@ -679,3 +679,45 @@ for(const hz of [30,60,120])for(const bend of [false,true]){
  assert.equal(inhales,clouds)
  assert.ok(Math.abs(frames/hz/clouds-3.45)<.04)
 }
+
+// An active lean follows the available column travel at this speed.
+// The hands can turn first, the eyes arrive later. Check a full reversal,
+// not only the steady poses, at both phone and desktop update rates.
+for(const hz of [30,60,120])for(const [spd,lock] of [[0,.69],[25,.177],[55,.135]]){
+ const a=car('okami')
+ a.spd=spd
+ const dt=1/hz
+ let time=0,prev=0
+ function hold(axis,seconds){
+  a.steerA=axis*lock
+  a.ay=spd?axis*10:0
+  for(let n=0;n<seconds*hz;n++){
+   const p=seatMotion(a,time+=dt,dt)
+   assert.ok(Math.abs(p.eyeRight-prev)<1.8*dt,'eye snap')
+   prev=p.eyeRight
+  }
+  return a.posture
+ }
+ close(hold(.18,.5).bank,0)
+ for(const sign of [-1,1]){
+  const p=hold(sign,.85)
+  assert.ok(p.bank*sign>.98&&p.eyeRight*sign>.046&&p.roll*sign>.12)
+  assert.ok(Math.abs(p.right)<.082&&Math.abs(p.hips)<.034)
+ }
+ const p=hold(0,1)
+ close(p.eyeRight,0,.0005)
+ close(p.bank,0,.0001)
+}
+{
+ const a=car('shihu'),uWindow={value:0},cab={U:{uWindow}},calls=[]
+ let last
+ const record=e=>{if(['window','seal'].includes(e.sound))calls.push(e.sound)}
+ for(let j=0;j<=200;j++){
+  uWindow.value=Math.min(1,Math.max(0,(82-Math.abs(j-100))/60))
+  last=driverCues(last,cab,a,j/60,0,record)
+ }
+ assert.deepEqual(calls,['window','window','seal'])
+ uWindow.value=1
+ driverCues(last,cab,a,0,0,()=>assert.fail('motor on seek'))
+}
+console.log('Full-lock torso and eye recovery, pane motor and seal passed')

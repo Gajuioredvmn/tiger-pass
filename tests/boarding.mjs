@@ -81,12 +81,17 @@ for(const id of ids){
  // The camera should first find the framing and expression in the
  // Blender sheet, then let the driver breathe and look around again.
  const slot=ids.indexOf(id),features=b.figure.U.face.value
- near(features.x,+(id==='shihu'))
+ near(features.x,id==='shihu'?.55:0)
  near(features.z,[-.78,.46,-.79,.77,.88,.84][slot])
  near(features.w,id==='mikado'?.70:0)
  const head=actor.centre.clone().applyMatrix4(b.figure.m[4]).applyMatrix4(b.group.matrix)
  const offset=front.p.clone().sub(head)
  near(Math.atan2(offset.z,offset.x),[-.228,.468,-.352,.247,.539,.605][slot])
+ // Head-space direction from the Blender portrait camera. Checking the
+ // orbit alone misses changes to a character's chin or head inclination.
+ const lensDir=offset.clone().transformDirection(b.figure.m[4].clone().invert())
+ near(Math.atan2(lensDir.z,lensDir.x),[-.198,.329,-.250,.218,.485,.593][slot],.003)
+ near(lensDir.y,[.009,-.069,.003,-.073,-.085,-.056][slot],.003)
  b.step(2.25);paint()
  assert.ok(Math.abs(features.z)<=.2,id+' gaze settled')
  near(features.w,0)
