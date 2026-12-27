@@ -2108,10 +2108,12 @@ function updateRest(state,o,beta,shift,dt){
   // A clear straight is required before the left arm can leave the wheel.
   const response=o.car?.response;
   const seal=(response?.spray||0)>.01||(response?.hold||0)>.25||response?.seal>.5;
-  const easy=!seal&&!o.rain&&!state.press&&!o.activity&&o.cruise && o.car?.spd>6 && Math.abs(o.steer)<.32 &&
-   Math.abs(beta)<.065 && Math.abs(o.car.r||0)<.22 && (o.car.brk||0)<.08 &&
+  // In the street one hand is enough: sooner, in the rain too, and through a gentle bend (mood.js).
+  const calm=o.car?.calm||0,street=calm>.5;
+  const easy=!seal&&(!o.rain||street)&&!state.press&&!o.activity&&(o.cruise||street) && o.car?.spd>(street?2.5:6) && Math.abs(o.steer)<(street?.62:.32) &&
+   Math.abs(beta)<.065 && Math.abs(o.car.r||0)<(street?.36:.22) && (o.car.brk||0)<(street?.5:.08) &&
    !o.car.scr && !state.phase && state.reach<.01 && !state.pendingShift && shift<.01;
-  if(easy&&bendAhead(o.car))state.plannedReturn=true;
+  if(easy&&!street&&bendAhead(o.car))state.plannedReturn=true;
   // A replay may enter mid-gesture without seeing the window open.
   const f=o.car?.flick||0;
   const seek=f>0&&Math.abs(f-(state.lastFlick||0))>.15;
@@ -2122,7 +2124,7 @@ function updateRest(state,o,beta,shift,dt){
   // priority. Finish the catch before either hand can leave again.
   const draw=o.habit==='okami'&&o.road>0&&!o.exit;
   const rate=draw?3.2:easy&&state.plannedReturn?2.4:5.8;
-  state.lean=cl(state.lean+dt*(state.restTime>.85?1.8:-rate),0,1);
+  state.lean=cl(state.lean+dt*(state.restTime>(street?.35:.85)?1.8:-rate),0,1);
   if(seek&&easy){
    state.restTime=f;
    state.lean=cl((f-.85)*1.8,0,1);

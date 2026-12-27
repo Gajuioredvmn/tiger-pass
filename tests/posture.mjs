@@ -378,12 +378,17 @@ console.log('Mouth alignment, distinct right grips and pre-corner returns passed
   view.drive(c,{body:new Group()},dt)
   return view.fov
  }
- // Keep the seat and the wheel at a fixed scale as the road speeds up.
- // The speed cue now comes from the periphery, not a zoom on the hands.
+ // At town speed the lens is close to what an eye sees, so that the road
+ // fills the windscreen. It opens with the speed, too slowly to be seen as
+ // a zoom on the hands. Most of the speed still comes from the periphery.
+ const lens=[0,108,216].map(fov)
+ close(lens[0],60);close(lens[2],69.5)
+ assert.ok(lens[1]>62&&lens[1]<67.5,'in between')
+ for(let v=0;v<50;v+=1){const a=fov(v*4.32),b=fov(v*4.32+4.32);assert.ok(b>=a-1e-6&&b-a<.52,'no jump in the lens')}
  for(const kph of [0,108,216]){
-  close(fov(kph),69.5)
-  close(cabinLens(view.fov,20/9),69.5)
-  assert.ok(cabinLens(view.fov,16/9)>79&&cabinLens(view.fov,4/3)<81.5)
+  const base=fov(kph)
+  close(cabinLens(view.fov,20/9),base)
+  assert.ok(cabinLens(view.fov,16/9)>base+8&&cabinLens(view.fov,4/3)<81.5)
   const flow=roadSpan(view.vs)
   assert.ok(kph===0?flow===1:kph===108?flow>1.08&&flow<1.13:flow>1.20)
  }

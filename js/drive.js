@@ -60,6 +60,8 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  // one car, one feel, everywhere: how much of the wheel is his alone goes by the speed. In town and round a hairpin he may point it wherever he likes;
  // the road lends a hand only when it gets fast. FREE: from, to (m/s) where streets open to all sides, and where a road has edges
  // Once the tail is out nothing of this counts: a slide is a slide, on the pass as in the street. Only the handbrake in a street may spin the car right round
+ // calm: in the street he drives like somebody who lives there (mood.js). The gas still pushes and the tail still comes, but he keeps both in hand
+ const cm=C.calm||0;
  const open=!!t.root,own0=(A.loose??1)*(1-sm(open?16:8,open?29:16.5,V))*(open?1:1-C.bm*sm(8,14,V))/* in a bend that is taken at speed the road's hand was light already */,own=Math.max(own0*(1-sm(0,.5,C.kd)),open&&I.hb>.3?1-sm(10,18,V):0);
  C.sT=as>.06?0:C.sT+dt;if(as>.04)C.sS=s0<0?-1:1;const ss=C.sS,fresh=C.sT<.28;C.sv+=((as-C.s1)/dt-C.sv)*Math.min(1,dt*12);C.s1=as;
  // the bend on the side the wheel is turned to: how tight it gets within the next second, how fast that can be taken
@@ -102,8 +104,10 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
   w=mix(w,r,A.lim*(open?1-own:1-.45*own)*(1-relief)*mix(sm(al-.13,al+.01,wrap(C.psi-t.th_(a))*ss),sm(a2-.18,a2+.02,wrap(C.psi-t.th_(S+V*.1))*ss),ss===C.ks||inB>.4?K:0));}}
  // an open throttle works on a car that slides: driven rear wheels push the tail further round, driven front wheels pull the car straight
  if(H.power&&K>.2&&V>6&&C.thr>.3)w+=H.power*K*sm(.3,.8,C.thr)*sm(.10,.30,b)*(sl*ss>0?1:0);if(w<0)w=0;
+ // In the street the nose does not run away from the car unless he meant it to: full lock on a light foot is a turn, not a slide
+ if(cm>0&&V>2&&K<1){const q=Math.max(0,C.rw*ss)*(1-.55*sm(.06,.15,sl*ss))/* and the tail comes back in */;if(w>q)w=mix(w,q,cm*(1-K)*sm(.040,.085,sl*ss));}
  // nobody spins: near the end of the slide's reach the nose turns only as fast as the car comes round
- {const M=DR.bM+DR.bX*(1-A.lim)*2.5+(I.hb>.3?.08+(open?DR.uT*(1-sm(10,18,V)):0):0)+(tn.tire===2?.05:0)+H.wide,r=Math.max(0,C.rw*ss);if(w>r)w=mix(w,r,sm(M-.24,M,sl*ss));}
+ {const M=(DR.bM+DR.bX*(1-A.lim)*2.5+(I.hb>.3?.08+(open?DR.uT*(1-sm(10,18,V)):0):0)+(tn.tire===2?.05:0)+H.wide)*(1-.72*cm),r=Math.max(0,C.rw*ss);if(w>r)w=mix(w,r,sm(M-.24+.10*cm,M,sl*ss));}
  // lying against a barrier with the wheel turned into it: nothing to gain there
  if(as>.04&&V>1){const rm=t.lim(S,ss>0)-(ss>0?C.loc.d:-C.loc.d)-p.W/2,hi=wrap(C.psi-t.th_(S))*ss,r=Math.max(0,kN);if(rm<.45&&hi>-.03&&w>r)w=mix(w,r,1-sm(.10,.45,rm));}
  let r=as>.03?ss*w:0;C.yk*=Math.exp(-dt/DR.kt);r+=C.yk;
@@ -161,13 +165,13 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  C.rw=sg*aL/Math.max(V,3);const load=cl(aL/aG,0,1);
  // ---- letting the tail go: brake, handbrake, a lower gear, a lift with a quick hand, or simply too much of everything ----------------
  C.bc=cl(C.bc+dt*(I.brk>.3&&V>8?4:-.33),0,1);C.kT+=dt;C.bkA=I.brk>.12?0:C.bkA+dt;C.lfA=C.thr<.2&&C.thP>.45?0:C.lfA+dt;C.shA=C.shT>0&&C.shDir<0&&C.shM?0:C.shA+dt;C.pwT=as>.9&&b>DR.b0*.9&&V>13&&C.thr>.4&&inB>.3?C.pwT+dt:0;
- let k=0;if(V>DR.v0&&(as>(inB>.25?DR.tB:DR.tS)||fresh&&inB>.25&&!C.kk))k=I.hb>.3?1.25:C.bkA<.30?1:C.shA<.30&&as>.2?.85:C.lfA<.35&&(as>.4&&C.sv>1.2&&V>15||H.lift>0&&as>.22&&inB>.4&&V>12)?.62+.4*H.lift:C.pwT>.40?.5:LS>.4&&as>LOOSE.go&&inB>.25&&V>10?.55*LS:0;
+ let k=0;if(V>DR.v0&&(as>(inB>.25?DR.tB:DR.tS)||fresh&&inB>.25&&!C.kk))k=I.hb>.3?1.25:C.bkA<.30?1:C.shA<.30&&as>.2?.85:cm<.5&&C.lfA<.35&&(as>.4&&C.sv>1.2&&V>15||H.lift>0&&as>.22&&inB>.4&&V>12)?.62+.4*H.lift:cm<.5&&C.pwT>.40?.5:LS>.4&&as>LOOSE.go&&inB>.25&&V>10?.55*LS:0;
  if(!C.kd||I.hb>.3||C.bkA<.30||C.shA<.30||sl*ss<0)C.powerSlide=false;
  if(k&&!C.kk){
-  C.powerSlide=k===.5&&C.kd<.35;C.kk=1;const more=C.kd>.35&&C.ks===ss;C.yk=ss*k*[.85,1,1.18][tn.brake??1]*(awd?.9:1)*(more?.45:1)*DR.kick*H.kick*(.55+.45*sm(.05,.5,as))*(.5+.5*sm(.006,.035,kb))*sm(DR.v0-2,12,V);if(!more){C.kT=0;C.ks=ss;C.ev.push({t:'kick',hb:I.hb>.3?1:0,k});}}else if(!k)C.kk=0;
+  C.powerSlide=k===.5&&C.kd<.35;C.kk=1;const more=C.kd>.35&&C.ks===ss;C.yk=ss*k*[.85,1,1.18][tn.brake??1]*(awd?.9:1)*(more?.45:1)*(1-.38*cm)*DR.kick*H.kick*(.55+.45*sm(.05,.5,as))*(.5+.5*sm(.006,.035,kb))*sm(DR.v0-2,12,V);if(!more){C.kT=0;C.ks=ss;C.ev.push({t:'kick',hb:I.hb>.3?1:0,k});}}else if(!k)C.kk=0;
  // across to the other side while it still slides: the tail swings over without catching
  if(C.kd>.30&&ss!==C.ks&&as>.30&&sl*C.ks<.06&&(inB>.4||as>.6)){C.ks=ss;C.kd=Math.max(C.kd,.9);C.kT=0;C.yk=ss*DR.kick*.5*H.swing;C.ev.push({t:'kick',hb:0,sw:1,k:.7});}
- {const same=as>.05&&ss===C.ks,opp=as>.10&&ss!==C.ks;const q=C.kT<.16?14:same?(k?6:(C.thr>.3?[-.20,-.14,-.08]:[-.34,-.10,-.05])[df]*(C.thr>.3?H.holdT:H.hold)*(1-LOOSE.hold*LS)-(b<.10&&C.kT>.5?1.6*(1-.5*LS):0)):opp?(b>.16?-1.3:-7):b>.12?-1:-4.5;C.kd=cl(C.kd+dt*(q-(V<6?3:0)),0,1);}
+ {const same=as>.05&&ss===C.ks,opp=as>.10&&ss!==C.ks;const q=C.kT<.16?14:same?(k?6:(C.thr>.3?[-.20,-.14,-.08]:[-.34,-.10,-.05])[df]*(C.thr>.3?H.holdT:H.hold)*(1-LOOSE.hold*LS)*(1+3*cm)-(C.kT>.45?.7*cm:0)-(b<.10&&C.kT>.5?1.6*(1-.5*LS):0)):opp?(b>.16?-1.3:-7):b>.12?-1:-4.5;C.kd=cl(C.kd+dt*(q-(V<6?3:0)),0,1);}
  // ---- the lamp: lit while it slides, gold once it has been held at a good angle; a good slide shoots out of the bend ------------------
  if(C.kd>.4&&b>.13&&V>7){C.lampT+=dt*(b>.24&&b<.78?1:.35);C.lamp=C.lampT>.95?2:1;if(C.wallT>0)C.lampT=0;}else if(C.lamp&&C.kd<.35){if(C.lampT>.45){C.exK=C.lamp;C.exT=C.lamp>1?DR.xt:.6;C.ev.push({t:'out',g:C.lamp>1?1:0});}C.lamp=0;C.lampT=0;}else if(!C.lamp)C.lampT=0;
  C.exT=C.thr>.5?Math.max(0,C.exT-dt):Math.max(0,C.exT-dt*2);
@@ -180,7 +184,7 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
   C.nd=nd;if(nd>0)bg=Math.max(bg,Math.min(A.bh*DR.bh,nd/G*DR.bf));else if(nr)bg*=mix(DR.bs,1,sm(1.6,2.8,C.bkT));}
  // Project normal load onto the incline. Gravity along it is applied by roll().
  const grade=t.at(t.g,S),normal=1/Math.hypot(1,grade);
- const ab=normal*H.stop*C.sb*(C.brk*bg*(.45+.55*sm(0,.26,C.bkT))+(C.hb||0)*.22)*G*Math.sqrt(1-(.50*load)**2)*(1-(1-mix(DR.brL,mix(DR.brS,DR.brO,sm(1.04,1.22,V/vb)),C.bm))*sm(.15,.6,C.kd));
+ const ab=normal*H.stop*C.sb*(C.brk*bg*(.45-.12*cm+(.55+.12*cm)*sm(0,.26+.16*cm,C.bkT))+(C.hb||0)*.22)*G*Math.sqrt(1-(.50*load)**2)*(1-(1-mix(DR.brL,mix(DR.brS,DR.brO,sm(1.04,1.22,V/vb)),C.bm))*sm(.15,.6,C.kd));
  const scrub=V>3?.28*load*load*sm(12,30,V)*(1-K)+(C.sd||0)+C.kd*H.cost*(1-LOOSE.cost*LS)*(DR.c0*sm(.06,.20,b)+DR.c1*sm(.30,.80,b)+DR.c2*sm(.72,.95,b)+C.bm*sm(.08,.30,b)*Math.min(DR.cm,Math.max(0,V-vb)*DR.ck))+DR.hs*ov+(rough>0?rough*2.4*H.bump:0)+(C.gl>0?DR.wf*C.gl*sm(5,13,V)*(A.wl||1)*sm(0,5,V-C.floorV()):0):0;
  const lowK=sm(1.5,5.5,V);C.over=0;
- return roll(C,dt,I,{V,hv,back,ob:b,thr,aF:(C.fd*(H.low+(H.high-H.low)*sm(18,42,V))*Math.cos(b)-drag-eb)/m+(C.exT>0&&thr>.5?[0,DR.x1,DR.x2][C.exK]*H.out*Math.min(1,C.exT*3):0),aB:ab+scrub,ag:gx*Math.cos(hv)+gz*Math.sin(hv),lowK,sp:.26*C.kd*thr*sm(.12,.30,b)});}
+ return roll(C,dt,I,{V,hv,back,ob:b,thr,aF:(C.fd*(1-.20*cm)*(H.low+(H.high-H.low)*sm(18,42,V))*Math.cos(b)-drag-eb)/m+(C.exT>0&&thr>.5?[0,DR.x1,DR.x2][C.exK]*H.out*Math.min(1,C.exT*3):0),aB:ab+scrub,ag:gx*Math.cos(hv)+gz*Math.sin(hv),lowK,sp:.26*C.kd*thr*sm(.12,.30,b)});}

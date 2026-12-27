@@ -12,13 +12,16 @@ export const EYE={
 /* the driver's eyes. go: how far they turn from the nose to the way the car really moves; w: how quickly they come round; ff: how soon they turn along with a steady bend; st: how much of the dive they take out */
 // The view pivots between the eyes. Acceleration moves the neck and
 // shoulder assembly, not the focal length or the scale of the cabin.
-export const FP={x:0,y:0,z:-.004,lp:-.116,yw:.037,f0:69.5,go:.36,w:11,ff:7,st:.65};
+/* A lens that is too wide pushes the road away until it is a strip between dashboard and sky. So: the head up and forward, the lens close to what an eye sees at town speed (f0), opening with the speed (f1) */
+export const FP={x:.075,y:.057,z:-.004,lp:-.112,yw:.037,f0:60,f1:69.5,go:.36,w:11,ff:7,st:.65};
 // On a shorter display the car still has to fit between touch controls.
 // Preserve the width of a 19.35:9 windscreen, with an 81° tablet limit.
 export function cabinLens(fov,aspect){
  const scale=Math.min(1.23,Math.max(1,2.15/(aspect||2.15)))
  return scale===1?fov:360/Math.PI*Math.atan(scale*Math.tan(fov*Math.PI/360))
 }
+/** who already sits high keeps his eyes where they are: above him is the roof */
+export const headUp=E=>FP.y*cl((1.212-E[1])/.06,.28,1);
 export const SEAT=-.360; // centre line of the steering column
 // Extra peripheral motion, using the same filtered speed as the camera.
 export function roadSpan(speed){
@@ -35,7 +38,7 @@ export class Cams{
  /** normal driving views. c = sim car, cv = its model */
  /** in the driver's seat right now: not while backing up, then the eye is outside */
  get inside(){return this.mode==='cockpit'&&!this.out;}
- drive(c,cv,dt,o={}){this.car_=c.tr&&c.tr.root?c:null;this.time+=dt;const T=this.t,sp=c.spd;let m=this.mode;/* 倒車：退了一下子以後，鏡頭繞到車頭前面往後看；坐在車裡的也換到外面 */this.rvT=c.rev?(this.rvT||0)+dt:Math.max(0,Math.min(this.rvT||0,.6)-dt*2);const look=c.rev&&this.rvT>.35;if(m!=='chase'&&m!=='far'&&(look||this.bk>.05&&this.bk0)){if(!this.bk0){this.bk0=1;this.yaw=null;this.ylag=null;this.bk=Math.PI;}if(!look){this.bk0=0;this.bk=0;this.yaw=null;}else m='chase';}else if(m==='chase'||m==='far')this.bk0=0;this.bk=(this.bk||0)+((look?Math.PI:0)-(this.bk||0))*Math.min(1,dt*(look?5.5:8));if(!look&&this.bk<.004)this.bk=0;this.out=m!==this.mode;this.kick*=Math.exp(-dt*7);this.shake*=Math.exp(-dt*5);this.gx+=(c.ax-this.gx)*Math.min(1,dt*4);this.gy+=(c.ay-this.gy)*Math.min(1,dt*5);const ex=o.ex||0;const X=c.x+c.vx*ex,Z=c.z+c.vz*ex,psi=c.psi+c.r*ex;
+ drive(c,cv,dt,o={}){this.car_=c.tr&&c.tr.root?c:null;this.time+=dt;const T=this.t,sp=c.spd;let m=this.mode;/* 倒車：退了一下子以後，鏡頭繞到車頭前面往後看；坐在車裡的也換到外面 */this.rvT=c.rev?(this.rvT||0)+dt:Math.max(0,Math.min(this.rvT||0,.6)-dt*2);const look=c.rev&&this.rvT>.35;if(m!=='chase'&&m!=='far'&&(look||this.bk>.05&&this.bk0)){if(!this.bk0){this.bk0=1;this.yaw=null;this.ylag=null;this.bk=Math.PI;}if(!look){this.bk0=0;this.bk=0;this.yaw=null;}else m='chase';}else if(m==='chase'||m==='far')this.bk0=0;this.bk=(this.bk||0)+((look?Math.PI:0)-(this.bk||0))*Math.min(1,dt*(look?5.5:8));if(!look&&this.bk<.004)this.bk=0;this.out=m!==this.mode;const cm=c.calm||0;/* in the street the lens is calmer; that it is going forward is still felt */this.kick*=Math.exp(-dt*(7+5*cm));this.shake*=Math.exp(-dt*(5+6*cm));this.gx+=(c.ax-this.gx)*Math.min(1,dt*4);this.gy+=(c.ay-this.gy)*Math.min(1,dt*5);const ex=o.ex||0;const X=c.x+c.vx*ex,Z=c.z+c.vz*ex,psi=c.psi+c.r*ex;
   this.recoil=(this.recoil||0)*Math.exp(-dt*8);
   const settle=this.recoil*Math.sin((this.time-(this.gripAt||0))*24);
   // Lateral speed drives the lens through the catch and recovery.
@@ -53,7 +56,7 @@ export class Cams{
    if(this.vs===null)this.vs=sp;this.vs+=(sp-this.vs)*Math.min(1,dt*(sp<this.vs?1.7:5));const vf=this.vs,ax=this.gx<0?this.gx*.4:this.gx;
    const D=(far?6.5:4.25)+cl(ax*.060,-.30,.70)+vf*.017+this.kick*.16+this.dk*.30+this.kdS*.35;this.dist+=(D-this.dist)*Math.min(1,dt*4);const H=(far?2.10:1.40)-.18*sm(16,46,sp)-.085*this.slipView;const road=c.offR||c.free?c.y-c.zcg:T.pos(c.s,c.d,0,this._r||(this._r={})).y;const yy=mix(road,c.y-c.zcg,.35);if(this.ylag===null)this.ylag=yy;const g=c.free?this.gf=(this.gf||0)+((c.fg||0)-(this.gf||0))*Math.min(1,dt*5):T.at(T.g,c.s);this.ylag+=c.fwd*g*dt;this.ylag+=(yy-this.ylag)*Math.min(1,dt*9);
    const cy=Math.cos(this.yaw+this.sw+this.bk),sy=Math.sin(this.yaw+this.sw+this.bk);const p=this.p,ox=-sy*this.lx,oz=cy*this.lx;p.x=X-cy*this.dist+ox;p.z=Z-sy*this.dist+oz;p.y=this.ylag+H-g*this.dist*.86;this.safe(p,c.s-this.dist,.28,.62);const A=.012*Math.pow(cl(sp/52,0,1.15),2.2)+this.shake*.05+(c.scr>.1?.018:0)+(c.bz||0)*.015,ch=sm(.12,.45,Math.abs(nose))*sm(8,20,sp)*.0085;p.x+=nz(this.time,1)*A;p.y+=nz(this.time,2)*A+Math.sin(this.time*83)*ch;p.z+=nz(this.time,3)*A;
-   const la=6.2;this.q.x=X+cy*la+ox;this.q.z=Z+sy*la+oz;this.q.y=this.ylag+.92+g*la*.92;this.fov=(far?57:60)+24*Math.pow(cl(vf/50,0,1.08),1.15)+cl(this.gx*.42,-.8,4.5)+this.kick*1.3+this.dk*5+this.kdS*2.5+2.8*this.slipView-14*(this.tight||0);/* tight: hemmed in between two lorries the view closes, and flies open when you slip out */this.rl+=(cl(this.gy*SW.r,-.06,.06)-this.rl)*Math.min(1,dt*3);this.roll=this.rl+settle*.026+nz(this.time*.7,5)*A*.5;}
+   const la=6.2;this.q.x=X+cy*la+ox;this.q.z=Z+sy*la+oz;this.q.y=this.ylag+.92+g*la*.92;this.fov=(far?57:60)+(24+13*cm)*Math.pow(cl(vf/50,0,1.08),1.15-.25*cm)+cl(this.gx*.42,-.8,4.5)+this.kick*1.3+this.dk*5+this.kdS*2.5+2.8*this.slipView-14*(this.tight||0);/* tight: hemmed in between two lorries the view closes, and flies open when you slip out */this.rl+=(cl(this.gy*SW.r,-.06,.06)-this.rl)*Math.min(1,dt*3);this.roll=this.rl+settle*.026+nz(this.time*.7,5)*A*.5;}
   else{const E=EYE[c.sp.id],b=cv.body,mw=b.matrixWorld;const hood=m==='hood',e=mw.elements,w=(x,y,z,k)=>({x:e[0]*x+e[4]*y+e[8]*z+e[12]*k,y:e[1]*x+e[5]*y+e[9]*z+e[13]*k,z:e[2]*x+e[6]*y+e[10]*z+e[14]*k});
    // the seat. A driver braces himself: his head gives a little to the pedals and the bends, it is not thrown about
    const lean=hood?0:sm(0,1,o.lean||0);const roadBuzz=sm(16,48,sp);
@@ -79,7 +82,7 @@ export class Cams{
    const focusLean=hood?0:.055*sm(12,50,this.vs??sp);
    const forward=focusLean+(torso?torso.eyeForward:h.x-cl(this.gx*.0048,-.056,.034));
    const lateral=torso?torso.eyeRight-side*.004*buffeting:h.y-cl(this.gy*.0012,-.018,.018);
-   const bob=(hood?0:buzz)+nz(this.time*.8,9)*(.0016+.0026*roadBuzz)*Math.min(1,sp/25)+this.shake*.012*nz(this.time,4)+(c.bz||0)*(hood?.004:.0031)*(nz(this.time*1.9,6)+.55*Math.sin(this.time*97));const p=w(hood?cv.geo.cab[0]+.16:E[0]+FP.x+forward-this.kick*.012,(hood?cv.geo.cab[1]+.235:E[1]+FP.y)+bob-.010*lean-.012*sm(3,11,-this.gx),hood?0:SEAT+FP.z+lateral-.045*lean,1);
+   const bob=(hood?0:buzz)+nz(this.time*.8,9)*(.0016+.0026*roadBuzz)*Math.min(1,sp/25)+this.shake*.012*nz(this.time,4)+(c.bz||0)*(hood?.004:.0031)*(nz(this.time*1.9,6)+.55*Math.sin(this.time*97));const p=w(hood?cv.geo.cab[0]+.16:E[0]+FP.x+forward-this.kick*.012,(hood?cv.geo.cab[1]+.235:E[1]+headUp(E))+bob-.010*lean-.012*sm(3,11,-this.gx),hood?0:SEAT+FP.z+lateral-.045*lean,1);
    // the eyes. They hold still in the world while the nose swings under them, and look between the way the car goes and the way it points: into the bend.
    // As long as the tail is out they only ever move on round the bend, never back to the outside of it
    this.dk*=Math.exp(-dt*3.4);this.kdS+=((c.kd||0)-this.kdS)*Math.min(1,dt*6);const nose=-c.beta*vk,ss=nose>.09?1:nose<-.09?-1:0;const lim=hood?.42:.50;
@@ -98,7 +101,7 @@ export class Cams{
    const rate=sp<this.vs?1.5:hood?5:7;
    this.vs+=(sp-this.vs)*(hood?Math.min(1,dt*rate):1-Math.exp(-dt*rate));
    this.fov=hood?62+20*Math.pow(cl(this.vs/50,0,1.05),1.15)+
-    cl(this.gx*.25,-.4,2.5)+this.kick*.8+this.dk*2.5+2.1*this.slipView:FP.f0;
+    cl(this.gx*.25,-.4,2.5)+this.kick*.8+this.dk*2.5+2.1*this.slipView:mix(FP.f0,FP.f1,sm(13,44,this.vs));
    this.rl+=(-c.rol*.40-cl(this.gy*.0012,-.02,.02)-this.rl)*Math.min(1,dt*6);this.roll=this.rl+.022*lean+settle*.021-(hood?0:.024*(torso?.bank||0));if(!hood)this.dof=[.003*h.focus,cl(gap,4,16)];}
   return this;}
  /** the driver turns his head: yaw to the right, pitch up */

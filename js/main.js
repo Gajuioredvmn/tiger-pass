@@ -198,7 +198,9 @@ g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.cla
   }},
  /** 自由開：開到盡頭、掉頭、落地 */
  edge(end){night.over(end);},ahead(end){night.ahead(end);},about(up){night.at&&(night.at.up=!!up);if(!g.t.land){ui.tip('掉頭',1500);buzz(18);}},
- note(t){ui.tip(t,3600);},dunk(k){if(!k){snd.play('splash',{v:1.5});snd.play('wave',{v:1.2});buzz([50,40,140]);}else ui.tip('掉進港裡，拖上來了',2200);},landed(){buzz(26);},
+ note(t){ui.tip(t,3600);},
+ /** 主角自己換了開法 */
+ mood(k,id){const e=ui.s.hud.querySelector('.ru');if(!e)return;e.classList.toggle('hot',k>0);e.querySelector('span').textContent=PEOPLE.find(p=>p.car===id)?.n+(k>0?'　認真了':'');if(k>0){buzz([18,30,34]);snd.play('gate',{v:.3,r:.8});}},dunk(k){if(!k){snd.play('splash',{v:1.5});snd.play('wave',{v:1.2});buzz([50,40,140]);}else ui.tip('掉進港裡，拖上來了',2200);},landed(){buzz(26);},
  count(n){ui.count(n);snd.blip(n?620:1240,n?.14:.42,.20,'triangle');if(n===3)say('start');if(!n){const q=g.race.launchQ;setTimeout(()=>ui.pop(['起跑慢了','起跑','起跑漂亮！'][q],q===2?'hot':q?'':'bad'),520);buzz(40);}},
  sfx(k){sfx[k]&&sfx[k]();},
  drill(D){ui.plate.clear();const G=g.t.kit.gates;ui.s.hud.querySelector('.dl span').textContent=`${G[D.i].n}　第 ${D.n} 趟`;},
@@ -228,7 +230,9 @@ g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.cla
 let hitAt=-9e3,lastJump=-99;function climax(k){const R=g.race;if(!song.on||S.opt.station!=='koguchi')return;const n=song.cur&&song.cur.n;if(n==='sabi'||n==='sabi2')return;if(R.time-lastJump<18&&R.time>lastJump)return;lastJump=R.time;song.jump(R.p.s>(g.t.kit?.rise||2700)?'sabi2':'sabi');}
 function say(k){if(g.pal||g.hu||g.ro)return;/* a friend says what he has to say himself */const L=RIVALS[S.level],t=Array.isArray(L[k])?pick(L[k]):L[k];ui.say(t);sinceSay=0;}
 // ---- per-frame race presentation ----
-function present(dt){const R=g.race,p=R.p;ui.hud(R,dt,{grid:g.state==='grid',t:g.time});if(R.hunt)hud.frame(dt,R);sinceSay+=dt;
+let mus_=null;/** 在街上音樂小聲一點，像車上開著的收音機；他認真起來就全開，漫畫格也才出來 */
+function ease(p){const c=g.ro?p.calm||0:0,w=S.opt.vmus*(1-.42*c);if(mus_===null?c>0:Math.abs(w-mus_)>.008){mus_=w;snd.ctx&&snd.level('music',w);if(!c)mus_=null;}if(g.ro)g.v.panels.on=c>.35?0:Math.min(1,S.opt.comic??2);}
+function present(dt){const R=g.race,p=R.p;ease(p);ui.hud(R,dt,{grid:g.state==='grid',t:g.time});if(R.hunt)hud.frame(dt,R);sinceSay+=dt;
  {const D=R.net;if(D){if(g.state==='grid'&&!D.goAt){if(!pal.wait&&g.stT>.9){pal.wait=1;ui.tip('等朋友到起跑線',6e5);}}else if(pal.wait===1){pal.wait=2;ui.tip('');}if(g.state==='race'&&D.ghost.late>.7&&!(pal.weak>R.time)){pal.weak=R.time+9;ui.tip('朋友的訊號不穩');}}}
  if(g.state==='race'){if(tips.length&&(typeof tips[0][0]==='string'?p.s>+tips[0][0].slice(1):R.time>tips[0][0])){ui.tip(tips.shift()[1]);}/* a hint comes by the clock, or where the road asks for it ('s520') */if(!g.only&&!g.hu&&R.ai.press>.42&&sinceSay>11&&R.gap<0)say('press');if(!g.only&&!g.hu&&p.s>(g.t.kit?.climax||3930)&&p.s<(g.t.kit?.climax||3930)+60)climax(2);
   // a lamp on the brake pedal, never a foot on it: it lights when the bend ahead is coming too fast

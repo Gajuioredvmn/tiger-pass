@@ -42,8 +42,10 @@ export class Auto{
  constructor(grace=0){this.t=0;this.hold=0;this.grace=grace;this.bt=0;}
  step(dt,c,thr,brk,q=1){this.t-=dt;this.bt=brk>.15?this.bt+dt:0;if(c.shT>0||this.t>0)return 0;const e=c.sp.eng,r=c.rpm;const g=c.gear;const slip=Math.max(c.w[2].kap,c.w[3].kap);
   if(c.asst.arc>0){// always in the meat of the engine: up at the red line, straight down to the right gear when it is not
-   if(g<c.sp.gears.length&&r>e.red*.975&&brk<.1){this.t=.16;return 1;}
-   if(g>1&&!(this.bt>0&&this.bt<this.grace)){let n=0;const lim=e.red*(brk>.15?.86:thr>.2?.80:.70);while(g-n>1&&c.rpmIn(g-n-1)<lim)n++;if(n){this.t=.20;return brk>.15?-1:-n;}}
+   // in the street he changes up early and lets it pull; when he gets serious the same line brings the revs back (mood.js)
+   const cm=c.calm||0,ease=(c.easeUp||.45)+.20*thr;
+   if(g<c.sp.gears.length&&r>e.red*(.975+(ease-.975)*cm)&&brk<.1){this.t=.16+.24*cm;return 1;}
+   if(g>1&&!(this.bt>0&&this.bt<this.grace)){let n=0;const lim0=brk>.15?.86:thr>.2?.80:.70,lim=e.red*(lim0+(ease-.12-lim0)*cm);while(g-n>1&&c.rpmIn(g-n-1)<lim)n++;if(n){this.t=.20;return brk>.15?-1:-n;}}
    return 0;}
   const up=(e.red*(.985))*(thr>.8?1:.80+.12*thr);if(g<c.sp.gears.length&&r>up&&slip<.22&&brk<.1&&!(c.drift>.5&&c.rpmIn(g+1)<e.red*.52)){this.t=.42;return 1;}
   if(g>1&&!(this.bt>0&&this.bt<this.grace)){const d=c.rpmIn(g-1);const lim=brk>.15?e.red*.90:(c.drift>.4?e.red*.50:thr>.7?e.red*.72:e.red*.46);if(d<lim){this.t=brk>.3?.26:.45;return -1;}}return 0;}

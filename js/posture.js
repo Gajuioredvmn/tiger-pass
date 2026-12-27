@@ -83,7 +83,9 @@ export function seatMotion(car,clock,dt,shift=0,other,column){
  const bank=p.bank,effort=Math.abs(bank);
  const edge=(response.passBehind||0)*(.008+(id==='tsubame'?.009:id==='kitsune'?.006:0))-
    (response.passAhead||0)*(id==='shihu'||id==='mikado'?.012:.005);
- const seat=lean+edge-.018*(response.thrust||0)-.019*spray-.006*sigh+.014*effort;
+ // Back against the seat in the street, over the wheel when he means it.
+ const ease=(car.calm||0)*(car.easeBack||0);
+ const seat=lean+edge-ease-.018*(response.thrust||0)-.019*spray-.006*sigh+.014*effort;
  follow(p,'forward',limit(-ax*.0075,ax<0?.083:.034)+seat,16,step);
  // The hips stay supported by the seat bolsters. The chest follows
  // sooner, carrying some of the previous turn through a change of side.
