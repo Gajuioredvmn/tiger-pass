@@ -125,7 +125,7 @@ export class Sound{
   if(this.beds)for(const {nodes,k} of this.beds){
    const {x,y,z}=cam.p;
    const height=k==='day'?6:k==='night'?-1:0;
-   const aim=k==='sea'?1:k==='wind'?-1:.56;
+   const aim=k==='sea'?1:k==='wind'?-1:k==='town'?.2:.56;
    for(let i=0;i<2;i++)place(nodes[i],project(cam,x+aim*10,y+height,z+(i?12:-12)),now,.08);
   }
   for(let i=0;i<2;i++){const a=cs[i];if(!a||!this.on[i]){P.push({vol:0,pane:0});continue;}const dx=a.x-cam.p.x,dy=a.y-cam.p.y,dz=a.z-cam.p.z;const D=Math.max(.8,Math.hypot(dx,dy,dz));const own=i===focus&&(inside||hood||view==='chase'||view==='far');const source=(x,z,y)=>localSound(cam,a,x,z,y,inside&&own);
@@ -167,7 +167,7 @@ export class Sound{
    set(e.filter.frequency,building?5400:rock?3600:rail?2850:1300,.12);
    set(e.gain.gain,(1-tin)*(inside?.46:1)*(building?.145:rock?.12:rail?.062:.038)/(1+.066*range),.095);
   }
-  if(this.am){const l=(o.air||0)*(inside?.62:1),q=o.tod,dry=o.wet?.16:1;/* birds and crickets sit out the rain */if(this.am.day)set(this.am.day.gain,l*dry*(q==='day'?1:q==='dusk'?.4:0),.5);if(this.am.night)set(this.am.night.gain,l*dry*(q==='night'?1:q==='dusk'?.55:0)*(o.place==='wind'?.25:1),.5);const wood=o.place==='wood',bd=wood?'wind':o.place,hu=(1-.65*(o.hush||0))*dry;if(wood){/* birds in the forest; the cloud swallows them */if(this.am.day)set(this.am.day.gain,l*1.2*hu*(q==='day'||q==='fog'?1:q==='dusk'?1.15:0),.5);}if(bd)this.bed(bd);for(const k of['sea','wind']){const g=this.am[k];if(g)set(g.gain,bd!==k?0:wood?(l*.55+(o.mute?0:.010)*(inside?.3:1)):k==='sea'?(l*1.15+(o.mute?0:.045)*(inside?.35:1))*cl(1.28-cam.p.y/185,.42,1.2)*(1-.75*tin):l*1.25+(o.mute?0:.018)*(inside?.3:1),.5);}}
+  if(this.am){const l=(o.air||0)*(inside?.62:1),q=o.tod,dry=o.wet?.16:1;/* birds and crickets sit out the rain */if(this.am.day)set(this.am.day.gain,l*dry*(q==='day'?1:q==='dusk'?.4:0)*(o.place==='town'?.3:1),.5);if(this.am.night)set(this.am.night.gain,l*dry*(q==='night'?1:q==='dusk'?.55:0)*(o.place==='wind'?.25:o.place==='town'?.10:1),.5);const wood=o.place==='wood',bd=wood?'wind':o.place,hu=(1-.65*(o.hush||0))*dry;if(wood){/* birds in the forest; the cloud swallows them */if(this.am.day)set(this.am.day.gain,l*1.2*hu*(q==='day'||q==='fog'?1:q==='dusk'?1.15:0),.5);}if(bd)this.bed(bd);for(const k of['sea','wind','town']){const g=this.am[k];if(g)set(g.gain,bd!==k?0:k==='town'?(l*1.5+(o.mute?0:.030)*(inside?.34:1))*(q==='night'?1.15:1)*(1-.92*tin)*(o.wet?.7:1):wood?(l*.55+(o.mute?0:.010)*(inside?.3:1)):k==='sea'?(l*1.15+(o.mute?0:.045)*(inside?.35:1))*cl(1.28-cam.p.y/185,.42,1.2)*(1-.75*tin):l*1.25+(o.mute?0:.018)*(inside?.3:1),.5);}}
   const vx=cam.q.x-cam.p.x,vz=cam.q.z-cam.p.z,vl=Math.hypot(vx,vz)||1,rx=-vz/vl,rz=vx/vl;// what lies to the right of the lens
   const told=o.bends?o.bends.say(cam.p,{rx,rz}):null;// waves and stones since the last frame
   if(o.sk||this.earth){const E=o.ear;(this.earth??=new Earth(this)).frame(a,{go:!!o.sk&&!!o.ride,mute:!!o.mute,inside,own:inside||hood||view==='chase'||view==='far',dist:Math.hypot(a.x-T.x,a.y-T.y,a.z-T.z),ear:o.sk?E:null,said:o.mute?null:told,pan:E&&E.x!=null?((E.x-T.x)*rx+(E.z-T.z)*rz)/Math.max(9,Math.hypot(E.x-T.x,E.z-T.z)):0},set);}

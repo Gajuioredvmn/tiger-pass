@@ -22,7 +22,7 @@ export class Track{
    if(g){if(over>.05&&over<.58){const q=(over-.315)/.265;const w=1-q*q;y-=.125*w*w*(3-2*w);o.gut=1;o.mu=.95;}else o.mu=.9;}
    else if(t==='bank'){y-=.02;o.mu=over>.55?.62:.88;o.rough=over>.55?1:.25;}
    else if(t==='curb'||t==='house'||t==='bridge'||t==='tunnel'){y+=over>.05?(t==='curb'?.09:.16):0;o.mu=.85;o.rough=.55;}
-   else if(t==='plaza'){o.mu=1;}
+   else if(t==='plaza'||t==='street'){o.mu=1;}
    else{o.mu=over>.35?.78:.95;o.rough=over>.35?.6:.1;y-=.02;}}
   o.y=y;return o;}
  /** cars stand in the bays beside the road there: nobody drives further than their noses. [right side?, from, to] */

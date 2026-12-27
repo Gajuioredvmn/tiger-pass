@@ -1,0 +1,38 @@
+// Street life: scooters, parked cars, people, folding tables. Every kind is one mesh in two sizes, drawn wherever one of them stands; those who walk are moved and swung by the graphics chip alone, so a full street costs the phone next to nothing
+import * as T from '../lib/three.module.min.js';
+import {VCOM} from './glsl.js';
+const W=128;
+const GET=`uniform highp sampler2D uPos;uniform sampler2D uDat;uniform highp float uTime;in float aI;
+vec4 fP,fW,fA,fB,fL,fE;int fI;float fA_,fU,fK;/* where, how it walks, colours, light; phase of the step, how far into the stride */
+vec3 stand(){fI=int(aI+.5);ivec2 q=ivec2(fI&${W-1},fI/${W});fP=texelFetch(uPos,ivec2(q.x*2,q.y),0);fW=texelFetch(uPos,ivec2(q.x*2+1,q.y),0);fA=texelFetch(uDat,ivec2(q.x*4,q.y),0);fB=texelFetch(uDat,ivec2(q.x*4+1,q.y),0);fL=texelFetch(uDat,ivec2(q.x*4+2,q.y),0);fE=texelFetch(uDat,ivec2(q.x*4+3,q.y),0);
+ vec3 o=fP.xyz;fA_=fP.w;fU=0.;fK=0.;if(fW.x>.1){float P=4.*fW.x/fW.y,u=fract(uTime/P+fW.z),s=sin(6.2831853*u),w=sin(min(1.5,6.2831853*.42/P));o+=vec3(sin(fP.w),0.,cos(fP.w))*fW.x*(1.-4.*abs(u-.5))*1.;fA_+=PI*(1.-smoothstep(-w,w,s));fK=smoothstep(0.,w,abs(s));fU=u*4.*fW.x/.68*PI;}
+ return o;}
+`;
+const VS=(main)=>VCOM+GET+main;
+const MAIN=`in vec4 position;in vec4 aN;in vec4 aC;in vec2 aU;in vec4 aG;uniform float uSc,uWalk;uniform vec2 uPl;out vec4 vN;out vec3 vC;out vec2 vU;out vec4 vL;out vec3 vE;flat out int vM;flat out vec2 vH;flat out float vP;
+ void bend(inout vec3 p,inout vec3 n,float y,float z,float a){float c=cos(a),s=sin(a);vec2 q=vec2(p.y-y,p.z-z);p.y=y+q.x*c+q.y*s;p.z=z+q.y*c-q.x*s;q=n.yz;n.y=q.x*c+q.y*s;n.z=q.y*c-q.x*s;}
+ void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;int sl=int(aC.a*255.+.5),g=int(aG.x*255.+.5);vM=int(position.w+.5);vU=aU/32000.;
+  if(uWalk>.5){float t=uTime*1.1+fW.z*40.,k=fK,f=fU+(g==1||g==5||g==4||g==8?0.:PI);
+   if(g==5||g==6)bend(p,n,.47,.01,-k*(.10+.95*max(0.,cos(f))));
+   if(g==1||g==5||g==2||g==6)bend(p,n,.86,0.,k*.46*sin(f)+k*.06);
+   if(g==7||g==8)bend(p,n,1.10,-.004,k*(.42+.22*sin(f))+(1.-k)*(.10+.05*sin(t)));
+   if(g==3||g==7||g==4||g==8)bend(p,n,1.34,0.,k*.42*sin(f)+(1.-k)*.03*sin(t*.7));
+   p.y+=k*.022*cos(fU*2.);if(k<.5&&g<1)p.x+=.006*sin(t*.6)*p.y;}
+  p*=fW.w;float c=cos(fA_),s=sin(fA_);p=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);n=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);vN=vec4(n,aN.w);
+  vC=aC.rgb;int k4=int(fA.a*255.+.5),k5=int(fB.a*255.+.5);if(sl==1)vC*=fA.rgb;else if(sl==2)vC*=fB.rgb;else if(sl==3)vC*=k4==0?vec3(.847,.659,.533):k4==1?vec3(.784,.596,.470):k4==2?vec3(.878,.706,.580):vec3(.722,.533,.408);else if(sl==4)vC*=k5==0?vec3(.078,.063,.055):k5==1?vec3(.110,.082,.070):k5==2?vec3(.165,.110,.078):k5==3?vec3(.29,.19,.125):vec3(.46,.45,.44);else if(sl==9)vU+=uPl*vec2(float(fI&3),float((fI>>2)&1));
+  vL=fL;vE=fE.rgb;vH=vec2(0.);vP=0.;if(fE.a<.998){vC*=fE.r;vP=fE.a*255.;vM=22;if(vU.x<=0.)vU=vec2(-1.);}
+  place(o+p);}`;
+const SHADE=`in vec2 position;uniform vec3 uSh;out vec2 vQ;flat out float vK;void main(){vec3 o=stand();vec2 q=position*(uSh.xy+.34);float c=cos(fA_),s=sin(fA_);vQ=q;vK=uSh.z;place(o+vec3(q.x*c+q.y*s,.022,q.y*c-q.x*s));}`;
+export function buildFolk(pk,sh,props){const H=pk.h,n=H.n,h=Math.ceil(n/W),f=pk.get(H.f),d=pk.get(H.d),pa=new Float32Array(W*2*h*4),da=new Uint8Array(W*4*h*4);pa.set(f);da.set(d);
+ const tx=(a,w,t)=>{const x=new T.DataTexture(a,w,h,T.RGBAFormat,t);x.needsUpdate=true;return x;},U=Object.assign({},props.U,{uPos:{value:tx(pa,W*2,T.FloatType)},uDat:{value:tx(da,W*4,T.UnsignedByteType)}});
+ const g=new T.Group(),D=[],quad=new T.BufferAttribute(new Float32Array([-1,-1,1,-1,-1,1,1,1]),2);
+ H.k.forEach((k,i)=>{const[a,m]=H.r[i];if(!m)return;const L=k.l.map((l,j)=>{const q=new T.InstancedBufferGeometry(),at=(n,b,c,z)=>q.setAttribute(n,new T.BufferAttribute(pk.get(b),c,z));at('position',l.p,4,false);at('aN',l.n,4,true);at('aC',l.c,4,true);at('aU',l.u,2,false);at('aG',l.g,4,true);q.setIndex(new T.BufferAttribute(pk.get(l.i),1));const ar=new Float32Array(m),ia=new T.InstancedBufferAttribute(ar,1);ia.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',ia);q.instanceCount=0;
+   const u=Object.assign({},U,{uSc:{value:l.sc},uWalk:{value:i<4?1:0},uPl:{value:new T.Vector2(...H.pl)},uRange:{value:new T.Vector4(k.far,k.far,k.far,k.far)}}),t=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:u,side:T.DoubleSide,vertexShader:VS(MAIN),fragmentShader:props.mat.fragmentShader}),o=new T.Mesh(q,t);q.boundingSphere=new T.Sphere(new T.Vector3(),1e5);o.frustumCulled=false;o.matrixAutoUpdate=false;g.add(o);return{q,ar,ia,n:0};});
+  let S=null;if(k.sh[2]>0){const q=new T.InstancedBufferGeometry();q.setAttribute('position',quad);q.setIndex([0,2,1,1,2,3]);q.boundingSphere=new T.Sphere(new T.Vector3(),1e5);const ar=new Float32Array(m),ia=new T.InstancedBufferAttribute(ar,1);ia.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',ia);q.instanceCount=0;
+   const t=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:Object.assign({},U,{uSh:{value:new T.Vector3(...k.sh)}}),transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.ZeroFactor,blendDst:T.SrcColorFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,vertexShader:VS(SHADE),fragmentShader:`precision highp float;in vec2 vQ;flat in float vK;in highp float vZ;uniform vec3 uSh;layout(location=0) out highp vec4 oC;void main(){vec2 d=max(abs(vQ)-uSh.xy+vec2(.10),0.);oC=vec4(vec3(1.-vK*exp(-dot(d,d)*22.)*smoothstep(75.,45.,vZ)),1.);}`}),o=new T.Mesh(q,t);o.frustumCulled=false;o.matrixAutoUpdate=false;o.renderOrder=1;g.add(o);S={q,ar,ia,n:0};}
+  D.push({k,a,m,L,S,n2:k.near*k.near,f2:k.far*k.far});});
+ const up=e=>{e.q.instanceCount=e.n;if(e.n){e.ia.clearUpdateRanges();e.ia.addUpdateRange(0,e.n);e.ia.needsUpdate=true;}},last=new T.Vector3(1e9,0,0),ld=new T.Vector3(),dir=new T.Vector3();
+ return{group:g,U,n,st:{near:0,far:0},/** who is close enough to be seen; asked again after every two metres */
+  update(cam,force,k=1){const p=cam.position;cam.getWorldDirection(dir);if(!force&&p.distanceToSquared(last)<4&&dir.dot(ld)>.995)return;last.copy(p);ld.copy(dir);this.st.near=this.st.far=0;const px=p.x,py=p.y,pz=p.z,ux=dir.x,uz=dir.z,kk=k*k;
+   for(const c of D){const[A,B]=c.L,S=c.S;A.n=B.n=0;if(S)S.n=0;for(let i=c.a,e=c.a+c.m;i<e;i++){const j=i*8,x=pa[j]-px,y=pa[j+1]-py,z=pa[j+2]-pz,r=pa[j+4],q=x*x+y*y+z*z;if(q>c.f2||x*ux+z*uz<-5-r)continue;if(q<c.n2*kk)A.ar[A.n++]=i;else B.ar[B.n++]=i;if(S&&q<5600)S.ar[S.n++]=i;}up(A);up(B);if(S)up(S);this.st.near+=A.n;this.st.far+=B.n;}},
+  dispose(){U.uPos.value.dispose();U.uDat.value.dispose();g.traverse(m=>{if(m.geometry)m.geometry.dispose();if(m.material)m.material.dispose();});}};}

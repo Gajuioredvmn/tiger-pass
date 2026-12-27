@@ -1,5 +1,5 @@
 // The mountain roads. Everything that differs from one road to the next is written down here once; the bends that have to be conquered are in gates.js.
-import {GATES,ground} from './gates.js';
+import {GATES,ground} from './gates.js';import {settle} from './places.js';
 const HT={fA:[.36,.46,.62],fB:[.26,.38,.60]};
 export const TRACKS={
  tiger:{id:'tiger',n:'虎口山道',sh:['c','209'],ac:'#4fd07f',tag:'茶山老路，雲海就在腳邊',turns:5,route:'虎口山道下坡',km:4.3,drop:282,say:'茶山老路。五個髮夾彎、一座拱橋、一條隧道，跑到老街收尾。',
@@ -113,3 +113,4 @@ export const TRACKS={
    night:{az:150,el:40,air:.5,sunI:.36,fog:[.00006,320,260,.000011],fA:[.026,.032,.048],fB:[.010,.016,.034],sea:[-900,60,0,.03],exp:2.3}}},
 };
 for(const k in TRACKS){const K=TRACKS[k],G=ground(k);K.gates=GATES[k]||[];const X=(K.frost||[]).map(q=>[q[0],q[1],'frost',...q.slice(2)]);K.surf=G.surf.length+X.length?[...X,...G.surf]:null;K.tight=G.tight;K.gale=G.gale;}
+settle(TRACKS);

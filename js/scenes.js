@@ -135,6 +135,13 @@ export const SCENES={
    {in:[['you','grit','L']],say:['you','攤子呢？'],m:'shout'},
    {radio:1,say:['?','收攤了，剛好早走十分鐘。'],snd:'squelch'},
    {clear:1,cam:'ball2',cap:'賣地瓜球的人，又要找新位子了。',at:'BL',wait:.8}]},
+ // ---------- 第四桿　薄切 ----------
+ thin:{
+  flow:[['open','top'],['chase'],['back','table']],
+  set:{
+   top:{road:'hehuan',tod:'snight',car:'plow',look:{paint:3,livery:0,wheel:0,rim:0},me:[30,-3.0,0],him:[78,.4,0],things:[['man1',60,-5.6,2.6],['man2',62,-5.9,2.9],['man3',61,-5.0,2.7],['stuck1',50,2.6,.5,0,{paint:2,hz:1}],['stuck2',41,2.0,-.6,0,{paint:9,hz:2}],['stuck3',92,-1.9,.7,0,{paint:0,hz:3}],['tri',66,1.4],['amb',100,3.4,3.1416]],
+    cam:{men:{p:[56.5,-3.6,1.35],q:[61,-5.6,.75],fov:44},shoe:{p:[57.8,-4.2,.7],q:[60.7,-5.0,.45],fov:40},s1:{p:[56,-1.2,1.5],q:[50,2.4,.7],fov:46},s2:{p:[34,-1.4,1.8],q:[41,1.8,.9],fov:46},s3:{p:[86,2.4,1.5],q:[92,-1.8,.6],fov:46},amb:{p:[109.5,.4,1.8],q:[102,3.2,1.2],fov:44},amb2:{p:[92.5,.2,1.6],q:[99,3.2,1.1],fov:44},plow:{p:[91,-3.6,1.7],q:[80,.4,1.2],fov:44}}}},
+  open:[{cam:'front',cap:'x',wait:1}],back:[{cam:'ball4',cap:'x',wait:1}]},
  // ---------- 第三桿　貼庫 ----------
  rail:{
   flow:[['open','tea'],['chase'],['cliff'],['ward','er'],['back','table']],

@@ -12,7 +12,8 @@ export const GEO={ // lamp / pivot positions in body space: x forward, y up, z r
  // the lorries of the story (tools/car/haul.py). back: where the cab ends
  truck:{ax:1.25,tr:1.400,R:.285,W:.165,head:[[2.00,.731,.604]],tail:[-2.16,.612,.690],ex:[-2.05,.352,-.460],cab:[2.000,1.075,1.800],back:.66,bed:{x:[.12,-.50,-1.12,-1.74],z:.36,y:.735},eng:[.42,.80]},
  // axles: [how far forward, track, twin wheels]. hinge: what the bed tips about, gate: the pin of its tail gate, hoist: foot and head of the ram; reach: half length, half width, height of its shadow on the ground
- dumper:{ax:2.45,tr:2.050,R:.520,W:.285,head:[[3.92,.690,.872]],tail:[-4.27,.80,.86],ex:[1.70,3.20,1.03],cab:[3.80,1.78,2.90],back:1.98,axles:[[2.45,2.050,0],[-1.79,1.840,1],[-3.11,1.840,1]],hinge:[-3.98,1.115],gate:[-4.262,2.392],hoist:[1.560,.930,1.640,2.300],reach:[4.0,1.10,3.0],eng:[2.9,2.1]}};
+ dumper:{ax:2.45,tr:2.050,R:.520,W:.285,head:[[3.92,.690,.872]],tail:[-4.27,.80,.86],ex:[1.70,3.20,1.03],cab:[3.80,1.78,2.90],back:1.98,axles:[[2.45,2.050,0],[-1.79,1.840,1],[-3.11,1.840,1]],hinge:[-3.98,1.115],gate:[-4.262,2.392],hoist:[1.560,.930,1.640,2.300],reach:[4.0,1.10,3.0],eng:[2.9,2.1]},
+ plow:{ax:2.45,tr:2.050,R:.520,W:.285,head:[[4.10,1.60,1.02]],tail:[-4.27,.80,.86],ex:[1.70,3.20,1.03],cab:[3.80,1.78,2.90],back:1.98,axles:[[2.45,2.050,0],[-1.79,1.840,1],[-3.11,1.840,1]],reach:[4.5,1.12,3.0],eng:[2.9,2.1]}};
 // What the paint shader has to know about each body. badge: height and width of the name at the back; lamp: centre of the bulbs in the tail lamps; door, side: name on
 // the door, stickers behind the front wheel; wheel: which rims it leaves the works with; front: number plate on the nose, middle of its face.
 // k: [bumper joint, half width of the bonnet, crease under the tail lamps, highlight on the lamp glass | -9 where the body has its own], raised lamp door (x, z, half length,
@@ -29,6 +30,7 @@ const SHAPE={
 const LORRY={
  truck:{badge:[-9,.1],lamp:.612,door:-9,side:-9,wheel:0,front:[2.062,.462,0],pl:[8,1920],k:[[-9,9,-9,-9],[0,0,-9,-9],[.604,0,.731,.074],[1.700,.728,.513,.156],[.425,.592,.077,.035],[.610,.462,.046,0],[.1,.0,0,0]]},
  dumper:{badge:[-9,.1],lamp:.800,door:-9,side:-9,wheel:0,front:[3.912,.640,0],pl:[8,1920],k:[[-9,9,-9,-9],[0,0,-9,-9],[.872,.112,.690,.080],[1.700,.728,.513,.156],[.400,.560,.056,.056],[.750,.860,.110,0],[.1,.0,0,0]]}};
+LORRY.plow={...LORRY.dumper};
 const shapeOf=id=>SHAPE[id]||LORRY[id];
 const ROWS=Object.keys(SHAPE);/* the order of the rows in tex/decals.webp: names and stickers, then twelve plates, the player's six and the rivals' six */
 // Anchor each hub to its arch in the pitched/rolled body. Raw contact
@@ -239,6 +241,14 @@ export function carMaterials(sh,tex){
    else if(m==53){a=vec3(.42,.022,.016);ro=.42;cc=.22;}
    else if(m==54){a=vec3(.60,.38,.03);ro=.45;cc=.2;}
    else if(m==65){/* a light box: the tubes are behind the picture */vec4 t=textureLod(uDec,vU,clamp(log2(vZ*.30),0.,4.));a=t.rgb*.5;ro=.35;sp=vec3(.04);em+=t.rgb*t.rgb*mix(.12,1.25,uNight);}
+   else if(m==66){/* snow: matt, a little blue where the light went through it, here and there a grain that glints */vec3 q=wheelLocal*(1.+0.);float n=vns(vec2(q.x*5.3+q.y*3.1,q.z*5.7-q.y*2.3)),n2=vns(vec2(q.x*31.+q.y*17.,q.z*29.-q.y*23.)),n3=vns(vec2(q.x*1.7,q.z*1.9+q.y));a=vec3(.80,.835,.885)*(.80+.13*n+.10*n2)*(.90+.12*n3);N=normalize(N+(vec3(n,n2,vns(vec2(q.z*27.+q.y*13.,q.x*25.)))-.5)*vec3(.34,.24,.34));ro=.93;sp=vec3(.035);ao=mix(ao,1.,.25);}
+   else if(m==67){a=vec3(.66,.155,.014);ro=.62;sp=vec3(.04);}
+   else if(m==68){/* cabbage */vec3 q=wheelLocal;float n=vns(vec2(q.x*9.+q.y*7.,q.z*9.-q.y*5.)),v=vns(vec2(atan(q.z,q.x)*9.,q.y*23.));a=mix(vec3(.205,.330,.085),vec3(.50,.60,.27),smoothstep(.25,.85,n*.7+v*.35));ro=.62;sp=vec3(.045);cc=.06;}
+   else if(m==69){/* the red bar of an ambulance: one half, then the other */float f=fract(uTime*1.55+(vO.z>0.?.5:0.)),k=smoothstep(0.,.05,f)*smoothstep(.46,.36,f);k*=.55+.45*step(.18,abs(f-.18)*4.);a=vec3(.30,.010,.008);ro=.12;cc=.8;em+=vec3(1.,.030,.018)*k*mix(5.,15.,uNight);}
+   else if(m==70){/* an amber lamp, its mirror goes round inside */float f=uTime*7.4+(vO.x>0.?1.6:0.)+vO.z*2.;vec2 w=normalize(cameraPosition.xz-vW.xz+1e-4);float k=pow(sat(dot(w,vec2(cos(f),sin(f)))),10.);a=vec3(.46,.17,.012);ro=.12;cc=.8;em+=vec3(1.,.42,.035)*(.10+k)*mix(4.,17.,uNight);}
+   else if(m==71){/* a cold tube on the ceiling */a=vec3(.6);em+=vec3(.86,.97,1.)*mix(1.2,7.,uNight);}
+   else if(m==72){/* the green line on its screen */vec2 q=vO.xy*vec2(18.,14.)+vec2(uTime*.9,0.);float x=fract(q.x),y=(vO.y-1.03)*14.,s=x<.40?0.:x<.46?(x-.40)*9.:x<.52?.54-(x-.46)*19.:x<.58?-.60+(x-.52)*10.:0.;a=vec3(.01);ro=.2;em+=vec3(.06,1.,.32)*smoothstep(.16,.04,abs(y-s))*mix(2.,6.,uNight)+vec3(.004,.05,.02);}
+   else if(m==73){float n=vns(vO.xy*vec2(60.,9.)+vO.z*40.);a=vec3(.115,.070,.040)*(.7+.6*n);ro=.95;sp=vec3(.02);}
    else if(m==55){a=vec3(.4);em+=vec3(1.,.58,.22)*mix(1.3,8.,uNight);}
    else if(m==56){/* sixteen panels of an umbrella, light comes through them */float k=step(.5,fract(atan(vO.z,vO.x)*1.2732));a=mix(vec3(.44,.030,.020),vec3(.66,.62,.52),k);ro=.8;sp=vec3(.03);em+=a*(uSunCol*.055*max(uSunDir.y,0.)*(1.-uNight)+vec3(1.,.55,.22)*.34*uNight*step(vON.y,0.));}
    else if(m==57){vec4 t=texture(uDec,vU);if(t.a<.20)discard;a=vec3(.74,.77,.62);ro=1.;sp=vec3(.02);}

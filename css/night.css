@@ -1,0 +1,94 @@
+/* 台灣就是選單：天上那一頁、雲、山洞、落地的字卡、自由開的牌子。一律用 em，跟著 #app 的大小走 */
+#night{--c:#f2681c;--m:#fff;overflow:hidden}
+#night .sky{position:absolute;inset:0;pointer-events:none;transition:opacity .6s;background:linear-gradient(90deg,#03070ed0,#03070e50 26%,transparent 42%),linear-gradient(270deg,#03070ee0,#03070e77 22%,transparent 42%),linear-gradient(0deg,#03070e99,transparent 24%)}
+#night.home .sky{background:linear-gradient(90deg,#03070eb8,#03070e40 34%,transparent 56%),linear-gradient(0deg,#03070eaa,transparent 30%)}
+#night.fly .sky{opacity:0}
+#night header{position:absolute;left:calc(var(--sl) + 5%);top:calc(var(--st) + 9%);text-shadow:0 .1em 1.2em #020812aa;transition:opacity .5s,transform .6s}
+#night h1{font:400 8.8em/1.16 Dela,GB;letter-spacing:-.045em;transform:skew(-9deg);margin:.06em 0 .10em -.02em}
+#night header p{font:800 1.75em/1 Got,GB;letter-spacing:.14em;color:#ffe9c4}
+#night .logo,#night .crew,#night .fig,#night .me,#night .who,#night .pins{opacity:0;visibility:hidden;transition:opacity .45s,visibility .45s}
+#night.pick .logo,#night.pick .crew,#night.pick .fig,#night.pick .me,#night.pick .who,#night.pick .pins{opacity:1;visibility:visible}
+#night.pick header,#night.pick .start,#night.fly header,#night.fly .start,#night.fly nav{opacity:0;visibility:hidden}
+#night.pick header{transform:translateY(-1em)}
+#night .logo{position:absolute;left:calc(var(--sl) + 2.6em);top:calc(var(--st) + 1.35em);font:400 2.5em/1 Dela,GB;letter-spacing:-.03em;transform:skew(-9deg);text-shadow:0 .1em .8em #000a;pointer-events:none}
+/* 開車、出發：同一塊斜切的牌子 */
+#night .start,#night .go{display:flex;align-items:center;justify-content:space-between;color:#fff;isolation:isolate;position:absolute;pointer-events:auto}
+#night .start::before,#night .go::before{content:"";position:absolute;inset:0;z-index:-1;background:#ef3e17;transform:skew(-14deg);box-shadow:0 .5em 2.2em #0006;transition:transform .16s,background .16s}
+#night .start:active::before,#night .go:active::before{transform:skew(-14deg) scale(.965);background:#ff5a2e}
+#night .start b,#night .go b{font:800 2.35em/1 Got,GB;letter-spacing:.14em}
+#night .start i,#night .go i{display:block;width:3.2em;height:1.5em;background:linear-gradient(#fff,#fff) 0 50%/calc(100% - .2em) .26em no-repeat;position:relative}
+#night .start i::after,#night .go i::after{content:"";position:absolute;right:.1em;top:.13em;width:1.05em;height:1.05em;border:solid #fff;border-width:.26em .26em 0 0;transform:rotate(45deg)}
+#night .start{left:calc(var(--sl) + 5%);bottom:calc(var(--sb) + 9%);width:20.6em;height:5.9em;padding:0 3.4em 0 3.6em;transition:opacity .4s}
+#night nav{position:absolute;display:flex;gap:.4em;transition:opacity .4s;pointer-events:auto}
+#night nav button{font:800 1.62em/1 Got,GB;letter-spacing:.10em;padding:1em .9em;text-shadow:0 .1em .7em #000c}
+#night.home nav{left:calc(var(--sl) + 5% + 22.4em);bottom:calc(var(--sb) + 9% + .55em)}
+#night.pick nav{right:calc(var(--sr) + 1.2em);top:calc(var(--st) + .2em)}#night.pick nav button{font-size:1.34em;opacity:.92}
+/* 地圖上的路：牌子插在路的中間 */
+#night .pins{position:absolute;inset:0;pointer-events:none}
+.pin{position:absolute;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:auto;will-change:transform}#night.pick .pin.on{visibility:inherit}
+.pin u{position:absolute;left:-.11em;bottom:0;width:.22em;height:2.6em;background:linear-gradient(0deg,var(--c),#fff)}
+.pin u::after{content:"";position:absolute;left:-.30em;bottom:-.38em;width:.82em;height:.82em;border-radius:50%;background:#fff;box-shadow:0 0 0 .18em var(--c)}
+.pin b{position:absolute;left:0;bottom:2.4em;transform:translateX(-50%);display:flex;align-items:center;gap:.45em;white-space:nowrap;font:800 1.36em/1 Got,GB;padding:.42em .7em .42em .42em;isolation:isolate;transition:scale .25s cubic-bezier(.3,1.5,.5,1);transform-origin:50% 100%}
+.pin b::before{content:"";position:absolute;inset:0;z-index:-1;background:#0b1018d9;transform:skew(-12deg);box-shadow:0 .2em .8em #0007;transition:background .2s}
+.pin.sel b{scale:1.28;color:#14100a}.pin.sel b::before{background:var(--c)}.pin.sel u{height:3em}
+.sh{display:inline-grid;place-items:center;min-width:2em;height:1.62em;font:700 .92em/1 Arial,sans-serif;font-style:normal;color:#12203a;background:#fff;border:.13em solid #1a4fa0;border-radius:.3em;padding:0 .35em;text-shadow:none;letter-spacing:0}
+.sh.c{border-radius:50%;border-color:#1c1c1c;min-width:1.75em;height:1.75em}
+/* 上面這一條就是環島的順序 */
+#night .ring{position:absolute;left:50%;top:calc(var(--st) + 1em);transform:translateX(-54%);display:flex;opacity:0;visibility:hidden;transition:opacity .45s,visibility .45s;pointer-events:auto}#night.pick .ring{opacity:1;visibility:visible}
+#night .ring::before{content:"";position:absolute;left:2em;right:2em;top:50%;height:.18em;background:#ffffff66}
+#night .ring button{position:relative;width:4.5em;height:4.1em;display:grid;place-items:center}
+#night .ring .sh{font-size:1.02em;font-weight:700;box-shadow:0 0 0 .22em #0b1018;transition:transform .2s cubic-bezier(.3,1.5,.5,1),box-shadow .2s}#night .ring .sel .sh{transform:scale(1.22);box-shadow:0 0 0 .28em var(--c)}
+/* 六個人：左邊一排頭，旁邊是選到的那個人 */
+#night .crew{position:absolute;left:calc(var(--sl) + 2.4em);top:calc(var(--st) + 5.9em);bottom:calc(var(--sb) + 1.8em);display:flex;flex-direction:column;justify-content:space-between;pointer-events:auto;z-index:2}
+#night .crew button{position:relative;width:4.5em;height:4.5em;border-radius:50%;display:grid;place-items:center}
+#night .crew img{width:4.1em;height:4.1em;border-radius:50%;background:#f7f1e2;box-shadow:0 0 0 .16em #fff9;opacity:.82;transition:transform .25s cubic-bezier(.3,1.5,.5,1),opacity .2s,box-shadow .2s}
+#night .crew .sel img{transform:scale(1.16);opacity:1;box-shadow:0 0 0 .30em var(--c)}
+#night .fig{position:absolute;left:calc(var(--sl) + 5.4em);bottom:0;height:70%;width:auto;filter:drop-shadow(0 .5em 1.4em #000a);transform:translateX(-3em);-webkit-mask:linear-gradient(0deg,transparent 9%,#000 30%);mask:linear-gradient(0deg,transparent 9%,#000 30%);pointer-events:none}
+#night .fig.in{transform:none;transition:transform .45s cubic-bezier(.2,.9,.25,1),opacity .45s}#night .fig.flip{scale:-1 1}#night .fig.flip:not(.in){transform:translateX(3em)}
+#night .me{position:absolute;left:calc(var(--sl) + 8.6em);bottom:calc(var(--sb) + 1.7em);text-shadow:0 .1em .7em #000d;pointer-events:none}
+#night .me h3{font:400 3.1em/1.15 Dela,GB;letter-spacing:-.01em}#night .me p{font:800 1.34em/1.4 Got,GB;color:var(--m);letter-spacing:.03em}
+/* 選到的那條路 */
+#night .who{position:absolute;right:calc(var(--sr) + 2.6em);bottom:calc(var(--sb) + 1.8em);width:27em;text-shadow:0 .1em .8em #000b;display:flex;flex-direction:column;align-items:flex-start}
+#night .who>*{transform:translateX(1.4em);opacity:0}#night .who.in>*{transform:none;opacity:1;transition:transform .40s cubic-bezier(.2,.9,.3,1),opacity .3s}
+#night .who.in h2{transition-delay:.04s}#night .who.in p{transition-delay:.07s}#night .who.in .fact{transition-delay:.10s}#night .who.in .tod{transition-delay:.13s}#night .who.in .way{transition-delay:.16s}#night .who.in .go{transition-delay:.18s}
+#night .rd{display:flex;align-items:center;gap:.7em;font:800 1.34em/1 Got,GB;color:#ffe9c4;white-space:nowrap}
+#night h2{font:400 4.9em/1.14 Dela,GB;letter-spacing:-.02em;margin:.10em 0 .02em;white-space:nowrap}
+#night .who p{font:800 1.44em/1.4 Got,GB}
+#night .fact{display:flex;gap:1.5em;margin:.7em 0 .9em}#night .fact span{font:800 1.16em/1 Got,GB;color:#c9d2e0;display:flex;align-items:baseline;gap:.25em}#night .fact b{font:1.95em/.9 Num;color:#fff;letter-spacing:.01em}
+#night .tod,#night .way{display:flex;gap:.45em;pointer-events:auto;margin-bottom:.75em}
+#night .tod button,#night .way button{position:relative;isolation:isolate;font:800 1.34em/1 Got,GB;padding:.72em .82em;color:#e8edf6;white-space:nowrap}
+#night .tod button::before,#night .way button::before{content:"";position:absolute;inset:0;z-index:-1;background:#0d1320cc;border:1px solid #ffffff3a;transform:skew(-12deg)}
+#night .tod .on,#night .way .on{color:#14100a}#night .tod .on::before,#night .way .on::before{background:#fff;border-color:#fff}#night .tod .r.on::before{background:#9fd6ff;border-color:#9fd6ff}
+#night .way i{display:inline-block;width:.5em;height:.5em;border:solid currentColor;border-width:.16em .16em 0 0;transform:rotate(45deg);margin-right:.5em;vertical-align:.12em}
+#night .go{position:relative;width:100%;height:5em;padding:0 2.6em 0 3em}#night .go b{font-size:2.2em}
+@media (max-aspect-ratio:17/10){#night .who{width:25em}#night .fig{height:66%;opacity:.95}}
+/* 雲：四層，各跑各的，交給瀏覽器自己動，程式再忙也不會停 */
+.veil{position:absolute;inset:0;overflow:hidden;opacity:0;visibility:hidden;transition:opacity .42s ease-in,visibility .42s;background:#b9c4d6;pointer-events:none;z-index:40}
+.veil.on{opacity:1;visibility:visible;transition:opacity .40s ease-out,visibility 0s}
+.veil i{position:absolute;left:-10%;top:0;width:120%;height:400%;background:url(../tex/veil.webp) 0 0/64em 64em;will-change:transform;animation:rush 2.4s linear infinite paused}
+.veil.on i,.veil.tell i{animation-play-state:running}
+.veil i:nth-child(2){background-size:96em 96em;animation-duration:2.0s;opacity:.9;animation-name:rush2}.veil i:nth-child(3){background-size:44em 44em;animation-duration:3.6s;opacity:.7;animation-name:rush3}.veil i:nth-child(4){background-size:150em 150em;animation-duration:1.9s;opacity:.85;animation-name:rush4}
+@keyframes rush{to{transform:translateY(-64em)}}@keyframes rush2{to{transform:translateY(-96em)}}@keyframes rush3{to{transform:translateY(-44em)}}@keyframes rush4{to{transform:translateY(-150em)}}
+.veil p{position:absolute;left:0;right:0;bottom:calc(var(--sb) + 9%);text-align:center;font:800 1.8em/1 Got,GB;letter-spacing:.12em;color:#1a2233;text-shadow:0 0 .8em #fff}
+.veil.tell:not(.on){opacity:1;visibility:visible;background:none}.veil.tell:not(.on) i{display:none}.veil.tell:not(.on) p{color:#fff;text-shadow:0 .1em .7em #000c}
+/* 雲跟著天色：蓋一層顏色就好，不用濾鏡 */.veil::after{content:"";position:absolute;inset:0;background:#0000;transition:background .7s}.veil.dusk::after{background:#b0653c66}.veil.dark::after{background:#0b1220d4}.veil.hole::after{display:none}.veil p{z-index:1}.veil.dark p,.veil.dusk p{color:#e6ecf6;text-shadow:0 0 .8em #000}
+/* 山洞：黑的，兩排鈉燈一直往後退 */
+.veil .bore{position:absolute;inset:0;display:none;perspective:30em;background:radial-gradient(ellipse 60% 70% at 50% 46%,#000 0,#120a04 46%,#2a1608 100%)}
+.veil.hole{background:#0a0604;transition-duration:.30s}.veil.hole i{display:none}.veil.hole .bore{display:block}
+.veil .bore s{position:absolute;left:50%;top:44%;width:3.6em;height:.9em;margin:-.45em 0 0 -1.8em;border-radius:.5em;background:#ffb45a;box-shadow:0 0 2.6em 1.1em #ff8a2a88;animation:lampL .84s linear infinite;opacity:0;will-change:transform}
+.veil .bore s:nth-child(even){animation-name:lampR}.veil .bore s:nth-child(n+3){animation-delay:-.28s}.veil .bore s:nth-child(n+5){animation-delay:-.56s}
+@keyframes lampL{0%{transform:translate3d(-2em,-1.6em,-60em) scale(.12);opacity:0}16%{opacity:.75}100%{transform:translate3d(-46em,-27em,0) scale(2.4);opacity:1}}@keyframes lampR{0%{transform:translate3d(2em,-1.6em,-60em) scale(.12);opacity:0}16%{opacity:.75}100%{transform:translate3d(46em,-27em,0) scale(2.4);opacity:1}}
+.veil.hole p{color:#ffe2b0;text-shadow:0 0 .8em #000;font-size:2.4em}
+/* 落地的字卡：幾點、哪裡、誰 */
+.place{--c:#f2681c;position:absolute;left:calc(var(--sl) + 3.2em);bottom:calc(var(--sb) + 34%);display:flex;align-items:center;gap:1.5em;opacity:0;visibility:hidden;transform:translateX(-2em);transition:opacity .5s,transform .7s cubic-bezier(.2,.9,.3,1),visibility .5s;pointer-events:none;text-shadow:0 .12em 1em #000c}
+.place.on{opacity:1;visibility:visible;transform:none}
+.place>div{border-left:.42em solid var(--c);padding-left:1.4em}
+.place h3{font:400 4.4em/1.15 Dela,GB;letter-spacing:.01em}.place p{font:800 1.6em/1.4 Got,GB;color:#ffe9c4;letter-spacing:.06em}
+/* 自由開的時候：左上角是誰，右上角可以拉回天上 */
+#pause.free .box{display:none}#pause.free .paper{width:25em}#pause.free .lst{width:auto}
+#hud .ru{display:none}#hud.roam .gap,#hud.roam .nerve,#hud.roam .say{display:none}
+#hud.roam .ru{--c:#f2681c;display:flex;align-items:center;gap:.9em;position:absolute;left:50%;top:calc(var(--st) + .9em);transform:translateX(-30%);height:4em;pointer-events:none;text-shadow:0 .1em .6em #000c}
+.ru img{width:3.6em;height:3.6em;border-radius:50%;background:#f7f1e2;box-shadow:0 0 0 .2em var(--c)}.ru b{display:block;font:800 1.5em/1.2 Got,GB}.ru span{font:500 1.15em/1.3 Got,GB;color:#e4e8f0;white-space:nowrap}
+.ru button{position:relative;isolation:isolate;margin-left:.8em;padding:.75em 1.3em .75em 1.1em;font:800 1.38em/1 Got,GB;letter-spacing:.08em;display:flex;align-items:center;gap:.5em;pointer-events:auto}.ru button::before{content:"";position:absolute;inset:0;z-index:-1;background:#0d1119b8;border:1px solid #fff5;transform:skew(-12deg)}
+.ru button i{width:.95em;height:1.2em;background:#fff;clip-path:polygon(62% 0,86% 14%,78% 44%,66% 72%,44% 100%,24% 78%,22% 46%,40% 16%)}
+@media (prefers-reduced-motion:reduce){.veil i{animation-duration:9s}}
