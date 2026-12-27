@@ -30,7 +30,9 @@ export class OnFoot extends Boarding{
  constructor(view,actor,event,o){super(view,actor,event);this.o=o;this.land=placeOf(view.track);this.enter=true;this.leaving=true;this.elapsed=finish;let t=4;while(clock(t,this.car.id)<finish&&t<9)t+=.01;this.left=t
   const p=o.car.sp;this.hull={x0:-p.L/2,x1:p.L/2,w:this.door.spec.width+.01}
   this.M=M();this.up=0;this.q0=Q();this.q1=Q();this.at_=V();this.follow=0;this.cy=0;this.cp=-.10;this.quiet=9;this.pan_=0;this.cd=2.9;this.ey=null
-  this.body={man:1,x:o.car.x,y:o.car.y-(o.car.zcg||.5),z:o.car.z,psi:0,vx:0,vz:0,spd:0,sp:{L:.6,W:.6,m:80,id:'*'}};this.settle();this.frame()}
+  this.body={man:1,x:o.car.x,y:o.car.y-(o.car.zcg||.5),z:o.car.z,psi:0,vx:0,vz:0,spd:0,sp:{L:.6,W:.6,m:80,id:'*'}};this.settle();this.frame();if(o.stand)this.stood(o.stand)}
+ /** he is not in the car at all: he stands beside it, and the sky lets you down to him */
+ stood([x,z,a]){this.leaving=this.enter=false;this.elapsed=0;this.up=1;this.follow=1;this.frame();this.pos.set(x,0,z);this.yaw=a;for(const s of this.steps){s.p.copy(s.rest).applyAxisAngle(UP,a).add(this.pos);s.yaw=a}this.cy=this.psi-a;this.track(0)}
  /** the light of the street, where he stands */
  light(sh){this.stand={value:new T.Vector4(0,0,0,0)};return{...sh,uStand:this.stand}}
  settle(){this.pos.copy(this.start);this.velocity.set(0,0,0);this.yaw=0;for(const s of this.steps){s.p.copy(s.rest).add(this.start);s.yaw=0;s.roll=0;s.push=0}this.swing=this.landing=null;this.stride=this.run=this.jog=this.phase=0;this.next=1}
@@ -48,6 +50,8 @@ export class OnFoot extends Boarding{
  /** a finger on the other half of the screen turns his head for him */
  look(dx,dy){this.cy=wrap(this.cy+dx);this.cp=cl(this.cp+dy,-.75,.42);this.quiet=0}
  inspect(){}
+ /** seen that often enough */
+ skip(){if(this.enter&&!this.leaving||this.leaving&&this.left<3.6)this.hurry=1}
  use(){if(!this.enter&&!this.done){this.auto=true;this.waitReleased=true;this.runUp=this.far>3.2}}
  // ---- hooks of boarding.js -------------------------------------------------------------------------------------------------------------
  /** where to go next on the way to the door, round the car if need be */
@@ -70,6 +74,7 @@ export class OnFoot extends Boarding{
  onDeck(x,z){const t=this.view.track,o=t.locateFull(x,z,this.lo||(this.lo={}));return Math.abs(o.d)<=(o.d>0?t.at(t.hr,o.s):t.at(t.hl,o.s))}
  // ---- time -----------------------------------------------------------------------------------------------------------------------------
  advance(dt){this.frame();if(this.land.look)this.land.look(this.view.props&&this.view.props.group,this.body.x,this.body.z);this.up=cl(this.up+dt*(this.leaving||this.enter?-1.6:1.25),0,1)
+  if(this.hurry){if(this.leaving)this.left=0;else{this.done=true;return}this.hurry=0}
   if(this.leaving){this.age+=dt;const last=this.elapsed;this.left=Math.max(0,this.left-dt*1.25);const t=this.elapsed=clock(this.left,this.car.id);for(const[time,cue,side]of cues)if(last>time&&t<=time&&BACK[cue])this.sound(BACK[cue],side?this.ground_(side):onDoor(this.door.spec,this.door.spec.handle,this.angle));if(this.left<=0){this.elapsed=0;this.door.set(0);this.angle=0;this.leaving=false;this.enter=false;this.settle();this.cy=this.psi;this.event('out')}this.track();return}
   super.advance(dt);if(this.enter&&!this.told){this.told=1;this.entryTime=0;this.event('in')}this.quiet+=dt;this.track(dt)}
  ground_(side){return this.ground_v=this.group.children[side>0?2:1].position.clone()}

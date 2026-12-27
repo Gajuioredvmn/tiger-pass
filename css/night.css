@@ -105,3 +105,6 @@
 .ru button{position:relative;isolation:isolate;margin-left:.8em;padding:.75em 1.3em .75em 1.1em;font:800 1.38em/1 Got,GB;letter-spacing:.08em;display:flex;align-items:center;gap:.5em;pointer-events:auto}.ru button::before{content:"";position:absolute;inset:0;z-index:-1;background:#0d1119b8;border:1px solid #fff5;transform:skew(-12deg)}
 .ru button i{width:.95em;height:1.2em;background:#fff;clip-path:polygon(62% 0,86% 14%,78% 44%,66% 72%,44% 100%,24% 78%,22% 46%,40% 16%)}
 @media (prefers-reduced-motion:reduce){.veil i{animation-duration:9s}}
+
+/* 誰住在這裡：牌子後面帶一張臉 */
+.pin b img{width:2.1em;height:2.1em;margin:-.55em -.35em -.55em .15em;border-radius:50%;background:#f7f1e2;box-shadow:0 0 0 .16em var(--h,#fff)}

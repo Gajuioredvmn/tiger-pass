@@ -1,6 +1,6 @@
 // 台灣就是選單：天上看著整座島，挑一個人、挑一條路，鏡頭穿過雲落到那台正在開的車後面。開到路的盡頭，有山洞的鑽山洞，沒有的開進雲霧裡，出來就是下一條
 // 天上（island.js）和路上（game.js 的 roam）中間隔著一層雲或一段山洞。那一層是 CSS 自己在跑的，換路的時候程式再忙，畫面也不會停
-import {ORDER,wxOf,setWx,wxName} from './climate.js';import {wxIcon} from './wxicon.js';import {Island,ROADS} from './island.js';import {PEOPLE,RING,HOLE,next} from './people.js';import {TRACKS} from './tracks.js';import {CARS} from './cars.js';
+import {ORDER,wxOf,setWx,wxName} from './climate.js';import {wxIcon} from './wxicon.js';import {Island,ROADS} from './island.js';import {PEOPLE,RING,HOLE,next} from './people.js';import {TRACKS} from './tracks.js';import {CARS} from './cars.js';import {loadActor} from './driver-model.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,sl=ms=>new Promise(r=>setTimeout(r,ms)),H=s=>{const t=document.createElement('template');t.innerHTML=s.trim();return t.content.firstElementChild;};
 const shield=k=>`<i class="sh ${k.sh[0]}">${k.sh[1]}</i>`,HOURS={day:12.4,dusk:17.55,eve:18.4,night:21.5,snow:9.6,fog:7.4,snight:1.5},TODN={day:'白天',dusk:'黃昏',eve:'傍晚',night:'夜晚',snow:'雪天',fog:'大霧'};
 /* 地圖資料裡沒有畫線的地方，走過哪裡先記在這 */const EXTRA={tp:[[.6144,.1099],[.6298,.1141],[.6358,.1173],[.6480,.1207],[.6601,.1226],[.6723,.1279]],nfa:[[.7735,.2372],[.7766,.2390],[.7792,.2408],[.7801,.2426],[.7784,.2442]]};
@@ -10,7 +10,7 @@ export class Night{
  constructor(o){Object.assign(this,o);this.I=new Island(this.g.v);this.air=false;this.mode='';this.t=0;this.busy=0;const st=this.S.night||(this.S.night={});this.st=st;this.i=cl(st.i|0,0,5);this.k=TRACKS[st.k]?st.k:'tp';this.up=st.up?1:0;this.spots=PL.map(()=>({on:false}));
   const e=this.e=H(`<section class="scr" id="night"><div class="sky"></div><div class="ty" aria-hidden="true"><i></i></div>
    <header><div class="series"><i></i>TIGER PASS</div><h1>一山二虎</h1><p>開車繞台灣一圈</p></header>
-   <div class="pins">${PL.map(k=>`<button class="pin" data-k="${k}" style="--c:${TRACKS[k].ac||'#f2681c'}"><u></u><b>${shield(TRACKS[k])}<span>${TRACKS[k].n}</span></b></button>`).join('')}</div>
+   <div class="pins">${PL.map(k=>`<button class="pin" data-k="${k}" style="--c:${TRACKS[k].ac||'#f2681c'}"><u></u><b>${shield(TRACKS[k])}<span>${TRACKS[k].n}</span>${PEOPLE.filter(p=>p.home.k===k).map(p=>`<img alt="${p.n}" src="tex/cast/${p.id}_i.webp" style="--h:${p.c}">`).join('')}</b></button>`).join('')}</div>
    <div class="logo">一山二虎</div>
    <div class="ring">${PL.map(k=>`<button data-k="${k}" style="--c:${TRACKS[k].ac||'#f2681c'}" aria-label="${TRACKS[k].n}">${shield(TRACKS[k])}</button>`).join('')}</div>
    <div class="crew">${PEOPLE.map((p,i)=>`<button data-i="${i}" style="--c:${p.c}" aria-label="${p.n}"><img alt="" src="tex/cast/${p.id}_i.webp"></button>`).join('')}</div>
@@ -22,7 +22,7 @@ export class Night{
   this.veil=H('<div class="veil" aria-hidden="true"><i></i><i></i><i></i><i></i><div class="bore"><s></s><s></s><s></s><s></s><s></s><s></s></div><p></p></div>');this.ui.r.append(this.veil);
   this.card=H('<div class="place" aria-live="polite"><div><h3></h3><p></p></div></div>');this.ui.r.append(this.card);
   const q=s=>e.querySelector(s);this.q={fig:q('.fig'),n:q('.me h3'),j:q('.me p'),rd:q('.who .rd'),h:q('.who h2'),p:q('.who p'),f:q('.fact'),tod:q('.tod'),way:q('.way'),pins:[...e.querySelectorAll('.pin')],ring:[...e.querySelectorAll('.ring button')],crew:[...e.querySelectorAll('.crew button')]};
-  e.addEventListener('click',v=>{const b=v.target.closest('button');if(!b||this.busy)return;const D=b.dataset;this.unlock();if(D.k){if(this.mode==='home')this.open();this.place(D.k);}else if(D.i!==undefined)this.pick(+D.i);else if(D.t){this.S.tod=D.t;this.sfx('tick');this.facts();}else if(D.w){setWx(this.S,D.w);this.sfx(D.w==='gale'?'stamp':'tick');this.facts();}else if(D.u!==undefined){this.up=+D.u;this.sfx('tick');this.facts();}else if(b.classList.contains('go'))this.dive();else if(b.classList.contains('start')){this.sfx('stamp');this.open();}else if(D.a){this.sfx('tick');this.leave();this.menu(D.a);}});
+  e.addEventListener('click',v=>{const b=v.target.closest('button');if(!b||this.busy)return;const D=b.dataset;this.unlock();if(D.k){if(this.mode==='home')this.open();this.place(D.k);}else if(D.i!==undefined){this.pick(+D.i);/* 每個人住在不同的縣市：點誰，就飛到誰那裡 */this.place(PEOPLE[+D.i].home.k,true);}else if(D.t){this.S.tod=D.t;this.sfx('tick');this.facts();}else if(D.w){setWx(this.S,D.w);this.sfx(D.w==='gale'?'stamp':'tick');this.facts();}else if(D.u!==undefined){this.up=+D.u;this.sfx('tick');this.facts();}else if(b.classList.contains('go'))this.dive();else if(b.classList.contains('start')){this.sfx('stamp');this.open();}else if(D.a){this.sfx('tick');this.leave();this.menu(D.a);}});
   /* 手指在天空滑動：轉鏡頭；兩指或滾輪：遠近 */let D=null;const U=()=>this.ui.u||1,P=new Map();
   const pt=v=>{const r=this.rot&&this.rot();return r?[v.clientY,-v.clientX]:[v.clientX,v.clientY];},gap=()=>{const[a,b]=[...P.values()];return Math.hypot(a[0]-b[0],a[1]-b[1]);};
   e.addEventListener('pointerdown',v=>{if(v.target.closest('button')||this.mode!=='pick')return;P.set(v.pointerId,pt(v));const[x,y]=pt(v),W=this.I.want;D={x,y,az:W.az,el:W.el,d:W.d,g:P.size>1?gap():0};});
@@ -39,7 +39,7 @@ export class Night{
  leave(){if(this.air)this.was=this.mode;this.air=false;this.I.leave();}
  open(){this.mode='pick';this.e.className='scr pick on';this.ui.show('night');this.I.run=0;this.pick(this.i,true);this.place(this.k,true);}
  /** 換人 */
- pick(i,quiet){const p=PEOPLE[i],Q=this.q;this.i=this.st.i=i;if(!quiet)this.sfx('tick');this.idle=0;const w=this.e;w.style.setProperty('--m',p.c);Q.n.textContent=p.n;Q.j.textContent=`${p.job}　${CARS[p.car].name.split(' ')[0]}`;
+ pick(i,quiet){const p=PEOPLE[i],Q=this.q;this.i=this.st.i=i;if(!quiet)this.sfx('tick');this.idle=0;const w=this.e;w.style.setProperty('--m',p.c);Q.n.textContent=p.n;Q.j.textContent=`${p.home.c}　${p.job}　${CARS[p.car].name.split(' ')[0]}`;
   const f=Q.fig,u=`tex/cast/${p.id}.webp`;f.classList.remove('in');f.onload=()=>{void f.offsetWidth;f.classList.add('in');};f.src=u;f.classList.toggle('flip',p.id==='ming'||p.id==='xue');if(f.complete&&f.naturalWidth)f.onload();Q.crew.forEach((b,j)=>b.classList.toggle('sel',j===i));this.g.v.body(p.car);}
  /** 換路 */
  place(k,quiet){if(!quiet)this.sfx('tick');const K=TRACKS[k],Q=this.q;if(k!==this.k)this.up=RING.find(r=>r[0]===k)[1]<0?1:0;this.k=this.st.k=k;this.idle=0;this.e.style.setProperty('--c',K.ac||'#f2681c');if(!K.tod[this.S.tod])this.S.tod='day';Q.rd.innerHTML=`${shield(K)}<span>${K.route||''}</span>`;Q.h.textContent=K.n;Q.p.textContent=K.tag||'';for(const b of[...Q.pins,...Q.ring])b.classList.toggle('sel',b.dataset.k===k);
@@ -55,12 +55,12 @@ export class Night{
  /** 抓一條路的檔案。抓太久就說一聲 */
  async get(id,t0=1500){const v=this.g.v,K=TRACKS[id];if(this.S.track===id)return;let done=0;const T0=performance.now(),iv=setInterval(()=>{if(performance.now()-T0>t0&&done<1)this.tell(`${K.n}　${Math.round(done*100)}%`);},200);try{await v.fetchAll(v.roadFiles(K),q=>{done=q;});}finally{clearInterval(iv);this.tell('');}}
  /** 落到一條路上 */
- async dive(){if(this.busy)return;this.busy=1;const p=PEOPLE[this.i],g=this.g,S=this.S,v=g.v,id=this.k,K=TRACKS[id],I=this.I,up=this.up;this.sfx('door');this.buzz(20);this.e.className='scr fly on';I.run=0;const s0=/* 從路中間落下去，兩頭都還長 */Math.round((K.fxL||4600)*.10)+120,a=I.at(id,up?.85:.15,{});I.look({x:a.x,z:a.z,d:46,el:.98,f:40},1.5);
-  try{await Promise.all([this.get(id),v.body(p.car),sl(900)]);}catch(e){console.warn(e);this.tell('這條路現在連不上，等一下再試');this.busy=0;setTimeout(()=>this.tell(''),2600);this.open();return;}
-  I.look({d:11,el:1.12},3.4);await sl(330);this.cloud(true);await sl(430);S.car=p.car;if(!await this.land(id,{s:s0,up,fly:1})){this.cloud(false);this.busy=0;return this.home();}
+ async dive(){if(this.busy)return;this.busy=1;const p=PEOPLE[this.i],g=this.g,S=this.S,v=g.v,id=this.k,K=TRACKS[id],I=this.I,up=this.up;this.sfx('door');this.buzz(20);this.e.className='scr fly on';I.run=0;const home=p.home.k===id?p.home:null;let man=null;const s0=/* 從路中間落下去，兩頭都還長 */Math.round((K.fxL||4600)*.10)+120,a=I.at(id,home?home.s/4700:up?.85:.15,{});I.look({x:a.x,z:a.z,d:46,el:.98,f:40},1.5);
+  try{await Promise.all([this.get(id),v.body(p.car),home&&Promise.resolve(loadActor(p.car)).then(q=>{man=q;}).catch(e=>console.warn('actor',e)),sl(900)]);}catch(e){console.warn(e);this.tell('這條路現在連不上，等一下再試');this.busy=0;setTimeout(()=>this.tell(''),2600);this.open();return;}
+  I.look({d:11,el:1.12},3.4);await sl(330);this.cloud(true);await sl(430);S.car=p.car;if(!await this.land(id,home?{s:up?-home.s:home.s,d:up?home.u??-home.d:home.d,up,v:0,fly:1,man}:{s:s0,up,fly:1})){this.cloud(false);this.busy=0;return this.home();}
   await sl(200);this.cloud(false);this.say(K);this.busy=0;this.save();return true;}
  /** 換好路、把車放上去 */
- async land(id,o){const g=this.g,S=this.S;const ok=S.track===id||await this.road(id);if(!ok)return false;this.leave();this.at={i:this.i,road:id,up:!!o.up};this.mode='road';g.roam({s:o.s,up:!!o.up,v:o.v??15,fly:o.fly,holes:HOLE[id]});await g.v.fit();await sl(60);return true;}
+ async land(id,o){const g=this.g,S=this.S;const ok=S.track===id||await this.road(id);if(!ok)return false;this.leave();this.at={i:this.i,road:id,up:!!o.up};this.mode='road';g.roam({s:o.s,d:o.d,up:!!o.up,v:o.v??15,fly:o.fly,holes:HOLE[id]});if(o.man)g.stand(o.man);await g.v.fit();await sl(60);return true;}
  /** 從路上拉回天上 */
  async rise(){if(this.busy)return;this.busy=1;const g=this.g,A=this.at,I=this.I;g.lift();this.sfx('door');await sl(620);this.cloud(true);await sl(460);const a=I.at(A.road,cl((A.up?g.t.L-g.race.p.s:g.race.p.s)/g.t.L,0,1),{});this.i=A.i;this.k=A.road;this.up=A.up?1:0;this.up_();I.look({x:a.x,z:a.z,d:15,el:1.1,f:40},1.5,true);this.busy=0;g.quiet();this.open();await sl(90);this.cloud(false);}
  /** 快到盡頭了：先把下一條路的檔案抓下來 */

@@ -115,7 +115,7 @@ Object.assign(ui.cb,{drill(i){save();unlock();S.seen++;const w=[g.v.fit(),snd.pe
  dprev(){g.dr&&g.turn(-1);},dnext(){g.dr&&g.turn(1);},dquit(){const D=g.dr;if(!D)return;song.stop();g.title();sel.open('road');sel.book.open(S.track,D.i);}});
 inp.bindWalking($('#board .walkStick'));inp.bindStroll($('#foot .fl'),$('#foot .fr'));
 /** 下車、上車：同一顆按鈕 */
-const step_=()=>{if(!g.foot){g.alight();return;}if(g.foot.leaving||g.foot.enter)return;sfx.tick();if(g.foot.far>30)g.offFoot(true);else g.foot.use();};
+const step_=()=>{if(!g.foot){g.alight();return;}if(g.foot.leaving||g.foot.enter){g.foot.skip();return;}sfx.tick();if(g.foot.far>30)g.offFoot(true);else g.foot.use();};
 $('#bout').addEventListener('click',e=>{e.stopPropagation();step_();});$('#foot .fin').addEventListener('click',step_);
 $('#board .boardAct').addEventListener('click',()=>g.board?.use());
 $('#board .boardView').addEventListener('click',()=>g.board?.inspect());
@@ -210,7 +210,8 @@ g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.cla
  alone(why){if(pal.vs)pal.vs.alone=true;ui.tip(why==='bye'?'朋友離開了，電腦接手他的車':'朋友斷線了，電腦接手他的車',5200);},
  /** 自己下車走路：車熄火、按鈕換一組；上車再發動 */
  foot(name,p){const H=ui.s.hud;if(p){g.hooks.boarding(name,p);return;}
-  if(name==='go'){H.classList.add('afoot');ui.show('hud','foot');ui.s.foot.dataset.st='busy';ui.plate.clear();snd.engine(0,0);snd.play('detent',{v:.2,r:1.2});}
+  if(name==='go'){H.classList.add('afoot');ui.show('hud','foot');ui.s.foot.dataset.st='';ui.plate.clear();snd.engine(0,0);snd.play('detent',{v:.2,r:1.2});}
+  else if(name==='stand'){H.classList.add('afoot');ui.show('hud','foot');ui.s.foot.dataset.st='';snd.engine(0,0);}
   else if(name==='out')buzz(14);
   else if(name==='seated'){H.classList.remove('afoot');ui.show('hud');const t=snd.ignite(0,S.car);setTimeout(()=>{if(g.state==='race'&&!g.foot)snd.engine(0,1);},Math.max(200,(t||.7)*1000));}
  },
