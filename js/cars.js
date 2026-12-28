@@ -75,7 +75,7 @@ export const FEEL={
  kit:[0,{high:1.035},{high:.98,grip:1.035,nose:.94,swing:.88,stop:1.01}],
 };
 const PLUS={wide:1,power:1,lift:1};
-export const PAINTS=[['珍珠白','#eef0ee',.28,.0],['消光槍灰','#4c5157',.55,.25],['朱紅','#b3170f',.24,.0],['山吹黃','#e39a0c',.26,.0],['夜藍','#10275e',.22,.35],['墨黑','#0b0c0e',.18,.1],['抹茶','#5b7a3a',.30,.05],['紫電','#4a1f6e',.22,.4],['帝雉藍','#0e1046',.17,.55],['拉力藍','#0e45bd',.22,.25]];
+export const PAINTS=[['珍珠白','#dfe1df',.28,.0],['消光槍灰','#4c5157',.55,.25],['朱紅','#b3170f',.24,.0],['山吹黃','#e39a0c',.26,.0],['夜藍','#10275e',.22,.35],['墨黑','#0b0c0e',.18,.1],['抹茶','#5b7a3a',.30,.05],['紫電','#4a1f6e',.22,.4],['帝雉藍','#0e1046',.17,.55],['拉力藍','#0e45bd',.22,.25]];
 export const WHEELS=['八爪','網狀','五幅深唇','六幅','條碼盤'];
 export const AR={mu:1.32,turn:1.16,push:1.42,brake:1.34,stiff:1.45,show:1.2};// show = what the speedometer adds, as arcade cabinets do
 export function buildSpec(id,tune={}){const b=spec0(id),t={...TUNE_DEF,...tune};const c=JSON.parse(JSON.stringify(b));c.tune=t;const e=c.eng;

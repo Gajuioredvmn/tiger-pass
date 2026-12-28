@@ -104,7 +104,7 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
   w=mix(w,r,A.lim*(open?1-own:1-.45*own)*(1-relief)*mix(sm(al-.13,al+.01,wrap(C.psi-t.th_(a))*ss),sm(a2-.18,a2+.02,wrap(C.psi-t.th_(S+V*.1))*ss),ss===C.ks||inB>.4?K:0));}}
  // an open throttle works on a car that slides: driven rear wheels push the tail further round, driven front wheels pull the car straight
  // They take some of it, never all: with the wheel held over the nose still comes round, only slower than the car itself, and that is what closes the slide
- if(H.power&&K>.2&&V>6&&C.thr>.3){const q=H.power*K*sm(.3,.8,C.thr)*sm(.10,.30,b)*(sl*ss>0?1:0)*(H.power<0?1-.85*C.gu:1);w=q<0?Math.max(w+q,Math.min(w,.56*Math.max(0,C.rw*ss))*sm(.35,.8,as)):w+q;}if(w<0)w=0;
+ if(H.power&&K>.2&&V>6&&C.thr>.3){const q=H.power*K*sm(.3,.8,C.thr)*sm(.10,.30,b)*(sl*ss>0?1:0)*(H.power<0?(1-.85*C.gu)*Math.max(sm(.40,.66,b),sm(3.2,1.4,ra))/* they straighten what goes beyond their own angle, on any road, and what would run into the inside: the slide itself is his */:1);w=q<0?Math.max(w+q,Math.min(w,.56*Math.max(0,C.rw*ss))*sm(.35,.8,as)):w+q;}if(w<0)w=0;
  // In the street the nose does not run away from the car unless he meant it to: full lock on a light foot is a turn, not a slide
  if(cm>0&&V>2&&K<1){const q=Math.max(0,C.rw*ss)*(1-.55*sm(.06,.15,sl*ss))/* and the tail comes back in */;if(w>q)w=mix(w,q,cm*(1-K)*sm(.040,.085,sl*ss));}
  // nobody spins: near the end of the slide's reach the nose turns only as fast as the car comes round

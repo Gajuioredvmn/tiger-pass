@@ -13,7 +13,7 @@ vec3 streetR(vec3 R,vec3 P,float far){float h=length(R.xz)+1e-3,e=R.y/h;float k=
 `;
 /** one more family of surfaces for the painter of props (props.js) */
 export const TOWN=`else if(vM==19){// walls. vP: 0 long tiles in bond, 1 upright tiles, 2 mosaic, 3 brick, 4 slabs, 5 washed pebble, 6 plaster, 7 raw concrete
-     int st=int(vP+.5);vec2 u=vU;float st_=vns(vec2(u.x*2.3+vW.x*.31,u.y*.16+3.)),s2=vns(vec2(u.x*7.1+vW.z*.2,u.y*.5));
+     int st=int(vP+.5);bool ivy=st>7;st&=7;vec2 u=vU;float st_=vns(vec2(u.x*2.3+vW.x*.31,u.y*.16+3.)),s2=vns(vec2(u.x*7.1+vW.z*.2,u.y*.5));
      if(st<5){vec2 sz=st==0?vec2(.235,.066):st==1?vec2(.105,.205):st==2?vec2(.052):st==3?vec2(.225,.068):vec2(.60,.30);vec2 q=u/sz;if(st==0||st==3)q.x+=.5*mod(floor(q.y),2.);vec2 id=floor(q),f=.5-abs(fract(q)-.5),w=fw/sz+1e-4,j=vec2(st==3?.0052:.0040)/sz;float k=1.-sat(max(w.x,w.y)*1.25-.25);
       float jo=1.-min(sat((f.x-j.x)/w.x+.5),sat((f.y-j.y)/w.y+.5));jo=mix(min(1.,2.*(j.x+j.y)),jo,k);float r=h21(id+floor(vW.y*.01)),r2=h21(id*1.7+9.);
       a*=1.+(r-.5)*(st==3?.62:st==0?.30:.15)*k;if(st==3)a=mix(a,a*vec3(.62,.60,.66),step(.82,r2)*k*.8);
@@ -22,7 +22,9 @@ export const TOWN=`else if(vM==19){// walls. vP: 0 long tiles in bond, 1 upright
      else if(st==6){a*=.92+.16*vns(u*.9);a*=1.-.10*smoothstep(.55,.8,vns(u*3.3+5.));ro=.93;}
      else{a*=.86+.24*vns(u*1.3);vec2 f=.5-abs(fract(u/vec2(1.8,.92))-.5);a*=1.-.22*sat(1.-min(f.x*1.8,f.y*.92)/(.006+max(fw.x,fw.y)));ro=.93;}
      // thirty years of rain: streaks from every sill, soot, green where it never dries
-     float da=smoothstep(.46,.86,st_*.72+s2*.28);a*=1.-(st<5?.30:.46)*da;a=mix(a,a*vec3(.60,.66,.50),smoothstep(.60,.88,n1*.55+st_*.5)*(st<5?.28:.62));a*=.90+.16*n1;ro=mix(ro,.9,da*.5);}
+     float da=smoothstep(.46,.86,st_*.72+s2*.28);a*=1.-(st<5?.30:.46)*da;a=mix(a,a*vec3(.60,.66,.50),smoothstep(.60,.88,n1*.55+st_*.5)*(st<5?.28:.62));a*=.90+.16*n1;ro=mix(ro,.9,da*.5);
+     // ivy: it climbs in tongues, thick at the foot, single runners at the top; some of it has turned
+     if(ivy){vec2 g=u+vec2(vW.x+vW.z,0.)*.37;float tp_=3.2+7.5*vns(vec2(g.x*.42,3.))+1.6*vns(vec2(g.x*1.9,7.)),k=(tp_-u.y)*.55+(vns(g*vec2(2.6,1.3))-.5)*2.2+(vns(g*7.)-.5)*.9,lv=smoothstep(-.10,.10,k);if(lv>.01){vec3 l=mix(texture(uA,vec3(g/1.7,15.)).rgb,texture(uA,vec3(g.yx/4.3+.3,15.)).rgb,.35),q=texture(uN,vec3(g/1.7,15.)).rgb;l*=mix(vec3(.95,1.02,.80),vec3(1.9,.72,.42),smoothstep(.62,.84,vns(g*.55+4.))*.75)*(1.05+.35*n1);a=mix(a*mix(1.,.55,smoothstep(-.6,.0,k)),l,lv);N=normalize(N+(tu*(q.x-.5)+tv*(q.y-.5))*1.5*lv);ro=mix(ro,.8,lv);}}}
     else if(vM==20){// a window. vP: bits 0-1 kind of frame, 2 iron cage, 3 somebody is at home, 4-5 metal, 6-7 curtain, blind, bare, drawn
      int st=int(vP+.5);bool cage=(st&4)!=0,on=(st&8)!=0;int ty=st&3,fr=(st>>4)&3,bl=(st>>6)&3;vec3 vt=vec3(dot(V,tu),dot(V,tv),max(dot(V,N),.10));vec2 sh=vt.xy/vt.z;float D=cage?.36:.15;vec2 fq=fw+1e-4,p=vU,h=cage?vH-vec2(.07,.17):vH-vec2(.03,.04),q=p-sh*D;
      vec3 fc=fr==0?vec3(.50,.52,.53):fr==1?vec3(.050,.040,.034):fr==2?vec3(.62,.62,.58):vec3(.07,.16,.11);float sd=h21(floor(vC.xy*255.+.5)*.13+floor(vC.z*255.+.5)*.71+floor(vH*37.+.5));/* one number for every window: no two curtains have quite the same dye */vec2 e=h-abs(q);float inn=min(ed(e.x,fq.x),ed(e.y,fq.y));

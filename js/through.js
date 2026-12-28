@@ -69,7 +69,7 @@ export class Bore{
  /** f: whose map everything is in, 'a' the first road, 'b' the second */
  frame(f){this.f=f;const o=this.o,d=this.d;this.g.matrix.makeTranslation(o.x+(f==='b'?d.x:0),o.y+(f==='b'?d.y:0),o.z+(f==='b'?d.z:0));this.g.matrixWorldNeedsUpdate=true;this.g.updateMatrixWorld(true);return this}
  /** seen only by those who are near a mouth or inside */
- near(p,inside){if(inside){this.g.visible=true;return}const o=this.f==='b'?this.d:{x:0,y:0,z:0},m=this.mouths[this.f==='a'?0:1];this.g.visible=Math.hypot(p.x-m.x-o.x,p.z-m.z-o.z)<620}
+ near(p,inside){/* from outside only the first lengths are there: further in the bore leaves the hill of this map (it belongs to the other one) and would hang in the air */const N=this.parts.length;this.parts.forEach((w,j)=>w.visible=inside||(this.f==='a'?j:N-1-j)<5);if(inside){this.g.visible=true;return}const o=this.f==='b'?this.d:{x:0,y:0,z:0},m=this.mouths[this.f==='a'?0:1];this.g.visible=Math.hypot(p.x-m.x-o.x,p.z-m.z-o.z)<620}
  /** the road through it, dressed so that everyone who asks finds a tunnel */
  track(K){const t=this.tr[this.f],k={...K,id:'thru',tun:[this.sa,this.sb],tuns:null,gates:null,surf:null,park:null,tight:null,gale:null,deck:null,title:null,open:false,land:null,vista:0,cliff:0,P:null};k.back=K;t.kit=k;t.finish=t.n;if(!t.line){t.line=new Line(t,{h:1,d:Array.from(t.x,()=>0)})}return t}
  /** what comes from all sides: by the mouths the sky outside, further in only what the lamps leave on the walls. out: the sky as the road outside has it */

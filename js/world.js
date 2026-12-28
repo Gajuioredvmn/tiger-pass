@@ -54,6 +54,10 @@ uniform sampler2D uSg;in vec3 vN;in vec3 vSD;flat in int vM;
   float wt=exp(-pow((ad-1.02)/.30,2.))+exp(-pow((ad-2.62)/.30,2.));a*=1.-.16*wt;float ro=mix(.86,q.z,.45)-.10*wt;
   // rubber laid down in the braking zones and corners
   float sk=fx.a*(exp(-pow((ad-.95-.5*n1)/.42,2.))*.8+exp(-pow((ad-2.45)/.5,2.))*.7)*smoothstep(.25,.75,vns(vec2(d*5.,s*.05)));a*=1.-.55*sk;ro-=.12*sk;
+  ${J||lm.wide>1?`/* the streets of a town have been dug up for every pipe: long strips of younger, blacker tarmac with sealed edges, dead straight along the lane; drops of oil down the middle of each lane */
+  float trench=0.;{float street=step(0.,hw);for(int i=0;i<2;i++){float L=i==0?87.:53.,o=i==0?0.:31.,c0=floor((s+o)/L);vec2 r=vec2(h21(vec2(c0,71.+o)),h21(vec2(c0,13.+o)));float u=mod(s+o,L),l0=L*(.10+.25*r.y),l1=L*(.55+.42*r.x),w=.42+.40*r.y,x=(r.x-.5)*2.*(hw-1.7);
+    float in_=min(min(u-l0,l1-u),w-abs(d-x)+(n3-.5)*.03),on=step(.30,h21(vec2(c0,5.+o)))*street*(1.-lay)*step(4.,hw);float k=on*smoothstep(-dv.x-.02,dv.x+.02,in_);trench=max(trench,k);float e=on*(1.-smoothstep(.02,.05+dv.x,abs(in_)))*min(1.,.05/max(dv.x,.02));a=mix(a,a*(.62+.16*n1),k*.85);a=mix(a,vec3(.016),e*.75);ro=mix(ro,.62,e*.6);}
+   float lane=abs(ad-1.85);a*=1.-street*(1.-lay)*.20*exp(-lane*lane/.10)*(.35+.65*n1);a*=mix(vec3(.60,.63,.675),vec3(.92,.94,.97),uNight);}`:''}
   // Local repairs in road coordinates, with worn borders and polished ruts.
   float cell=floor(s/18.);
   vec2 seed=vec2(h21(vec2(cell,17.)),h21(vec2(cell,52.)));

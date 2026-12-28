@@ -17,7 +17,7 @@ assert(!CARS.tsubame.hd);assert.deepEqual(hand(buildSpec('tsubame')),HD)
 assert.equal(top('brake',false)[0],'tsubame');assert(E.okami.brake>E.tsubame.brake*1.10,'黑熊 has to brake early')
 assert.equal(top('turn')[0],'shihu');assert.equal(top('turn')[5],'okami');assert(E.shihu.turn>E.okami.turn*1.4)
 assert.equal(top('angle')[0],'kitsune');assert(E.kitsune.angle>E.tsubame.angle*1.35&&E.kitsune.angle<70,'雲豹 slides widest and does not spin')
-assert(E.kitsune.open>E.tsubame.open*1.2,'the throttle holds 雲豹 sideways');for(const id of['shihu','okami'])assert(E[id].open<E.tsubame.open*.7,'the throttle pulls '+id+' straight')
+assert(E.kitsune.open>E.tsubame.open*1.2,'the throttle holds 雲豹 sideways');for(const id of['shihu','okami'])assert(E[id].open<E.tsubame.open*.9,'the throttle pulls '+id+' straight')/* a little sooner than the others; it used to be .7, and then nobody could slide 黑熊 through a hairpin at all */
 for(const id in E)if(id!=='shihu')assert(E.shihu.lift>E[id].lift*2.5,'only 石虎 slides when the throttle shuts')
 assert.equal(top('loss',false)[0],'rusa');assert(E.rusa.loss<E.tsubame.loss*.8,'水鹿 keeps her speed in a slide')
 assert.equal(top('swing',false)[0],'mikado');assert(N.mikado.swing<N.tsubame.swing*.85,'帝雉 changes sides fastest')

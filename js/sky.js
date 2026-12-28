@@ -43,7 +43,7 @@ export function makeSky(sh){
  if(uWk>.001){/* the closed sky travels with the wind */vec2 ub=vec2(fract(az+uRB+uWind.w*.0009),1.-clamp(e0,.12,89.9)/90.);vec3 b=pan(uSkyB,ub,gx,gy,e0)*uKB*uCB;float n=vns(d.xz/(.25+abs(d.y))*1.7+uWind.xy*uWind.w*.12);/* it closes in banks, not like a curtain *//* rags of black cloud that race past under it */if(uSwell.y>.01){vec2 q=d.xz/(.16+abs(d.y))*.62+uWind.xy*uWind.w*.16;float m=vns(q)*.55+vns(q*2.3+3.)*.30+vns(q*5.1)*.15;b*=1.-uSwell.y*(.20+.52*smoothstep(.40,.70,m)*smoothstep(-.02,.10,d.y));b*=mix(vec3(1.),vec3(.90,1.02,1.04),uSwell.y);}c=mix(c,b,smoothstep(0.,1.,sat(uWk*1.7-.7*n*(1.-uWk))));}
  vec2 windUV=d.xz/(.19+abs(d.y))*.84+uTime*vec2(.012,.007)+uWind.xy*uWind.w*.05;
  float bank=smoothstep(.43,.76,.67*vns(windUV)+.33*vns(windUV*3.));
- c=mix(c,vec3(.56,.66,.78),.21*bank*(1.-uNight)*(1.-uCast)*smoothstep(.01,.18,d.y));
+ c=mix(c,vec3(.56,.66,.78),.05*bank*(1.-uNight)*(1.-uCast)*smoothstep(.01,.18,d.y));
  float shut=uCast*uDeck;c*=1.-.26*uRain*shut;
  if(uRain+uCast>0.){
   vec2 low=windUV;
