@@ -1,5 +1,7 @@
 import {guideGrip,gripUniforms,seatFingers} from './wheel-contact.js';
 import {studioHand,loadHands} from './hand-mesh.js';
+import {thumbGLSL} from './thumb.js';
+import {fingerJoints} from './finger-joints.js';
 import {refineWheelHand,fingerSpace,relief,skinDetail} from './hand-detail.js';
 import {portraitSpan} from './mirror-driver.js';
 import {poseWatch} from './watch.js';
@@ -163,9 +165,11 @@ vec3 sleevePoint(float t,vec3 axis,vec3 radial,inout vec3 normal){
 // V62 placed the first 60 mm of the sleeve directly over the cuff.
 // Ease into the extension between cuff and shoulder. This pins the
 // original middle ring to the elbow (.15 -> .28) and the end to .56.
+// The last rings run on past the shoulder: with an arm on the window
+// ledge the driver looks straight down on that end of the sleeve.
 const sleeveCut=`
 float sleeveDistance(float z){
- return z+.26*smoothstep(.06,.24,z);
+ return z+.26*smoothstep(.06,.24,z)+.15*smoothstep(.255,.30,z);
 }
 `;
 // In the receiving hand the thumb opposes the index just outside the
@@ -174,7 +178,7 @@ const stemAt=new T.Vector3(.023,.048,-.031)
 const stemAxis=new T.Vector3(1,.28,-.22).normalize()
 const stemPad=new T.Vector3(0,.74,.67)
 stemPad.addScaledVector(stemAxis,-stemPad.dot(stemAxis)).normalize()
-const VS=VCOM+sleeveCut+handFit+fingerSpace+relief+seatFingers+`in vec4 position;in vec4 aN;in vec2 aU;in vec4 aC;uniform float sc,us,mk;uniform vec2 m2;
+const VS=VCOM+sleeveCut+handFit+fingerSpace+relief+seatFingers+thumbGLSL+fingerJoints+`in vec4 position;in vec4 aN;in vec2 aU;in vec4 aC;uniform float sc,us,mk;uniform vec2 m2;
 uniform vec4 tea;uniform float milk;
 uniform float hiddenHand,twist,tapAsh;uniform vec4 fingers;uniform vec3 uFlex;
 uniform mat4 rimInv;
@@ -182,7 +186,7 @@ uniform vec3 wrist;uniform float pickupBlend;
 ${pickupSleeve}
 uniform float radius,releaseGrip,relaxed,rocker;uniform vec2 windowKey;
 uniform float thumb,pinch,candy,foil;in vec4 aPinch;in vec3 aPinchN;in vec4 aP2;in vec4 aN2;in vec4 aP3;in vec4 aN3;uniform mat4 uCab;out vec3 vN,vC,vP,vL;out vec2 vU;out float vAo,vDorsal;flat out float vG;flat out int vM,vK;
-void main(){float padLight=0.;vK=mk==0.?int(aN.w*127.+.5):0;vec3 p=position.xyz*sc,n=aN.xyz;if(mk>.5){p=mix(p,aP2.xyz*sc,m2.x);n=mix(n,aN2.xyz,m2.x);
+void main(){float padLight=0.,back=aN3.x;vec2 skinAt=aP3.yz*sc*1000.;vK=mk==0.?int(aN.w*127.+.5):0;vec3 p=position.xyz*sc,n=aN.xyz;if(mk>.5){
   // The spread pose separates the digits along local Y, even where the
   // fingertips overlap in the curled pose. Blend across the webbing.
   vec3 spread=aP3.xyz*sc;
@@ -220,30 +224,37 @@ void main(){float padLight=0.;vK=mk==0.?int(aN.w*127.+.5):0;vec3 p=position.xyz*
   // bends the index down onto a button.
   float selectPad=smoothstep(.009,.016,y)*(1.-smoothstep(.036,.043,y));
   openHand=mix(openHand,(.28+.65*selectPad)*weight,abs(rocker));
-  p=mix(p,spread,openHand);
-  n=normalize(mix(n,aN3.xyz,openHand));
+  // The same once more for the three joints of the finger as a whole.
+  vec3 late=vec3(lag-.071*distal)+vec3(0.,.0355,.071);
+  vec3 opened=vec3(mix(flex*(1.-m2.x),1.,m2.y));
+  opened=mix(opened,vec3(uncurl*mix(1.,.22,pinch)),smoothstep(late,late+.62,vec3(releaseGrip)));
+  opened=mix(opened,vec3(.59),tapping);
+  if(m2.x>.05)opened=mix(opened,smoothstep(.03+late*.48,.85+late*.28,vec3(m2.y)),m2.x);
+  opened=mix(opened,vec3(.28+.65*selectPad),abs(rocker));
+  openDigits(spread,aN3.xyz,p,n,aP2.xyz*sc,aN2.xyz,opened,openHand,(1.-unfold)*(1.-m2.y),m2,p,n);
   // Centre the closed palm on the leather and oppose the thumb across the rim.
   float onRim=(1.-m2.x)*(1.-m2.y);
   p+=vec3(${GRIP_OFFSET.join(",")})*onRim;
-  // Rotate the extended thumb from the web. Preserve its cross section
-  // and rotate the normals with it instead of stretching the curled tip.
-  float oppose=thumbArea*smoothstep(.036,.043,y)*(1.-smoothstep(.006,.041,spread.z))*onRim*(1.-releaseGrip)*(1.-candy);
-  mat2 bend=mat2(.54,.842,-.842,.54);
-  vec3 rest=vec3(spread.x-.014,bend*spread.yz+vec2(.012,-.009));
-  rest.z+=.010*smoothstep(-.015,.016,spread.z);
-  p=mix(p,rest,oppose);
-  n=normalize(mix(n,vec3(aN3.x,bend*aN3.yz),oppose));
-  // Pivot out of opposition at the thenar joint while the rim runs.
-  float give=thumb*oppose*(1.-max(pinch,candy));
-  float arcThumb=.52*give;
-  mat2 thumbTurn=mat2(cos(arcThumb),sin(arcThumb),-sin(arcThumb),cos(arcThumb));
-  p.xz=vec2(.022,.015)+thumbTurn*(p.xz-vec2(.022,.015));
-  n.xz=thumbTurn*n.xz;
-  padLight=oppose;
-  p.z-=.014*(1.-isThumb)*weight*onRim;
+  // The thumb turns up along the rim in its own joints (thumb.js) and
+  // keeps the shape it has in the open hand.
+  float onThumb=dot(spread-thumbC,thumbD),beside=dot(spread-thumbC,thumbN);
+  float member=smoothstep(-.062,-.034,onThumb)*smoothstep(-.027,-.010,beside+.25*min(0.,onThumb+.024));
+  float oppose=member*(1.-smoothstep(.70,1.,m2.x))*(1.-candy);
+  if(oppose>0.){
+   vec3 up=spread,un=aN3.xyz;
+   // It lets go of the rim by moving away with the hand, not by folding
+   // into the palm while the leather is still lying there.
+   turnThumb(up,un,onThumb,smoothstep(.05,.70,releaseGrip)*smoothstep(.016,.056,wheelAt.w),m2);
+   p=mix(p,up,oppose);
+   n=normalize(mix(n,un,oppose));
+  }
+  thumbSkin(spread,aN3.xyz,onThumb,skinAt,back);
+  padLight=oppose*onRim*(1.-releaseGrip);
+  float finger=1.-max(isThumb,oppose);
+  p.z-=.014*finger*weight*onRim;
   float split=1.-smoothstep(-.044,-.005,spread.z);
-  p.y+=fan*(.0021+.0024*unfold)*split*(1.-isThumb)*(1.-pinch)*(1.-abs(rocker));
-  p.y-=spread.y*.11*abs(rocker)*split*(1.-isThumb);
+  p.y+=fan*(.0021+.0024*unfold)*split*finger*(1.-pinch)*(1.-abs(rocker));
+  p.y-=spread.y*.11*abs(rocker)*split*finger;
   if(rocker>0.){
    // Fold at the knuckle, not at the wrist. Rotate the nail and pad
    // together. The manual lever takes the longer reach of a straight finger.
@@ -337,7 +348,7 @@ void main(){float padLight=0.;vK=mk==0.?int(aN.w*127.+.5):0;vec3 p=position.xyz*
   float fixedPad=max(pinch,candy)*max(isThumb,aPinch.w);
   float profile=(1.-fixedPad)*(1.-smoothstep(.046,.088,spread.z));
   p.y+=(handShape.x-1.)*spread.y*profile;
-  float contour=contourSkin(spread.yz*1000.,smoothstep(.02,.68,aN3.x),uFlex.y);
+  float contour=contourSkin(skinAt,smoothstep(.02,.68,back),uFlex.y);
   p+=n*(skinOffset(along,digit,isThumb)+contour*(1.+.17*handShape.y))*profile;
   // Taper the buried wrist cap inside the cuff, including the shift pose.
   vec3 delta=p-wrist;
@@ -364,9 +375,14 @@ void main(){float padLight=0.;vK=mk==0.?int(aN.w*127.+.5):0;vec3 p=position.xyz*
    p.xy=mix(p.xy,contour,bare);
    n=mix(n,normalize(vec3(p.xy,-.065*r)),bare);
    p.z-=.0074*bare*(1.-smoothstep(-.004,.007,p.z));
+   // Towards the shoulder the rings of the cloth lie close together and
+   // would fold over one another right under his chin: let them run smooth.
+   float top=smoothstep(.185,.232,p.z);
+   p.xy=mix(p.xy,p.xy/max(length(p.xy),.00001)*(.0515+.0010*sin(p.z*95.+p.x*30.)),top);
+   n=normalize(mix(n,vec3(p.xy,0.)/max(length(p.xy),.00001),top));
    p.xy*=armWidth(foreDist)*(1.+muscle*uFlex.x*.049);
    float fold=sin(p.z*162.+p.x*42.+uFlex.x*3.+a*2.4)+.52*sin(p.z*242.+p.y*53.);
-   p.xy*=1.+fabric*smoothstep(.008,.052,p.z)*(.035+.052*uFlex.x)*fold;
+   p.xy*=1.+fabric*smoothstep(.008,.052,p.z)*(1.-.85*top)*(.035+.052*uFlex.x)*fold;
    float flutter=.0047*sin(uFlex.z*23.+p.z*52.)+.0018*sin(uFlex.z*41.-p.z*74.);
    p.y+=fabric*uFlex.y*flutter*(1.-smoothstep(.04,.18,p.z))*smoothstep(0.,.026,p.z);
  }else if(mk>.5){
@@ -434,38 +450,7 @@ void main(){float padLight=0.;vK=mk==0.?int(aN.w*127.+.5):0;vec3 p=position.xyz*
    // the 14–16 mm leather cross section, including during the handoff.
    vec3 w=(rimInv*c).xyz;
    vec3 centre=vec3(w.xy*(radius/max(.001,length(w.xy))),0.);
-   // Keep the entire thumb pad on the driver-facing side. The other
-   // fingers curl around the back instead of cutting through the centre.
-   float pad=smoothstep(-.063,-.030,aP3.z*sc)*smoothstep(.036,.046,aP3.y*sc)*(1.-smoothstep(.000,.036,aP3.z*sc));
    float hold=(1.-m2.x)*(1.-m2.y)*(1.-releaseGrip);
-   vec3 radial=centre/radius;
-   float guide=pad*hold*(1.-candy);
-   vec3 padShift=radial*(-.004*guide);
-   padShift.z=max(0.,.018+.36*(w.z-.018)-w.z)*guide;
-   w+=padShift;
-   c.xyz+=transpose(mat3(rimInv))*padShift;
-   // Flex the distal thumb joint around the inner edge of the rim.
-   // Rotate the tip and its normal together about a radial hinge.
-   float hook=guide*(.33+.67*relaxed)*smoothstep(.001,.027,-aP3.z*sc);
-   if(hook>0.){
-     vec3 base=(rimInv*modelMatrix)[3].xyz;
-     vec3 along=normalize(vec3(-base.y,base.x,0.));
-     along*=sign(dot(along,(rimInv*modelMatrix)[1].xyz));
-     vec2 lever=vec2(dot(w-base,along)-.036,w.z-.043);
-     float angle=hook*.77;
-     float co=cos(angle),si=sin(angle);
-     mat2 curl=mat2(co,-si,si,co);
-     vec2 change=curl*lever-lever;
-     vec3 shift=along*change.x+vec3(0.,0.,change.y)-radial*.009*hook;
-     w+=shift;
-     c.xyz+=transpose(mat3(rimInv))*shift;
-     centre=vec3(normalize(w.xy)*radius,0.);
-     mat3 frame=mat3(rimInv*modelMatrix);
-     vec3 norm=frame*n;
-     vec2 plane=vec2(dot(norm,along),norm.z);
-     vec2 delta=curl*plane-plane;
-     n+=transpose(frame)*(along*delta.x+vec3(0.,0.,delta.y));
-   }
    float leather=mix(.0175,.0161,seatYoke);
    vec3 fitted=guidePads(w,n,mat3(rimInv*modelMatrix),aP3.yz*sc,1.-releaseGrip,pinch,candy,seatYoke,leather);
    c.xyz+=transpose(mat3(rimInv))*(fitted-w);
@@ -494,7 +479,7 @@ void main(){float padLight=0.;vK=mk==0.?int(aN.w*127.+.5):0;vec3 p=position.xyz*
   float surface=.091+dot(tea.xy,p.xz+vec2(.364,.555))*.80;
   vC*=1.+.41*smoothstep(surface-.007,surface+.001,p.y+.232);
  }
- int q=int(aC.a*255.+.5);vDorsal=mk>.5?aN3.x:0.;vG=float(q>>4)/15.;vM=q&15;if(vM==15){vM=1;vK=1;}vU=mk>.5?aP3.yz*sc:aU*us;vAo=uFlex.x>0.?1.:mix(position.w/255.,.92,padLight);place((uCab*c).xyz);}`;
+ int q=int(aC.a*255.+.5);vDorsal=mk>.5?back:0.;vG=float(q>>4)/15.;vM=q&15;if(vM==15){vM=1;vK=1;}vU=mk>.5?skinAt*.001:aU*us;vAo=uFlex.x>0.?1.:mix(position.w/255.,.92,padLight);place((uCab*c).xyz);}`;
 // Both the wheel and prop grips use the same albedo and cabin lighting.
 const skinBase='vec3(.53,.224,.115)';
 const cabinSurface=FCOM+`uniform vec3 uFlex,handTone,armTone;
@@ -2278,6 +2263,8 @@ export class Cabin{
   if(this.props?.cup)this.props.cup.visible=false;
   // A replay cut must not inherit the previous driver's unfinished shift.
   this.cutHands=o.resetHands||this.driverCar!==o.car&&this.driverCar?.sp&&o.car?.sp;
+  this.fingerStep=this.cutHands||!(dt>0)?1:1-Math.exp(-dt*24);
+  this.thumbStep=this.cutHands||!(dt>0)?1:1-Math.exp(-dt*13);
   if(this.cutHands){
    this.pendingShift=this.plannedReturn=false;
    this.phase=this.target=this.reach=this.lean=this.catchTime=this.restTime=this.lastFlick=0;

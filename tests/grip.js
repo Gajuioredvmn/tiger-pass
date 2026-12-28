@@ -52,7 +52,8 @@ for(let i=-420;i<255;i++){
   const road=Math.max(0,(i+395)/60)
   k.pose({dt:1/60,driveTime:14,habit:'okami',steer:.46*Math.sin(3*t),road,gesture:road||null,car:{spd:22,beta:0},ax:0,ay:0,a:0,b:0})
  }else if(i<0){
-  k.pose({dt:1/60,driveTime:4.9+i/60,steer:0,car:{spd:22,beta:0},ax:0,ay:0,a:0,b:0})
+  // another driver takes over here: his hands start on the rim
+  k.pose({dt:1/60,resetHands:i===-60,driveTime:4.9+i/60,steer:0,car:{spd:22,beta:0},ax:0,ay:0,a:0,b:0})
  }else if(i>=180){
   const steer=i<212?0:i<232?2:-2
   k.pose({dt:1/30,a:0,b:0,cruise:true,steer,reach:0,car:{tr,s:(i-180)*.7,beta:steer*.15,spd:21},ax:0,ay:0})
@@ -64,12 +65,14 @@ for(let i=-420;i<255;i++){
   capture(h,count,data)
   const m=k.U.rimInv.value.elements
   const tapping=i>=-60&&i<0&&h===k.p.handR
-  let tip=Infinity
+  let tip=Infinity,touch=Infinity
   for(let j=0;j<data.length;j+=3){
    let q=n=>m[n]*data[j]+m[n+4]*data[j+1]+m[n+8]*data[j+2]+m[n+12]
    local[j]=q(0);local[j+1]=q(1);local[j+2]=q(2);let d=Math.hypot(Math.hypot(q(0),q(1))-k.h.RR,q(2))
    const v=j/3
    if(tapping&&spread[4*v+1]*sc>.015&&spread[4*v+2]*sc<-.076)tip=Math.min(tip,d)
+   // At three o'clock the finger lies stretched out behind a spoke, a few millimetres off the leather.
+   if(tapping&&spread[4*v+1]*sc>.015&&spread[4*v+1]*sc<.036&&spread[4*v+2]*sc<-.030)touch=Math.min(touch,d)
    if(!(d>.01749))bad++
    min=Math.min(min,d);total++
   }
@@ -100,8 +103,8 @@ for(let i=-420;i<255;i++){
    if(h.material.uniforms.uFlex.value.z>.65)peak=Math.max(peak,tip)
    if(i===-35||i===-13){
     tapped++
-    seat=Math.min(seat,tip)
-    if(tip>.019)throw Error('index did not return to the rim: '+tip)
+    seat=Math.min(seat,touch)
+    if(touch>(h.material.uniforms.tipOpen.value.x>.05?.0240:.0190))throw Error('index did not return to the rim: '+touch)
    }
   }
   // A clear vertex can still belong to a triangle crossing the leather.
@@ -176,11 +179,12 @@ for(const rate of [30,60,120]){
 }
 // At full lean, check the rendered sleeve around the two bones as
 // well as the CPU pose. A long straight tube misses the bent elbow.
+// The last rings lie beyond the shoulder, out of his sight.
 const lockPhase=k.phase
 k.pose({dt:1/60,resetHands:true,car:{spd:0,beta:0},habit:'rusa',gesture:.64,steer:0,ax:0,ay:0,a:0,b:0})
 const right=k.p.slR,arm=right.material.uniforms.pickupArm.value.elements
 capture(right,n,points)
-for(const [joint,z] of [[0,0],[1,.15],[2,.3]]){
+for(const [joint,z] of [[0,0],[1,.15],[2,.2686]]){
  const mean=[0,0,0]
  let vertices=0
  for(let i=0;i<n;i++){
@@ -366,6 +370,7 @@ function capture(h,count,data){
    if(typeof z==='number')gl.uniform1f(loc,z)
    else if(z.isMatrix4)gl.uniformMatrix4fv(loc,false,z.elements)
    else if(z.isMatrix3)gl.uniformMatrix3fv(loc,false,z.elements)
+   else if(Array.isArray(z))gl['uniform'+z[0].toArray().length+'fv'](loc,z.flatMap(v=>v.toArray()))
    else {const a=z.toArray();gl['uniform'+a.length+'fv'](loc,a)}
   }
   gl.beginTransformFeedback(gl.POINTS)
