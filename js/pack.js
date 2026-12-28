@@ -21,9 +21,9 @@ const editions={
  "data/crowd.png": "94881916",
  "data/hh/props.png": "ad3df2b4",
  "data/mn/props.png": "0f5b3972",
- "data/nfa/folk.png": "f5c98741",
+ "data/nfa/folk.png": "85a20b6e",
  "data/sh/props.png": "b5e4c517",
- "data/sizes.json": "745e8137",
+ "data/sizes.json": "9a9fd059",
  "data/tp/folk.png": "f880166a",
  "data/cars/street2.png": "99c3f7b0",
  "data/snd/breath.png": "7824e481",
@@ -50,7 +50,17 @@ const editions={
  "data/sh/veg.png": "f80c1ada",
  "data/sh/world.png": "9fc9df41",
  "data/cafe.png": "d7d5ae39",
- "tex/cafe.webp": "aa2682cb"
+ "tex/cafe.webp": "aa2682cb",
+ "data/nfa/ground.png": "946bd1b0",
+ "data/nfa/lm_ao.webp": "8314a1c0",
+ "data/nfa/lm_dusk.webp": "83acf418",
+ "data/nfa/lm_night.webp": "90aff432",
+ "data/nfa/world.png": "69142719",
+ "data/nfa/veg.png": "aacb28d1",
+ "data/nfa/lm_day.webp": "ac56d4de",
+ "data/nfa/lm2.webp": "5d644a5b",
+ "data/nfa/props.png": "ed77ba96",
+ "data/nfa/signs.webp": "fad5b679"
 }
 export function assetURL(key){const v=editions[key];return v?key+'?v='+v:key}
 export async function fetchBuf(u,prog){const r=await fetch(assetURL(u));if(!r.ok)throw new Error(u+' '+r.status);if(!r.body||!prog)return gunz(await r.arrayBuffer());const rd=r.body.getReader(),p=[];let n=0;for(;;){const{done,value}=await rd.read();if(done)break;p.push(value);n+=value.length;prog(value.length);}const o=new Uint8Array(n);let k=0;for(const a of p){o.set(a,k);k+=a.length;}return gunz(o.buffer);}
