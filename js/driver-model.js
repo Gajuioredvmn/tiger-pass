@@ -108,7 +108,7 @@ export function loadActor(id,retry=false){
  // A failed request stays quiet in prepareSeat's frame loop. Returning
  // to the grid or explicitly walking up to the car can retry the asset.
  if(!library.has(id)||retry&&library.get(id)===null){
-  const loading=fetchBuf('data/drivers/'+id+'.bin?v=17').then(openDriver).then(buffer=>{
+  const loading=fetchBuf('data/drivers/'+id+'.bin?v=18').then(openDriver).then(buffer=>{
    const actor=decodeActor(id,buffer)
    library.set(id,actor)
    return actor
@@ -551,6 +551,36 @@ function aim(out,joint,at,end,frame){
  if(frame)q.multiply(frame)
  return anchor(out,joint[0],at,q)
 }
+// The upper arm in the frame of the chest. Straight across from hanging
+// to overhead there is no telling which way it should roll, so it goes
+// up the way an arm does: first out to where it points, then up.
+function raise(out,joint,at,end,chest,side){
+ const rest=joint[1].clone().sub(joint[0]).normalize()
+ const dir=end.clone().sub(at).normalize().applyQuaternion(chest.clone().invert())
+ const az=clamp(Math.atan2(side*dir.z+.10,dir.x+.22*Math.max(0,dir.y)+.0001),-.30,2.1)
+ const h=Math.min(dir.y,0),r=Math.sqrt(1-h*h)
+ const free=T.MathUtils.smoothstep(dir.y,-.80,-.25)
+ const mid=V(Math.cos(az)*r,h,side*Math.sin(az)*r).lerp(dir,1-free).normalize()
+ const q=Q().setFromUnitVectors(mid,dir).multiply(Q().setFromUnitVectors(rest,mid))
+ return anchor(out,joint[0],at,q.premultiply(chest))
+}
+// The forearm goes on from the upper arm without a twist of its own and
+// meets the turn of the hand half way.
+function follow(out,upper,above,joint,at,end,hand){
+ const q=Q().setFromRotationMatrix(upper)
+ const from=joint[1].clone().sub(joint[0]).normalize().applyQuaternion(q)
+ const to=end.clone().sub(at).normalize()
+ q.premultiply(Q().setFromUnitVectors(from,to))
+ if(hand){
+  // the roll of the hand about the forearm, as against the sleeve
+  const rel=q.clone().invert().multiply(hand),axis=joint[1].clone().sub(joint[0]).normalize()
+  let turn=2*Math.atan2(rel.x*axis.x+rel.y*axis.y+rel.z*axis.z,rel.w)
+  if(turn>Math.PI)turn-=2*Math.PI
+  if(turn<-Math.PI)turn+=2*Math.PI
+  q.premultiply(Q().setFromAxisAngle(to,.5*turn))
+ }
+ return anchor(out,joint[0],at,q)
+}
 export function jointBend(root,want,pole,a,b){
  const direction=want.clone().sub(root)
  const len=direction.length()
@@ -667,12 +697,32 @@ export class Figure{
   const fold=i===8?this.U.foldL:this.U.foldR
   fold.value.subVectors(shoulder,elbow).normalize().add(b).multiplyScalar(.024)
  }
+ // An arm that goes up or across takes its shoulder along: the collar
+ // bone lifts and comes forward before the elbow is above the chin.
+ shrug(i,start,goal,pole,chest){
+  const l=this.actor.lengths,s=i===8?-1:1,size=l[i]/.272
+  const {elbow}=jointBend(start,goal,pole,l[i],l[i+1])
+  const d=elbow.sub(start).normalize().applyQuaternion(chest.clone().invert())
+  const {smoothstep}=T.MathUtils
+  const up=smoothstep(d.y,-.55,.95),ahead=smoothstep(d.x,.15,1),across=smoothstep(-s*d.z,-.2,.8)
+  start.add(V(.020*ahead,.046*up,-s*(.014*up+.012*across)).multiplyScalar(size).applyQuaternion(chest))
+ }
+ // frame: the heading in which a limb is bent; true: that of his own
+ // pelvis or chest, so that no sleeve is wrung out when he turns round
  limb(i,goal,pole,rotation,wristLimit=0,frame=null){
   const {joints:j,lengths:l}=this.actor,m=this.m
   const start=j[i][0].clone().applyMatrix4(m[i===5||i===11?0:2])
+  const arm=i===8||i===14,own=frame===true
+  if(own)frame=Q().setFromRotationMatrix(m[arm?2:0])
+  if(own&&arm)this.shrug(i,start,goal,pole,frame)
   const {elbow,end}=jointBend(start,goal,pole,l[i],l[i+1])
-  aim(m[i],j[i],start,elbow,frame)
-  aim(m[i+1],j[i+1],elbow,end,frame)
+  if(own&&arm){
+   raise(m[i],j[i],start,elbow,frame,i===8?-1:1)
+   follow(m[i+1],m[i],j[i],j[i+1],elbow,end,rotation)
+  }else{
+   aim(m[i],j[i],start,elbow,frame)
+   aim(m[i+1],j[i+1],elbow,end,frame)
+  }
   // Keep the heel of the hand aligned with the forearm even as the
   // palm rolls from the door pull to the rim. Limit swing, not twist.
   if(wristLimit){

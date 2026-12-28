@@ -36,10 +36,20 @@ export function tailored(actor){
   if(dy>.215||bones.getX(i)>2||paint.getW(i)>=2)continue
   const tee=paint.getX(i)>paint.getZ(i)
   // The ribbing stays at the waistband while the shoulders turn.
-  if(bones.getX(i)===2&&(weights.getX(i)===255||bones.getY(i)===0)){
-   const t=smoothstep(dy,-.06,.215)
-   const w=Math.min(weights.getX(i),Math.round(255*(.11+.89*t)))
-   bones.setXYZ(i,2,0,0);weights.setXYZ(i,w,255-w,0)
+  // Under the arm the cloth also follows the sleeve: that share stays.
+  let sleeve=0,arm=0,loin=0
+  for(const k of ['X','Y','Z']){
+   const b=bones['get'+k](i),w=weights['get'+k](i)
+   if(b===8||b===14){sleeve+=w;arm=b}else if(b===0&&w)loin+=w
+   else if(b===1&&w)loin=NaN
+  }
+  if(loin===loin&&(bones.getX(i)===2||sleeve)){
+   const t=smoothstep(dy,-.06,.215),cloth=255-sleeve
+   const w=Math.min(cloth-loin,Math.round(cloth*(.11+.89*t)))
+   if(sleeve){
+    const s=[[2,w],[0,cloth-w],[arm,sleeve]].sort((a,b)=>b[1]-a[1])
+    bones.setXYZ(i,s[0][0],s[1][0],s[2][0]);weights.setXYZ(i,s[0][1],s[1][1],s[2][1])
+   }else{bones.setXYZ(i,2,0,0);weights.setXYZ(i,w,255-w,0)}
   }
   if(tee&&(id==='kitsune'||id==='tsubame'||id==='mikado')){
    const hem=1-smoothstep(dy,-.021,.062)
