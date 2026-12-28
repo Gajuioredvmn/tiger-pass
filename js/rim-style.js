@@ -64,6 +64,8 @@ export function rimRoutine(cab,o,dt,busy){
    left:{},right:{}}
  }
  const g=cab.styleMove,h=Math.min(.1,dt)
+ // tired arms let the hands slide down the rim (at-ease.js)
+ const low=cab.easing?.sag||[0,0],was=g.low||(g.low=[...low])
  // Hysteresis: wait for the entire chassis and column to settle, not
  // just zero steering in the middle of a countersteer.
  if(urgent){
@@ -79,7 +81,7 @@ export function rimRoutine(cab,o,dt,busy){
  if(!busy&&!cab.phase&&!cab.feeding){
   // A low hold traverses nearly a radian. Slow that return stroke
   // down so it settles with the same ease as a small grip adjustment.
-  const distance=Math.max(Math.abs(style[2]-style[0]),Math.abs(style[3]-style[1]))
+  const distance=Math.max(Math.abs(style[2]-style[0]-low[0]),Math.abs(style[3]-style[1]-low[1]))
   const rate=g.commit?Math.min(6,3.55+Math.max(0,load-1)*1.29):-Math.min(2.2,1.48/distance)
   const next=g.t+h*rate
   g.t=g.t<1&&next>1||g.t>1&&next<1?1:Math.min(2,Math.max(0,next))
@@ -90,9 +92,10 @@ export function rimRoutine(cab,o,dt,busy){
  for(let j=0;j<2;j++){
   const hand=j===0?g.left:g.right
   const t=clamp01(g.t-(g.from===j?0:1))
-  const span=style[2+j]-style[j]
-  hand.angle=style[j]+span*ease(t)
-  hand.slide=busy||cab.phase?0:16*t*t*(1-t)*(1-t)*Math.min(1,Math.abs(span)*2.5)
+  const from=style[j]+low[j],span=style[2+j]-from
+  hand.angle=from+span*ease(t)
+  hand.slide=busy||cab.phase?0:16*t*t*(1-t)*(1-t)*Math.min(1,Math.abs(span)*2.5)+(h>0&&!busy?Math.min(.55,Math.abs(low[j]-was[j])/h*.9)*(1-t):0)
+  was[j]=low[j]
  }
  return g
 }

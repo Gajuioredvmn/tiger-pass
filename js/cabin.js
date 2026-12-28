@@ -11,6 +11,7 @@ import {BETEL,handoff,handsAtRim,popPickup} from './routine.js';
 import {separateDrink,showDrink,drinkPose,snackPose,urgentReturn} from './refreshments.js';
 import {wheelMotion,transfer,steeringAngle,softLimit} from './steering.js';
 import {rimRoutine} from './rim-style.js';
+import {atEase,toLap} from './at-ease.js';
 import {solveArm} from './posture.js';
 import {packet,squeezeCup,cupSeat,cupTilt,spitPath,topRoll,betelNut,nutPaint} from './betel.js';
 // First-person cabin: left-hand drive, real hands that leave the wheel for the lever, live dials, a working mirror,
@@ -2130,9 +2131,9 @@ function updateRest(state,o,beta,shift,dt){
   const due=o.car?.routine?.due;
   const pending=!o.car?.flick&&(o.road||Number.isFinite(due)&&o.driveTime>=due-.44);
   const powered=Number.isFinite(response?.vent);
-  const straight=(!powered||response.vent>.8)&&!pending&&!seal&&(!o.rain||street)&&!state.press&&!o.activity&&(o.cruise||street) && o.car?.spd>(street?2.5:6) && Math.abs(o.steer)<(street?.62:.32) &&
+  const straight=(!powered||response.vent>.8)&&!pending&&!seal&&(!o.rain||street)&&!state.press&&!o.activity&&(o.cruise||street&&o.sill!==false) && o.car?.spd>(street?2.5:6) && Math.abs(o.steer)<(street?.62:.32) &&
    Math.abs(beta)<.065 && Math.abs(o.car.r||0)<(street?.36:.22) && (o.car.brk||0)<(street?.5:.08) &&
-   !o.car.scr && state.reach<.01 && !state.pendingShift && shift<.01;
+   !o.car.scr && state.reach<.01 && !(state.easing?.lap>0) && !state.pendingShift && shift<.01;
   const easy=straight&&!state.phase;
   if(easy&&!street&&bendAhead(o.car))state.plannedReturn=true;
   // A replay may enter mid-gesture without seeing the window open.
@@ -2322,7 +2323,9 @@ export class Cabin{
   if(step<0)step=Math.min(Math.max(0,.84-previous),Math.max(step,dt*((this.tapRate||0)-dt*110)));
   this.tapRate=dt&&!this.cutHands?step/dt:0;
   this.press=this.cutHands?request:previous+step;
-  const rest=updateRest(this,o,beta,shift,dt);
+  // Which way he likes to rest his arms just now, if there is nothing to do.
+  const easy=atEase(this,o,dt);
+  const rest=updateRest(this,{...o,sill:easy.sill},beta,shift,dt);
   this.U.uWindow.value=Math.max(sm(0,1,this.windowTravel),reaction?.vent||0);
   if(o.car)o.car.glassOpen=this.U.uWindow.value;
   const wind=this.U.uWindow.value*cl((o.car?.spd||0)/27,0,1);
@@ -2394,13 +2397,14 @@ export class Cabin{
   // Finish that return on the rim before reaching out again. The
   // selector already waits for palm contact. Physics is independent.
   const landing=this.returnGear&&this.reach>0&&this.reach<.95;
-  const reach=!crossing&&stage===0&&!catching&&!landing?(this.pendingShift?1:shift):0;
+  const idle=easy.knob>0&&shift<.02&&!this.pendingShift;/* his palm lies on the lever, he shifts nothing */
+  const reach=!crossing&&stage===0&&!catching&&!landing?(this.pendingShift?1:Math.max(shift,easy.knob)):0;
   this.returnGear=!reach&&this.reach>0;
   if(this.reach>.97)this.pendingShift=false;
   // Allow the low hand to clear the rim before reaching across the
   // raised gate. Leave the physical shift and the return timing alone.
   const toLever=o.habit==='okami'?5.65:6.5;
-  this.reach+=cl(reach-this.reach,-dt*5.5*(actor?.tempo||1),dt*toLever*(actor?.tempo||1));
+  this.reach+=cl(reach-this.reach,-dt*(easy.rest>0&&shift<.02?1.9:5.5)*(actor?.tempo||1),dt*(idle?1.6:toLever)*(actor?.tempo||1));
   const rc=this.reach;
   const lv=new T.Matrix4().makeTranslation(...H.LP).multiply(A.makeRotationFromEuler(new T.Euler(o.a*8*R,0,-o.b*6*R,'YXZ')));this.set(p.lever,lv);
   // Each closed grip is a material point on the wheel. In the direction
@@ -2615,7 +2619,7 @@ export class Cabin{
     const x=new T.Vector3(-.18,1,0);x.addScaledVector(z,-x.dot(z)).normalize();
     const y=z.clone().cross(x);
     const rot=new T.Quaternion().setFromRotationMatrix(l);
-    rot.slerp(new T.Quaternion().setFromRotationMatrix(A.makeBasis(x,y,z)),sm(.10,.92,rest));
+    rot.slerp(new T.Quaternion().setFromRotationMatrix(A.makeBasis(x,y,z)),smoking?sm(.34,1,rest):sm(.10,.92,rest));/* the smoker's wrist follows his arm out, not the other way round */
     const pos=new T.Vector3().setFromMatrixPosition(l).lerp(palm,rest);
     const arc=Math.sin(Math.PI*rest);
     pos.y+=(smoking?.225:.040)*arc;pos.z+=.062*arc;
@@ -2647,10 +2651,10 @@ export class Cabin{
    qk.multiply(new T.Quaternion().setFromEuler(new T.Euler(
     .09*o.a+.108*push+.053*gate*push,-.08*o.b-.12*across,.08*o.a+.073*push)));
    p.handR.material.uniforms.uFlex.value.y+=rc*(.24+gate*.63);
-   qr.slerp(qk,sm(.11,.83,u));const m=new T.Matrix4().compose(P,qr,V(1,1,1));ignite(this,o,m,El,p.handR.material.uniforms);liftCup(this,o,m,El,p.handR.material.uniforms);
+   qr.slerp(qk,sm(.11,.83,u));if(easy.lap>0)toLap(T,o.habit,easy.lap,P,qr,X(e_,.35,.94).normalize());const m=new T.Matrix4().compose(P,qr,V(1,1,1));ignite(this,o,m,El,p.handR.material.uniforms);liftCup(this,o,m,El,p.handR.material.uniforms);
    personalProp(this,o,1,m,p.handR.material.uniforms,exchange);
    if(!takeRight(this,o,m,p.handR.material.uniforms,El,exchange))guideGrip(this,m,p.handR.material.uniforms,rc);
-   this.set(p.handR,m);const x2=sm(.38,.94,u),y2=sm(.05,.37,u)*(1-sm(.66,.98,u));p.handR.material.uniforms.m2.value.set(x2,y2);const wl=[0,1,2].map(i=>mix(mix(this.rimWrist[i],this.shiftWrist[i],x2),this.shiftWrist[i],y2));p.handR.material.uniforms.wrist.value.fromArray(wl);arm(p.slR,m,wl,[mix(El.r[0],ek.x,rc),mix(El.r[1],ek.y,rc)+.022*Math.sin(Math.PI*Math.pow(rc,.6)),mix(El.r[2],ek.z,rc)],{i:2,s:1});}
+   this.set(p.handR,m);const x2=sm(.38,.94,u)*(1-easy.lap),y2=mix(sm(.05,.37,u)*(1-sm(.66,.98,u)),.72,sm(.06,.5,easy.lap));p.handR.material.uniforms.m2.value.set(x2,y2);const wl=[0,1,2].map(i=>mix(mix(this.rimWrist[i],this.shiftWrist[i],x2),this.shiftWrist[i],y2));p.handR.material.uniforms.wrist.value.fromArray(wl);arm(p.slR,m,wl,[mix(El.r[0],ek.x,rc),mix(El.r[1],ek.y,rc)+.022*Math.sin(Math.PI*Math.pow(rc,.6)),mix(El.r[2],ek.z,rc)],{i:2,s:1});}
   if(o.habit==='okami'&&this.props){
    // The hand can already be back on the wheel or lifting the cup.
    // Keep exhaled smoke independent from the ember trail and hand pose.
