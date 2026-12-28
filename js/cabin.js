@@ -11,7 +11,7 @@ import {DRAW,rightTake,cigaretteTilt,makeBreath,poseBreath} from './smoke.js';
 export {DRAW};
 import {BETEL,handoff,handsAtRim,popPickup} from './routine.js';
 import {separateDrink,showDrink,drinkPose,snackPose,urgentReturn} from './refreshments.js';
-import {wheelMotion,transfer,steeringAngle,softLimit} from './steering.js';
+import {wheelMotion,transfer,handTurn,steeringAngle,softLimit} from './steering.js';
 import {rimRoutine} from './rim-style.js';
 import {atEase,toLap} from './at-ease.js';
 import {solveArm} from './posture.js';
@@ -2290,7 +2290,7 @@ export class Cabin{
   const atRim=handsAtRim(o.habit,o.activity,o.actTime,o.road,true);
   const candyHeld=o.activity==='pop'&&o.actTime>=1.85&&o.actTime<=popPickup;
   wheelMotion(this,o,dt,(atRim||candyHeld)&&!o.reach&&!this.reach&&!this.lean&&!this.press);
-  const s=this.st;const turn=new T.Matrix4().makeRotationZ(-s);const wheel=W.clone().multiply(turn);this.set(p.wheel,wheel);this.set(p.horn,wheel);
+  const column=this.st;let s=handTurn(this);const turn=new T.Matrix4().makeRotationZ(-column);const wheel=W.clone().multiply(turn);this.set(p.wheel,wheel);this.set(p.horn,wheel);
   // Signed stages: home, arms crossed, then the lower hand regripped.
   // Complete each reach even when the driver holds a constant wheel angle.
   // Countersteering towards the slide calls for an earlier handoff.
@@ -2300,7 +2300,7 @@ export class Cabin{
   const button=reaction?.button||0;
   // A door switch must not take away the last hand on the wheel.
   const available=!shift&&!this.reach&&!this.lean&&!this.phase&&!this.pendingShift&&
-    atRim&&!o.exit&&Math.abs(s)<.79&&!this.catchTime;
+    atRim&&!o.exit&&Math.abs(column)<.79&&!this.catchTime;
   const previous=this.cutHands?0:this.press||0;
   const request=available?button:0;
   // The one-touch switch springs back instantly if a turn interrupts
@@ -2325,7 +2325,7 @@ export class Cabin{
   p.handR.material.uniforms.uFlex.value.set(0,tension*(1-this.reach),0);
   p.handL.material.uniforms.uFlex.value.set(0,tension*(1-rest),0);
   p.handR.material.uniforms.relaxed.value=rest;
-  const counter=beta*s>0?sm(.12,.36,Math.abs(beta)):0;
+  const counter=beta*column>0?sm(.12,.36,Math.abs(beta)):0;
   const forward=Math.sign(s);
   if(shift>.6&&this.reach<.2)this.pendingShift=true;
   const shifting=shift>.02||this.pendingShift;
@@ -2377,6 +2377,7 @@ export class Cabin{
    }
   }
   transfer(this,s,dt,counter,shifting,catching,actor);
+  s=handTurn(this);
   const routine=rimRoutine(this,o,dt,shifting||catching||this.reach>.01||this.oneHand>.03);
   const stage=Math.abs(this.phase),dir=Math.sign(this.phase)||forward||1;
   // Never let the gear lever and the crossing hand take both grips away.
@@ -2440,7 +2441,7 @@ export class Cabin{
   // Relax individual digits as the rim slides. The middle fingers stay
   // hooked, and the support hand closes when its partner leaves to shift.
   const cuffTurn=o.activity==='cuff'?sm(.08,.44,o.actTime)*(1-sm(.54,1.05,o.actTime))*(1-o.actExit):0;
-  const velocity=(s-prevSteer)/Math.max(.001,dt);
+  const velocity=(column-prevSteer)/Math.max(.001,dt);
   const curl=(hand,side)=>{
    const u=hand.material.uniforms;
    const pull=sm(-1.8,1.8,side*velocity);

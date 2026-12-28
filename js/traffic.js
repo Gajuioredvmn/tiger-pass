@@ -43,6 +43,8 @@ export function lightAt(time,off,side){let x=((time+off)%CYCLE+CYCLE)%CYCLE,i=0;
 const BRAKE=3.2,GAP=2.1,LOOK=46,FLAG={brake:1,left:2,right:4,head:8,back:16,roof:32,beacon:64}
 export {FLAG}
 let seq=1
+/** how far before the middle of a junction the bumper stops at red */
+export const stopAt=(m,dir,K)=>m.own?m.u+(K.two?.35:.6):m.h+(dir>0?m.x0:m.x1)+(K.two?5.4:8.9)
 class Body{
  constructor(kind,rnd){const K=KIND[kind];this.kind=kind;this.K=K;this.id=seq++;this.sp={L:K.L,W:K.W,m:K.m,id:'*'};this.Iz=K.m*(K.L*K.L+K.W*K.W)/12*1.05;this.x=this.z=this.y=this.psi=this.vx=this.vz=this.r=0;this.v=0;this.pit=this.rol=0;this.pv=this.rv=0;this.spin=0;this.steer=0;this.flags=0;this.dents=[];this.hurt=0;this.lamp=15;/* the four corners whose lamps still work */this.mode='road';this.t=0;this.wait=0;this.acc=0;this.gone=false
   const hue=HUE[kind];this.paint=hue?Array.isArray(hue[0])?hue[rnd()*hue.length|0]:hue:(K.two?BIKE[rnd()*BIKE.length|0]:PAINT[rnd()*PAINT.length|0]);this.temper=.88+.26*rnd();this.blink=0;this.rx=this.rz=0;this.no=1000+rnd()*8999|0}
@@ -51,7 +53,7 @@ class Body{
 /** the streets as those see them who live there */
 export class Streets{
  constructor(t){this.t=t;const P=this.P=(t.P||[[0,t.L]]).map(([a,b],i)=>i?[a,b]:[a,b+(t.ext||0)]).map(([a,b],i)=>({i,a,b,len:b-a,hw:(t.hl[(a+b)/2|0]+t.hr[(a+b)/2|0])/2,out:[],dead:false}))
-  this.M=(t.info&&t.info.mouths||[]).map(([s,sd,h,p])=>{const m={s:t.far(s),sd,h,p:t.far(p)};m.on=t.P?t.pi[m.s|0]:0;m.of=t.pi[m.p|0];m.end=Math.abs(m.p-P[m.of].a)<4?0:1;return m});
+  this.M=(t.info&&t.info.mouths||[]).map(([s,sd,h,p,u=3.0,x0=0,x1=0])=>{/* u: from the end of the side street back to its stop line; x0, x1: how much further its corners reach along the main road, before and behind */const m={s:t.far(s),sd,h,p:t.far(p),u,x0,x1};m.on=t.P?t.pi[m.s|0]:0;m.of=t.pi[m.p|0];m.end=Math.abs(m.p-P[m.of].a)<4?0:1;return m});
   for(const m of this.M){P[m.on].out.push(m);P[m.of].out.push({...m,own:1})}
   for(const q of P)if(q.i)q.dead=q.out.filter(m=>m.own).length<2
   // where lights hang: [chainage of the main road (as the file counts), offset of the cycle]
@@ -71,7 +73,7 @@ export class Traffic{
  local(j,s){for(const[a,b,m]of this.areas)if(typeof a==='number'?j===0&&s>=a&&s<b:j>0)return m;return this.mix}
  pick(big,j=0,s=0){const m=this.areas?this.local(j,s):this.mix,E=Object.entries(KIND).filter(([k,K])=>(big||!K.big)&&(m[k]??(K.wild?0:1))>0);let w=this.rnd()*E.reduce((a,[k,K])=>a+K.n*(m[k]??(K.wild?0:1)),0);for(const[k,K]of E)if((w-=K.n*(m[k]??(K.wild?0:1)))<=0)return k;return'sedan'}
  /** put one on the road */
- add(kind,j,s,dir,v){const b=new Body(kind,this.rnd),K=b.K,o=this.net.lane(j,s,dir,A,this.net.off(j,s,K));b.seg={j,dir,s};b.d=this.net.off(j,s,K);b.v=v??this.net.limit(j,s)*.8*K.v;/* the light ahead is not green: he is braking for it already */if(v===undefined)for(const m of this.net.P[j].out){const l=m.light;if(!l||m.own&&(m.end?1:-1)!==dir)continue;const d=dir*((m.own?m.p:m.s)-s)-(m.own?3.3:m.h+(K.two?5.4:8.9))-(K.L/2-K.f);if(d>-3&&d<60&&lightAt(this.time,l.off,m.own)[0])b.v=Math.min(b.v,Math.sqrt(5*Math.max(0,d-1)))}const r=s-dir*K.wb,q=this.net.lane(j,r,dir,Bq,b.d);b.rx=q.x;b.rz=q.z;this.pose(b,o,1e-3);b.y=this.ground(b);b.fresh=1;this.lit(b);this.L.push(b);return b}
+ add(kind,j,s,dir,v){const b=new Body(kind,this.rnd),K=b.K,o=this.net.lane(j,s,dir,A,this.net.off(j,s,K));b.seg={j,dir,s};b.d=this.net.off(j,s,K);b.v=v??this.net.limit(j,s)*.8*K.v;/* the light ahead is not green: he is braking for it already */if(v===undefined)for(const m of this.net.P[j].out){const l=m.light;if(!l||m.own&&(m.end?1:-1)!==dir)continue;const d=dir*((m.own?m.p:m.s)-s)-stopAt(m,dir,K)-(K.L/2-K.f);if(d>-3&&d<60&&lightAt(this.time,l.off,m.own)[0])b.v=Math.min(b.v,Math.sqrt(5*Math.max(0,d-1)))}const r=s-dir*K.wb,q=this.net.lane(j,r,dir,Bq,b.d);b.rx=q.x;b.rz=q.z;this.pose(b,o,1e-3);b.y=this.ground(b);b.fresh=1;this.lit(b);this.L.push(b);return b}
  /** the body hangs between the front wheels, which follow the lane, and the back wheels, which are dragged along */
  pose(b,o,dt){const K=b.K;let dx=o.x-b.rx,dz=o.z-b.rz;const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;b.rx=o.x-dx*K.wb;b.rz=o.z-dz*K.wb;const p=Math.atan2(dz,dx);b.r=dt>0?cl(wrap(p-b.psi)/dt,-2,2):0;b.psi=p;b.x=o.x-dx*K.f;b.z=o.z-dz*K.f;b.vx=dx*b.v;b.vz=dz*b.v;b.steer+=(cl(wrap(o.psi-p),-.62,.62)-b.steer)*Math.min(1,dt*8);b.th=o.th??b.th??0}
  ground(b){const t=this.t,j=b.seg?b.seg.j:0;if(this.land&&!(t.deck&&t.deck[b.s0|0])&&(b.mode!=='road'||b.turn))return this.land.y(b.x,b.z);const o=t.locate(b.x,b.z,b.s0??(b.seg?b.seg.s:0),C);b.s0=o.s;b.d0=o.d;return t.pos(o.s,cl(o.d,-t.at(t.hl,o.s),t.at(t.hr,o.s)),0,Bq).y}
@@ -101,7 +103,7 @@ export class Traffic{
   const idm=(gp,rel,s0=GAP)=>{const want=s0+Math.max(0,b.v*1.15+b.v*rel/(2*Math.sqrt(K.a*2.2)));return K.a*(1-(want/Math.max(gp,.4))**2)};a=K.a*(1-(b.v/Math.max(vmax,.3))**4);if(b.v>vmax*1.04)a=Math.max(a,-3.4);if(gap<LOOK)a=Math.min(a,idm(who&&who.halt&&!b.over&&!b.halt?/* room to swing out */Math.max(.3,gap-(K.big?9:K.two?2.5:5)):gap,dv))
   // lights, and giving way
   let hold=false;const stop=d=>{if(d>-1.4&&d<LOOK)a=Math.min(a,idm(Math.max(d,.25),b.v,.9));if(d<3)hold=true};const nose=K.L/2-K.f
-  if(!b.turn){for(const m of N.P[g.j].out){const L=m.light;if(!L)continue;const d=g.dir*((m.own?m.p:m.s)-g.s)-(m.own?K.two?3.0:3.6:m.h+(K.two?5.4:8.9))-nose;if(d<-2.5||d>LOOK||m.own&&(m.end?1:-1)!==g.dir)continue;const[c,left]=lightAt(this.time,L.off,m.own);if(c===2||c===1&&(d>b.v*b.v/(2*3.0)||d>b.v*(left-.15)&&d>b.v*b.v/(2*5.2)))stop(d)}
+  if(!b.turn){for(const m of N.P[g.j].out){const L=m.light;if(!L)continue;const d=g.dir*((m.own?m.p:m.s)-g.s)-stopAt(m,g.dir,K)-nose;if(d<-2.5||d>LOOK||m.own&&(m.end?1:-1)!==g.dir)continue;const[c,left]=lightAt(this.time,L.off,m.own);if(c===2||c===1&&(d>b.v*b.v/(2*3.0)||d>b.v*(left-.15)&&d>b.v*b.v/(2*5.2)))stop(d)}
    if(b.plan&&b.plan.give&&!b.plan.m.light){const m=b.plan.m,d=g.dir*(m.p-g.s)-3.0-nose;if(d>-1.6&&!this.clear_(b,m,all)){stop(d)}else if(d>.4&&b.t-(b.stood||-9)>9){/* always a short stop at the line */stop(d);if(b.v<.4&&d<2.2)b.stood=b.t}}
    if(b.plan&&b.plan.cross){const d=g.dir*(b.plan.s0-g.s)-nose*.4;if(d>-1.4&&!this.oncoming(b,b.plan.m,g,all))stop(d)}
    /* one at a time through the mouth of a street */

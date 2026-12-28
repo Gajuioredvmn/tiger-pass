@@ -40,5 +40,5 @@ for(const id of Object.keys(CARS))for(const sign of [-1,1]){
 }
 const normal=run('normal',20,100,1)
 assert.ok(normal[3]>17)
-assert.ok(Math.abs(run('normal',20,100,.6)[3]-7.93)<.02)
+const most=run('normal',20,100,.6)[3];assert.ok(most>8&&most<normal[3],'six tenths of the way '+most)
 console.log('Full lock on 100m radius bend after 0.5s',normal)

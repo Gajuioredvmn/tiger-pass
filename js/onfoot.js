@@ -27,7 +27,8 @@ class Verge{constructor(t){this.t=t;this.o={};this.p={}}
  kind(){return 1}
  /** the lens may hang over a rail, not in a wall */
  blind(x,z){const o=this.at(x,z),r=o.d>0;return this.S&&this.S.sd(x,z)<.05||Math.max(this.deck(o),this.lim(o.s,r)-Math.abs(o.d))<(LOW[this.t.typeAt(o.s,r)]?-2.4:.25)}}
-export const placeOf=t=>t.land||t.verge_||(t.verge_=new Verge(t))
+/** what he walks on: measured for a body where a town has been (feet.js), the car's ground elsewhere, a mountain road at worst */
+export const placeOf=t=>t.land?t.land.feet||t.land:t.verge_||(t.verge_=new Verge(t))
 export class OnFoot extends Boarding{
  /** o: car (sim.js), traffic(): the other cars, folk */
  constructor(view,actor,event,o){super(view,actor,event);this.o=o;this.land=placeOf(view.track);this.enter=true;this.leaving=true;this.elapsed=finish;this.left=leaveDuration(this.car.id)

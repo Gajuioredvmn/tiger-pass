@@ -49,8 +49,8 @@ function advance(p,goal,slip,canFeed,h){
  const omega=54-22*p.glide,delta=p.angle-goal,k=p.speed+omega*delta;
  const decay=Math.exp(-omega*h);
  const angle=goal+(delta+k*h)*decay;
- p.speed=clamp((p.speed-omega*k*h)*decay,-17,17);
- p.angle+=clamp(angle-p.angle,-17*h,17*h);
+ p.speed=clamp((p.speed-omega*k*h)*decay,-20,20);
+ p.angle+=clamp(angle-p.angle,-20*h,20*h);
 }
 
 // Carry a fixed-step history per driver. Interpolate the scalar joint
@@ -65,7 +65,7 @@ export function wheelMotion(cab,o,dt,canFeed){
   cab.column={pose,before:{...pose},acc:0,goal:target};
   cab.spreadGrip=cab.feedAge=cab.travelSpeed=cab.feedVelocity=cab.phaseSpeed=0;
   cab.slidingTurn=cab.finishCross=cab.feeding=false;
-  cab.rebase=null;cab.commitTime=0;
+  cab.rebase=null;cab.commitTime=0;cab.turns=0;
  }
  const state=cab.column,{pose,before}=state;
  const span=Math.min(dt,.1);
@@ -88,6 +88,12 @@ export function wheelMotion(cab,o,dt,canFeed){
  cab.sweep=mix(pose.sweep,before.sweep,u);
 }
 
+// 超過半圈：兩隻手各換過一次，又回到原來的兩邊，從那裡接著打。turns：已經打過幾個半圈
+/** where the rim is for the hands: after every half turn they are back on their own sides and begin again */
+export const handTurn=cab=>cab.st-(cab.turns||0)*Math.PI;
+/** the unwinding rim runs through both palms: they stay near their own places however far it still has to go */
+const loosely=s=>.68*Math.sin(2*s);
+
 export function transfer(cab,s,dt,counter,shifting,catching,actor){
  const forward=Math.sign(s),last=cab.target*forward;
  // A shallow correction still fits the starting grip. Don't ask for a
@@ -95,6 +101,27 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
  const demand=Math.abs(s)+counter*.50*smooth(1,1.6,Math.abs(s));
  const first=last>=1?1.02:1.30,second=last===2?2.06:2.36;
  const blocked=shifting||catching||cab.reach>.03;
+ const goal=cab.column.goal-(cab.turns||0)*Math.PI,far=Math.sign(cab.phase);
+ // Past the reach of the second grip he begins again from the new sides. Coming home over a full turn he does so as the rim gets there.
+ const home=cab.turns&&Math.abs(cab.column.goal)<1.2;
+ if(Math.abs(cab.phase)===2&&!blocked&&far*s>(home?2.1:3.85)&&far*goal>(home?1.9:3.85)){
+  const actual=softLimit(far*cab.travel,1.62,4.08,.16);
+  if(Math.abs(actual-far*cab.travel)>.04)cab.feedVelocity=0;
+  cab.guide=far;cab.finishCross=false;cab.commitTime=0;
+  cab.travel=far*(actual-Math.PI);
+  cab.phase=cab.target=cab.phaseSpeed=0;
+  cab.turns=(cab.turns||0)+far;
+  s-=far*Math.PI;
+  cab.rebase={side:far,angle:far*Math.max(.1,Math.abs(s)),travel:cab.travel};
+  cab.spreadGrip=1;cab.feedAge=0;
+  cab.travelSpeed=cab.feedVelocity;
+  return transfer(cab,s,dt,counter,shifting,catching,actor);
+ }
+ if(cab.turns&&!cab.phase&&cab.feeding&&Math.abs(s)>Math.PI/2){
+  const back=Math.sign(s);
+  cab.turns+=back;
+  return transfer(cab,s-back*Math.PI,dt,counter,shifting,catching,actor);
+ }
  // Keep the thumb on the leather through a short correction. Confirm
  // the hand-over only if the load persists, or the next grip is already
  // needed. On a slide there is no delay in releasing the wheel.
@@ -105,7 +132,7 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
  // After two exchanges the wrists are back on their own sides. On
  // release unwrap the half turn in grip space, leaving both hands
  // exactly where they were. Never cross back over a free-spinning rim.
- const unloading=cab.phase*cab.column.goal<.8;
+ const unloading=cab.phase*goal<.8;
  if(Math.abs(cab.phase)===2&&(blocked||unloading||cab.finishCross||cab.glide>.14&&cab.phase*cab.guide>0)){
   cab.guide=Math.sign(cab.phase);cab.finishCross=false;
   // During a quick countersteer the column can outrun the last hand.
@@ -177,7 +204,7 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
   const stage=Math.abs(cab.phase),dir=Math.sign(cab.phase)||forward||1;
   const min=1.14*smooth(0,.92,stage)+.48*smooth(1,2,stage);
   const max=1.36+1.10*smooth(0,1,stage)+1.62*smooth(1,2,stage);
-  const wanted=dir*clamp(dir*s,min,max);
+  const wanted=cab.turns&&cab.feeding&&!cab.phase?loosely(s):dir*clamp(dir*s,min,max);
   if(cab.feeding){
    // The wrist coasts towards the catch rather than locking to the
    // wheel in a single frame. Integrate the damped solution exactly.
@@ -221,13 +248,14 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
  }
 }
 
-// 方向盤只有一個比例：前輪實際轉幾度，方向盤就轉 RATIO 倍，跟速度無關
-// One gear between the front wheels and the steering wheel, at every speed, as in a real car: a light touch on the motorway is a few degrees
-// of rim, a hairpin is hand over hand.
-export const RATIO=6.4;
+// 方向盤跟著前輪走，跟速度無關：中間那一點點很輕，越打越深，真的轉彎就跟真車一樣十四比一；髮夾彎要打半圈以上，兩隻手交替著打
+// One gear between the front wheels and the steering wheel, at every speed. Round the middle it is light, so that a touch on the motorway is
+// a few degrees of rim; from a real bend on it is the 14:1 of a road car, and a hairpin is more than half a turn, hand over hand.
+export const RATIO=14,LOCK=6.2;
 export const frontAngle=car=>car.wheelA??car.steerA??0;
+export const gear=a=>{const b=Math.abs(a),over=b-.2;return Math.sign(a)*(RATIO*b*(1-.55*Math.exp(-b*b/.0049))-/* far round, in a slide, the rack slows down: there is still some rim left to give */3.6*(over+Math.sqrt(over*over+.004)-.0098));};
 export function steeringAngle(car){
- return softLimit(frontAngle(car)*RATIO,-3.8,3.8,.5);
+ return softLimit(gear(frontAngle(car)),-LOCK,LOCK,.8);
 }
 // How far the front wheels are really turned. The thumb asks for a path, not for an angle (drive.js), so the angle is what a path takes:
 // the bend itself (wheelbase times curvature), and a little more the harder the tyres are leaned on. The larger part is the bend his
@@ -255,15 +283,15 @@ export function rack(car,dt,st=0){
  const x=(car.wheelA||0)-goal,w=15+15*smooth(.03,.16,Math.abs(x)),k=(car.wheelV||0)+w*x,e=Math.exp(-w*dt);
  const next=goal+(x+k*dt)*e;
  car.wheelV=((car.wheelV||0)-w*k*dt)*e;
- car.wheelA=(car.wheelA||0)+clamp(next-(car.wheelA||0),-1.9*dt,1.9*dt);
+ car.wheelA=(car.wheelA||0)+clamp(next-(car.wheelA||0),-1.5*dt,1.5*dt);
 }
 
 // Voluntary weight shift follows the actual direction of the rack,
-// including a countersteer. The same 3.8 rad pose is not attainable at
+// including a countersteer. The same pose is not attainable at
 // motorway speed. Normalise by the most the tyres would allow at this
 // speed and ignore small corrections entirely.
 export function turnEffort(car,column=steeringAngle(car)){
- const travel=Math.min(3.8,reach(car)*RATIO);
+ const travel=Math.min(LOCK,gear(reach(car)));
  return Math.sign(column)*smooth(.48,.96,Math.abs(column)/travel);
 }
 

@@ -2,8 +2,8 @@
 import {Car,collide,wrap} from './sim.js';import {Driver,Auto,LEVELS} from './ai.js';import {buildSpec} from './cars.js';import {Penalty,PULL,blame,push} from './penalty.js';import {Trial,mark,PRICE} from './gates.js';import {Hunt,THUG} from './hunt.js';import {Climate,Surge,coast} from './climate.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v;export const DT=1/240;const STILL={st:0,thr:0,brk:1,hb:0,hold:true};
 export const MODES={ // nobody drives for you: these only keep the tyres and the tail in check. Steering, throttle and brake are always the player's own
- easy:{n:'新手',asst:{loose:.55,line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.85,lim:1,ga:1.4,nm:.14,wl:.75,fl:.68,bt:2.4,bh:1.1,kn:.80},auto:true,autoThr:false,cue:1},
- normal:{n:'標準',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.72,lim:.95,ga:1.6,nm:.20,wl:1,fl:.60,bt:3,bh:1,kn:.35},auto:true,autoThr:false,cue:1},
+ easy:{n:'新手',asst:{loose:.55,line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.85,lim:1,ga:1.65,nm:.14,wl:.75,fl:.68,bt:2.4,bh:1.1,kn:.80},auto:true,autoThr:false,cue:1},
+ normal:{n:'標準',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.72,lim:.95,ga:1.85,nm:.20,wl:1,fl:.60,bt:3,bh:1,kn:.35},auto:true,autoThr:false,cue:1},
  expert:{n:'高手',asst:{line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:0,arc:1,mag:0,lim:.5,nm:.30,gx:1.06,/* nobody holds your hand, and the car gives everything it has */wl:1.3,fl:.48,bt:3.2,bh:.62},auto:false,autoThr:false,cue:0},
 };
 // Wet friction is applied to fresh specs before computing the AI speed profile.

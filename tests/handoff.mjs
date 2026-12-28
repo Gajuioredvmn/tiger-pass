@@ -222,3 +222,20 @@ for(const fps of [30,60,120]){
  }
  assert.ok(peak>.97,'missed shift after interrupted draw')
 }
+
+// A hairpin takes more than half a turn. Both hands have changed places once by then and begin again; they never leave the wheel both at
+// once, never touch each other, and on the straight each is back where it was.
+for(const [name,f] of [['on and on',t=>t<1?0:t<2.4?6*(t-1)/1.4:t<4?6:Math.max(0,6-4*(t-4))],['from lock to lock',t=>t<1?0:t<2?5.5:t<3?-5.5:0],['unhurried',t=>t<1?0:Math.min(6,(t-1)*1.5)*(t<8?1:Math.max(0,1-(t-8)/4))]])for(const sign of [-1,1])for(const fps of [30,60,120]){
+ const cab=new Cabin({},pack,{}),car={beta:0,spd:12,sp:{id:'tsubame'}}
+ let last,near=9,speed=0,most=0
+ for(let i=0;i<14*fps;i++){
+  cab.pose({dt:1/fps,steer:sign*f(i/fps),car,habit:'tsubame',a:0,b:0,reach:0,ax:0,ay:0})
+  const hands=[cab.p.handL,cab.p.handR],at=hands.map(h=>new Vector3().setFromMatrixPosition(h.matrix))
+  if(last)speed=Math.max(speed,...at.map((p,j)=>p.distanceTo(last[j])*fps))
+  last=at;near=Math.min(near,at[0].distanceTo(at[1]));most=Math.max(most,Math.abs(cab.st))
+  assert(hands.some(h=>h.material.uniforms.releaseGrip.value<.5),'both hands in the air: '+name)
+ }
+ assert(most>5.4&&near>.10&&speed<5.2,[name,fps,most,near,speed].join(' '))
+ assert(cab.phase===0&&!cab.turns&&Math.abs(cab.travel)<.01,'hands not home again: '+name)
+}
+console.log('A full turn, hand over hand: passed')

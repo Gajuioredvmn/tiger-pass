@@ -2,7 +2,7 @@
 export const PEOPLE=[
  {id:'ming',n:'包天亮',job:'送報',car:'tsubame',c:'#9fd0ff',home:{k:'tp',c:'台北市',s:3658,d:6.15,u:6.15}},
  {id:'fen',n:'尤果香',job:'夜市地瓜球',car:'shihu',c:'#f5b324',home:{k:'moon',c:'高雄市',s:66,d:7}},
- {id:'xue',n:'白小夜',job:'急診護理師',car:'kitsune',c:'#ff5a3c',home:{k:'nfa',c:'宜蘭縣',s:2984,d:7.5,u:7.5}},
+ {id:'xue',n:'白小夜',job:'急診護理師',car:'kitsune',c:'#ff5a3c',home:{k:'nfa',c:'宜蘭縣',s:2911,d:7,u:7}},
  {id:'lu',n:'尹良達',job:'電台主持人',car:'mikado',c:'#b48cff',home:{k:'hehuan',c:'南投縣',s:1150,d:-7}},
  {id:'shu',n:'林木森',job:'巡山員',car:'rusa',c:'#5b9dff',home:{k:'alishan',c:'嘉義縣',s:84,d:-7}},
  {id:'chen',n:'葉歸根',job:'種茶',car:'okami',c:'#86d992',home:{k:'suhua',c:'花蓮縣',s:96,d:7}}];
