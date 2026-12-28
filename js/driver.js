@@ -1,3 +1,4 @@
+import {steeringAngle} from './steering.js'
 import {handProfile} from './hand-style.js';
 import {handoff} from './routine.js';
 import {DRAW,exchangeAtLips,cigaretteTilt,makeBreath,poseBreath} from './smoke.js';
@@ -334,7 +335,7 @@ function pose(rig,car,rest,clock,air,dt,shift,steer){
   }
  }
 }
-export function exterior(cv,sh,grip,car,seen,rest,clock,dt,shift,steer=car.steerA*5.2){
+export function exterior(cv,sh,grip,car,seen,rest,clock,dt,shift,steer=steeringAngle(car)){
  if(!grip||cv.id!=='okami')return;
  const rig=cv.driverRig??=create(cv,sh,grip);
  rig.group.visible=seen;

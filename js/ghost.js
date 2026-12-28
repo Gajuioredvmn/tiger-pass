@@ -14,7 +14,7 @@ const F=[['kind','u8',1],['race','u8',1],['seq','u16',1],['T','f32',1],['x','f32
 const W={u8:[1,'Uint8',0,255],i8:[1,'Int8',-128,127],u16:[2,'Uint16',0,65535],i16:[2,'Int16',-32768,32767],f32:[4,'Float32']};
 export const SIZE=F.reduce((a,f)=>a+W[f[1]][0],0),KIND=9;
 /** car -> report. T: race time, a: how fast the speed is changing, x: {race, seq, fin, score} */
-export function pack(c,T,a,x={}){const w=c.w,d=c.damage,sp=c.scr>0&&c.scrP,v={kind:KIND,race:x.race||0,seq:x.seq||0,T,x:c.x,y:c.y,z:c.z,s:c.s,fin:x.fin||0,psi:wrap(c.psi),pit:c.pit,rol:c.rol,vx:c.vx,vz:c.vz,r:c.r,rw:c.rw,a,steerA:c.steerA,ax:c.ax,ay:c.ay,
+export function pack(c,T,a,x={}){const w=c.w,d=c.damage,sp=c.scr>0&&c.scrP,v={kind:KIND,race:x.race||0,seq:x.seq||0,T,x:c.x,y:c.y,z:c.z,s:c.s,fin:x.fin||0,psi:wrap(c.psi),pit:c.pit,rol:c.rol,vx:c.vx,vz:c.vz,r:c.r,rw:c.rw,a,steerA:c.wheelA??c.steerA,ax:c.ax,ay:c.ay,
   omf:(w[0].om+w[1].om)/2,omr:(w[2].om+w[3].om)/2,rpm:c.rpm,gear:c.gear,flag:(c.shT>0?1:0)|(c.hb>.3?2:0)|(c.cruise?4:0)|(c.hs?8:0)|(sp&&c.scrP.right?16:0)|(c.hookSide>0?32:0)|((c.lamp||0)<<6),thr:c.thr,brk:c.brk,boost:c.boost,load:c.load||0,kd:c.kd||0,kT:c.kT||0,hook:c.hook||0,scr:c.scr||0,
   sx:sp?c.scrP.x-c.x:0,sz:sp?c.scrP.z-c.z:0,dx:d?d.x:0,dz:d?d.z:0,dk:d?d.k:0,b0:c.brkT[0],b1:c.brkT[1],res:(c.resetId||0)&255,score:x.score??100};
  for(let i=0;i<4;i++){v['k'+i]=w[i].skid;v['t'+i]=w[i].T;v['f'+i]=w[i].Fz;}
@@ -52,7 +52,7 @@ export class Ghost{
   c.s=l.s;c.d=l.d;c.y=this.t.pos(l.s,l.d,0,this.lo).y+S.dy;
   if(this.n++%4===0)this.dress(S,dt*4);return true;}
  /** everything that is not the place: engine, pedals, wheels, marks. For the picture and the ear */
- dress(S,dt){const c=this.c,t=this.t,g=S.flag,V=Math.hypot(c.vx,c.vz),q=Math.min(1,dt*22),to=(k,v)=>{c[k]+=(v-c[k])*q;};c.spd=c.fwd=c.u=V;c.v=0;c.vy=0;to('pit',S.pit);to('rol',S.rol);to('steerA',S.steerA);to('thr',S.thr);to('brk',S.brk);to('ax',S.ax);to('ay',S.ay);
+ dress(S,dt){const c=this.c,t=this.t,g=S.flag,V=Math.hypot(c.vx,c.vz),q=Math.min(1,dt*22),to=(k,v)=>{c[k]+=(v-c[k])*q;};c.spd=c.fwd=c.u=V;c.v=0;c.vy=0;to('pit',S.pit);to('rol',S.rol);to('steerA',S.steerA);c.wheelA=c.steerA;c.wheelV=0;to('thr',S.thr);to('brk',S.brk);to('ax',S.ax);to('ay',S.ay);
   const he=wrap(c.psi-t.th_(c.s));c.rpm=S.rpm<100?c.rpm:c.rpm+(S.rpm-c.rpm)*Math.min(1,dt*30);c.we=c.rpm*PI/30;c.gear=S.gear||1;c.boost=S.boost;c.load=S.load;c.shT=g&1?Math.max(c.shT,.05):0;c.shTo=c.gear;c.hb=g&2?1:0;c.cruise=!!(g&4);c.hs=null;c.lamp=g>>6;c.kd=S.kd;c.kT=S.kT+Math.max(0,this.late);c.rw=S.rw;c.beta=V>2?wrap(Math.atan2(c.vz,c.vx)-c.psi):0;c.head=he;
   c.hook=S.hook;c.hookSide=g&32?1:-1;c.scr=S.scr;c.scrP=S.scr>0?{x:c.x+S.sx,z:c.z+S.sz,right:!!(g&16)}:null;c.damage=S.dk>.01?{x:S.dx,z:S.dz,k:S.dk}:null;c.brkT[0]=S.b0;c.brkT[1]=S.b1;
   const cs=Math.cos(c.psi),sn=Math.sin(c.psi);for(let i=0;i<4;i++){const w=c.w[i],x=c.x+cs*w.x-sn*w.y,z=c.z+sn*w.x+cs*w.y,o=t.locate(x,z,c.s+w.x,w.lo||(w.lo={}));w.s=o.s;w.d=o.d;t.surf(o.s,o.d,w.sf);w.yr=w.yr===undefined||Math.abs(w.yr-w.sf.y)>.3?w.sf.y:w.yr+(w.sf.y-w.yr)*Math.min(1,dt*42);

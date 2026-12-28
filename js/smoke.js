@@ -112,11 +112,11 @@ export function makeBreath(parent,night,cabin){
     // Optical thickness saturates the core. Frayed edges transmit
     // the background, pockets under a rising roll remain in shade.
     float density=smoothstep(-.13,.27,shape)*edge;
-    float a=1.-exp2(-state.x*density);
+    float a=1.-exp2(-state.x*density*${cabin?'.30':'1.'});/* seen from inside it is a veil, not a ball of cotton: the dashboard shows through */
     float ridge=texture(turbulence,q+vec2(-.01,.024)).g-.5;
     float sun=sat(.49+.44*uv.y+.69*low.b+.75*(high.g-ridge)+.22*high.r);
     float lit=.045+sun*sun;
-    vec3 white=mix(vec3(.207,.245,.30),vec3(2.18,2.22,2.26),lit)*(1.-.79*night);
+    vec3 white=mix(vec3(.207,.245,.30),vec3(2.18,2.22,2.26),lit)*(1.-.79*night)${cabin?'*.62':''};
     oC=vec4(white*a,a);
    }`
  });

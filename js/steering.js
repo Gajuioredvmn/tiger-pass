@@ -221,22 +221,49 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
  }
 }
 
-// The front wheel limit falls with speed. Keep enough steering-column
-// travel for the driver to feed the rim and make small corrections.
-const steeringGain=spd=>5.2+7.55*smooth(7,23,spd||0);
+// 方向盤只有一個比例：前輪實際轉幾度，方向盤就轉 RATIO 倍，跟速度無關
+// One gear between the front wheels and the steering wheel, at every speed, as in a real car: a light touch on the motorway is a few degrees
+// of rim, a hairpin is hand over hand.
+export const RATIO=6.4;
+export const frontAngle=car=>car.wheelA??car.steerA??0;
 export function steeringAngle(car){
- return clamp((car.steerA||0)*steeringGain(car.spd),-3.8,3.8);
+ return softLimit(frontAngle(car)*RATIO,-3.8,3.8,.5);
+}
+// How far the front wheels are really turned. The thumb asks for a path, not for an angle (drive.js), so the angle is what a path takes:
+// the bend itself (wheelbase times curvature), and a little more the harder the tyres are leaned on. The larger part is the bend his
+// thumb asks for at this speed, so that the rim answers at once, the rest the one the car is really in. In a slide they do what they do on the
+// road: held into the bend they come back towards straight, let go they run after the car by themselves, and against the bend they are at
+// opposite lock. Standing still they simply follow the thumb. Nothing here reaches the physics; it is what everybody sees.
+const LEAN=.0034;
+/** the most the front wheels are turned at this speed: what the tyres can hold */
+export function reach(car){
+ const v=car.spd||0,grip=car.aS||16;
+ return Math.min((car.sp?.lock||40)*Math.PI/180,
+  Math.atan((car.sp?.wb||2.52)*grip/Math.max(9,v*v))+LEAN*grip);
+}
+export function rack(car,dt,st=0){
+ const A=car.asst||{},V=car.fwd<-.4?0:car.spd||0;
+ let goal=car.steerA||0;
+ if(A.lim>0&&A.arc>0&&V>2){
+  const yaw=clamp(car.r||0,-2,2),slide=car.beta||0,into=-st*Math.sign(slide);
+  const loose=(car.kd||0)*smooth(.06,.22,Math.abs(slide));
+  const path=.6*st*reach(car)+.4*(Math.atan(car.sp.wb*yaw/Math.max(V,3))+LEAN*V*yaw);
+  const chase=slide*(1-smooth(0,.5,into))*(.5+.5*smooth(0,.6,-into));
+  goal+=(path*(1-.8*loose)+loose*chase-goal)*smooth(2,6,V);
+ }
+ // An arm turns it, not a switch: critically damped, exact for any step. A small correction is unhurried, a long way round is quick.
+ const x=(car.wheelA||0)-goal,w=15+15*smooth(.03,.16,Math.abs(x)),k=(car.wheelV||0)+w*x,e=Math.exp(-w*dt);
+ const next=goal+(x+k*dt)*e;
+ car.wheelV=((car.wheelV||0)-w*k*dt)*e;
+ car.wheelA=(car.wheelA||0)+clamp(next-(car.wheelA||0),-1.9*dt,1.9*dt);
 }
 
 // Voluntary weight shift follows the actual direction of the rack,
 // including a countersteer. The same 3.8 rad pose is not attainable at
-// motorway speed. Normalise by the wheel travel available at this speed
-// (Car.step, before assistance) and ignore small corrections entirely.
+// motorway speed. Normalise by the most the tyres would allow at this
+// speed and ignore small corrections entirely.
 export function turnEffort(car,column=steeringAngle(car)){
- const v=car.spd||0;
- const limit=Math.min((car.sp?.lock||40)*Math.PI/180,
-   Math.atan((car.sp?.wb||2.52)*11.5/Math.max(9,v*v))*1.15+.125);
- const travel=Math.min(3.8,limit*steeringGain(v));
+ const travel=Math.min(3.8,reach(car)*RATIO);
  return Math.sign(column)*smooth(.48,.96,Math.abs(column)/travel);
 }
 

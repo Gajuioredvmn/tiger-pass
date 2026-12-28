@@ -2195,7 +2195,7 @@ export function roadsideDriver(view,i,c,inside,active,cruise,clock,dt,shift,rain
   cv.windowState={lean:0,restTime:0,reach:0,catchTime:0};
  const w=cv.windowState;
  w.last=clock;
- const steer=i===0?steeringAngle(c):c.steerA*5.2;
+ const steer=steeringAngle(c);
  const rest=updateRest(w,{car:c,cruise,steer,habit:cv.id,road:c.roadGesture,exit:c.roadExit,rain},c.beta||0,shift,dt);
  cv.u.uWindow.value=c.response?.vent??sm(0,1,w.windowTravel);
  exterior(cv,view.sh,grips.get('smoker'),c,!inside,rest,clock,dt,shift,steer);

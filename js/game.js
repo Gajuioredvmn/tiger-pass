@@ -584,7 +584,7 @@ export class Game{
   // A single projection for the road, trim and glass. At speed, give only
   // the nearby roadside more motion blur, leaving the driver's view intact.
   const lens=seated&&!book?cabinLens(cam.fov,v.cam.aspect):cam.fov;
-  v.look(cam.p,cam.q,lens,cam.roll,1,book&&!this.rin?book.up:null);
+  v.look(cam.p,cam.q,v.bow(!!(seated&&!book),lens),cam.roll,1,book&&!this.rin?book.up:null);
   v.post.U.peripheral.value=seated&&!book?roadSpan(cam.vs??0)-1:0;
   {const film=(st==='replay'&&!this.rin)||st==='finish'||st==='coast'||st==='result';const c=C[focus]||a;v.veg.sight(film?cam.p:null,film?{x:c.x,y:c.y+.25,z:c.z}:null);}v.fx.U.uSmokeK.value=drive?.42:1;// while driving, his smoke must not hide the road
   const U=v.post.U;

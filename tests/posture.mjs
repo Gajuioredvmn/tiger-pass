@@ -9,6 +9,7 @@ import {driverCues,driverSample} from '../js/foley.js'
 import {handoff} from '../js/routine.js'
 import {roadHands} from '../js/game.js'
 import {Cams,cabinLens,roadSpan} from '../js/cam.js'
+import {bend,flat,seen} from '../js/eyelens.js'
 import {GEO} from '../js/carview.js'
 import {actor} from '../js/rival-cut.js'
 import {Player,Recorder} from '../js/replay.js'
@@ -379,12 +380,23 @@ console.log('Mouth alignment, distinct right grips and pre-corner returns passed
   view.drive(c,{body:new Group()},dt)
   return view.fov
  }
- // At town speed the lens is as long as the wheel and the lever allow. It
- // opens with the speed, too slowly to be seen as
- // a zoom on the hands. Most of the speed still comes from the periphery.
+ // The road is as large as it was in the first mountain races: a long
+ // lens that opens with the speed, too slowly to be seen as a zoom on the
+ // hands. It is not widened to make room for the wheel; the lower part of
+ // the picture gathers in for that.
  const lens=[0,108,216].map(fov)
- close(lens[0],68.5);close(lens[2],74)
- assert.ok(lens[1]>69.5&&lens[1]<72.5,'in between')
+ close(lens[0],52);close(lens[2],62)
+ assert.ok(lens[1]>54&&lens[1]<58,'in between')
+ for(const f of [52,57,62,75]){
+  const o=bend({},f)
+  // Through the windscreen nothing is bent, and the size is that of the lens.
+  for(const [x,y] of [[-.9,.8],[0,.4],[.7,0]]){const p=flat(o,x,y),k=Math.tan(o.fov*Math.PI/360)/Math.tan(f*Math.PI/360);close(p.x*k,x);close(p.y*k,y)}
+  // The way back is exact everywhere, and no point is taken from outside the flat picture where there is something to see.
+  for(let x=-1;x<=1;x+=.125)for(let y=-1;y<=1;y+=.125){const p=flat(o,x,y),q=seen(o,p.x,p.y);close(q.x,x,2e-3);close(q.y,y,1e-6);assert.ok(Math.abs(p.y)<1+1e-6&&Math.abs(p.x)<1.0001,'beyond the picture '+[f,x,y,p.x])}
+  // No kink where the gathering begins.
+  const e=1e-4,up=(flat(o,.5,o.y+e).y-flat(o,.5,o.y).y)/e,dn=(flat(o,.5,o.y).y-flat(o,.5,o.y-e).y)/e
+  assert.ok(Math.abs(up-dn)<.002)
+ }
  // The whole wheel and the knob of the gear lever belong in the picture,
  // in every car, in town and on the mountain.
  for(const id of ['tsubame','shihu','kitsune','mikado','rusa','okami']){
@@ -394,11 +406,14 @@ console.log('Mouth alignment, distinct right grips and pre-corner returns passed
   const knob=position.clone().add(new Vector3(-.32,.16,.12))// measured in the pictures of all six
   for(const kph of [0,60,120]){
    view.reset();for(const w of c.w)w.sf.rough=0;Object.assign(c,{sp:{id},spd:kph/4.32,pit:0,rol:0,rw:0,vx:0,vz:0});view.drive(c,{body,geo:GEO[id]},dt)
-   const eye=new PerspectiveCamera(cabinLens(view.fov,844/390),844/390,.05,100);eye.position.copy(view.p);eye.lookAt(view.q.x,view.q.y,view.q.z);eye.updateMatrixWorld()
-   const a=low.clone().project(eye),b=knob.clone().project(eye)
+   const o=bend({},cabinLens(view.fov,844/390)),eye=new PerspectiveCamera(o.fov,844/390,.05,100);eye.position.copy(view.p);eye.lookAt(view.q.x,view.q.y,view.q.z);eye.updateMatrixWorld()
+   const [a,b]=[low,knob].map(p=>{const q=p.clone().project(eye);return seen(o,q.x,q.y)})
    if(process.env.SHOW)console.log(id,kph,'wheel',a.y.toFixed(3),'knob',b.x.toFixed(2),b.y.toFixed(2))
-   assert.ok(a.y>-1.02,`${id} ${kph} km/h: the wheel is cut off below ${a.y.toFixed(3)}`)
-   assert.ok(b.y>-.99&&Math.abs(b.x)<.6,`${id} ${kph} km/h: no gear lever ${b.x.toFixed(2)} ${b.y.toFixed(2)}`)
+   assert.ok(a.y>-.995,`${id} ${kph} km/h: the wheel is cut off below ${a.y.toFixed(3)}`)
+   // Nearly level: the horizon lies close to the middle of the picture, and the far road stays large.
+   const h=seen(o,0,new Vector3(eye.position.x+1000,eye.position.y,eye.position.z).project(eye).y).y
+   assert.ok(h>.16&&h<.27,`${id} ${kph} km/h: horizon at ${h.toFixed(2)}`)
+   assert.ok(b.y>-.93&&Math.abs(b.x)<.6,`${id} ${kph} km/h: no gear lever ${b.x.toFixed(2)} ${b.y.toFixed(2)}`)
   }
  }
  c.sp={id:'okami'}

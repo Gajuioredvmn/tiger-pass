@@ -72,7 +72,7 @@ function canLift(c,s,t,exchange,meal=false){
  // The same right hand can follow through from the lever to the meal.
  // The left hand must wait for that wrist to secure the rim first.
  const free=c.response?.handFree??gear;
- if(exchange?t<gear-.095:t<gear||t<free-(meal?.18:0)||t<s.regrip)return false;
+ if(exchange?t<gear-.095:t<gear||t<free-(meal?.18:0)||t<s.regrip||!exchange&&t<(s.shifted||0))return false;
  const v=Math.max(c.spd,7),a=Math.max(0,c.ax||0);
  // An overdue stop can use a shorter straight when already at
  // speed. Still reserve the whole trip to the lips and the swallow.
@@ -177,6 +177,8 @@ export function routine(c,t,h){
   // crossing. A window press can wait, including after a long lock.
   s.switchReady=t+(s.caught?.64:1.02);
  }else s.caught=0;
+ // The hand that changed gear is back on the rim before the other one leaves it.
+ if(c.shT>0)s.shifted=t+.92;
  if(Math.abs(c.steerA)>.09||Math.abs(c.beta)>.115)s.regrip=Math.max(t+.49,s.catching||0);
  if(c.roadGesture||c.flick)return;
  // Wait for the wrist to leave the door before starting a new pickup.

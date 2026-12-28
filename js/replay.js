@@ -20,7 +20,7 @@ export class Recorder{
   A[o+50]=c.damage?.x||0;A[o+51]=c.damage?.z||0;A[o+52]=c.damage?.k||0;
   A[o+53]=c.brkT[0];A[o+54]=c.brkT[1];
   for(let i=0;i<4;i++)A[o+55+i]=c.w[i].Fz;
-  A[o+45]=c.cruise?1:0;A[o+44]=c.resetId||0;A[o]=c.x;A[o+1]=c.y;A[o+2]=c.z;A[o+3]=c.psi;A[o+4]=c.pit;A[o+5]=c.rol;A[o+6]=c.steerA;A[o+7]=c.s;A[o+8]=c.d;A[o+9]=c.spd;A[o+10]=c.beta;A[o+11]=c.rpm;A[o+12]=c.gear;A[o+13]=c.thr;A[o+14]=c.brk;A[o+15]=c.boost;A[o+16]=c.scr;A[o+17]=c.hook*(c.hookSide||1);A[o+18]=c.ax;A[o+19]=c.ay;A[o+20]=c.shT>0?1:0;A[o+21]=c.load||0;A[o+22]=c.scrP?c.scrP.x:0;A[o+23]=c.scrP?c.scrP.z:0;for(let k=0;k<4;k++){const w=c.w[k];A[o+46+k]=w.T??65;A[o+24+k]=w.yr??(c.y-c.zcg);A[o+28+k]=w.spin;A[o+32+k]=w.skid;A[o+36+k]=w.om;A[o+40+k]=w.sf.rough+(w.sf.gut?10:0);}}
+  A[o+45]=c.cruise?1:0;A[o+44]=c.resetId||0;A[o]=c.x;A[o+1]=c.y;A[o+2]=c.z;A[o+3]=c.psi;A[o+4]=c.pit;A[o+5]=c.rol;A[o+6]=c.wheelA??c.steerA;A[o+7]=c.s;A[o+8]=c.d;A[o+9]=c.spd;A[o+10]=c.beta;A[o+11]=c.rpm;A[o+12]=c.gear;A[o+13]=c.thr;A[o+14]=c.brk;A[o+15]=c.boost;A[o+16]=c.scr;A[o+17]=c.hook*(c.hookSide||1);A[o+18]=c.ax;A[o+19]=c.ay;A[o+20]=c.shT>0?1:0;A[o+21]=c.load||0;A[o+22]=c.scrP?c.scrP.x:0;A[o+23]=c.scrP?c.scrP.z:0;for(let k=0;k<4;k++){const w=c.w[k];A[o+46+k]=w.T??65;A[o+24+k]=w.yr??(c.y-c.zcg);A[o+28+k]=w.spin;A[o+32+k]=w.skid;A[o+36+k]=w.om;A[o+40+k]=w.sf.rough+(w.sf.gut?10:0);}}
  event(e){if(this.on&&this.n<this.cap)this.ev.push({...e,f:this.n});}
  get len(){return this.n/HZ;}
 }

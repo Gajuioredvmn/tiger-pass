@@ -1,0 +1,56 @@
+// 坐在車裡低頭看到的腿、鞋子和踏板：就是那個人自己的褲子和鞋，踩的就是你按下去的那麼深
+// The driver's own legs in his own car: the lower half of the same figure that walks up to it, on three pedals that go exactly as far as his soles push them.
+// What the feet do comes from footwork.js; here it becomes hips, knees and shoes.
+import * as T from '../lib/three.module.min.js'
+import {VCOM,FCOM} from './glsl.js'
+import {Figure,loadActor} from './driver-model.js'
+import {footwork,stand,still,BOX} from './footwork.js'
+/** the pedal box in the cabin (x right, y up, z back, from the driver's eye): under the dashboard, clear of the tunnel */
+export const AT=[-.074,-.9526,-.685]
+/** how high he sits, measured on the seated figures */
+const SEAT_Y={tsubame:-.688,okami:-.701,mikado:-.724,rusa:-.707,kitsune:-.656,shihu:-.638}
+const M4=()=>new T.Matrix4(),V=(...a)=>new T.Vector3(...a)
+// the figure looks along +x with his right at +z; the cabin has right at +x and forward at -z
+const TURN=M4().set(0,0,-1,0, 0,1,0,0, 1,0,0,0, 0,0,0,1),BACK=TURN.clone().invert(),BASE=TURN.clone().multiply(M4().makeTranslation(...AT))
+const rigid=m=>M4().set(m[0],m[3],m[6],m[9],m[1],m[4],m[7],m[10],m[2],m[5],m[8],m[11],0,0,0,1)
+function part(src,first,count,index){const g=new T.BufferGeometry();for(const[k,a]of Object.entries(src.attributes))g.setAttribute(k,a);g.setIndex(index||src.index);if(count)g.setDrawRange(first,count);return g}
+export class Lower extends Figure{
+ constructor(actor,sh){super(actor,sh,false);this.head.removeFromParent();this.U.shelter.value=.42;if(this.U.sitCloth)this.U.sitCloth.value=0
+  // trousers and shoes only, and the ink round them
+  const{legs,shoes}=actor.h.body.spans,first=legs[2],count=legs[3]+shoes[3],A=actor.lower||(actor.lower=(()=>{const L=actor.h.body.contours.filter(([a])=>a>=first&&a<first+count),n=L.reduce((s,[,q])=>s+q,0),I=new actor.body.index.array.constructor(n);let j=0;for(const[a,q]of L){I.set(actor.body.index.array.subarray(a,a+q),j);j+=q}return{skin:part(actor.body,first,count),line:part(actor.body,0,0,new T.BufferAttribute(I,1))}})())
+  this.skin.geometry=A.skin;for(const e of this.skin.children)e.geometry=A.line
+  // the soles as points, seen from the heel; which way a shoe has to be turned from how it stands in the figure
+  const P=actor.body.attributes.position,B=actor.body.attributes.bones;this.sole=[];this.rest=[];this.long=[]
+  for(const b of[7,13]){let x0=9,x1=-9;const q=new Map(),z=actor.joints[b][0].z;for(let i=shoes[0];i<shoes[0]+shoes[1];i++)if(B.getX(i)===b){const x=P.getX(i)/16000;x0=Math.min(x0,x);x1=Math.max(x1,x)}
+   for(let i=shoes[0];i<shoes[0]+shoes[1];i++){if(B.getX(i)!==b)continue;const x=P.getZ(i)/16000-z,y=P.getY(i)/16000,s=-(P.getX(i)/16000-x0);if(y>.06)continue;const k=Math.round(x/.006)+'_'+Math.round(s/.006),o=q.get(k);if(!o||y<o[1])q.set(k,[x,y,s])}
+   this.sole.push(Float64Array.from([...q.values()].flat()));this.long.push(x1-x0);this.rest.push(M4().set(0,0,1,-z,0,1,0,0,-1,0,0,x0,0,0,0,1))}
+  this.o={};this.t=V();this.q=new T.Quaternion();this.hip=this.seat()}
+ shoe(i){return BASE.clone().multiply(rigid(i?this.o.R:this.o.L)).multiply(this.rest[i])}
+ /** the seat is as far forward as his legs are long: no pedal is out of reach, no knee is ever straight */
+ seat(){const{joints:j,lengths:l,id}=this.actor,y=SEAT_Y[id]??-.69;let x=-.13
+  for(const f of[{},{gas:1},{rf:0},{rf:0,brk:1},{rf:0,brk:1,roll:1},{lf:1},{lf:1,clu:1}]){stand({...still(),...f},this.sole,this.long,this.o);for(const i of[0,1]){const a=j[i?13:7][0].clone().applyMatrix4(this.shoe(i)),n=i?11:5,L=(l[n]+l[n+1])*.945,dy=a.y-y,dz=a.z-(i?.095:-.085);x=Math.max(x,a.x-Math.sqrt(Math.max(.01,L*L-dy*dy-dz*dz)))}}
+  return V(x,y,.005)}
+ pose(f){const j=this.actor.joints,mid=j[5][0].clone().add(j[11][0]).multiplyScalar(.5);stand(f,this.sole,this.long,this.o);this.m[0].makeRotationZ(.075).setPosition(0,0,0);mid.applyMatrix4(this.m[0]);this.m[0].setPosition(this.hip.x-mid.x,this.hip.y-mid.y,this.hip.z-mid.z);this.m[1].copy(this.m[0])
+  for(const i of[0,1]){const n=i?11:5,m=this.shoe(i),at=j[n+2][0].clone().applyMatrix4(m);this.q.setFromRotationMatrix(m);this.limb(n,at,V(.15,1,i?.20:-.30),this.q.clone())}
+  this.g.updateMatrixWorld()}}
+const VS=VCOM+`in vec4 position,aN,aC;uniform float sc;out vec3 vN,vO;out vec2 vC;void main(){vO=position.xyz*sc;vN=mat3(modelMatrix)*aN.xyz;vC=aC.xy;place((modelMatrix*vec4(vO,1.)).xyz);}`
+const FS=FCOM+`in vec3 vN,vO;in vec2 vC;uniform float shelter;void main(){vec3 V=normalize(cameraPosition-vW),N=normalize(vN);if(dot(N,V)<0.)N=-N;
+ float key=dot(N,normalize(uSunDir+vec3(.03,.29,.01))),nv=max(dot(N,V),0.),steel=smoothstep(.22,.5,vC.x);vec3 a=mix(vec3(.030,.031,.035),vec3(.30,.32,.35),steel)*(.55+vC.x);
+ float sun=(1.-.65*shelter)*(1.-.67*uNight);vec3 c=a*sun*(.62+.26*N.y+.24*max(0.,key))+a*.05*shelter;
+ // brushed steel with rubber studs: one soft streak from the windscreen above
+ vec3 R=reflect(-V,N);c+=mix(vec3(.02),vec3(.20,.22,.25),steel)*pow(sat(R.y*.8+.25),5.)*sun*(.4+vC.y);c*=1.-.55*smoothstep(.70,.98,1.-nv);oC=vec4(fogC(c,vW),-1./vZ);}`
+function board(w,h,t){const g=new T.BoxGeometry(w,t,h),n=g.attributes.position.count,P=new Float32Array(n*4),N=new Float32Array(n*4),C=new Float32Array(n*4);for(let i=0;i<n;i++){P.set([g.attributes.position.getX(i),g.attributes.position.getY(i),g.attributes.position.getZ(i),0],i*4);N.set([g.attributes.normal.getX(i),g.attributes.normal.getY(i),g.attributes.normal.getZ(i),0],i*4);C.set([.20,.1,0,1],i*4)}const o=new T.BufferGeometry();o.setAttribute('position',new T.BufferAttribute(P,4));o.setAttribute('aN',new T.BufferAttribute(N,4));o.setAttribute('aC',new T.BufferAttribute(C,4));o.setIndex(g.index);return o}
+/** one pair of legs and one pedal box for one cabin */
+export class Legs{
+ constructor(actor,sh,sets){this.id=actor.id;this.man=new Lower(actor,sh);this.g=new T.Group();this.g.matrixAutoUpdate=this.g.matrixWorldAutoUpdate=false;this.U={...sh,shelter:this.man.U.shelter};this.ped=[]
+  const mk=(geo,sc)=>{const q=new T.Mesh(geo,new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,uniforms:{...this.U,sc:{value:sc}}}));q.frustumCulled=false;q.matrixAutoUpdate=q.matrixWorldAutoUpdate=false;this.g.add(q);return q}
+  for(const k of['pedC','pedB','pedT']){const p=sets.P[k];this.ped.push(mk(p.geometry,p.material.uniforms.sc.value))}
+  // the rest beside the clutch lies right under his left shoe
+  {const n=.70*(.292-this.man.long[0]),a=50*Math.PI/180,s=.15,d=-.0085,q=mk(board(.082,.235,.009),1);this.pad=q;q.matrix.copy(BASE).multiply(M4().makeTranslation(-.236,.0236+s*Math.sin(a)+d*Math.cos(a),-.020-n-s*Math.cos(a)+d*Math.sin(a))).multiply(M4().makeRotationX(a))}
+  this.man.skin.matrixAutoUpdate=false;this.man.skin.matrixWorldAutoUpdate=false;this.all=[...this.ped,this.pad];this.g.add(this.man.skin);this.w=M4()}
+ /** cab: where the cabin is in the world */
+ frame(cab,car,dt){const f=footwork(car,dt),w=this.w.multiplyMatrices(cab,BACK);this.man.pose(f);const o=this.man.o;[-.10,.035,.128].forEach((x,i)=>this.ped[i].matrix.copy(BASE).multiply(M4().makeRotationX(o.ped[i]*Math.PI/180).setPosition(x,BOX.PV[1],BOX.PV[2])))
+  for(const q of this.all)q.matrixWorld.multiplyMatrices(w,q.matrix);const S=this.man.skin;S.matrixWorld.copy(w);for(const e of S.children){e.matrixWorldAutoUpdate=false;e.matrixWorld.copy(w)}}
+ dispose(){this.g.removeFromParent();this.man.dispose();for(const q of this.all)q.material.dispose();this.pad.geometry.dispose()}}
+/** the legs that belong into this cabin, once his figure is here; null for somebody who has none */
+export function legsFor(cab,id,sh,sets,ready){if(cab.legs&&cab.legs.id===id)return cab.legs;if(!SEAT_Y[id]||!sets||!sets.P)return null;const a=loadActor(id);if(!a||!a.body)return null;if(cab.legs)cab.legs.dispose();cab.legs=new Legs(a,sh,sets);cab.g.add(cab.legs.g);ready&&ready(cab.legs.g);return cab.legs}

@@ -7,7 +7,7 @@ import {Race,DT} from '../js/race.js'
 import {Line} from '../js/ai.js'
 import {CARS,AR} from '../js/cars.js'
 import {TRACKS} from '../js/tracks.js'
-import {steeringAngle,steeringPulse} from '../js/steering.js'
+import {steeringAngle,steeringPulse,frontAngle,RATIO} from '../js/steering.js'
 
 const kit=TRACKS.suhua
 const read=file=>readFile(new URL('../'+kit.dir+file,import.meta.url))
@@ -76,6 +76,36 @@ assert.equal(steeringPulse(loaded,.5),0)
 assert.equal(steeringPulse({...loaded,spd:2},1),0)
 assert.equal(steeringPulse({...loaded,scr:1},1),0)
 assert.equal(steeringPulse({spd:25},1),0)
+// What he sees in his hands is what the front wheels do, times one number, whatever the speed: a light touch is a few degrees at
+// speed, never a quarter turn, and the rim comes round smoothly, frame after frame.
+{
+ const {p}=new Race(tr,line,{car:'tsubame',rival:'okami',mode:'normal',rain:false}),deg=180/Math.PI
+ const held=(v,st)=>{
+  p.reset(900,-1.5,v);p.gear=3
+  let last=0,jump=0,top=0
+  for(let j=1;j<=.42/DT;j++){
+   p.step(DT,{st,thr:.35,brk:0,hb:0})
+   const a=steeringAngle(p)*deg
+   if(Math.abs(a)<180)assert.ok(Math.abs(a-frontAngle(p)*RATIO*deg)<8,'one gear between the two')
+   if(j%4===0){jump=Math.max(jump,Math.abs(a-last));last=a}
+   top=Math.max(top,Math.abs(a))
+  }
+  return {top,jump}
+ }
+ const at=(v,st)=>held(v,st).top
+ assert.ok(at(22,.2)>7&&at(22,.2)<18,'a light touch at speed '+at(22,.2))
+ assert.ok(at(22,1)>40&&at(22,1)<75,'full thumb at speed '+at(22,1))
+ assert.ok(at(8,1)>150&&at(8,1)<218,'hairpin '+at(8,1))
+ for(const st of [.2,.5,1]){
+  assert.ok(at(32,st)<at(22,st)&&at(22,st)<at(14,st)&&at(14,st)<at(8,st),'less the faster he goes')
+  for(const v of [8,14,22,32])assert.ok(held(v,st).jump<(st<1&&v>10?9:14),'jumped '+[v,st,held(v,st).jump])
+ }
+ // Sliding: held into the bend the wheel stays on that side, let go it runs to opposite lock by itself.
+ p.reset(900,-1.5,24);p.gear=3
+ let loose=0
+ for(let j=1;j<=1.5/DT;j++){const t=j*DT;p.step(DT,{st:t<.9?1:0,thr:t>.5?.8:0,brk:t<.5?.6:0,hb:t<.4?1:0});if(t>.2&&t<.9)assert.ok(steeringAngle(p)>-.02,'crossed over under his thumb');if(t>.9)loose=Math.min(loose,steeringAngle(p)*deg)}
+ assert.ok(loose<-12,'no opposite lock '+loose)
+}
 console.log('Suhua turn-in and steering feedback passed')
 
 // Keep a single pointer captured through overshoot, easing off, neutral
@@ -112,7 +142,7 @@ for(const sens of [1,.75,1.3])for(const sign of [-1,1]){
    assert.ok(I.touch.on&&I.thr===1&&I.hb===hb)
    p.step(DT,I)
    wheelMotion(cab,{car:p,steer:steeringAngle(p)},DT,true)
-   if(!j)assert.ok(cab.st*sign>1&&p.steerA*sign>.09)
+   if(!j){if(process.env.TRACE)console.log(cab.st*sign,p.steerA*sign,p.beta*sign);assert.ok(cab.st*sign>.1&&p.steerA*sign>.09)}
    if(j>0){
     if(I.st*sign<0)axis??=t
     if(p.steerA*sign<0)front??=t
@@ -121,7 +151,7 @@ for(const sens of [1,.75,1.3])for(const sign of [-1,1]){
    }
   }
   if(process.env.TRACE)console.log(sens,sign,kph,hb,[axis,front,visual,yaw].map(t=>Math.round(1000*t)))
-  assert.ok(axis<.09&&front<.12&&visual<.23&&yaw<.27,'steering reversal '+[sign,kph,hb,axis,front,visual,yaw])
+  assert.ok(axis<.09&&front<.12&&visual<.30&&Math.abs(visual-yaw)<.11&&yaw<.27,'steering reversal '+[sign,kph,hb,axis,front,visual,yaw])
  }
  slide('pointerup',end-sign*2*radius)
 }

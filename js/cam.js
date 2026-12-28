@@ -12,8 +12,8 @@ export const EYE={
 /* the driver's eyes. go: how far they turn from the nose to the way the car really moves; w: how quickly they come round; ff: how soon they turn along with a steady bend; st: how much of the dive they take out */
 // The view pivots between the eyes. Acceleration moves the neck and
 // shoulder assembly, not the focal length or the scale of the cabin.
-/* What has to be in the picture: the whole steering wheel down to its lowest point, the gear lever with its knob, and above them as much road as fits. So the head sits up and back and looks down a little; the lens opens with the speed (f0 to f1). A longer lens cuts the wheel and the lever off (V118 did), a wider one leaves a strip of road */
-export const FP={x:-.12,y:.085,z:-.004,lp:-.262,yw:.11,f0:68.5,f1:74,go:.36,w:11,ff:7,st:.65};
+/* The view from the driver's seat as the big open-world racers have it, and as our first mountain races did: a long lens (f0, opening to f1 with the speed) that leaves the road its size, eyes almost level, so that the windscreen takes the upper half of the picture. The head is far back against the rest: that, and the lower edge gathering in (eyelens.js), is how the whole wheel and the gear lever still fit. Never widen the lens to make room for them: V118 to V127 did, and the road shrank to a strip */
+export const FP={x:-.34,y:.066,z:-.004,lp:-.12,yw:.045,f0:52,f1:62,go:.36,w:11,ff:7,st:.65};
 // On a shorter display the car still has to fit between touch controls.
 // Preserve the width of a 19.35:9 windscreen, with an 81° tablet limit.
 export function cabinLens(fov,aspect){
@@ -23,15 +23,18 @@ export function cabinLens(fov,aspect){
 /** who already sits high keeps his eyes where they are: above him is the roof */
 export const headUp=E=>FP.y*cl((1.212-E[1])/.06,.28,1);
 /** where the head is in this car: nobody sits so close to his wheel, or so high above it, that he loses sight of its lower half */
-const AT_=[0,0];export function seated(E,geo){const c=geo&&geo.cab,x=E[0]+FP.x,y=E[1]+headUp(E);AT_[0]=c?Math.min(x,c[0]-1.036):x;AT_[1]=c?Math.min(y,c[1]+.312):y;return AT_}
+const AT_=[0,0];export function seated(E,geo){const c=geo&&geo.cab,x=E[0]+FP.x,y=E[1]+headUp(E);AT_[0]=c?Math.min(x,c[0]-1.256):x;AT_[1]=c?Math.min(y,c[1]+.312):y;return AT_}
 export const SEAT=-.360; // centre line of the steering column
 // Extra peripheral motion, using the same filtered speed as the camera.
 export function roadSpan(speed){
  return 1+.11*sm(8,28,speed)+.10*sm(22,52,speed);
 }
 export class Cams{
+ /** when the feet have work to do he glances down at them, for as long as it lasts: a hard stop, a heel on the throttle, the gas before the start. The road stays in the picture */
+ glance(c,dt){const b=c.brk||0,V=Math.abs(c.spd||0),hard=.050*sm(.45,.95,b)*sm(7,15,V),heel=c.hs?.075:0,wait=.115*(1-sm(.4,2.6,V))*sm(.08,.35,Math.max(b,c.thr||0));
+  const x=(this.down||0)-Math.max(hard,heel,wait),k=(this.downV||0)+6.5*x,e=Math.exp(-6.5*dt),g=x-(this.down||0);this.down=(x+k*dt)*e-g;this.downV=((this.downV||0)-6.5*k*dt)*e;return this.down}
  constructor(track){this.FP=FP;this.t=track;this.mode='chase';this.p={x:0,y:0,z:0};this.q={x:0,y:0,z:0};this.fov=58;this.roll=0;this.yaw=null;this.ph=null;this.dist=4.6;this.kick=0;this.shake=0;this.time=0;this.dof=[0,10];this.ylag=null;this.look=0;this.body=null;this.gx=0;this.gy=0;this.sw=0;this.lx=0;this.dk=0;this.ka=0;this.kdS=0;this.vs=null;this.rl=0;}
- reset(){this.headMotion=null;this.recoil=0;this.yaw=null;this.ph=null;this.ylag=null;this.look=0;this.yv=this.wv=0;this.dv=0;this.sw=this.lx=this.dk=this.ka=this.kdS=this.rl=0;this.vs=null;this.slipView=0;}
+ reset(){this.headMotion=null;this.recoil=0;this.yaw=null;this.ph=null;this.ylag=null;this.look=0;this.yv=this.wv=0;this.dv=0;this.down=this.downV=0;this.sw=this.lx=this.dk=this.ka=this.kdS=this.rl=0;this.vs=null;this.slipView=0;}
  /** the tail lets go: a jolt, and the lens is thrown along with the car */
  slide(k){this.dk=Math.max(this.dk,k);this.shake=Math.min(1.2,this.shake+.30*k);}
  hit(k){this.shake=Math.min(1.2,this.shake+k);}
@@ -96,7 +99,7 @@ export class Cams{
    const om=mix(26,FP.w,this.kdS),er=wrap(want-this.yaw);this.yv+=(er*om*om-(this.yv-this.wv)*2*om)*Math.min(dt,.02);if(ss&&this.kdS>.25&&this.yv*ss<0&&wrap(psi-this.yaw)*ss>-.12)this.yv*=Math.max(0,1-dt*30);this.yaw=wrap(this.yaw+this.yv*Math.min(dt,.05));
    this.look=cl(wrap(this.yaw-psi),-.62,.62);this.yaw=wrap(psi+this.look);const lk=this.look+(o.lookBack?Math.PI:0);
    // the dive under the brakes moves the dashboard, not the road
-   const dy=Math.atan(c.free?c.fg||0:T.at(T.g,c.s))-c.pit;this.dv=(this.dv||0)+(cl(dy,-.09,.09)-(this.dv||0))*Math.min(1,dt*12);const lp=(hood?-.055:FP.lp-.016*sm(2,12,-this.gx))+this.dv*FP.st;
+   const dy=Math.atan(c.free?c.fg||0:T.at(T.g,c.s))-c.pit;this.dv=(this.dv||0)+(cl(dy,-.09,.09)-(this.dv||0))*Math.min(1,dt*12);const lp=(hood?-.055:FP.lp-.016*sm(2,12,-this.gx)-this.glance(c,dt))+this.dv*FP.st;
    const f=w(Math.cos(lk+(hood?0:FP.yw)),lp,Math.sin(lk+(hood?0:FP.yw)),0);Object.assign(this.p,p);this.q.x=p.x+f.x*10;this.q.y=p.y+f.y*10;this.q.z=p.z+f.z*10;
    // the lens lets go of speed slowly, as it does behind the car: a touch of the brake is no wall
    if(this.vs===null)this.vs=sp;

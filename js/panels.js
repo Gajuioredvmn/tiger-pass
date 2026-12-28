@@ -3,7 +3,7 @@
 //        shown at the moment the car really does it, on the beat of the music.
 //  film  intro, finish and replay: nobody has to steer, so shots take the whole page, time stretches, lettering is big.
 import * as T from '../lib/three.module.min.js';
-import {HEAD} from './glsl.js';import {local} from './cam.js';
+import {HEAD} from './glsl.js';import {local} from './cam.js';import {footwork,like} from './footwork.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};const eo=t=>1-Math.pow(1-cl(t,0,1),3);const back=t=>{t=cl(t,0,1)-1;return 1+2.2*t*t*t+1.2*t*t;};
 const W_={brake:0,stomp:1,click:2,gear:3,boom:4,roar:5,squeal:6,whoosh:7,pops:8,crash:9,drop:10,snap:11,rev:12,howl:13,slide:14,chase:15,match:16,pass:17,hook:18,win:19};
 // --- close-up shots: pose over local time t, camera p -> q ----------------------------------------------------------------
@@ -256,7 +256,7 @@ export class Panels{
   const corner=action==='corner';
   const s=corner?Math.sign(c.ay)||1:slide?Math.sign(c.beta)||1:Math.sign(other.d-c.d)||1;
   const eye={kind:'eyes',row:f?1:2};
-  const clutch={kind:'set',fn:'pedals',o:{duration:.58,down:e.dir<0},live:.58};
+  const clutch={kind:'set',fn:'pedals',o:{duration:.58,down:e.dir<0,car:c},live:.58};
   const stick={kind:'set',fn:'selector',o:{...this.gate(e.from||2,e.to||3),duration:.49},live:.58};
   const main={kind:'car',on:f,frame:true,dual:pass};
   const life=corner?1.12:shift?1.42:pass?1.81:1.53;
@@ -423,7 +423,7 @@ export class Panels{
   for(const i of [inset.on,1-inset.on]){
    const c=g.src[i];
    if(!c||c.vis===false||(g.rin&&i===(g.rf||0)))continue;
-   const pt=(this.projected??=new T.Vector3()).set(c.x,c.y+.14,c.z).project(this.v.cam);
+   const pt=(this.projected??=new T.Vector3()).set(c.x,c.y+.14,c.z).project(this.v.cam);if(this.v.bowed)this.v.onScreen(pt);
    if(!Number.isFinite(pt.x+pt.y+pt.z)||Math.abs(pt.x)>.98||Math.abs(pt.y)>.96||Math.abs(pt.z)>1)continue;
    // Keep the crop on the projected body, with more road around close shots.
    const depth=-(this.depthPoint??=new T.Vector3()).set(c.x,c.y,c.z).applyMatrix4(this.v.cam.matrixWorldInverse).z;
@@ -447,7 +447,10 @@ export class Panels{
     this.punch(p,p.caption,1);p.caption=null;p.hit=p.t;
    }
    const need=hand||!p.shot||(p.lt<p.live+.02);if(!need)continue;const s=p.hit===p.t?200:p.shot?this.t-p.updated:100-p.t;if(s>bs){bs=s;best=p;}}if(!best)return;const p=best,M=this.M;p.updated=this.t;p.shot++;
-  if(p.kind==='set'){const S=FT[p.fn];Object.assign(M.D,{brk:0,clu:0,gas:0,roll:0,rf:0,lf:0,a:0,b:0},S.D(Math.max(p.lt,.001),p.o||{}));if(S.set==='hand'&&g.state==='race'&&g.cam.mode==='cockpit'){
+  if(p.kind==='set'){const S=FT[p.fn];Object.assign(M.D,{brk:0,clu:0,gas:0,roll:0,rf:0,lf:0,a:0,b:0},S.D(Math.max(p.lt,.001),p.o||{}));
+   // The feet in the comic do what the player did at that moment, as in the car.
+   if(p.o?.car&&S.set==='feet'){const F=p.feet||(p.feet=like(p.o.car));footwork(p.o.car,Math.max(0,p.lt-(p.stepped||0)),F);p.stepped=p.lt;for(const k of ['brk','clu','gas','roll','rf','lf'])M.D[k]=F[k];}
+   if(S.set==='hand'&&g.state==='race'&&g.cam.mode==='cockpit'){
     M.D.a=g.lev[0].a;M.D.b=g.lev[0].b;
    }
    const c0=S.c(cl(p.lt/p.live,0,1));

@@ -1,6 +1,6 @@
 // Vehicle dynamics: 4 tyres with combined slip and load sensitivity, sprung body, clutch, gearbox, LSD, turbo, open-gutter hooking. Pure logic.
 import {waterLevel,puddle,hydroplane,fitting,slippery} from './weather.js';
-import {flood,weigh} from './climate.js';import {roam,meet} from './open.js';import {backs,backing} from './backing.js';import {curve} from './cars.js';import {arc,arcReset} from './arc.js';import {drive} from './drive.js';import {feel,feelReset,rough as ground,patchAt,blow} from './surface.js';
+import {flood,weigh} from './climate.js';import {roam,meet} from './open.js';import {backs,backing} from './backing.js';import {curve} from './cars.js';import {arc,arcReset} from './arc.js';import {drive} from './drive.js';import {rack} from './steering.js';import {feel,feelReset,rough as ground,patchAt,blow} from './surface.js';
 const G=9.81,PI=Math.PI,cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};
 const XF=[1,1,-1,-1],YR=[-1,1,-1,1];
 const mix1=(a,b,t)=>a+(b-a)*t;
@@ -18,7 +18,7 @@ export class Car{
   const dx=x-this.x,dz=z-this.z,s=Math.sin(this.psi),c=Math.cos(this.psi);
   this.damage={x:cl(dx*c+dz*s,-1.98,1.98),z:cl(-dx*s+dz*c,-.82,.82),k:Math.min(1,strength)};
  }
- reset(s,d,v0=0){this.free=this.offR=this.low=this.turnT=this.rev=this.rvT=0;this.powerSlide=false;this.axleShift=this.pushWide=this.trailLoad=this.gravelWait=this.swingBack=this.slidePeak=this.catchWait=0;this.surfaceSlip=0;this.hydro=0;this.pullWater=0;this.damage=null;this.resetId=(this.resetId||0)+1;const o=this.tr.pos(s,d);this.x=o.x;this.z=o.z;this.psi=o.th;this.y=o.y+this.zcg;this.vx=Math.cos(o.th)*v0;this.vz=Math.sin(o.th)*v0;this.vy=v0*this.tr.at(this.tr.g,s);this.r=0;this.pit=Math.atan(this.tr.at(this.tr.g,s));this.rol=0;this.pv=this.rv=0;this.s=s;this.d=d;this.loc={s,d};this.gear=1;this.rpm=this.sp.eng.idle;this.we=this.rpm*PI/30;this.boost=0;this.shT=0;this.shTo=0;this.shLen=.2;this.clutch=1;this.cut=0;this.steerA=0;this.thr=0;this.brk=0;this.hb=0;this.beta=0;this.u=0;this.v=0;this.spd=0;this.ax=0;this.ay=0;this.drift=0;this.driftT=0;this.slip=0;this.wallT=0;this.hook=0;this.hookL=0;this.hookR=0;this.time=0;this.launch=1;this.hs=null;arcReset(this);this.wait=0;this.da=null;this.shH=0;this.folT=0;this.di=0;this.tcf=1;this.perfT=0;this.draft=0;this.w.forEach(w=>{w.om=v0/this.sp.Rw;w.lo=null;w.yr=undefined;w.fitting='';w.pool=w.floatK=0;w.T=v0>0||!this.asst.lim?62:44;w.Fx=w.Fy=0;w.sl=0;w.wear=0;});this.brkT=[180,180];this.fwd=0;this.latA=0;this.lastG=0;this.air=0;this.bump=0;this.thR=0;this.wr=v0/this.sp.Rw;if(v0>2){let g=1;while(g<this.sp.gears.length&&this.rpmIn(g)>this.sp.eng.red*.9)g++;this.gear=g;this.we=this.wr*this.ratio();this.rpm=this.we*30/PI;this.launch=0;}feelReset(this);}
+ reset(s,d,v0=0){this.free=this.offR=this.low=this.turnT=this.rev=this.rvT=0;this.powerSlide=false;this.axleShift=this.pushWide=this.trailLoad=this.gravelWait=this.swingBack=this.slidePeak=this.catchWait=0;this.surfaceSlip=0;this.hydro=0;this.pullWater=0;this.damage=null;this.resetId=(this.resetId||0)+1;const o=this.tr.pos(s,d);this.x=o.x;this.z=o.z;this.psi=o.th;this.y=o.y+this.zcg;this.vx=Math.cos(o.th)*v0;this.vz=Math.sin(o.th)*v0;this.vy=v0*this.tr.at(this.tr.g,s);this.r=0;this.pit=Math.atan(this.tr.at(this.tr.g,s));this.rol=0;this.pv=this.rv=0;this.s=s;this.d=d;this.loc={s,d};this.gear=1;this.rpm=this.sp.eng.idle;this.we=this.rpm*PI/30;this.boost=0;this.shT=0;this.shTo=0;this.shLen=.2;this.clutch=1;this.cut=0;this.steerA=0;this.wheelA=0;this.wheelV=0;this.thr=0;this.brk=0;this.hb=0;this.beta=0;this.u=0;this.v=0;this.spd=0;this.ax=0;this.ay=0;this.drift=0;this.driftT=0;this.slip=0;this.wallT=0;this.hook=0;this.hookL=0;this.hookR=0;this.time=0;this.launch=1;this.hs=null;arcReset(this);this.wait=0;this.da=null;this.shH=0;this.folT=0;this.di=0;this.tcf=1;this.perfT=0;this.draft=0;this.w.forEach(w=>{w.om=v0/this.sp.Rw;w.lo=null;w.yr=undefined;w.fitting='';w.pool=w.floatK=0;w.T=v0>0||!this.asst.lim?62:44;w.Fx=w.Fy=0;w.sl=0;w.wear=0;});this.brkT=[180,180];this.fwd=0;this.latA=0;this.lastG=0;this.air=0;this.bump=0;this.thR=0;this.wr=v0/this.sp.Rw;if(v0>2){let g=1;while(g<this.sp.gears.length&&this.rpmIn(g)>this.sp.eng.red*.9)g++;this.gear=g;this.we=this.wr*this.ratio();this.rpm=this.we*30/PI;this.launch=0;}feelReset(this);}
  ratio(g=this.gear){return g>0?this.sp.gears[g-1]*this.sp.fd:0;}
  // rpm the engine would have in gear g at the present road speed
  rpmIn(g){return this.wr*this.ratio(g)*30/PI;}
@@ -47,7 +47,7 @@ export class Car{
   // that same command. Adding front slip here used to steer the rendered
   // wheel through zero even with the thumb held hard over.
   if(A.lim>0&&A.arc>0)del=cl(dir+.032*this.pullWater,-lk,lk);
-  this.steerA+=cl(del-this.steerA,-dt*7.5,dt*7.5);const dl=this.steerA,cd=Math.cos(dl),sd=Math.sin(dl);
+  this.steerA+=cl(del-this.steerA,-dt*7.5,dt*7.5);rack(this,dt,I.hold?0:st);const dl=this.steerA,cd=Math.cos(dl),sd=Math.sin(dl);
   // --- wheels on the road: surface, suspension ------------------------------------------------------
   const tunnel=t.kit?.tun;
   const rainTime=this.rainTime;
