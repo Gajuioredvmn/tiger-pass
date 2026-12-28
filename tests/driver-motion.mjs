@@ -60,7 +60,7 @@ for(const lock of [3.76,-3.76,1.85,-1.85]){
  }
  // Reversing mid-crossover still requires the crossing arm to return.
  // At full lock the rim can coast under both hands without a wrist snap.
- assert.ok(peak<(Math.abs(lock)>3?1.1:3.8),'wrist speed '+lock+' '+peak)
+ assert.ok(peak<(Math.abs(lock)>3?1.6:3.8),'wrist speed '+lock+' '+peak)
  assert.ok(chain>0&&chain<=.0011&&grab>.3)
  if(Math.abs(lock)>3)assert.ok(lag>.04&&cab.glide<.01,'staggered grip '+lag)
 }

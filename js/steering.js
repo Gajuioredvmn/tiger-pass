@@ -27,7 +27,7 @@ function advance(p,goal,slip,canFeed,h){
  // A dead band avoids opening again as the rack settles on centre.
  p.memory=Math.max(slip,p.memory*Math.exp(-h*5.4));
  const left=(p.angle-goal)*sign;
- const unloading=canFeed&&p.memory>.14&&turn>.135&&left>.026&&sign*p.speed<.62;
+ /* far round, a few degrees back are still the same grip */const unloading=canFeed&&p.memory>.14&&turn>.135&&left>(goal*sign>1.15&&sign*p.speed>-1.1?.30:.026)&&sign*p.speed<.62;
  if(unloading){
   if(!p.guide||p.glide<.08)p.guide=sign;
   p.open=Math.max(.46,p.memory,p.glide*.98);
@@ -99,7 +99,10 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
  // A shallow correction still fits the starting grip. Don't ask for a
  // crossover just as the same hand needs to release the wheel.
  const demand=Math.abs(s)+counter*.50*smooth(1,1.6,Math.abs(s));
- const first=last>=1?1.02:1.30,second=last===2?2.06:2.36;
+ // Nobody holds a long bend with his arms crossed: when the rim has come to rest after the first pass, the other hand follows and takes hold on its own side.
+ cab.crossed=last===1&&cab.phase===forward&&Math.abs(cab.stVelocity||0)<1.6?(cab.crossed||0)+Math.min(dt,.1):last===2?cab.crossed||0:0;
+ const rested=cab.crossed>.20;
+ /* half a turn round already: he lets the rim come further before he crosses again */const first=cab.turns?last>=1?1.34:1.64:last>=1?1.02:1.30,second=last===2?(rested?1.36:2.06):rested?1.46:2.36;
  const blocked=shifting||catching||cab.reach>.03;
  const goal=cab.column.goal-(cab.turns||0)*Math.PI,far=Math.sign(cab.phase);
  // Past the reach of the second grip he begins again from the new sides. Coming home over a full turn he does so as the rim gets there.
@@ -117,6 +120,14 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
   cab.travelSpeed=cab.feedVelocity;
   return transfer(cab,s,dt,counter,shifting,catching,actor);
  }
+ // A gear change or a slide in the middle of a held bend: both hands are on their own sides already, so that is where they go on from. To forget
+ // the half turn here would make him cross his arms all over again, bend after bend.
+ if(Math.abs(cab.phase)===2&&far*goal>1.52&&far*s>1.52&&(blocked||cab.finishCross||cab.glide>.14&&far*cab.guide>0)){
+  const actual=softLimit(far*cab.travel,1.62,4.08,.16),next=s-far*Math.PI;
+  cab.guide=far;cab.finishCross=false;cab.commitTime=0;cab.travel=far*(actual-Math.PI);cab.phase=cab.target=cab.phaseSpeed=0;cab.turns=(cab.turns||0)+far;cab.crossed=0;
+  cab.rebase={side:far,angle:(next<0?-1:1)*Math.max(.1,Math.abs(next)),travel:cab.travel};cab.spreadGrip=1;cab.feedAge=0;cab.travelSpeed=cab.feedVelocity;
+  return transfer(cab,next,dt,counter,shifting,catching,actor);
+ }
  if(cab.turns&&!cab.phase&&cab.feeding&&Math.abs(s)>Math.PI/2){
   const back=Math.sign(s);
   cab.turns+=back;
@@ -126,7 +137,7 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
  // the hand-over only if the load persists, or the next grip is already
  // needed. On a slide there is no delay in releasing the wheel.
  const same=Math.sign(cab.commitTime)===forward;
- cab.commitTime=blocked||demand<1.27?0:
+ cab.commitTime=blocked||demand<(cab.turns?1.60:1.27)?0:
   forward*((same?Math.abs(cab.commitTime):0)+Math.min(dt,.1));
  const commit=last>=1||Math.abs(cab.commitTime)>.078||demand>1.70||counter>.2;
  // After two exchanges the wrists are back on their own sides. On
@@ -228,7 +239,7 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
    cab.travelSpeed=clamp(speed,-cap,cap);
    if(!feeding&&Math.abs(cab.travel-wanted)<.00035&&Math.abs(speed)<.012)cab.feeding=false;
   }else{
-   cab.feeding=false;cab.rebase=null;
+   cab.feeding=false;if(!cab.spreadGrip)cab.rebase=null;/* the palms keep the spacing they came with until it has worn off */
    // Let the free palm move independently of the rack during a
    // return. Otherwise the wheel and the wrist can cover a third
    // of the visible arc together just before the palm lands.

@@ -49,7 +49,8 @@ for(const car of Object.keys(CARS))for(const rain of [true,false]){
   full.forEach(({station,seconds,scraped,heading},i)=>{
    const label=JSON.stringify({car,rain,kph,station,seconds,heading,medium:medium[i],high:high[i]})
    assert.ok(!scraped && !high[i].scraped,label)
-   assert.ok(heading>=Math.max(medium[i].heading,high[i].heading)-.002,label)// a tenth of a degree nobody feels
+   // Half a wheel that ended on the slope was turned round by the slope, not by the wheel: nothing to compare with.
+   assert.ok(heading>=Math.max(medium[i].scraped?0:medium[i].heading,high[i].heading)-.002,label)// a tenth of a degree nobody feels
   })
  }
  if(rain){

@@ -104,7 +104,7 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
   w=mix(w,r,A.lim*(open?1-own:1-.45*own)*(1-relief)*mix(sm(al-.13,al+.01,wrap(C.psi-t.th_(a))*ss),sm(a2-.18,a2+.02,wrap(C.psi-t.th_(S+V*.1))*ss),ss===C.ks||inB>.4?K:0));}}
  // an open throttle works on a car that slides: driven rear wheels push the tail further round, driven front wheels pull the car straight
  // They take some of it, never all: with the wheel held over the nose still comes round, only slower than the car itself, and that is what closes the slide
- if(H.power&&K>.2&&V>6&&C.thr>.3){const q=H.power*K*sm(.3,.8,C.thr)*sm(.10,.30,b)*(sl*ss>0?1:0);w=q<0?Math.max(w+q,Math.min(w,.56*Math.max(0,C.rw*ss))*sm(.35,.8,as)):w+q;}if(w<0)w=0;
+ if(H.power&&K>.2&&V>6&&C.thr>.3){const q=H.power*K*sm(.3,.8,C.thr)*sm(.10,.30,b)*(sl*ss>0?1:0)*(H.power<0?1-.85*C.gu:1);w=q<0?Math.max(w+q,Math.min(w,.56*Math.max(0,C.rw*ss))*sm(.35,.8,as)):w+q;}if(w<0)w=0;
  // In the street the nose does not run away from the car unless he meant it to: full lock on a light foot is a turn, not a slide
  if(cm>0&&V>2&&K<1){const q=Math.max(0,C.rw*ss)*(1-.55*sm(.06,.15,sl*ss))/* and the tail comes back in */;if(w>q)w=mix(w,q,cm*(1-K)*sm(.040,.085,sl*ss));}
  // nobody spins: near the end of the slide's reach the nose turns only as fast as the car comes round
@@ -136,8 +136,11 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  // Share one cornering and speed-scrub budget with the drift. Do not
  // add two independent boosts when the rear starts to slide.
  const push=assist?Math.min(1,A.mag*(.80*assist+.60*hard))*sm(.008,.09,b)*sm(0,.094,wide):0;
+ // Held all the way over and still not coming in: the car is a touch too fast for the bend and lies against the outside, and the gas keeps it exactly there.
+ // He asked for all of it, so the car helps: the engine holds back until it is slow enough to come away, and on a slippery bend the tyres dig in as well (gu)
+ {const q=A.mag>0&&kN>0&&V>4?A.lim*sm(.6,.95,as)*sm(-1.3,-.3,out)*sm(3.6,1.1,rb):0;C.gw=q>.3?Math.min(1,C.gw+dt):Math.max(0,C.gw-dt*3);const h=q*sm(.04,.26,C.gw)/* passing along the edge is not hanging there */;C.gu+=(h-C.gu)*Math.min(1,dt*(h>C.gu?9:3.2));}
  const ov=C.ov=A.lim*Math.max(K*sm(.08,.30,b),push)*C.bm*sm(DR.h0,DR.h1,V/vb)*(sl*ss>0?1:0)*mix(DR.hb,1,sm(.1,.7,C.brk));
- aL*=1+DR.hx*ov*mix(SLICK.hx,1,ST);
+ aL*=1+DR.hx*ov*mix(SLICK.hx,1,Math.max(ST,.6*C.gu));aL*=1+.20*C.gu;
  if(A.lim>0&&V>5&&(K>.05||assist>0)){
   const he=wrap(hv-t.th_(S))*sg,d=sg*C.loc.d,side=V*Math.sin(he);
   const T=.5,q=S+V*.30,ri=t.lim(q,sg>0)-d-p.W/2-.25;
@@ -157,7 +160,7 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
    const risk=-x1-ro+assist*(.5*T*T*Math.max(0,aL-aG)+sweep);
    const catchUp=assist*(.8+.2*hard)*sm(.005,.14,-he)*(1-.7*sm(.04,.45,C.hydro||0));
    const extra=Math.max(K*(1-sm(1.04,1.22,V/vb)),catchUp);
-   aL*=1+A.lim*DR.net*mix(SLICK.net,1,ST)*extra*sm(0,1.2+.4*assist,risk);
+   aL*=1+A.lim*DR.net*mix(SLICK.net,1,Math.max(ST,.6*C.gu))*extra*sm(0,1.2+.4*assist,risk);
   }
  }
  // up against a barrier: it carries the car along, the tyres do not push on into it
@@ -177,7 +180,7 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  if(C.kd>.4&&b>.13&&V>7){C.lampT+=dt*(b>.24&&b<.78?1:.35);C.lamp=C.lampT>.95?2:1;if(C.wallT>0)C.lampT=0;}else if(C.lamp&&C.kd<.35){if(C.lampT>.45){C.exK=C.lamp;C.exT=C.lamp>1?DR.xt:.6;C.ev.push({t:'out',g:C.lamp>1?1:0});}C.lamp=0;C.lampT=0;}else if(!C.lamp)C.lampT=0;
  C.exT=C.thr>.5?Math.max(0,C.exT-dt):Math.max(0,C.exT-dt*2);
  // ---- push, brakes, and what a slide costs --------------------------------------------------------------------------------------------
- motor(C,dt,I,V,load,DR.sing*(1+.35*Math.sin(C.kT*17)*Math.exp(-C.kT*1.2))*C.kd*sm(.12,.30,b),1-.92*A.lim*Math.max(C.kd,.35*as)*C.bm*sm(-1,1.8,V-vb));
+ motor(C,dt,I,V,load,DR.sing*(1+.35*Math.sin(C.kT*17)*Math.exp(-C.kT*1.2))*C.kd*sm(.12,.30,b),1-.92*A.lim*Math.max(C.kd,.35*as,C.gu)*C.bm*sm(-1,1.8,V-vb*(1-(A.mag>0?.07*A.lim*sm(.6,.95,as):0)-.09*C.gu)));
  const R=C.ratio(),thr=C.stun>0?0:C.thr,drag=.5*1.2*p.cda*(1-.42*C.draft)*V*V+.013*m*G,eb=C.hs||I.hold?0:(1-Math.min(1,thr*3))*(e.fric[0]+e.fric[1]*C.rpm)*R/p.Rw*DR.ebrk*(1-.9*C.kd)+(C.shBad>0?m*3:0);if(C.shBad>0)C.shBad-=dt;
  C.bkT=C.brk>.05?C.bkT+dt:0;let bg=DR.br0+(DR.br1-DR.br0)*sm(17,44,V);
  // the brake knows the bends ahead, but not what they are paved with (A.kn: how much of that it knows): pressed late it bites as hard as they ask for; once the car is slow enough for them it only holds, so nobody is parked in front of a bend
@@ -186,6 +189,6 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  // Project normal load onto the incline. Gravity along it is applied by roll().
  const grade=t.at(t.g,S),normal=1/Math.hypot(1,grade);
  const ab=normal*H.stop*C.sb*(C.brk*bg*(.45-.12*cm+(.55+.12*cm)*sm(0,.26+.16*cm,C.bkT))+(C.hb||0)*.22)*G*Math.sqrt(1-(.50*load)**2)*(1-(1-mix(DR.brL,mix(DR.brS,DR.brO,sm(1.04,1.22,V/vb)),C.bm))*sm(.15,.6,C.kd));
- const scrub=V>3?.28*load*load*sm(12,30,V)*(1-K)+(C.sd||0)+C.kd*H.cost*(1-LOOSE.cost*LS)*(DR.c0*sm(.06,.20,b)+DR.c1*sm(.30,.80,b)+DR.c2*sm(.72,.95,b)+C.bm*sm(.08,.30,b)*Math.min(DR.cm,Math.max(0,V-vb)*DR.ck))+DR.hs*ov+(rough>0?rough*2.4*H.bump:0)+(C.gl>0?DR.wf*C.gl*sm(5,13,V)*(A.wl||1)*sm(0,5,V-C.floorV()):0):0;
+ const scrub=V>3?.28*load*load*sm(12,30,V)*(1-K)+(C.sd||0)+3.2*C.gu*sm(-.5,2.5,V-vb*.86)+C.kd*H.cost*(1-LOOSE.cost*LS)*(DR.c0*sm(.06,.20,b)+DR.c1*sm(.30,.80,b)+DR.c2*sm(.72,.95,b)+C.bm*sm(.08,.30,b)*Math.min(DR.cm,Math.max(0,V-vb)*DR.ck))+DR.hs*ov+(rough>0?rough*2.4*H.bump:0)+(C.gl>0?DR.wf*C.gl*sm(5,13,V)*(A.wl||1)*sm(0,5,V-C.floorV()):0):0;
  const lowK=sm(1.5,5.5,V);C.over=0;
  return roll(C,dt,I,{V,hv,back,ob:b,thr,aF:(C.fd*(1-.20*cm)*(H.low+(H.high-H.low)*sm(18,42,V))*Math.cos(b)-drag-eb)/m+(C.exT>0&&thr>.5?[0,DR.x1,DR.x2][C.exK]*H.out*Math.min(1,C.exT*3):0),aB:ab+scrub,ag:gx*Math.cos(hv)+gz*Math.sin(hv),lowK,sp:.26*C.kd*thr*sm(.12,.30,b)});}

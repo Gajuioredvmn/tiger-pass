@@ -18,7 +18,19 @@ uniform float uSnow,uCast;/* uCast: how far the sky is shut */uniform vec4 uWind
 uniform mat4 uHM[2];uniform vec4 uHP[2],uHC[2];uniform vec4 uTailP[2];uniform vec4 uTailK;uniform sampler2D uCookie;
 uniform mat4 uShM[3];uniform sampler2DShadow uShT;uniform vec4 uBlob[3],uBlobF[3],uContact[12];uniform vec2 uCarN;/* two cars, sometimes a third; the share of the shadow picture each one has */
 in highp vec3 vW;in highp float vZ;layout(location=0) out highp vec4 oC;
-vec3 shI(vec3 n){vec3 r=uSH[0]*.282095+uSH[1]*(.488603*n.y)+uSH[2]*(.488603*n.z)+uSH[3]*(.488603*n.x)+uSH[4]*(1.092548*n.x*n.y)+uSH[5]*(1.092548*n.y*n.z)+uSH[6]*(.315392*(3.*n.z*n.z-1.))+uSH[7]*(1.092548*n.x*n.z)+uSH[8]*(.546274*(n.x*n.x-n.y*n.y));return max(r,vec3(0.));}
+// fireworks (fireworks.js): the three brightest of this moment are lamps for everything. uFwP: where, and how wide it has opened; uFwC: its colour, and how far open it is; uFwM: the shadow pictures of the first two; uFwS: how many of those there are, the share of the picture each one has, which is the first, how fast they grow soft
+uniform vec4 uFwP[3],uFwC[3],uFwS;uniform float uFwK,uEve;uniform mat4 uFwM[2];
+/* the light is as wide as a street: sharp at the shoes, soft further away, and softer while the shell opens */
+float fwS(int i,vec3 P){if(float(i)>=uFwS.x)return 1.;vec3 c=(uFwM[i]*vec4(P,1.)).xyz;float a=(uFwS.z+float(i))*uFwS.y;if(c.z>=1.||c.z<=0.||c.x<a+.003||c.x>a+uFwS.y-.003||c.y<.006||c.y>.994)return 1.;
+ float w=clamp(uFwP[i].w/max(distance(uFwP[i].xyz,P),1.)*max(c.z-.415,0.)*uFwS.w,.0014,.055),g=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),s=0.;
+ for(int k=0;k<9;k++){float f=float(k),r=sqrt((f+.5)/9.)*w,t=f*2.39996+g;vec2 o=vec2(cos(t)*uFwS.y,sin(t))*r;s+=texture(uShT,vec3(clamp(c.x+o.x,a+.002,a+uFwS.y-.002),c.y+o.y,c.z-.0009));}return s/9.;}
+/* a colour as light on a thing: paler than the spark itself, the eye makes up for some of it */
+vec3 fwT(vec3 c){return mix(vec3(max(dot(c,vec3(.30,.52,.24)),0.)),max(c,vec3(0.)),.62);}
+vec3 fwI(vec3 n){vec3 c=vec3(0.);for(int i=0;i<3;i++){vec3 L=uFwP[i].xyz-vW;float d2=dot(L,L),nl=dot(n,L)*inversesqrt(d2),s=i<2&&nl>-.1?fwS(i,vW+n*.035):1.;c+=fwT(uFwC[i].rgb)*(sat(nl*.88+.12)*s+.075)*(2.6e5/(d2+2.2e5));}return c*1.30;}
+/* what a smooth thing shows of them: a flower of light, blurred by b */
+vec3 fwR(vec3 r,float b){vec3 c=vec3(0.);for(int i=0;i<3;i++){vec3 L=uFwP[i].xyz-vW;float d=length(L);L/=d;float ca=dot(r,L);if(ca<.2)continue;float w=uFwP[i].w/d+.012+b;vec3 X=normalize(vec3(L.z,0.,-L.x)),Y=cross(L,X);vec2 q=vec2(dot(r,X),dot(r,Y))/w;float l=length(q),a=atan(q.y,q.x)*2.5464791,h=fract(sin(floor(a*2.)*7.13+float(i))*43.7);
+  float k=exp(-l*l*1.5),ray=pow(abs(cos(a*3.14159265)),5.)*smoothstep(1.25,.75,l+.25*h)*smoothstep(.0,.35,l);c+=uFwC[i].rgb*mix(k*.55+ray*1.5,k,sat(b*9.));}return c;}
+vec3 shI(vec3 n){vec3 r=uSH[0]*.282095+uSH[1]*(.488603*n.y)+uSH[2]*(.488603*n.z)+uSH[3]*(.488603*n.x)+uSH[4]*(1.092548*n.x*n.y)+uSH[5]*(1.092548*n.y*n.z)+uSH[6]*(.315392*(3.*n.z*n.z-1.))+uSH[7]*(1.092548*n.x*n.z)+uSH[8]*(.546274*(n.x*n.x-n.y*n.y));r=max(r,vec3(0.));return uFwK>0.?r+fwI(n):r;}
 ${NOISE}
 float ggx(float nh,float a){float a2=a*a;float d=nh*nh*(a2-1.)+1.;return a2/(PI*d*d+1e-5);}
 float vis(float nl,float nv,float a){float k=a*.5+.0001;return .25/((nl*(1.-k)+k)*(nv*(1.-k)+k));}

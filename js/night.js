@@ -1,6 +1,6 @@
 // 台灣就是選單：天上看著整座島，挑一個人、挑一條路，鏡頭穿過雲落到那台正在開的車後面。開到路的盡頭，有山洞的鑽山洞，沒有的開進雲霧裡，出來就是下一條
 // 天上（island.js）和路上（game.js 的 roam）中間隔著一層雲或一段山洞。那一層是 CSS 自己在跑的，換路的時候程式再忙，畫面也不會停
-import {ORDER,wxOf,setWx,wxName} from './climate.js';import {wxIcon} from './wxicon.js';import {Island,ROADS} from './island.js';import {PEOPLE,RING,HOLE,next} from './people.js';import {TRACKS} from './tracks.js';import {CARS} from './cars.js';import {loadActor} from './driver-model.js';
+import {ORDER,wxOf,setWx,wxName} from './climate.js';import {wxIcon} from './wxicon.js';import {Island,ROADS} from './island.js';import {PEOPLE,RING,HOLE,next} from './people.js';import {TRACKS} from './tracks.js';import {CARS} from './cars.js';import {loadActor} from './driver-model.js';import {PLACE,season,untilMidnight,yearOf} from './newyear.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,sl=ms=>new Promise(r=>setTimeout(r,ms)),H=s=>{const t=document.createElement('template');t.innerHTML=s.trim();return t.content.firstElementChild;};
 const shield=k=>`<i class="sh ${k.sh[0]}">${k.sh[1]}</i>`,HOURS={day:12.4,dusk:17.55,eve:18.4,night:21.5,snow:9.6,fog:7.4,snight:1.5},TODN={day:'白天',dusk:'黃昏',eve:'傍晚',night:'夜晚',snow:'雪天',fog:'大霧'};
 /* 地圖資料裡沒有畫線的地方，走過哪裡先記在這 */const EXTRA={tp:[[.6144,.1099],[.6298,.1141],[.6358,.1173],[.6480,.1207],[.6601,.1226],[.6723,.1279]],nfa:[[.7735,.2372],[.7766,.2390],[.7792,.2408],[.7801,.2426],[.7784,.2442]]};
@@ -17,12 +17,13 @@ export class Night{
    <img class="fig" alt="">
    <div class="me"><h3></h3><p></p></div>
    <div class="who"><div class="rd"></div><h2></h2><p></p><div class="fact"></div><div class="tod"></div><div class="way"></div><button class="go"><b>出發</b><i></i></button></div>
+   ${season()?'<button class="nye" aria-label="看南方澳跨年煙火"><b>跨年夜　南方澳放煙火</b><b>觀景台有位子　<em>點這裡</em></b></button>':''}
    <button class="start"><b>開車</b><i></i></button>
    <nav><button data-a="duel">對決</button><button data-a="garage">車庫</button><button data-a="how">玩法</button><button data-a="set">設定</button></nav></section>`);this.ui.r.append(e);this.ui.s.night=e;
   this.veil=H('<div class="veil" aria-hidden="true"><i></i><i></i><i></i><i></i><div class="bore"><s></s><s></s><s></s><s></s><s></s><s></s></div><p></p></div>');this.ui.r.append(this.veil);
   this.card=H('<div class="place" aria-live="polite"><div><h3></h3><p></p></div></div>');this.ui.r.append(this.card);
   const q=s=>e.querySelector(s);this.q={fig:q('.fig'),n:q('.me h3'),j:q('.me p'),rd:q('.who .rd'),h:q('.who h2'),p:q('.who p'),f:q('.fact'),tod:q('.tod'),way:q('.way'),pins:[...e.querySelectorAll('.pin')],ring:[...e.querySelectorAll('.ring button')],crew:[...e.querySelectorAll('.crew button')]};
-  e.addEventListener('click',v=>{const b=v.target.closest('button');if(!b||this.busy)return;const D=b.dataset;this.unlock();if(D.k){if(this.mode==='home')this.open();this.place(D.k);}else if(D.i!==undefined){this.pick(+D.i);/* 每個人住在不同的縣市：點誰，就飛到誰那裡 */this.place(PEOPLE[+D.i].home.k,true);}else if(D.t){this.S.tod=D.t;this.sfx('tick');this.facts();}else if(D.w){setWx(this.S,D.w);this.sfx(D.w==='gale'?'stamp':'tick');this.facts();}else if(D.u!==undefined){this.up=+D.u;this.sfx('tick');this.facts();}else if(b.classList.contains('go'))this.dive();else if(b.classList.contains('start')){this.sfx('stamp');this.open();}else if(D.a){this.sfx('tick');this.leave();this.menu(D.a);}});
+  e.addEventListener('click',v=>{const b=v.target.closest('button');if(!b||this.busy)return;const D=b.dataset;this.unlock();if(D.k){if(this.mode==='home')this.open();this.place(D.k);}else if(D.i!==undefined){this.pick(+D.i);/* 每個人住在不同的縣市：點誰，就飛到誰那裡 */this.place(PEOPLE[+D.i].home.k,true);}else if(D.t){this.S.tod=D.t;this.sfx('tick');this.facts();}else if(D.w){setWx(this.S,D.w);this.sfx(D.w==='gale'?'stamp':'tick');this.facts();}else if(D.u!==undefined){this.up=+D.u;this.sfx('tick');this.facts();}else if(b.classList.contains('go'))this.dive();else if(b.classList.contains('nye')||b.classList.contains('see'))this.eve();else if(b.classList.contains('start')){this.sfx('stamp');this.open();}else if(D.a){this.sfx('tick');this.leave();this.menu(D.a);}});
   /* 手指在天空滑動：轉鏡頭；兩指或滾輪：遠近 */let D=null;const U=()=>this.ui.u||1,P=new Map();
   const pt=v=>{const r=this.rot&&this.rot();return r?[v.clientY,-v.clientX]:[v.clientX,v.clientY];},gap=()=>{const[a,b]=[...P.values()];return Math.hypot(a[0]-b[0],a[1]-b[1]);};
   e.addEventListener('pointerdown',v=>{if(v.target.closest('button')||this.mode!=='pick')return;P.set(v.pointerId,pt(v));const[x,y]=pt(v),W=this.I.want;D={x,y,az:W.az,el:W.el,d:W.d,g:P.size>1?gap():0};});
@@ -45,7 +46,8 @@ export class Night{
  place(k,quiet){if(!quiet)this.sfx('tick');const K=TRACKS[k],Q=this.q;if(k!==this.k)this.up=RING.find(r=>r[0]===k)[1]<0?1:0;this.k=this.st.k=k;this.idle=0;this.e.style.setProperty('--c',K.ac||'#f2681c');if(!K.tod[this.S.tod])this.S.tod='day';Q.rd.innerHTML=`${shield(K)}<span>${K.route||''}</span>`;Q.h.textContent=K.n;Q.p.textContent=K.tag||'';for(const b of[...Q.pins,...Q.ring])b.classList.toggle('sel',b.dataset.k===k);
   const w=this.e.querySelector('.who');w.classList.remove('in');void w.offsetWidth;w.classList.add('in');this.facts();const a=this.I.at(k,.5,{}),az=this.I.want.az,cs=Math.cos(az),sn=Math.sin(az),o=2;this.I.sel=ROADS.indexOf(k)+1;this.I.hot=1;this.I.look({x:a.x+cs*o,z:a.z-sn*o,d:104,el:.84,f:36},2.0);}
  facts(){const K=TRACKS[this.k],Q=this.q,S=this.S,L=Object.keys(K.tod).filter(t=>t!=='snight');Q.f.innerHTML=`<span><b>${(+K.km).toFixed(1)}</b>公里</span>${K.drop?`<span><b>${K.drop}</b>公尺落差</span>`:''}<span><b>${K.turns}</b>個彎</span>`;Q.tod.innerHTML=L.map(t=>`<button data-t="${t}" class="${t===S.tod?'on':''}">${K.todn&&K.todn[t]?K.todn[t][0]:TODN[t]||t}</button>`).join('')+`<span class="wx">${ORDER.map(w=>`<button data-w="${w}" class="r ${w} ${w===wxOf(S)?'on':''}" aria-label="${wxName(w,S.tod==='snow')}">${wxIcon(w)}<span>${wxName(w,S.tod==='snow')}</span></button>`).join('')}</span>`;this.e.classList.toggle('gale',wxOf(S)==='gale');
-  Q.way.innerHTML=[0,1].map(u=>`<button data-u="${u}" class="${u===this.up?'on':''}"><i></i>往 ${TRACKS[next(this.k,u?0:1).n].n}</button>`).join('');this.hour=HOURS[S.tod]??12;this.st.up=this.up;}
+  Q.way.innerHTML=[0,1].map(u=>`<button data-u="${u}" class="${u===this.up?'on':''}"><i></i>往 ${TRACKS[next(this.k,u?0:1).n].n}</button>`).join('');this.hour=HOURS[S.tod]??12;this.st.up=this.up;
+  let see=Q.way.parentNode.querySelector('.see');if(this.k==='suhua'&&season()){if(!see){see=H('<button class="see">觀景台看跨年煙火</button>');Q.way.after(see)}}else if(see)see.remove();}
  // ---- 從天上到路上 ----
  cloud(on,t='',hole=false){const c=this.veil.classList;c.toggle('hole',!!hole);this.shade();c.toggle('on',!!on);if(on){this.lbl=t;this.veil.querySelector('p').textContent=t;}}
  /** 雲的顏色跟著天色 */
@@ -59,6 +61,11 @@ export class Night{
   try{await Promise.all([this.get(id),v.body(p.car),home&&Promise.resolve(loadActor(p.car)).then(q=>{man=q;}).catch(e=>console.warn('actor',e)),sl(900)]);}catch(e){console.warn(e);this.tell('這條路現在連不上，等一下再試');this.busy=0;setTimeout(()=>this.tell(''),2600);this.open();return;}
   I.look({d:11,el:1.12},3.4);await sl(330);this.cloud(true);await sl(430);S.car=p.car;if(!await this.land(id,home?{s:up?-home.s:home.s,d:up?home.u??-home.d:home.d,up,v:0,fly:1,man}:{s:s0,up,fly:1})){this.cloud(false);this.busy=0;return this.home();}
   await sl(200);this.cloud(false);this.say(K);this.busy=0;this.save();return true;}
+ /** 跨年夜：到舊蘇花的觀景台，車停好，人靠在車上。換人看也走這裡，t：看到第幾秒了 */
+ async eve(i=this.i,t=null){if(this.busy)return;this.busy=1;const p=PEOPLE[i],g=this.g,S=this.S,v=g.v,I=this.I,air=this.air;let man=null;this.i=this.st.i=i;this.sfx('door');this.buzz(20);S.tod='night';setWx(S,'dry');if(air){this.e.className='scr fly on';I.run=0;const a=I.at('suhua',.05,{});I.look({x:a.x,z:a.z,d:46,el:.98,f:40},1.5)}
+  try{const L=Promise.all([this.get('suhua'),v.body(p.car),Promise.resolve(loadActor(p.car)).then(q=>{man=q}),this.show.fs.load()]);await sl(air?1100:60);this.cloud(true,'南方澳　跨年夜');await L;await sl(430)}catch(e){console.warn(e);this.tell('觀景台現在上不去，等一下再試');await sl(2200);this.tell('');this.cloud(false);this.busy=0;return air?this.home():null}
+  S.car=p.car;this.k=this.st.k='suhua';this.up=0;const left=untilMidnight();if(!await this.land('suhua',{s:PLACE.s-2,d:PLACE.d-3,up:false,v:0,fly:0})||!g.eve(man,{at:t??(left===null?-20.3:-left),year:yearOf()})){this.cloud(false);this.busy=0;return this.home()}
+  await sl(260);this.cloud(false);this.busy=0;this.save();return true;}
  /** 換好路、把車放上去 */
  async land(id,o){const g=this.g,S=this.S;const ok=S.track===id||await this.road(id);if(!ok)return false;this.leave();this.at={i:this.i,road:id,up:!!o.up};this.mode='road';g.roam({s:o.s,d:o.d,up:!!o.up,v:o.v??15,fly:o.fly,holes:HOLE[id]});if(o.man)g.stand(o.man);await g.v.fit();await sl(60);return true;}
  /** 隧道外面換成另一條路了 */

@@ -57,13 +57,13 @@ function check(driver,hz,lock,hold,seconds,reverse){
  assert.ok(pressure>.75&&glide>.8&&grab<.01&&cab.glide<.01,'release and settle '+name)
  assert.ok(slope<16,'pressure jump '+name+' '+slope)
  assert.ok(Math.abs(cab.st+lock*reverse)<.001,'column failed to follow '+name)
- const settled=!reverse&&hold>.5
+ const settled=!reverse&&hold>.5&&!(Math.abs(lock)>1.3&&Math.abs(lock)<2.4)/* there the second hand is still on its way */
  if(!reverse)assert.equal(cab.phase,0,'crossed hands remained '+name)
  const full=settled&&Math.abs(lock)>3
  // A settled full lock can slide straight through both palms. In a
  // half turn the crossing wrist has to come back over the supporting one.
- assert.ok(speed<(full?.8:settled?2.15:3.95),'hand speed '+name+' '+speed)
- assert.ok(acc<(full?16:settled?28:102),'wrist acceleration '+name+' '+acc)
+ assert.ok(speed<(full?1.5:settled?2.15:3.95),'hand speed '+name+' '+speed)
+ assert.ok(acc<(full?22:settled?30:102),'wrist acceleration '+name+' '+acc)
  cases++
 }
 

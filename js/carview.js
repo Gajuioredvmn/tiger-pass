@@ -526,7 +526,7 @@ export function carMaterials(sh,tex){
        c+=vec3(.045,.057,.076)*side*shoulder*sky*mix(1.,.16,uNight)*(.28+fr)*open;
 
      }
-     c=c*(1.-cc*(.05+.60*fr))+coat*mix(1.,shade,.6)*cc*(.105+.84*fr)*so*mix(.55,1.,sky);
+     if(uFwK>0.)coat+=fwR(R,paint?.012+.10*gt+.20*valance:.02)*3.4;c=c*(1.-cc*(.05+.60*fr))+coat*mix(1.,shade,.6)*cc*(.105+.84*fr)*so*mix(.55,1.,sky);
    }
    vec3 ll=lampLight(vW)*ik;c+=ll*(a/PI*2.2+(sp+.04*cc)*.35)*(.35+.65*sat(N.y))*ao;
    c+=carBeams(N,V,a,ro,cc)*(1.-.94*inn);
@@ -550,7 +550,7 @@ export function carMaterials(sh,tex){
      tangent.y=.48*(vO.y-1.);
      N=normalize(N+.094*transpose(mat3(uObj))*tangent);
    }
-   if(dot(N,V)<0.)N=-N;float nv=dot(N,V)+.001;float F=.045+.955*pow(max(1.-nv,0.),5.);vec4 rl=roadLight(vW);float sn=rl.x;vec3 R=probeRay(vW,reflect(-V,N));vec3 c=env(R,.02)*F*1.15;float nl=dot(N,uSunDir);if(nl>0.){vec3 H=normalize(uSunDir+V);c+=uSunCol*sn*nl*F*min(ggx(sat(dot(N,H)),.004),300.)*.12;}
+   if(dot(N,V)<0.)N=-N;float nv=dot(N,V)+.001;float F=.045+.955*pow(max(1.-nv,0.),5.);vec4 rl=roadLight(vW);float sn=rl.x;vec3 R=probeRay(vW,reflect(-V,N));vec3 c=env(R,.02)*F*1.15;if(uFwK>0.)c+=fwR(reflect(-V,N),.008)*(F+.10)*3.2;float nl=dot(N,uSunDir);if(nl>0.){vec3 H=normalize(uSunDir+V);c+=uSunCol*sn*nl*F*min(ggx(sat(dot(N,H)),.004),300.)*.12;}
    c+=carBeams(N,V,vec3(0.),.3,1.);float al=vM==5?.10:mix(.46,.75,smoothstep(.80,1.26,vO.y));if(vM==5){
     float cut=.5+.5*sin(vO.z*480.);
     float glint=1.-smoothstep(.001,.007,abs(vO.y-uKy[0].w));

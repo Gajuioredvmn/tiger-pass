@@ -627,8 +627,9 @@ function watchMetal(cab){
     }
    `+cabinLighting})
 }
-const FS=cabinSurface+sleeveCut+handFinish+fingerSpace+skinDetail+`uniform sampler2D uPortrait;uniform float uHasDriver;in vec3 vN,vC,vP,vL;in vec2 vU;in float vAo,vDorsal;flat in float vG;flat in int vM,vK;
-void main(){vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_FrontFacing)N=-N;vec3 a=vC;float g=vG,ao=vAo*vAo*.55+vAo*.45;vec3 em=vec3(0.),sp=vec3(.04);float ro=mix(.85,.12,g);float inside=1.;
+const FS=cabinSurface+sleeveCut+handFinish+fingerSpace+skinDetail+`uniform float nearCut;/* what lies closer to the eye than this is not drawn */uniform sampler2D uPortrait;uniform float uHasDriver;in vec3 vN,vC,vP,vL;in vec2 vU;in float vAo,vDorsal;flat in float vG;flat in int vM,vK;
+void main(){
+ if(nearCut>0.&&vZ<nearCut)discard;vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_FrontFacing)N=-N;vec3 a=vC;float g=vG,ao=vAo*vAo*.55+vAo*.45;vec3 em=vec3(0.),sp=vec3(.04);float ro=mix(.85,.12,g);float inside=1.;
  // Cabin-space pebbling stays attached to the dashboard. On the steering
  // rim the grain follows the rotating mesh. Fade before the subpixel limit.
  vec3 localN=uInv*N;
@@ -1422,7 +1423,7 @@ function handProps(cab){
 // with the jet following the tip after the filter reaches the lips.
 function ignite(cab,o,m,el,u){
  const t=o.gesture;
- u.hiddenHand.value=0;
+ u.hiddenHand.value=0;for(const s of [cab.p.slR,cab.p.slL])if(s?.material.uniforms.nearCut)s.material.uniforms.nearCut.value=s===cab.p.slL&&o.habit==='okami'&&!o.road&&t>.2&&t<3.1?.21:0;
  if(!grips.size)return;
  if(!cab.props&&(!Number.isFinite(t)||o.habit!=='okami'))return;
  const {body,cap,wheel,flame}=cab.props??=handProps(cab);
@@ -1437,7 +1438,8 @@ function ignite(cab,o,m,el,u){
 
  u.releaseGrip.value=ease(.19,.34)*(1-ease(2.42,2.61));
  const V=(...a)=>new T.Vector3(...a),M=()=>new T.Matrix4();
- const z=V(.52,-.85,.13).normalize(),x=V(.83,.44,-.36);
+ // Beside the hip the forearm points forward with the elbow behind him; raised to the cigarette it stands up.
+ const z=V(.20,-.16,.96).lerp(V(.52,-.85,.13),rise).normalize(),x=V(.83,.44,-.36);
  x.addScaledVector(z,-x.dot(z)).normalize();
  const y=z.clone().cross(x);
  const rot=M().makeBasis(x,y,z);
@@ -1447,14 +1449,19 @@ function ignite(cab,o,m,el,u){
  // Fit the burning core of the tilted nozzle to the end of the paper.
  const nozzle=V(-.007,.021,0).applyAxisAngle(V(0,1,0),caseYaw);
  if(approach>0)light.lerp(cab.tip.clone().sub(nozzle),approach);
- const target=V(.19,-.30,-.15).lerp(light,rise);
+ // Out of his trouser pocket and back into it, below the picture: at the height of the lap his sleeve stood in front of the lens.
+ const target=V(.225,-.465,.015).lerp(light,rise);
  const palm=target.clone().sub(V(.005,.036,-.048).applyMatrix4(rot));
  const pos=V().setFromMatrixPosition(m).lerp(palm,off);
  pos.z+=.048*Math.sin(Math.PI*off);
+ // On its way to the pocket and back the sleeve passes right under the lens, where it would only be a brown cloud
+ cab.p.slR.material.uniforms.nearCut.value=(.31+.6*sm(-.20,-.06,pos.z))*sm(0,.12,off);
  const q=new T.Quaternion().setFromRotationMatrix(m);
  m.makeRotationFromQuaternion(q.slerp(new T.Quaternion().setFromRotationMatrix(rot),off)).setPosition(pos);
  const back=V(...cab.rimWrist).applyMatrix4(m).addScaledVector(z,.275);
- el.r=el.r.map((v,i)=>mix(v,back.getComponent(i),off));
+ // The elbow drops to his side first and comes back last. Halfway between two poses it would swing up in front of his eyes.
+ const tuck=1-(1-off)**3;
+ el.r=el.r.map((v,i)=>mix(v,back.getComponent(i),tuck));
  body.visible=cap.visible=wheel.visible=t>.69&&t<2.16;
  const base=M().makeRotationZ(.16*(1-approach)).multiply(M().makeRotationY(caseYaw)).setPosition(target);
  if(body.visible){
@@ -1513,6 +1520,8 @@ function smokingPose(t,anchor,wheelHand){
  const tip=V(.068,0,0).applyMatrix4(item);
  const free=pinch.clone().add(V(-.127,.013,-.055))
    .lerp(tip.clone().add(V(-.041,.007,-.057)),guard);
+ // Once it burns the free hand sinks towards his knee, instead of waiting a hand's breadth from his eyes.
+ free.lerp(V(-.205,-.30,-.335),.86*ease(1.80,2.08)*(1-ease(2.20,2.50)));
  // First slide the fingers off the filter, then cup them behind the jet.
  const at=pinch.clone().lerp(free,leave);
  at.z+=.036*Math.sin(Math.PI*leave);
@@ -2195,7 +2204,7 @@ export class Cabin{
   // including meshes created lazily when a prop first appears.
   this.hands={panel:v(0),seatYoke:v(0),handStyle:v(0),handTone:v(new T.Vector3()),armTone:v(new T.Vector3()),handShape:v(new T.Vector4())};
   const geo={};const mk=(k)=>{const p=H.parts[k]||{sc:1,us:1};let g=geo[k];if(!g&&!H.parts[k])g=geo[k]=new T.BufferGeometry();if(!g){g=geo[k]=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pk.get(p.p),4));g.setAttribute('aN',new T.BufferAttribute(pk.get(p.n),4,true));g.setAttribute('aU',new T.BufferAttribute(pk.get(p.u),2));g.setAttribute('aC',new T.BufferAttribute(pk.get(p.c),4,true));if(p.p2){g.setAttribute('aP2',new T.BufferAttribute(pk.get(p.p2),4));g.setAttribute('aN2',new T.BufferAttribute(pk.get(p.n2),4,true));}if(p.p3){g.setAttribute('aP3',new T.BufferAttribute(pk.get(p.p3),4));g.setAttribute('aN3',new T.BufferAttribute(pk.get(p.n3),4,true));}g.setIndex(new T.BufferAttribute(pk.get(p.i),1));}
-   const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,uniforms:{...this.U,uPortrait:v(null),uHasDriver:v(0),milk:v(0),tea:v(new T.Vector4()),hiddenHand:v(0),twist:v(0),tapAsh:v(0),...this.hands,...gripUniforms(),handSide:v(0),uFlex:v(new T.Vector3()),sc:v(p.sc),us:v(p.us),mk:v(p.p2?1:0),m2:v(new T.Vector2()),fingers:v(new T.Vector4(0,0,0,0)),thumb:v(0),pinch:v(0),candy:v(0),foil:v(0),releaseGrip:v(0),rocker:v(0),windowKey:v(new T.Vector2()),relaxed:v(0),wrist:v(new T.Vector3()),pickupArm:v(new T.Matrix3()),pickupBlend:v(0)}});const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;q.renderOrder=-5;this.g.add(q);return q;};
+   const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,uniforms:{...this.U,nearCut:v(0),uPortrait:v(null),uHasDriver:v(0),milk:v(0),tea:v(new T.Vector4()),hiddenHand:v(0),twist:v(0),tapAsh:v(0),...this.hands,...gripUniforms(),handSide:v(0),uFlex:v(new T.Vector3()),sc:v(p.sc),us:v(p.us),mk:v(p.p2?1:0),m2:v(new T.Vector2()),fingers:v(new T.Vector4(0,0,0,0)),thumb:v(0),pinch:v(0),candy:v(0),foil:v(0),releaseGrip:v(0),rocker:v(0),windowKey:v(new T.Vector2()),relaxed:v(0),wrist:v(new T.Vector3()),pickupArm:v(new T.Matrix3()),pickupBlend:v(0)}});const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;q.renderOrder=-5;this.g.add(q);return q;};
   this.p={};for(const k of['shell','face','mir','dm','bonnet','wiper','wheel','horn','lever','charm'])this.p[k]=mk(k);this.p.handR=mk('hand');this.p.handL=mk('hand');this.p.slR=mk('sleeve');this.p.slL=mk('sleeve');
   for(const side of ['L','R'])for(const part of ['hand','sl'])
    this.p[part+side].material.uniforms.handSide.value=side==='L'?-1:1;

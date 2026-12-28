@@ -114,8 +114,9 @@ for(const fps of [30,60,120])for(const spd of [16,34]){
  for(const direction of [1,-1]){
   input.steer=1.65*direction
   car.beta=.26*direction
-  for(let i=0;i<fps;i++)cabin.pose(input)
-  assert.equal(cabin.phase,direction)
+  for(let i=0;i<fps*1.5;i++)cabin.pose(input)
+  // after the first pass the other hand follows: nobody sits through a bend with his arms crossed
+  assert.ok(cabin.phase===2*direction||cabin.phase===0,'arms still crossed '+cabin.phase)
  }
  console.log('Hairpin and countersteer passed', {fps,spd,start,finish})
 }
@@ -155,8 +156,8 @@ for(const fps of [20,30,60,120]){
  const palms=()=>[cab.p.handL,cab.p.handR].map(h=>
   new Vector3().setFromMatrixPosition(h.matrix).applyMatrix4(cab.p.wheel.matrix.clone().invert()))
  for(const sign of [-1,1]){
-  for(const [start,end] of [[.2,1.15],[1.55,2.10],[2.6,3.6]]){
-   for(let j=0;j<fps;j++)pose(sign*start)
+  for(const [start,end] of [[.2,1.15],[1.80,2.40],[2.6,3.6]]){
+   for(let j=0;j<fps*1.6;j++)pose(sign*start)
    const base=palms()
    for(let j=1;j<=fps;j++){
     pose(sign*(start+(end-start)*j/fps))

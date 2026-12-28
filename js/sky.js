@@ -53,6 +53,7 @@ export function makeSky(sh){
   float scud=vns(low*2.7+vec2(.025,.009)*uTime);
   c=mix(c,overcast*.62,uRain*smoothstep(.34,.78,scud)*(1.-smoothstep(.04,.34,abs(d.y))));
  }
+ if(uFwK>0.){/* what bursts lights the air round it, and the clouds from below */float cb=smoothstep(.008,.10,dot(c,vec3(.21,.72,.07)));for(int i=0;i<3;i++){float q=dot(d,normalize(uFwP[i].xyz-cameraPosition))-1.;c+=uFwC[i].rgb*(exp(q*60.)*.030+exp(q*9.)*.016)*(.45+1.5*cb)*smoothstep(-.10,.05,d.y);}}
  // below the horizon the panorama blends into the haze colour
  float b=smoothstep(2.5,-1.5,d.y*57.3);if(uHaze>0.)b=max(b,smoothstep(uHaze,-.5,d.y*57.3)*1.05);vec3 fg=uFogA+uFogS*(pow(max(s,0.),5.)*.35+pow(max(s,0.),40.)*.8);c=mix(c,fg,b*.85+.0);
  if(uSea.z>0.&&d.y<-.0015&&uLayC.w<1.){vec4 w=sea(d,60000.,-3000.);c=mix(c,mix(fg,w.rgb,w.a),1.-uLayC.w);}

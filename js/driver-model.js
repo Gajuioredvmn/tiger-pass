@@ -363,7 +363,7 @@ function surface(uniforms,head,line=false,weave=''){
     vec3 day=mix(vec3(1.,.98,.96),vec3(.71,.80,.97),.57*uRain);
     vec3 col=`+(line?'vec3(.023,.017,.021);':
       (weave?'woven(albedo)':'albedo')+'*day*shade*(1.-(.43-.17*skin)*ink);')+`
-    float sun=(1.-.65*shelter)*(1.-.67*uNight);
+    float sun=(1.-.65*shelter)*(1.-.67*uNight)*(1.-.62*uEve);
     col*=sun*(.79+.155*skin+(.16-.112*skin)*N.y+(.18-.116*skin)*max(0.,key))+.07*shelter;
     col+=vec3(.004,.004,.006)*(1.-.6*uNight);
     col+=shelter*vec3(.018,.012,.007)*uNight;
@@ -373,6 +373,7 @@ function surface(uniforms,head,line=false,weave=''){
     col*=mix(1.,mix(open,1.,uNight*.7),uStand.z);
     col+=uStand.z*uNight*lamps*albedo*(.85+.35*N.y)*.95;
     #endif
+    if(uFwK>0.){/* fireworks: drawn light, with an edge to it, and a rim where it comes from behind */for(int i=0;i<3;i++){vec3 L=uFwP[i].xyz-vW;float d2=dot(L,L),nl=dot(N,L)*inversesqrt(d2);vec3 k=fwT(uFwC[i].rgb)*(3.3e5/(d2+2.2e5));col+=k*(`+(line?'vec3(.010)':'albedo')+`*(smoothstep(-.04,.30,nl)*.50+.10*sat(nl)+.035)+(.03+.10*skin)*smoothstep(.55,.95,1.-dot(N,V))*smoothstep(-.05,.45,nl));}}
     oC=vec4(fogC(col,vW),-1./vZ);
    }`
  })

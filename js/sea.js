@@ -57,6 +57,8 @@ if(q>.001)w.y+=hill(w.xz,uTime).x*q;}place(w);${FAR}}`,fragmentShader:FCOM+(HB?'
   float F=.02+.98*pow(1.-max(dot(V,H),0.),5.);float gl=mix(D1,D2*(1.+.9*(a3.z-.3)+.8*(a2.z-.35)),far);float G=F*gl/(4.*max(V.y,.035)),cp=mix(5.,.30,far);c+=uSunCol*cs*G/(1.+G/cp)*.85;
   // lamps of the fishing boats
   if(uNight>.2)for(int i=0;i<6;i++){if(uLp[i].w<=0.)continue;vec3 l=uLp[i].xyz-vW;float d2=dot(l,l);l*=inversesqrt(d2);vec3 h=normalize(V+l);float q=max(dot(h,normalize(mix(up,M,.55))),.01),tt=(1.-q*q)/(q*q);c+=vec3(1.,.97,.82)*uLp[i].w*exp(-tt/.022)/(PI*.022*q*q*q*q)*(.02+.98*pow(1.-max(dot(V,h),0.),5.))/(4.*max(V.y,.05))/(d2+400.)*uNight;}
+  // fireworks over the harbour: every wave that leans the right way carries a piece of them
+  if(uFwK>0.){/* drawn out towards the eye, narrow across it */vec2 e=normalize(V.xz);float sp=.22+1.9*smoothstep(.40,.74,a2.z*.55+a1.z*.45);for(int i=0;i<3;i++){vec3 l=uFwP[i].xyz-vW;float d2=dot(l,l);l*=inversesqrt(d2);vec3 h=normalize(V+l);vec2 hs=h.xz/max(h.y,.05)+M.xz*.9;float q=dot(hs,e),u=dot(hs,vec2(-e.y,e.x));c+=uFwC[i].rgb*exp(-q*q/.46-u*u/(.024+.45*uFwP[i].w*uFwP[i].w/d2))*.40*sp*(3.4e5/(d2+2.2e5));}}
   // foam: the swell breaks white on the rocks and runs up the beach in lines
   float pt=a1.z*.55+a2.z*.45,sw=.5+.5*sin(t*.58-ds*.10+w1*9.+w2*14.);float wd=mix(3.5,11.,vns(p/34.+9.))*(.55+.75*sw);float fo=smoothstep(wd,wd*.25,ds+(w3-.5)*6.)*(1.-b*.6);fo=max(fo*smoothstep(.16,.52,pt+fo*.34),smoothstep(2.4,.3,ds)*.85);
   float tr=smoothstep(46.,8.,ds+(w1-.5)*34.)*smoothstep(.46,.72,pt*.75+w3*.35+.12*sw)*.62;fo=max(fo,tr*(1.-b*.5));

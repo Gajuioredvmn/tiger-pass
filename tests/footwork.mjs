@@ -41,12 +41,14 @@ const rim=new Vector3(0,-.274-.176*Math.cos(24*Math.PI/180),-.472+.176*Math.sin(
 for(const id of ['tsubame','shihu','kitsune','mikado','rusa','okami']){
  const b=await readFile(new URL('../data/drivers/'+id+'.bin',import.meta.url))
  const actor=decodeActor(id,await openDriver(b.buffer.slice(b.byteOffset,b.byteOffset+b.length)))
- const man=new Lower(actor,{}),J=actor.joints,at=(n,k)=>J[n][k].clone().applyMatrix4(man.m[n])
+ const man=new Lower(actor,{}),J=actor.joints,at=(n,k)=>J[n][k].clone().applyMatrix4(man.m[n]).multiplyScalar(man.k)
+ // his legs belong to the same man as the arms on the wheel (60 cm from the shoulder to the wrist)
+ const leg=(actor.lengths[5]+actor.lengths[6])*man.k;assert.ok(leg>.78&&leg<.88,id+' legs '+leg.toFixed(2))
  const poses={rest:{},gas:{gas:1},half:{gas:.5},brake:{rf:0,brk:1},dab:{rf:0,brk:.3},toe:{rf:0,brk:1,roll:1,gas:.95},over:{rf:.5},clutch:{lf:1,clu:1},kiss:{lf:1,clu:.4}},ped={}
  for(const [name,f] of Object.entries(poses)){
   man.pose({...still(),...f});ped[name]=man.o.ped
   for(const n of [5,11]){
-   const knee=at(n,1),ankle=at(n+1,1),foot=J[n+2][0].clone().applyMatrix4(man.shoe(n===11?1:0))
+   const knee=at(n,1),ankle=at(n+1,1),foot=J[n+2][0].clone().multiplyScalar(man.k).applyMatrix4(man.shoe(n===11?1:0))
    assert.ok(ankle.distanceTo(foot)<.002,id+' '+name+': the shoe came off')
    assert.ok(at(n+1,0).distanceTo(knee)<.03,id+' '+name+': knee')
    // figure space: x forward, z to the right -> cabin x, y, -z

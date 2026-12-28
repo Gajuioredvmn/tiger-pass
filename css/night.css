@@ -108,3 +108,10 @@
 
 /* 誰住在這裡：牌子後面帶一張臉 */
 .pin b img{width:2.1em;height:2.1em;margin:-.55em -.35em -.55em .15em;border-radius:50%;background:#f7f1e2;box-shadow:0 0 0 .16em var(--h,#fff)}
+/* 跨年那幾天：路邊的電子看板。點它就上山看煙火 */
+#night .nye{position:absolute;left:calc(var(--sl) + 5%);bottom:calc(var(--sb) + 9% + 7.6em);width:26.4em;height:5.2em;pointer-events:auto;background:#0b0c0d;border:.28em solid #2b2f33;border-radius:.5em;box-shadow:0 .5em 1.8em #0009,inset 0 0 .9em #000;overflow:hidden;transition:opacity .4s}
+#night .nye::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(0deg,#0b0c0d 0 .07em,transparent .07em .21em),repeating-linear-gradient(90deg,#0b0c0d 0 .07em,transparent .07em .23em);opacity:.40}
+#night .nye b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 2.12em/1 Got,GB;letter-spacing:.07em;color:#ffc04a;text-shadow:0 0 .45em #ff9a1c,0 0 .1em #ffcf70;white-space:nowrap;opacity:0;animation:nyeled 6s steps(1) infinite}#night .nye b+b{animation-delay:3s}#night .nye b em{font-style:normal;color:#ff5636;text-shadow:0 0 .45em #ff3a1c}
+@keyframes nyeled{0%,50%{opacity:1}50.01%,100%{opacity:0}}#night .nye:active{border-color:#ffb12e}#night:not(.home)>.nye{opacity:0;visibility:hidden}
+#night .who .see{display:flex;align-items:center;gap:.6em;margin:.1em 0 .8em;font:800 1.4em/1 Got,GB;letter-spacing:.06em;color:#ffb12e;background:#0b0c0d;border:.14em solid #33383d;border-radius:.3em;padding:.62em .9em;text-shadow:0 0 .4em #ff9a1c99;pointer-events:auto}#night .who .see:active{border-color:#ffb12e}
+@media (max-aspect-ratio:17/10){#night .nye{bottom:calc(var(--sb) + 9% + 7.2em)}}

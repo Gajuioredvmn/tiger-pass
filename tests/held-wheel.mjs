@@ -30,3 +30,12 @@ for(const [id,mode,car] of [['tiger','normal','tsubame'],['suhua','normal','shih
  holds+=H.length;slid+=H.filter(b=>b.kd>.5).length}
 assert.ok(slid>holds*.5,'most of these are slides')
 console.log(`held wheel: ${holds} holds, ${slid} of them sliding; it never falls back and the car keeps turning`)
+// ---- and the hands: held far over for seconds, through small changes and a gear change, they take hold once on their own sides and stay there -------------
+{const {Cabin}=await import('../js/cabin.js'),{Vector3}=await import('../lib/three.module.min.js')
+ const pack=parsePack(await fetchBuf('data:image/png;base64,'+(await readFile(new URL('../data/cabin.png',import.meta.url))).toString('base64')))
+ for(const id of ['okami','tsubame'])for(const side of [-1,1])for(const top of [1.6,2.0,2.4,2.8,3.6,4.4]){const c=new Cabin({},pack,{}),car={beta:-.3*side,spd:17,sp:{id}};let last,fast=0,crossed=0,passes=0,prev=9
+  for(let i=0;i<60*8;i++){const t=i/60,w=t<.3?0:t<.7?(t-.3)/.4:t<6?1:Math.max(0,1-(t-6)/.45),steer=side*top*w*(1+(w===1?.05*Math.sin(t*2.3)+.02*Math.sin(t*7):0)),lever=t>3.2&&t<3.6?Math.sin((t-3.2)/.4*Math.PI):0
+   c.pose({dt:1/60,steer,car,habit:id,a:0,b:0,reach:lever,ax:0,ay:0});const P=[c.p.handL,c.p.handR].map(h=>new Vector3().setFromMatrixPosition(h.matrix));if(last)fast=Math.max(fast,...P.map((p,j)=>p.distanceTo(last[j])*60));last=P
+   if(t>1.9&&t<6){const a=Math.abs(c.phase);if(a>.5&&a<1.5)crossed+=1/60;if(a>.5&&prev<=.5)passes++;prev=a}}
+  assert.ok(crossed<.1&&passes===0,`${id} ${(top*DEG).toFixed(0)}°: arms crossed for ${crossed.toFixed(1)} s, ${passes} more passes`);assert.ok(fast<5.5,`${id} ${(top*DEG).toFixed(0)}°: a hand jumps, ${fast.toFixed(1)} m/s`)}
+ console.log('hands stay where they took hold')}
