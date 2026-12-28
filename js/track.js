@@ -5,6 +5,9 @@ import {pave} from './surface.js'
 /** 路網：主線以外的小路一條接一條排在後面，中間空一段，誰也不會看到隔壁去。side streets come after the end of the main road, each in a stretch of s of its own; between two of them the numbers run on over GAP metres in which nothing changes */
 export const GAP=400
 const HALF=GAP/2
+/** a paved lookout slopes away from the road, for the rain: metres from its edge to metres lower, as it was built (tools: roadside.py) */
+const FALL=[[0,0],[.5,.01],[1,.02],[2,.02],[3.2,.03],[5,.04],[7,.05],[1e4,.05]];
+export const fall=v=>{for(let i=1;i<FALL.length;i++){const a=FALL[i-1],b=FALL[i];if(v<b[0])return a[1]+(b[1]-a[1])*(v-a[0])/(b[0]-a[0]);}return .05;};
 export class Track{
  constructor(info,arr){this.info=info;this.n=info.n;this.L=info.n-1;this.P=null;Object.assign(this,arr);this.types=info.types;this.start=info.start;this.finish=info.finish;if(info.pb&&info.pb.length)this.net(info.pb,info.n);else if(info.pieces){this.P=info.pieces;this.L=this.P[0][1];this.index();}this.E=this.P?this.n-1.001:this.L-.001;
   const n=this.n;this.g=new Float32Array(n);for(let i=0;i<n;i++){const q=this.P?this.piece(i):null,a=q?Math.min(q[1]-2,Math.max(q[0],i-2)):Math.max(0,i-2),b=q?Math.max(q[0]+2,Math.min(q[1],i+2)):Math.min(n-1,i+2);const ds=Math.hypot(this.x[b]-this.x[a],this.z[b]-this.z[a]);this.g[i]=(this.y[b]-this.y[a])/ds;}
@@ -27,7 +30,7 @@ export class Track{
  turn(A,k=1,o=0){const n=A.length,B=new A.constructor(n);if(!this.P){for(let i=0;i<n;i++)B[i]=A[n-1-i]*k+o;return B;}for(const[a,b]of this.P)for(let i=a;i<=b;i++)B[i]=A[a+b-i]*k+o;return this.fill(B);}
  th_(s){s=s<0?0:s>this.E?this.E:s;const i=s|0,f=s-i;return this.th[i]+(this.th[i+1]-this.th[i])*f;}
  // world position of (s,d) with height h over the road plane
- pos(s,d,h=0,o={}){const x=this.at(this.x,s),y=this.at(this.y,s),z=this.at(this.z,s),t=this.th_(s),c=Math.cos(t),sn=Math.sin(t);const e=this.at(this.e,s);const hl=d<0?this.at(this.hl,s):this.at(this.hr,s);const dc=Math.max(-hl-.3,Math.min(hl+.3,d));o.x=x-sn*d;o.y=y-e*dc+h;o.z=z+c*d;o.th=t;return o;}
+ pos(s,d,h=0,o={}){const x=this.at(this.x,s),y=this.at(this.y,s),z=this.at(this.z,s),t=this.th_(s),c=Math.cos(t),sn=Math.sin(t);const e=this.at(this.e,s);const hl=d<0?this.at(this.hl,s):this.at(this.hr,s);const dc=Math.max(-hl-.3,Math.min(hl+.3,d));const over=(d<0?-d:d)-hl;o.x=x-sn*d;o.y=y-e*dc+h-(over>0&&this.typeAt(s,d>=0)==='plaza'?fall(over):0);o.z=z+c*d;o.th=t;return o;}
  // project a world point; hint = previous chainage
  locate(x,z,hint,o){let lo=0,hi=this.L-.01;if(this.P){const q=this.piece(hint);lo=q[0];hi=q[1]-.01+(lo?0:this.ext||0);}let s=hint<lo?lo:hint>hi?hi:hint,d=0;for(let k=0;k<4;k++){const i=s|0,f=s-i;const px=this.x[i]*(1-f)+this.x[i+1]*f,pz=this.z[i]*(1-f)+this.z[i+1]*f,t=this.th[i]+(this.th[i+1]-this.th[i])*f;const c=Math.cos(t),sn=Math.sin(t),dx=x-px,dz=z-pz;const a=dx*c+dz*sn;d=-dx*sn+dz*c;const kd=1-this.k[i]*d;const st=a/(kd<.25?.25:kd);s+=st;if(s<lo)s=lo;else if(s>hi)s=hi;if(st<.002&&st>-.002)break;}o.s=s;o.d=d;return o;}
  locateFull(x,z,o){let b=1e18,bi=0;for(let i=0;i<=this.L;i+=4){const q=(x-this.x[i])**2+(z-this.z[i])**2;if(q<b){b=q;bi=i;}}return this.locate(x,z,bi,o);}
@@ -40,7 +43,8 @@ export class Track{
    if(g){if(over>.05&&over<.58){const q=(over-.315)/.265;const w=1-q*q;y-=.125*w*w*(3-2*w);o.gut=1;o.mu=.95;}else o.mu=.9;}
    else if(t==='bank'){y-=.02;o.mu=over>.55?.62:.88;o.rough=over>.55?1:.25;}
    else if(t==='curb'||t==='house'||t==='bridge'||t==='tunnel'){y+=over>.05?(t==='curb'?.09:.16):0;o.mu=.85;o.rough=.55;}
-   else if(t==='plaza'||t==='street'){o.mu=1;}
+   else if(t==='plaza'){o.mu=1;y-=fall(over);}
+   else if(t==='street'){o.mu=1;}
    else{o.mu=over>.35?.78:.95;o.rough=over>.35?.6:.1;y-=.02;}}
   o.y=y;return o;}
  /** cars stand in the bays beside the road there: nobody drives further than their noses. [right side?, from, to] */

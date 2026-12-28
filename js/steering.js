@@ -257,27 +257,31 @@ export const gear=a=>{const b=Math.abs(a),over=b-.2;return Math.sign(a)*(RATIO*b
 export function steeringAngle(car){
  return softLimit(gear(frontAngle(car)),-LOCK,LOCK,.8);
 }
-// How far the front wheels are really turned. The thumb asks for a path, not for an angle (drive.js), so the angle is what a path takes:
-// the bend itself (wheelbase times curvature), and a little more the harder the tyres are leaned on. The larger part is the bend his
-// thumb asks for at this speed, so that the rim answers at once, the rest the one the car is really in. In a slide they do what they do on the
-// road: held into the bend they come back towards straight, let go they run after the car by themselves, and against the bend they are at
-// opposite lock. Standing still they simply follow the thumb. Nothing here reaches the physics; it is what everybody sees.
+// How far the front wheels are turned, for everybody who looks: the rim in his hands, the hands on it, the tyres from outside. Nothing here
+// reaches the physics. His thumb is what turns them, at once and always to the same side: held over they stay over, however the car lies.
+// A slide used to take them back to the middle under a thumb that was still all the way round, and on the pass a car slides most of the time:
+// the wheel seemed to work in one bend and not in the next. Only when he lets go of it while the tail is out does it run after the car by
+// itself, and against the bend it goes to opposite lock.
 const LEAN=.0034;
-/** the most the front wheels are turned at this speed: what the tyres can hold */
+/** the most the front wheels are turned at this speed: the bend the tyres can hold, and some more where that would hardly show */
 export function reach(car){
  const v=car.spd||0,grip=car.aS||16;
  return Math.min((car.sp?.lock||40)*Math.PI/180,
-  Math.atan((car.sp?.wb||2.52)*grip/Math.max(9,v*v))+LEAN*grip);
+  Math.atan((car.sp?.wb||2.52)*grip/Math.max(9,v*v))+LEAN*grip+.07*smooth(14,30,v));
 }
+/** half over is a good deal less than half: round the middle the rim answers softly */
+const ask=st=>st*(.62+.38*Math.pow(Math.abs(st),1.5));
 export function rack(car,dt,st=0){
  const A=car.asst||{},V=car.fwd<-.4?0:car.spd||0;
  let goal=car.steerA||0;
  if(A.lim>0&&A.arc>0&&V>2){
   const yaw=clamp(car.r||0,-2,2),slide=car.beta||0,into=-st*Math.sign(slide);
-  const loose=(car.kd||0)*smooth(.06,.22,Math.abs(slide));
-  const path=.6*st*reach(car)+.4*(Math.atan(car.sp.wb*yaw/Math.max(V,3))+LEAN*V*yaw);
-  const chase=slide*(1-smooth(0,.5,into))*(.5+.5*smooth(0,.6,-into));
-  goal+=(path*(1-.8*loose)+loose*chase-goal)*smooth(2,6,V);
+  const loose=(car.kd||0)*smooth(.06,.22,Math.abs(slide)),held=smooth(.05,.30,into);
+  // gripping, a part of it is the bend the car is really in, so that the rim comes back with the car and not before it
+  const own=1-.28*(1-loose);
+  const path=own*ask(st)*reach(car)*(1+.22*loose*held)+(1-own)*(Math.atan(car.sp.wb*yaw/Math.max(V,3))+LEAN*V*yaw);
+  const chase=.20*slide*(1-held)*(1+smooth(0,.6,-into));
+  goal+=(path+loose*chase-goal)*smooth(2,6,V);
  }
  // An arm turns it, not a switch: critically damped, exact for any step. A small correction is unhurried, a long way round is quick.
  const x=(car.wheelA||0)-goal,w=15+15*smooth(.03,.16,Math.abs(x)),k=(car.wheelV||0)+w*x,e=Math.exp(-w*dt);

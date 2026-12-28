@@ -29,8 +29,8 @@ export function* programme(id,tune={},mode='expert'){const t=roads(),o={},sp=bui
 export const STOCK={
  tsubame:{pull:8.358,exit:2.388,top:258.035,brake:65.688,turn:8.558,angle:33.576,open:2.238,loss:3.737,keep:5.658,lift:3.154,swing:0.196,grip:1.852},
  kitsune:{pull:5.979,exit:1.767,top:332.224,brake:71.081,turn:8.209,angle:53.409,open:3.004,loss:3.544,keep:6.071,lift:6.572,swing:0.196,grip:1.823},
- okami:{pull:6.017,exit:1.783,top:329.821,brake:74.384,turn:6.689,angle:27.02,open:1.192,loss:2.958,keep:4.733,lift:5.358,swing:0.429,grip:1.796},
- shihu:{pull:8.471,exit:2.292,top:295.285,brake:66.175,turn:10.258,angle:31.418,open:1.121,loss:3.558,keep:6.7,lift:24.523,swing:0.271,grip:1.909},
+ okami:{pull:6.017,exit:1.783,top:329.821,brake:74.384,turn:6.689,angle:27.02,open:1.312,loss:2.958,keep:4.733,lift:5.358,swing:0.408,grip:1.796},
+ shihu:{pull:8.471,exit:2.292,top:295.285,brake:66.175,turn:10.258,angle:31.418,open:1.354,loss:3.558,keep:6.7,lift:24.523,swing:0.221,grip:1.909},
  mikado:{pull:6.179,exit:1.829,top:329.764,brake:68.017,turn:9.227,angle:35.075,open:2.263,loss:3.413,keep:5.792,lift:5.242,swing:0.15,grip:1.868},
  rusa:{pull:6.233,exit:1.808,top:319.49,brake:69.851,turn:7.669,angle:32.447,open:2.2,loss:2.495,keep:6.7,lift:5.095,swing:0.233,grip:1.815}};
 const done=new Map(),key=(id,t,m)=>id+m+Object.keys(TUNE_DEF).map(k=>(t||{})[k]??TUNE_DEF[k]).join('');
