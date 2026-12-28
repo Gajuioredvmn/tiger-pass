@@ -1,12 +1,20 @@
 // Radians above the 9 / 3 line, left and right. The last two numbers give
 // the braced target on each side. Allow the driver to keep some asymmetry.
+// Kept low, about a quarter past nine: with the hands up at ten and two both
+// arms look propped up from the driver's own eyes. The right one sits a touch
+// lower than the left, on its way to the lever, which then stays in sight.
 export const wheelStyle={
- tsubame:[.55,.62,.39,.373],
- shihu:[.598,-.168,.393,.326],
- kitsune:[.26,.26,.324,.324],
- mikado:[.312,.535,.33,.404],
- rusa:[.414,.414,.356,.341],
- okami:[-.164,-.213,.352,.334]
+ tsubame:[.19,-.09,.26,.17],
+ shihu:[.31,-.15,.29,.16],
+ kitsune:[.14,-.07,.24,.18],
+ mikado:[.28,-.12,.27,.17],
+ rusa:[.24,-.10,.27,.17],
+ okami:[-.12,-.18,.24,.17]
+}
+// Where the palms rest while he sits down and shuts the door (boarding.js).
+export const parkedHold={
+ tsubame:[.55,.62],shihu:[.598,-.168],kitsune:[.26,.26],
+ mikado:[.312,.535],rusa:[.414,.414],okami:[-.164,-.213]
 }
 // Pitch and roll of the palm about the leather, followed by elbow flare.
 // Measured against each shoulder / upper arm / forearm in the seat.

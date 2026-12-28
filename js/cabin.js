@@ -2223,7 +2223,7 @@ export class Cabin{
    hand.pickupArm=arm.pickupArm;
   }
   // Beside the forearm, not under it, and still clear of the touch brake.
-  this.knob=new T.Vector3(-.026,H.KH+.146,-.092);
+  this.knob=new T.Vector3(.004,H.KH+.146,-.092);
   makeShifter(this.p.lever,this.knob);
   this.live=new Live(sh,this);
   this.rimWrist=H.wa.map((x,i)=>(x+GRIP_OFFSET[i])*1.095);
@@ -2535,7 +2535,7 @@ export class Cabin{
    // like somebody elbowing his passenger.
    const out=side>0&&!o.posture?.anchors?(1-sm(.3,1.6,Math.abs(this.travel)))*(1-Math.abs(layer))*(1-this.reach):0;
    const airy=side>0?this.airy=mix(this.airy??out,out,dt>0?1-Math.exp(-dt*7):1):0;
-   const relaxed=mix(mix(-1.13-.16*cl(slope-.5,-.6,.6),-.79,release),-1.85,airy);
+   const relaxed=mix(mix(-1.13-.16*cl(slope-.5,-.6,.6),-.79,release),-1.28,airy);
    // Let the leading elbow clear the other cuff near centre, then
    // tuck it back beside the ribs as the driver settles at deep lock.
    // Keep the inside elbow near the ribs as the upper body shifts.

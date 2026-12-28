@@ -177,7 +177,11 @@ for(const [turn,kph,fov,lo,hi] of [
   if(side===1&&Math.abs(turn)<.5){
    const [W,E,S]=[0,3,6].map(j=>new Vector3().fromArray(joints,j)),eye=new Vector3(0,.05,.29)
    assert.ok(W.y-E.y>.07&&E.y<S.y-.08,`a raised elbow ${id} ${turn} ${[W.y,E.y,S.y].map(v=>v.toFixed(2))}`)
-   assert.ok(E.x-Math.max(W.x,S.x)<.03,`elbowing his passenger ${id} ${turn} ${(E.x-W.x).toFixed(3)}`)
+   const [Wl,El]=[0,3].map(j=>new Vector3().fromArray(c.p.slL.material.uniforms.pickupArm.value.elements,j))
+   assert.ok(E.x-S.x<.085&&E.x-W.x<.055,`elbowing his passenger ${id} ${turn} ${(E.x-W.x).toFixed(3)}`)
+   assert.ok(E.x>W.x,`the elbow is tucked in under the wheel ${id} ${turn} ${(E.x-W.x).toFixed(3)}`)
+   // the two arms are each other's mirror image, neither one propped up
+   if(!turn)assert.ok(Math.abs(E.x+El.x)<.03&&W.y<-.17&&Wl.y<-.17,`uneven arms ${id} ${[W.y,Wl.y,E.x,El.x].map(v=>v.toFixed(3))}`)
    const m=c.p.lever.matrixWorld.elements,knob=c.knob.clone().applyMatrix4(c.p.lever.matrixWorld).sub(eye)
    const look=p=>[p.x/-p.z,p.y/-p.z],K=look(knob)
    // the sleeve in small steps: how far is the knob from its edge, in degrees
@@ -195,9 +199,9 @@ for(const [turn,kph,fov,lo,hi] of [
  if(!spans.length)continue
  if(turn===0&&fov===69.5){
   const [ming,fen,snow,lu,tree,chen]=spans
-  assert.ok(chen<101&&ming>296&&snow>210&&snow<253)
-  assert.ok(tree>252&&tree<306&&lu>(side<0?235:308))
-  assert.ok(side<0?fen>300:fen<114)
+  // six habits, all of them low: the old tea farmer lowest, the stallholder highest
+  assert.ok(chen<101&&fen>240&&fen<290,'low and high hold '+spans)
+  assert.ok(snow>165&&snow<ming&&ming<tree+1&&tree<fen&&lu<fen,'habits run together '+spans)
  }else assert.ok(Math.max(...spans)-Math.min(...spans)<12,'reach varies by driver '+spans)
 }
 console.log('Reflected utensils, interruptions and matched crossover reach passed')

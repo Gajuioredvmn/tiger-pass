@@ -1,7 +1,7 @@
 // Optional single-player walk-up. All poses and controls live in the
 // parked car's coordinate system, independent of the road's heading.
 import * as T from '../lib/three.module.min.js'
-import {wheelStyle,wristRest} from './rim-style.js'
+import {parkedHold,wristRest} from './rim-style.js'
 import {Behavior} from './driver-behavior.js'
 import {performArm,withExpression} from './gesture.js'
 import {gettingIn,gettingOut,onFoot} from './driver-manner.js'
@@ -207,7 +207,7 @@ function rimRest(cv,actor,side){
  const up=V(-Math.sin(column),Math.cos(column),0)
  const back=V(-Math.cos(column),-Math.sin(column),0)
  const indexSide=+(side>0)
- const angle=wheelStyle[cv.id][indexSide]
+ const angle=parkedHold[cv.id][indexSide]
  const out=V(0,0,side*Math.cos(angle)).addScaledVector(up,Math.sin(angle))
  const tangent=V(0,0,-side*Math.sin(angle)).addScaledVector(up,Math.cos(angle))
  const hold=new T.Matrix4().makeBasis(tangent,back.clone().negate(),out.clone().negate())
