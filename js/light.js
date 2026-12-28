@@ -24,9 +24,35 @@ export class Rig{
    else this.sh.uContact.value[4*i+j].set(hub.x,hub.y-cv.geo.R,hub.z,cv.geo.W);
   }
   const g=cv.g,b=this.sh.uBlob.value[i];b.set(g.position.x,g.position.y+.02,g.position.z,E?26:0);const a=-g.rotation.y;this.sh.uBlobF.value[i].set(Math.cos(a),Math.sin(a),E?E[0]-1.72:0,E?E[1]-.62:0);}
- shadows(cars){const r=this.r,L=this.sh.uSunDir.value;r.setRenderTarget(this.rt);const n=this.n;r.setClearColor(0xffffff,1);this.rt.scissorTest=false;this.rt.viewport.set(0,0,1024*n,1024);r.setRenderTarget(this.rt);r.clear(true,true,false);cars.forEach((cv,i)=>{if(!cv)return;const p=cv.g.position;const c=this.cam,h=cv.geo.reach?5.1:2.75;if(c.right!==h){c.left=c.bottom=-h;c.right=c.top=h;}c.position.set(p.x+L.x*20,p.y+.6+L.y*20,p.z+L.z*20);c.up.set(0,1,0);c.lookAt(p.x,p.y+.6,p.z);c.updateMatrixWorld();
-  // Include the driver walking behind the car only during boarding.
-  c.zoom=cv.walker?.52:1;c.updateProjectionMatrix();const M=this.sh.uShM.value[i];M.set(.5/n,0,0,(i+.5)/n,0,.5,0,.5,0,0,.5,.5,0,0,0,1);M.multiply(c.projectionMatrix).multiply(c.matrixWorldInverse.copy(c.matrixWorld).invert());this.rt.viewport.set(i*1024,0,1024,1024);r.setRenderTarget(this.rt);cv.shadow(true);const par=cv.g.parent;this.sc.children=cv.walker?[cv.g,cv.walker]:[cv.g];r.render(this.sc,c);this.sc.children=[];cv.g.parent=par;cv.shadow(false);});}
+ shadows(cars,runner){
+  const r=this.r,L=this.sh.uSunDir.value,n=this.n,c=this.cam
+  r.setRenderTarget(this.rt);r.setClearColor(0xffffff,1)
+  this.rt.scissorTest=false;this.rt.viewport.set(0,0,1024*n,1024)
+  r.setRenderTarget(this.rt);r.clear(true,true,false)
+  cars.forEach((cv,i)=>{
+   if(!cv)return
+   const moving=i===0?runner:null
+   const p=moving?.focus||cv.g.position,h=cv.geo.reach?5.1:2.75
+   if(c.right!==h){c.left=c.bottom=-h;c.right=c.top=h}
+   c.position.set(p.x+L.x*20,p.y+.6+L.y*20,p.z+L.z*20)
+   c.up.set(0,1,0);c.lookAt(p.x,p.y+.6,p.z);c.updateMatrixWorld()
+   c.zoom=moving?h/moving.half:(cv.walker ? .52 : 1)
+   c.updateProjectionMatrix()
+   const M=this.sh.uShM.value[i]
+   M.set(.5/n,0,0,(i+.5)/n,0,.5,0,.5,0,0,.5,.5,0,0,0,1)
+   M.multiply(c.projectionMatrix).multiply(c.matrixWorldInverse.copy(c.matrixWorld).invert())
+   this.rt.viewport.set(i*1024,0,1024,1024);r.setRenderTarget(this.rt)
+   const car=!moving?.alone,walker=moving?.g||cv.walker
+   if(car)cv.shadow(true)
+   if(car)this.sc.children.push(cv.g)
+   if(walker)this.sc.children.push(walker)
+   try{r.render(this.sc,c)}
+   finally{
+    this.sc.children.length=0
+    if(car)cv.shadow(false)
+   }
+  })
+ }
  /** the shadows two fireworks throw at the same time, each in the colour of the other: squares 1 and 2. more: who stands beside the car */
  blaze(cv,more){const sh=this.sh,n=this.n,r=this.r,S=sh.uFwS.value,P=sh.uFwP.value,C=sh.uFwC.value;S.x=0;if(n<3||!cv||!sh.uFwK.value)return;sh.uCarN.value.x=1;S.set(0,1/n,1,4.25);const p=cv.g.position,c=this.fcam||(this.fcam=new T.OrthographicCamera(-2.75,2.75,2.75,-2.75,1,46)),d=this.fd||(this.fd=new T.Vector3());let k=0;
   for(;k<2;k++){if(!(C[k].x+C[k].y+C[k].z>.012))break;d.set(P[k].x-p.x,P[k].y-p.y,P[k].z-p.z).normalize();c.position.set(p.x+d.x*20,p.y+.7+d.y*20,p.z+d.z*20);c.up.set(0,1,0);c.lookAt(p.x,p.y+.7,p.z);c.zoom=.52;c.updateProjectionMatrix();c.updateMatrixWorld();const M=sh.uFwM.value[k];M.set(.5/n,0,0,(k+1.5)/n,0,.5,0,.5,0,0,.5,.5,0,0,0,1);M.multiply(c.projectionMatrix).multiply(c.matrixWorldInverse.copy(c.matrixWorld).invert());

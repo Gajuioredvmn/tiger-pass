@@ -259,6 +259,10 @@ export class DoorCabin{
    add('driver seat',cushion,identity,identity,this.fabric.geometry)
   }
  }
+ swing(w){
+  this.panel.multiplyMatrices(this.door.group.matrix,this.hinge)
+  if(w?.panelTravel&&this.door.spec.sign>=0)this.panel.elements[14]-=w.panelTravel
+ }
  // The driver is still touching the hinged door as the lens settles
  // into the cockpit. Keep the same panel and register it to the driving
  // kit only when the latch has closed and the fingers are lifting away.
@@ -269,7 +273,7 @@ export class DoorCabin{
   this.cab.g.add(piece)
   this.saved=src.geometry
   src.geometry=this.rest
-  this.panel.multiplyMatrices(this.door.group.matrix,this.hinge)
+  this.swing(w)
   piece.matrixWorld.multiplyMatrices(this.inv,this.panel).multiply(this.frame)
   const a=piece.matrixWorld.elements,b=identity.elements
   for(let j=0;j<16;j++)a[j]+=(b[j]-a[j])*w.panelMix
@@ -323,7 +327,7 @@ export class DoorCabin{
   const q=parts.steer.quaternion
   const angle=seated?cab.st:2*Math.atan2(q.x/Math.cos(22*Math.PI/180),q.w)
   this.wheel.makeRotationZ(-angle).premultiply(this.column)
-  this.panel.multiplyMatrices(door.group.matrix,this.hinge)
+  this.swing(w)
   this.fabric?.update()
   const settled=cv.boarder?.settleView||0
   for(const {piece,src,fit,at} of this.meshes.values()){
@@ -343,6 +347,12 @@ export class DoorCabin{
    this.back=door.back.geometry;this.leaf=door.leaves[0].leaf.geometry
    door.leaves[0].leaf.geometry=this.parts.arm;door.back.geometry=this.parts.edge
   }
+  // For the few frames in the doorway the exterior glass and inner
+  // steel are still present behind the trim. They share its travel.
+  if(w?.panelTravel&&door.spec.sign>0){
+   this.holdAngle=w.angle
+   door.set(w.angle,w.panelTravel)
+  }
   this.group.visible=true
  }
  hide(){
@@ -352,6 +362,7 @@ export class DoorCabin{
    for(const mesh of this.borrow.values())mesh.visible=false
   }
   const d=this.door,p=d.cv.parts
+  if(this.holdAngle!=null){d.set(this.holdAngle);this.holdAngle=null}
   p.steer.visible=this.steer;p.shift.visible=this.shift
   d.leaves[0].mesh.geometry=d.leaves[0].fixed
   if(this.parts){

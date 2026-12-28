@@ -287,6 +287,8 @@ export class View{
   if(o.game&&this.panels&&this.panels.covers()){cs.forEach((s,i)=>{if(C[i]&&s)C[i].pose(s,dt);});this.fx.update(dt);this.panels.tiles(o.game);this.r.setRenderTarget(null);this.r.setClearColor(0,1);this.r.clear(true,true,false);this.panels.draw(o.game,this.pw,this.ph);this.cut=true;return;}
 sh.uTime.value=this.time;if(this.fw)this.fw.step(dt,cam,this.ph);const night=sh.uNight.value;if(this.belt.step(cam.position.y))this.skyDirty=true;
   const watched=o.cabin?(o.focus??0):-1;
+  const walk=C[0]?.boarder
+  const parked=walk?.parkedView?.(cam,this.qn)
   if(this.seats&&this.worn!==(watched>0?1:0))this.wear(watched>0?1:0);
   cs.forEach((s,i)=>{const cv=C[i];if(!cv)return;
    const seat=this.seats?.[i],input=o.drivers?.[i];
@@ -299,10 +301,27 @@ sh.uTime.value=this.time;if(this.fw)this.fw.step(dt,cam,this.ph);const night=sh.
     if(i!==watched)s.steerIn=seat.st;
    }else cv.u.uWindow.value=0;
    cv.g.visible=!!s&&s.vis!==false;const two=i<2;/* a third one (extra) has neither lamps that light the road nor wind */if(!s||!cv.g.visible){sh.uBlob.value[i].y=-999;if(two){rig.head(i,cv,false);sh.uTailK.value.setComponent(i,0);this.veg.wind(i,{x:0,y:-999,z:0},0);}return;}
-   cv.pose(s,dt);const dx=s.x-cam.position.x,dz=s.z-cam.position.z,dd=Math.hypot(dx,dz)*Math.tan(cam.fov*.00873)/.55;cv.setLod(o.lod??(dd<(cv.lod===0?19:16)?this.q.lod:dd<(cv.lod===2?48:55)?1:2));cv.shLod=o.shLod??(dd<16?1:2);rig.blob(i,cv);if(!two)return;rig.head(i,cv,s.head>.3,s.head);rig.tail(i,cv,(s.tail*.32+s.brake*1.5)*Math.pow(this.wet?Math.max(night,.5):night,2.6));/* on a wet road the lamps show by day as well */this.veg.wind(i,{x:s.x,y:s.y,z:s.z},s.spd||0);});
+   cv.pose(s,dt);
+   const dx=s.x-cam.position.x,dz=s.z-cam.position.z,dd=Math.hypot(dx,dz)*Math.tan(cam.fov*.00873)/.55;
+   const parkedLod=i===0?parked?.lod:null;
+   cv.setLod(parkedLod??o.lod??(dd<(cv.lod===0?19:16)?this.q.lod:dd<(cv.lod===2?48:55)?1:2));
+   cv.shLod=parkedLod??o.shLod??(dd<16?1:2);
+   rig.blob(i,cv);if(!two)return;rig.head(i,cv,s.head>.3,s.head);rig.tail(i,cv,(s.tail*.32+s.brake*1.5)*Math.pow(this.wet?Math.max(night,.5):night,2.6));/* on a wet road the lamps show by day as well */this.veg.wind(i,{x:s.x,y:s.y,z:s.z},s.spd||0);});
   const main=C[o.focus??0]&&C[o.focus??0].g.visible?(o.focus??0):C.findIndex(c=>c&&c.g.visible);
-  if(this.cafe&&!o.noShadow)this.cafe.shade(this.r,cam.position);if(main>=0){this.veg.ring(C[main].g.position);if(!o.noShadow){rig.shadows(C.map(c=>c&&c.g.visible&&c.g.position.distanceTo(cam.position)<120?c:null));if(this.fw)rig.blaze(C[main].g.position.distanceTo(cam.position)<60?C[main]:null,C[main].walker);}if(this.skyDirty){rig.skyCube(this.sky,C[main].g.position);this.skyDirty=false;}// Refresh one cube face between mirror frames, even in the cockpit.
-   if(o.cabin&&!o.cut&&this.mt%(this.qn==='low'?4:2)!==0)C.forEach(c=>c&&(c.u.uEnv.value=rig.cube.texture));else if(!o.noReflect)rig.reflect(this.scene,C[main],C[1-main],o.fullReflect,C[2]);else C.forEach(c=>c&&(c.u.uEnv.value=rig.cube.texture));}
+  if(this.cafe&&!o.noShadow)this.cafe.shade(this.r,cam.position);
+  if(main>=0){
+   this.veg.ring(C[main].g.position);
+   if(!o.noShadow){
+    const shadow=parked?.shadow;
+    rig.shadows(C.map((c,i)=>c?.g.visible&&((!i&&shadow)||c.g.position.distanceTo(cam.position)<120)?c:null),shadow);
+    if(this.fw)rig.blaze(C[main].g.position.distanceTo(cam.position)<60?C[main]:null,C[main].walker);
+   }
+   if(this.skyDirty){rig.skyCube(this.sky,C[main].g.position);this.skyDirty=false;}// Refresh one cube face between mirror frames, even in the cockpit.
+   const reuseParked=parked?.hold&&!rig.first&&!o.fullReflect;
+   const reuseCabin=o.cabin&&this.mt%(this.qn==='low'?4:2)!==0;
+   if(o.noReflect||(!o.cut&&(reuseParked||reuseCabin)))C.forEach(c=>c&&(c.u.uEnv.value=rig.cube.texture));
+   else rig.reflect(this.scene,C[main],C[1-main],o.fullReflect,C[2]);
+  }
   for(let i=0;i<C.length;i++){
    const cv=C[i],seat=this.seats?.[i];
    if(!cv?.g.visible||!cv.roadSeat||i===watched||!i&&o.hideDrv||o.drivers?.[i]?.habit!==cv.id||seat?.kit?.id!==cv.id)continue;
@@ -315,7 +334,7 @@ sh.uTime.value=this.time;if(this.fw)this.fw.step(dt,cam,this.ph);const night=sh.
   let cab=0;if(this.cabin){const K=this.cabin;K.g.visible=false;if(o.cabin){const i=cab=o.focus&&C[o.focus]?o.focus:0;if(this.worn!==i)this.wear(i);this.inside(o.cabin,C[i],cs[i],dt);for(const k of['handR','handL','slR','slL'])K.p[k].visible=o.hands!==false;if(K.watch&&o.hands===false)K.watch.visible=false;}}
   if(this.bends){const i=o.focus??0;this.bends.update(cam,dt,{clock:this.clock??this.time,car:cs[i]||cs[0],other:cs[i]&&cs[1-i]&&cs[1-i].vis!==false?cs[1-i]:null,wet:this.wet,cut:o.cut||this.cut});}this.plain&&this.plain.update(cam,this.time,this.q,post.h);this.veg.update(cam,this.q.far,o.cut);const rc=this.r.info.render;this.pre={c:rc.calls,t:rc.triangles};this.r.info.reset();this.r.setRenderTarget(post.rt);this.r.setClearColor(0,1/300);this.r.clear(true,true,false);const ck=o.cabin&&this.cabin;this.fx.U.uBoxK.value=ck?1:0;if(ck){this.fx.U.uBox.value.copy(ck.U.uCab.value).invert();ck.g.visible=true;C[cab].nose(true);}
   /* the lens stands inside a lorry: it still throws its shadow and fills the mirror, but it is not in the way */if(this.mirR&&!ck)this.behind(C[0]);cs.forEach((s,i)=>{const cv=C[i];if(cv){cv.ghost=!!(s&&s.ghost);if(cv.ghost)cv.g.visible=false;}});
-  const walk=C[0]?.boarder,owner=o.game?.src?.[0];
+  const owner=o.game?.src?.[0];
   if(ck&&!cab&&walk?.inSeat&&walk.seatMix<1){
    this.enterCar(ck,C[0],walk)
   }else{
@@ -325,7 +344,10 @@ sh.uTime.value=this.time;if(this.fw)this.fw.step(dt,cam,this.ph);const night=sh.
      if(!this.mirR)this.behind(C[0]);
      open.cab.U.uMir.value=this.mrt.texture;
     }
-    this.drawScene(ck,C[cab]);
+    const behind=parked?.behind&&C[0].g.visible
+    if(behind)C[0].g.visible=false
+    try{this.drawScene(ck,C[cab])}
+    finally{if(behind)C[0].g.visible=true}
    }
    finally{if(open)open.hide();if(ck){ck.g.visible=false;C[cab].nose(false);}}
   }

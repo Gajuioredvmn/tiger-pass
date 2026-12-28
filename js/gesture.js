@@ -185,6 +185,15 @@ export function performArm(f,i,chest,state){
   const w=pose.strength*amt
   const align=joints(f,i,angles,follow)
   const point=V(...mark).multiplyScalar(.001)
+  // Her hand rides the apron rather than the fixed belt marker when
+  // either knee lifts the front panel. Sample this pose's thigh angle.
+  if(pose.sweep&&pose.key==='apron'){
+   const drape=f.U.drape.value
+   const lift=Math.sin(1.645*Math.max(drape.x,drape.y))
+   point.x+=.051*lift
+   point.y+=.017*lift
+   point.z+=.008*lift
+  }
   // When he leans over the bag he takes the top seam, within reach
   // even when the pelvis bears his weight on the other hip.
   if(pose.seam){point.z+=.022;point.y+=.047}
@@ -197,6 +206,7 @@ export function performArm(f,i,chest,state){
  // The market cook tucks her chin and rounds her shoulders. Let the
  // elbow circle outwards over the cloth, even before the hand lands.
  if(pose.round)hi.addScaledVector(V(...pose.round).applyQuaternion(chest),amt).normalize()
+ if(pose.sweep)out.addScaledVector(V(...pose.sweep).applyQuaternion(chest),4*amt*(1-amt))
  if(pose.around>0)out.addScaledVector(V(.41,.22,1).applyQuaternion(chest),amt*pose.around)
  if(pose.clearance>0){
   // Follow an arc around the face when changing a contact point.

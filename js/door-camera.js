@@ -17,6 +17,7 @@ export function doorCamera(w,cam,c,dt,aspect,mode){
  w.bow=false
  w.seatMix=w.settleView=0
  w.panelMix=1
+ w.panelTravel=0
  if(!w.enter||mode!=='cockpit'||!w.view.cabin?.kit)return
  const t=w.leaving?4.67-w.exitTime:w.elapsed
  if(t<=2.43)return
@@ -67,6 +68,11 @@ export function doorCamera(w,cam,c,dt,aspect,mode){
  w.leftArm=t>=(w.leaving?3.486:3.515)
  w.handStep=dt
  w.panelMix=w.leaving?1-ease(.212,.58,w.exitTime):ease(4.134,4.7,t)
+ // The close cockpit is wider than the exterior trim. Carry the
+ // hinged panel out with the widening dash before it reaches the
+ // vent-mounted cup, without closing the door early. Both views
+ // and the palm use the same displacement, in metres in body space.
+ w.panelTravel=.13*ease(3.526,4.015,t)
  w.seatMix=w.leaving?1-ease(.079,.185,w.exitTime):ease(4.757,4.907,t)
  w.figure.head.visible=t<3.58
  w.figure.U.eyeCut.value=+(t>=3.58)

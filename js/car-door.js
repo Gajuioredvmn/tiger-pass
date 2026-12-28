@@ -207,7 +207,8 @@ export class DriverDoor{
   cv.u.uWindow.value=0
   this.set(0)
  }
- set(angle){
+ set(angle,travel=0){
+  this.group.position.z=this.spec.pivot.z-travel
   this.group.rotation.y=-angle*this.spec.sign
   this.group.updateWorldMatrix(true,true)
   this.uObj.value.makeTranslation(...this.spec.pivot.toArray())

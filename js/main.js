@@ -286,7 +286,7 @@ function frame(t){requestAnimationFrame(frame);if(!running)return;const ms=t-las
  const timed=st==='race'||st==='grid'||st==='replay';
  const dt=cl(ms/1000,.001,timed?.10:.05);try{tick(dt);}catch(e){if(errs++<3)console.error(e);}if(st==='race')box.push(dt,g.race.p,inp,ms,AR.show);if(!calm&&st!=='garage'&&!g.book){const p=g.race.p;g.v.adapt(ms,ms<34&&(p.kd>.2||p.brk>.05||p.wallT>0));}}
 function tick(dt){const st=g.state,a=g.src[0];inp.poll(dt,a.spd||0);for(const c of inp.take())act(c);const I=g.I;I.st=inp.st;I.thr=inp.thr;I.brk=inp.brk;I.hb=inp.hb;if(g.race&&g.race.p){feet(g.race.p,dt);feelWheel();}
- if(g.foot&&!paused){g.foot.move(...inp.walking());const l=inp.looking();if(l[0]||l[1])g.foot.look(l[0],l[1]);}
+ if(g.foot&&!paused){const l=inp.looking(dt);if(l[0]||l[1])g.foot.look(l[0],l[1]);g.foot.move(...inp.walking());}
  if(g.board){g.board.move(...inp.walking());ui.walkHint(g.board,inp.kind==='touch'&&desk?'key':inp.kind);}
  g.step(dt,I);
  const instruments=g.v.cabin?.live;

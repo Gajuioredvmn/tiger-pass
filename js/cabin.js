@@ -2335,6 +2335,12 @@ function doorHand(cab,w,m,u,side){
  reach.fore.subVectors(elbow,at).normalize()
  if(left){
   const delta=doorPad(w).applyAxisAngle(new T.Vector3(0,1,0),-w.angle)
+  // The pull follows the panel until the fingers release it. Keep
+  // the existing wrist basis and elbow bend during the hand-off.
+  if(w.panelTravel){
+   const grip=w.leaving?sm(.3,.44,w.exitTime):1-sm(3.91,4.32,w.elapsed)
+   delta.z-=1000*w.panelTravel*(1-w.panelMix)*grip
+  }
   delta.applyMatrix3(new T.Matrix3().setFromMatrix4(local))
   at.addScaledVector(delta,.001)
  }

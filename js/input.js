@@ -91,7 +91,13 @@ export class Input{
    knob.style.setProperty('--y',y*s*o.r*.58+'px')
   },true);
   this.pad(r,(t,p)=>{if(t==='up'){q=null;return}if(t==='move'&&q){this.turned.x+=(p.x-q.x)*.0062;this.turned.y+=(p.y-q.y)*-.0042}q={x:p.x,y:p.y}},true)}
- looking(){const t=this.turned,k=[(t?.x||0)+(this.lookX||0)*.05,(t?.y||0)-(this.lookY||0)*.03];if(t)t.x=t.y=0;return k}
+ looking(dt=1/60){
+  // Touch reports a displacement. A held right stick is a rate.
+  const t=this.turned
+  const k=[(t?.x||0)+(this.lookX||0)*3*dt,(t?.y||0)-(this.lookY||0)*1.8*dt]
+  if(t)t.x=t.y=0
+  return k
+ }
  walking(){
   const k=this.k,p=this.walk;
   const forward=+(!!(k.ArrowUp||k.KeyW))-+(!!(k.ArrowDown||k.KeyS));
@@ -152,7 +158,7 @@ export class Input{
   const kd=(k.ArrowRight||k.KeyD?1:0)-(k.ArrowLeft||k.KeyA?1:0);const rate=kd?(Math.sign(kd)!==Math.sign(this.ks)&&this.ks?12:4.2+3.0*Math.exp(-spd/18)):9;this.ks+=cl(kd-this.ks,-dt*rate,dt*rate);let kst=Math.sign(this.ks)*Math.pow(Math.abs(this.ks),1.15);
   if(k.ArrowUp||k.KeyW)thr=1;if(k.ArrowDown||k.KeyS)brk=1;if(k.Space)hb=1;st=kst;
   // gamepad
-  this.fullRun=this.trigger=this.walkX=this.walkY=0;
+  this.fullRun=this.trigger=this.walkX=this.walkY=this.lookX=this.lookY=0;
   let gs=[];if(!this.noPad&&navigator.getGamepads)try{gs=navigator.getGamepads();}catch(e){this.noPad=1;}let g=null;for(const q of gs)if(q&&q.connected&&q.axes.length>=2){g=q;break;}if(g){const dz=(v,d)=>Math.abs(v)<d?0:Math.sign(v)*(Math.abs(v)-d)/(1-d);const x=dz(g.axes[0],.10);this.walkX=x;this.walkY=-dz(g.axes[1],.10);this.lookX=g.axes.length>3?dz(g.axes[2],.14):0;this.lookY=g.axes.length>3?dz(g.axes[3],.14):0;const b=i=>g.buttons[i]?g.buttons[i].value||(g.buttons[i].pressed?1:0):0;const act=Math.abs(x)>.2||Math.abs(this.walkY)>.2||b(3)||b(7)>.2||b(6)>.2||b(0)||b(1);if(act)this.kind='pad';if(this.kind==='pad'){this.trigger=band(.16,.94,b(7));this.fullRun=b(10);st+=Math.sign(x)*Math.pow(Math.abs(x),1.35);thr=Math.max(thr,b(7));brk=Math.max(brk,b(6));hb=Math.max(hb,b(0)>.5?1:0);const e=(i,n)=>{const v=b(i)>.5,o=this.pb&&this.pb[i];if(v&&!o)this.act.push(n);else if(!v&&o&&n==='heel1')this.act.push('heel0');return v;};const pb={};for(const[i,n]of[[5,'up'],[4,'heel1'],[2,'heel1'],[1,'nos'],[3,'cam'],[9,'pause'],[8,'reset'],[0,'ok']])pb[i]=e(i,n);this.pb=pb;}}
   // touch
   if(T.on||T.thr||T.brk||T.hb||this.kind==='touch'){const s=steeringAxis(T.st,this.o.sens);st+=Math.sign(s)*Math.pow(Math.min(1,Math.abs(s)),1.12);const bd=T.dir||0,br=bd?(bd*this.bs<0?14:5.2*this.o.sens):10;this.bs+=cl(bd-this.bs,-dt*br,dt*br);if(this.o.steer==='btn')st+=Math.sign(this.bs)*Math.pow(Math.abs(this.bs),1.2);thr=Math.max(thr,T.thr);brk=Math.max(brk,T.brk);hb=Math.max(hb,T.hb);}

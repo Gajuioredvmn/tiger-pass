@@ -1,4 +1,4 @@
-// 自己下車走一走：把車停好，按「下車」，人開門、把腳跨出來、站直；一根拇指走路，鏡頭跟在背後；回到車邊再坐進去
+// 下車後左手控制畫面上的移動方向，右手轉視角。回到車邊再坐進去。
 // The town, collision surface and follow camera for the player on foot.
 import * as T from '../lib/three.module.min.js'
 import {jointBend} from './driver-model.js'
@@ -7,10 +7,13 @@ import {Alight,exitProgress,leaveDuration} from './egress.js'
 import {passingCar} from './stride-acting.js'
 import {FootTraffic} from './foot-traffic.js'
 import {Mail} from './mail.js'
+import {RunnerShadow} from './runner-shadow.js'
 import {Solids} from './solid.js'
 const PI=Math.PI,cl=(v,a,b)=>v<a?a:v>b?b:v,wrap=a=>{while(a>PI)a-=2*PI;while(a<-PI)a+=2*PI;return a},sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x)}
 const V=(...a)=>new T.Vector3(...a),M=()=>new T.Matrix4(),Q=()=>new T.Quaternion(),ONE=V(1,1,1),UP=V(0,1,0)
 const A={},B={},N={x:0,z:0}
+// The six housings extend 139–162 mm beyond the door collision surface.
+const wingDepth=.168
 function weight(x){
  const t=Math.abs(x)
  return (t<1?4-6*t*t+3*t*t*t:(2-t)**3)/6
@@ -44,25 +47,36 @@ export class OnFoot extends Boarding{
   this.M=M();this.up=0;this.q0=Q();this.q1=Q();this.at_=V();this.follow=0;this.cy=0;this.cp=-.10;this.quiet=9;this.pan_=0;this.cd=2.9;this.ey=null
   this.body={man:1,x:o.car.x,y:o.car.y-(o.car.zcg||.5),z:o.car.z,psi:0,vx:0,vz:0,spd:0,sp:{L:.6,W:.6,m:80,id:'*'}};this.settle();this.frame()
   this.people=new FootTraffic(this)
+  // Prepare this with the figure, not on the first running stride.
+  if(view.sh.uSunDir?.value.y>.02)this.sunShade=new RunnerShadow(this.figure)
   if(actor.id==='tsubame')this.mail=new Mail(this)
   if(o.stand)this.noSpace=!this.stood(o.stand)
  }
  /** he is not in the car at all: he stands beside it, and the sky lets you down to him */
  stood([x,z,a]){this.leaving=this.enter=false;this.elapsed=0;this.up=1;this.follow=1;this.frame();this.pos.set(x,0,z)
   if(!this.people.place(this.pos))return false
-  this.yaw=a;for(const s of this.steps){s.p.copy(s.rest).applyAxisAngle(UP,a).add(this.pos);s.yaw=a}this.cy=this.psi-a;this.track(0)
+  this.yaw=a;this.resetStance();this.cy=this.psi-a;this.track(0)
   return true
  }
  /** the light of the street, where he stands */
  light(sh){this.stand={value:new T.Vector4(0,0,0,0)};return{...sh,uStand:this.stand}}
- settle(){this.pos.copy(this.start);this.velocity.set(0,0,0);this.yaw=0;for(const s of this.steps){s.p.copy(s.rest).add(this.start);s.yaw=0;s.roll=0;s.push=0;s.heel=0}this.swing=this.landing=null;this.stride=this.run=this.jog=this.phase=0;this.next=1
+ resetStance(){
+  this.curvature=0
+  this.direct=false
+  for(const s of this.steps){
+   s.p.copy(s.rest).applyAxisAngle(UP,this.yaw).add(this.pos)
+   s.yaw=this.yaw
+   s.roll=s.push=s.heel=s.grade=0
+   s.splay=undefined
+  }
+ }
+ settle(){this.pos.copy(this.start);this.velocity.set(0,0,0);this.yaw=0;this.resetStance();this.swing=this.landing=null;this.stride=this.run=this.jog=this.phase=0;this.next=1
   this.armDrive=this.armSpeed=this.anticipation=this.pitch=this.beat=0
   this.alongEdge=this.twistRate=this.glance=this.recoveryHeight=this.recoveryBias=0
   this.recoveryAge=this.skirtTime=this.blockedAt=this.bumpAt=undefined
   this.supportShift=this.supportRate=undefined
   this.recoilSpeed=this.beatRate=this.dash=this.lengthen=this.launch=this.burst=this.build=this.effort=0
   this.sprint=this.kick=this.drive=this.runOut=this.brace=this.coast=0
-  for(const h of this.steps)h.grade=0
   // Skipping can miss the last frame where the seated pose releases.
   const u=this.figure.U
   u.carpal.value.set(0,0);u.settling.value.set(0,0);u.shelter.value=0
@@ -101,7 +115,48 @@ export class OnFoot extends Boarding{
  }
  get far(){return Math.hypot(this.pos.x-this.start.x,this.pos.z-this.start.z)}
  get near(){return this.far<5.5}
- move(f,s,run=0,burst=0,sprint=0){if(this.enter||this.mail?.playing)return;const l=Math.min(1,Math.hypot(f,s));this.push=l>.12?s/Math.max(l,.001)*l:0;if(l<=.12){this.input.set(0,0,0);this.waitReleased=false}else{const h=Math.atan2(s,f)+this.cy-this.psi;this.input.set(Math.cos(h)*l,0,Math.sin(h)*l);if(!this.waitReleased)this.auto=false}this.jog=cl(+run||0,0,1);this.burst=cl(+burst||0,0,1);this.sprint=cl(+sprint||0,0,1)}
+ // The car stays parked while the player runs. Its high-detail mesh
+ // has a separate hinged door; the two distance meshes include it.
+ parkedView(cam,quality){
+  const door=this.door.group
+  const closed=!this.enter&&!this.leaving&&!this.angle&&!this.mail?.playing&&this.mode!=='lean'
+  const far=closed&&this.pos.lengthSq()>121
+  this.car.walker=far?null:this.figure.g
+  if(!closed){door.visible=true;return null}
+  const p=this.o.car,b=cam.position,e=cam.matrixWorld.elements
+  const x=p.x-b.x,y=p.y-b.y,z=p.z-b.z
+  const behind=x*e[8]+y*e[9]+z*e[10]>4
+  const d=Math.hypot(x,z)*Math.tan(cam.fov*Math.PI/360)/.55
+  const near=quality==='low'?10:quality==='mid'?14:18
+  const lod=d<near+(this.car.lod===0?2:0)?0:d<(this.car.lod===2?46:51)?1:2
+  door.visible=lod===0
+  // An empty parked car out of sight doesn't need a new reflection
+  // on each footfall. The actor and camera still update every frame.
+  const interval=quality==='low'?4:quality==='mid'?2:1
+  this.reflectStep=((this.reflectStep||0)+1)%interval
+  let shadow
+  if(this.view.sh.uSunDir?.value.y>.02){
+   this.sunShade??=new RunnerShadow(this.figure)
+   shadow=this.sunShade.update(this,behind)
+  }
+  return {lod,behind,shadow,hold:behind||lod===2||this.reflectStep!==0}
+ }
+ // Walk in the screen plane. Neither the last direction of the hips
+ // nor the horizontal throw of the movement stick owns the camera.
+ move(f,s,run=0,burst=0,sprint=0){
+  if(this.enter||this.mail?.playing)return
+  const l=Math.hypot(f,s)
+  if(l<=.12){this.input.set(0,0,0);this.waitReleased=false}
+  else{
+   const angle=this.cy-this.psi,k=1/Math.max(1,l)
+   const c=Math.cos(angle)*k,d=Math.sin(angle)*k
+   this.input.set(f*c-s*d,0,s*c+f*d)
+   if(!this.waitReleased)this.auto=false
+  }
+  this.jog=cl(+run||0,0,1)
+  this.burst=cl(+burst||0,0,1)
+  this.sprint=cl(+sprint||0,0,1)
+ }
  /** a finger on the other half of the screen turns his head for him */
  look(dx,dy){this.cy=wrap(this.cy+dx);this.cp=cl(this.cp+dy,-.75,.42);this.quiet=0}
  inspect(){}
@@ -163,7 +218,7 @@ export class OnFoot extends Boarding{
  approach(target){
   const p=this.pos,h=this.hull
   const dx=Math.abs(p.x)-h.x1,dz=Math.abs(p.z)-h.w
-  if(Math.max(dx,dz)>0.954)return target
+  if(Math.max(dx,dz)>1.95)return target
   const x=target.x*Math.sign(p.x),z=target.z*Math.sign(p.z)
   const ease=(gap,dir,other,across)=>{
    if(dir>=0)return 1
@@ -171,8 +226,31 @@ export class OnFoot extends Boarding{
    return 1-(1-sm(.19,0.535,way))*(1-sm(0.436,0.954,gap))
   }
   const out=target.clone()
+  // Allow for the projecting mirror before shortening the last stride.
+  // A straight approach has no sideways motion to guide a shoulder clear.
+  const distance=Math.abs(p.x-this.door.spec.front)
+  // Fade once shoulder and mirror no longer overlap. Keeping the
+  // full buffer at the centre of the door stalls the final step.
+  const mirror=wingDepth*(1-sm(.43,.71,distance))
   if(dx>=dz)out.x*=ease(dx,x,dz,z)
-  else out.z*=ease(dz,z,dx,x)
+  else out.z*=ease(dz-mirror,z,dx,x)
+  // Clear the near shoulder before rounding a corner. Trying to
+  // push the wrist alone away from a panel traps it against the hip.
+  if(!this.go&&target.lengthSq()>.025){
+   // At elbow height the mirror sticks out beyond the side panel.
+   // Let a shoulder drift clear before it reaches the mirror housing.
+   const wing=1-sm(.81,1.93,distance)
+   const offset=this.car.id==='rusa' ? .145 : this.car.id==='shihu' ? .090 : .052
+   const clear=(gap,end,along,away,limit=.515)=>{
+    if(gap<.035||gap>=limit||end>0&&along>=0)return 0
+    const room=sm(.035,.182,gap)*(1-sm(.31,1.95,end))
+    const drift=Math.min(.27*Math.abs(along),2.85*(limit-gap))
+    return Math.max(0,room*drift-Math.max(0,away))
+   }
+   out.z+=Math.sign(p.z)*clear(dz,dx,x,z,.515+offset*wing)
+   out.x+=Math.sign(p.x)*clear(dx,dz,z,x)
+   out.clampLength(0,target.length())
+  }
   return out
  }
  // When the next gesture would touch a fender, tuck the forearm
@@ -184,11 +262,22 @@ export class OnFoot extends Boarding{
   if(Math.max(dx,dz)>1.13)return
   const x=Math.max(0,dx)**3,z=Math.max(0,dz)**3
   const normal=V(Math.sign(p.x)*x,0,Math.sign(p.z)*z).normalize()
-  const base=root.dot(normal)-Math.abs(normal.x)*h.x1-Math.abs(normal.z)*h.w
+  let base=root.dot(normal)-Math.abs(normal.x)*h.x1-Math.abs(normal.z)*h.w
   const {m,actor:{joints:j}}=this.figure
   const wrist=j[a+2][0].clone().applyMatrix4(m[a+2])
   const tip=j[a+2][1].clone().applyMatrix4(m[a+2]).lerp(wrist,-.77)
   const elbow=j[a+1][0].clone().applyMatrix4(m[a+1])
+  // Once stopped the hand can still sweep down from a watch or a
+  // collar. Include the housing above the leading seam on either door.
+  // Ease in a forearm's width before reaching it so the hand describes
+  // an arc past the mirror instead of popping out on contact.
+  const {front,top}=this.door.spec
+  if(Math.abs(p.x-front)<1.39&&dx<0){
+   const mx=front-.09,my=top+.02
+   const u=Math.max(0,Math.min(elbow.x,wrist.x,tip.x)-mx,mx-Math.max(elbow.x,wrist.x,tip.x))
+   const v=Math.max(0,Math.min(elbow.y,wrist.y,tip.y)-my,my-Math.max(elbow.y,wrist.y,tip.y))
+   base-=wingDepth*(1-sm(.164,.39,Math.hypot(u,v)))
+  }
   const margin=p=>base+(p.x-root.x)*normal.x+(p.z-root.z)*normal.z
   const fold=Math.max(.072-margin(wrist),0.058-margin(tip))
   if(fold<-.017&&margin(elbow)>.107)return
@@ -411,6 +500,35 @@ export class OnFoot extends Boarding{
   }
   p.y=Math.max(p.y,this.high(p.x,p.z)+.35)
  }
+ // The camera may be outside the opposite door and still see only
+ // the roof. Trace from the driver's ribs to the eye, using the cabin
+ // rather than the much lower bonnet. Lift without stealing yaw.
+ seeOverRoof(p,q,ground,d,dt){
+  let target=0,minimum=0
+  if(this.pos.lengthSq()<44){
+   const eye=this.local(p.x,p.z),g=this.hull
+   const height=this.at_.y+this.door.spec.top+.49
+   const ribs=ground+1.01
+   const dx=eye.x-this.pos.x,dz=eye.z-this.pos.z
+   const edge=Math.max(eye.x-g.x1,g.x0-eye.x,Math.abs(eye.z)-g.w)
+   minimum=sm(.39,.04,edge)*Math.max(0,this.at_.y+1.71-p.y)
+   for(let i=2;i<=14;i++){
+    const t=i/14
+    const x=this.pos.x+dx*t,z=this.pos.z+dz*t
+    const dist=Math.max(Math.abs(x+.18)-1.05,Math.abs(z)-g.w+.16)
+    if(dist>=.15)continue
+    const high=ribs+(height-ribs)/Math.max(.2,t)
+    const rise=Math.min(high,ground+3.23)-p.y
+    target=Math.max(target,sm(.15,-.035,dist)*rise)
+   }
+  }
+  const last=this.roofLift||0
+  const lift=last+(Math.max(target,minimum)-last)*(1-Math.exp(-dt*(target>last?11:4.3)))
+  this.roofLift=lift<.0001?0:lift
+  const add=Math.max(this.roofLift,minimum)
+  p.y+=add
+  q.y-=add*3/Math.max(1.5,d)
+ }
  exitMotion(){
   if(!this.alight){
    // Sample the car-specific seated pose once, including rim and pedal fit.
@@ -452,15 +570,14 @@ export class OnFoot extends Boarding{
   }
   // The upper body pivots towards the door near the end of the run.
   // Leave the lens on its own arc rather than chasing that last turn.
-  if(walk&&!approach&&this.quiet>.9){
-   this.cy=wrap(this.cy+(this.push||0)*Math.abs(this.push||0)*dt*(1.15+.5*this.run))
-   if(this.auto)this.cy=wrap(this.cy+wrap(this.psi-this.yaw-this.cy)*Math.min(1,dt*1.6))
+  if(this.auto&&walk&&!approach&&this.quiet>.9){
+   this.cy=wrap(this.cy+wrap(this.psi-this.yaw-this.cy)*Math.min(1,dt*1.6))
   }
   const w=this.world(this.pos.x,this.pos.z,{}),y=this.high(w.x,w.z);this.ey=this.ey===null||this.follow<.02?y:this.ey+(y-this.ey)*Math.min(1,dt*7);const h=this.figure.actor.centre.y,c=Math.cos(this.cy),s=Math.sin(this.cy),k=Math.cos(this.cp),H=V(w.x-s*.34,this.ey+h-.16,w.z+c*.34)
   /* nothing may stand between him and the lens */const want=3.05+.35*this.run,Tr=this.o.traffic&&this.o.traffic(),shut=l=>{const x=H.x-c*k*l,z=H.z-s*k*l;if(this.land.blind?this.land.blind(x,z):this.land.sd(x,z)<.15)return true;if(Tr)for(const b of Tr.L){const X=x-b.x,Z=z-b.z;if(X*X+Z*Z>49)continue;const C=Math.cos(b.psi),S=Math.sin(b.psi);if(Math.abs(X*C+Z*S)<b.sp.L/2+.25&&Math.abs(-X*S+Z*C)<b.sp.W/2+.25&&H.y-Math.sin(this.cp)*l-b.y<(b.K?b.K.H:1.5)+.25)return true}return false};let d=want;for(let i=1;i<=14;i++){const l=want*i/14;if(shut(l)){d=Math.max(.62,l-.16);break}}
   /* he comes round a pillar: a quick glide; only out of a wall it jumps */this.cd+=(d-this.cd)*Math.min(1,dt*(d<this.cd?15:2.6));if(d<this.cd&&shut(this.cd)){this.cd=d;this.snaps=(this.snaps||0)+1}d=this.cd;const p=V(H.x-c*k*d,H.y+.10-Math.sin(this.cp)*d,H.z-s*k*d),u=this.follow*this.follow*(3-2*this.follow);if(d<1.5)p.y+=(1.5-d)*.30;p.y=Math.max(p.y,this.high(p.x,p.z)+.35);const q=V(H.x+c*k*3,H.y+.04+Math.sin(this.cp)*3,H.z+s*k*3)
   /* at the railing the lens goes up over his shoulder: the view, not the rail */{const o=this.land.over&&walk?this.land.over(w.x,w.z,c,s):0;this.rise=(this.rise||0)+(o-(this.rise||0))*Math.min(1,dt*1.5);p.y+=1.05*this.rise;q.y-=.35*this.rise}
-  /* own car */{const l=this.local(p.x,p.z,{}),g=this.hull;if(l.x>g.x0-.25&&l.x<g.x1+.25&&Math.abs(l.z)<g.w+.25){const top=this.at_.y+1.75;if(p.y<top)p.y+=(top-p.y)*.9}}
+
   // Keep the toe of the trailing shoe in shot when coming to a stop.
   // Preserve the lookout and a player's deliberate tilt of the lens.
   q.y-=.465*sm(7.5,2.8,far)*sm(.44,.04,Math.abs(this.cp+.1))*(1-this.rise)
@@ -471,6 +588,7 @@ export class OnFoot extends Boarding{
   this.above=last+(lift-last)*(1-Math.exp(-(lift>last?7.8:2.52)*dt))
   p.y+=this.above
   q.y-=this.above*3/Math.max(2.12,d)
+  this.seeOverRoof(p,q,y,d,dt)
   const swing=this.doorRate!=null&&u>0&&u<1
   if(swing)this.swingToDoor(p0,q0,p,q,w,u)
   cam.p=p0.lerp(p,u)
@@ -481,5 +599,5 @@ export class OnFoot extends Boarding{
   cam.dof=[0,3]
   this.mail?.camera(cam)
  }
- dispose(back=false){this.mail?.dispose(back);this.people.dispose();super.dispose()}
+ dispose(back=false){this.sunShade?.dispose();this.mail?.dispose(back);this.people.dispose();super.dispose()}
 }

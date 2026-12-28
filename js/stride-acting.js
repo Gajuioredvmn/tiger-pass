@@ -58,18 +58,24 @@ function gesture(id,key){
  const side=+right.has(key),pin=contacts[id][side][key]
  const angles=pin?pin[1]:adjustPose(id,side,key)
  const elbow=key==='apron'?[.19,0,.14]:null
- const reachHead=pin?.[0]===4||key==='neck'||key==='phones'
- return {key,side,pin,angles:angles.slice(),arc:reachHead?angles:null,
-  elbow,dial:+(key==='watch'),strength:1,weight:0,wristLimit:.42}
+ // Reach past the moving cloth before crossing to the strap or tie.
+ const sweep=key==='apron'?[.115,.059,.105]:
+  key==='strap'?[.095,.044,-.17]:null
+ // Lift through a bent-elbow passing pose before turning the palm
+ // in towards the body. A straight interpolation from the back swing
+ // to the cuff, zip or ear can cut right through the near thigh.
+ const lift=pin?.[0]===4||key==='neck'||key==='phones'||(!pin&&angles[2]>=80)
+ return {key,side,pin,angles:angles.slice(),arc:lift?angles:null,
+  elbow,sweep,dial:+(key==='watch'),strength:1,weight:0,wristLimit:.42}
 }
 const halfway=[14,26,60,26,4,0,.27]
 function tuck(id,side,front){
  // Leading palm over the ribs, trailing hand alongside the hip.
  // Keep the newspaper bag and the apron inside the elbows.
- const room=id==='shihu'?6:id==='tsubame'&&side?7:id==='rusa'?3:0
+ const room=id==='shihu'?13:id==='tsubame'&&side?6:id==='rusa'?3:0
  return {weight:0,wristLimit:.34,angles:front?
-  [6,14+room,112,54,6,-5,.35]:
-  [-7,13+room,57,25,7,10,.28]}
+  [18,14+room,111,25,5,-5,.35]:
+  [-13,17+room,83,6,5,10,.28]}
 }
 export class StrideActing{
  constructor(id){
