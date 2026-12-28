@@ -30,8 +30,8 @@ function step(f,c,dt){
 }
 // ---- where that puts the shoes and the pedals ------------------------------------------------------------------------------------------------
 // Pedal box: x to the right, y up from the mat, z back towards the seat, metres. Pivots of the three pedals: height and depth
-export const BOX={PV:[0,.42,-.235],C:[.070,.066,-.262,.085,-38,-.10,.0086],B:[.074,.066,-.258,.083,-38,.035,.0086],T:[.052,.128,-.292,.073,-44,.128,.0086],mat:.0126}
-const FEET={b0:48.5,b1:38,br:-2,by:-6,ry:13,rz:22,bx:.046,rx:.030,bz:-.004,t0:41,t1:31,tz:-.010,cx:-.112,cz:-.008,c0:48.5,c1:35.5}
+export const BOX={PV:[0,.42,-.235],C:[.070,.066,-.262,.085,-38,-.128,.0086],B:[.074,.066,-.258,.083,-38,.035,.0086],T:[.052,.128,-.292,.073,-44,.128,.0086],mat:.0126}
+export const FEET={b0:48.5,b1:38,br:-2,by:-6,ry:13,rz:22,bx:.046,rx:.030,bz:-.004,t0:41,t1:31,tz:-.010,cx:-.142,lx:-.325,cz:-.008,c0:48.5,c1:35.5}
 /** rotation Y X Z then place, as 12 numbers (column by column) */
 function put(m,x,y,z,rx,ry,rz){const a=Math.cos(rx*rad),b=Math.sin(rx*rad),c=Math.cos(ry*rad),d=Math.sin(ry*rad),e=Math.cos(rz*rad),f=Math.sin(rz*rad);
  m[0]=c*e+d*b*f;m[1]=a*f;m[2]=-d*e+c*b*f;m[3]=-c*f+d*b*e;m[4]=a*e;m[5]=d*f+c*b*e;m[6]=d*a;m[7]=-b;m[8]=c*a;m[9]=x;m[10]=y;m[11]=z;return m}
@@ -50,5 +50,5 @@ const wide=(s,k=1)=>{let w=0;for(let i=0;i<s.length;i+=3)if(s[i+2]<-.11)w=Math.m
 export function stand(f,soles,long,o={}){const C=FEET,L=o.L||(o.L=[]),R=o.R||(o.R=[]),l=f.lf,g=f.rf,q=f.roll,arc=Math.sin(Math.PI*g),al=Math.sin(Math.PI*l),near=[.70*(.292-long[0]),.70*(.292-long[1])],// a shorter shoe stands closer, so that its ball meets the pad
   bx=Math.min(C.bx,BOX.T[5]-BOX.T[0]/2-.007-(o.wide??=wide(soles[1]))),tx=Math.max(.126,BOX.B[5]+BOX.B[0]/2+.006+(o.left??=wide(soles[1],-1)))// and a broad one further left, so that braking is not accelerating
  put(R,mix(mix(bx,C.bx+C.rx,q),tx,g),0,mix(C.bz,C.tz,g)-near[1]+.012*arc,mix(C.b0-(C.b0-C.b1)*f.brk+C.br*q,C.t0-(C.t0-C.t1)*f.gas,g)+9*arc,mix(C.by+C.ry*q,-3,g),-C.rz*q*(1-g));settle(R,soles[1],.010*arc)
- put(L,mix(-.236,C.cx,l),0,mix(-.020,C.cz,l)-near[0]+.012*al,mix(50,C.c0-(C.c0-C.c1)*f.clu,l)+7*al,mix(6,3,l),0);settle(L,soles[0],.012*al+(l<.02?.012:0))
+ put(L,mix(C.lx,C.cx,l),0,mix(-.020,C.cz,l)-near[0]+.012*al,mix(50,C.c0-(C.c0-C.c1)*f.clu,l)+7*al,mix(13,5,l),0);settle(L,soles[0],.012*al+(l<.02?.012:0))
  o.ped=[push(L,soles[0],'C'),push(R,soles[1],'B'),push(R,soles[1],'T')];return o}

@@ -4,7 +4,7 @@
 import * as T from '../lib/three.module.min.js'
 import {VCOM,FCOM} from './glsl.js'
 import {Figure,loadActor} from './driver-model.js'
-import {footwork,stand,still,BOX} from './footwork.js'
+import {footwork,stand,still,BOX,FEET} from './footwork.js'
 /** the pedal box in the cabin (x right, y up, z back, from the driver's eye): under the dashboard, clear of the tunnel */
 export const AT=[-.074,-.9526,-.685]
 /** how high he sits, measured on the seated figures */
@@ -31,7 +31,7 @@ export class Lower extends Figure{
   for(const f of[{},{gas:1},{rf:0},{rf:0,brk:1},{rf:0,brk:1,roll:1},{lf:1},{lf:1,clu:1}]){stand({...still(),...f},this.sole,this.long,this.o);for(const i of[0,1]){const a=j[i?13:7][0].clone().applyMatrix4(this.shoe(i)),n=i?11:5,L=(l[n]+l[n+1])*.945,dy=a.y-y,dz=a.z-(i?.095:-.085);x=Math.max(x,a.x-Math.sqrt(Math.max(.01,L*L-dy*dy-dz*dz)))}}
   return V(x,y,.005)}
  pose(f){const j=this.actor.joints,mid=j[5][0].clone().add(j[11][0]).multiplyScalar(.5);stand(f,this.sole,this.long,this.o);this.m[0].makeRotationZ(.075).setPosition(0,0,0);mid.applyMatrix4(this.m[0]);this.m[0].setPosition(this.hip.x-mid.x,this.hip.y-mid.y,this.hip.z-mid.z);this.m[1].copy(this.m[0])
-  for(const i of[0,1]){const n=i?11:5,m=this.shoe(i),at=j[n+2][0].clone().applyMatrix4(m);this.q.setFromRotationMatrix(m);this.limb(n,at,V(.15,1,i?.20:-.30),this.q.clone())}
+  for(const i of[0,1]){const n=i?11:5,m=this.shoe(i),at=j[n+2][0].clone().applyMatrix4(m);this.q.setFromRotationMatrix(m);this.limb(n,at,V(.15,1,i?.42:-1.05)/* knees apart: one towards the door, one against the console */,this.q.clone())}
   this.g.updateMatrixWorld()}}
 const VS=VCOM+`in vec4 position,aN,aC;uniform float sc;out vec3 vN,vO;out vec2 vC;void main(){vO=position.xyz*sc;vN=mat3(modelMatrix)*aN.xyz;vC=aC.xy;place((modelMatrix*vec4(vO,1.)).xyz);}`
 const FS=FCOM+`in vec3 vN,vO;in vec2 vC;uniform float shelter;void main(){vec3 V=normalize(cameraPosition-vW),N=normalize(vN);if(dot(N,V)<0.)N=-N;
@@ -46,10 +46,10 @@ export class Legs{
   const mk=(geo,sc)=>{const q=new T.Mesh(geo,new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,uniforms:{...this.U,sc:{value:sc}}}));q.frustumCulled=false;q.matrixAutoUpdate=q.matrixWorldAutoUpdate=false;this.g.add(q);return q}
   for(const k of['pedC','pedB','pedT']){const p=sets.P[k];this.ped.push(mk(p.geometry,p.material.uniforms.sc.value))}
   // the rest beside the clutch lies right under his left shoe
-  {const n=.70*(.292-this.man.long[0]),a=50*Math.PI/180,s=.15,d=-.0085,q=mk(board(.082,.235,.009),1);this.pad=q;q.matrix.copy(BASE).multiply(M4().makeTranslation(-.236,.0236+s*Math.sin(a)+d*Math.cos(a),-.020-n-s*Math.cos(a)+d*Math.sin(a))).multiply(M4().makeRotationX(a))}
+  {const n=.70*(.292-this.man.long[0]),a=50*Math.PI/180,s=.15,d=-.0085,q=mk(board(.082,.235,.009),1);this.pad=q;q.matrix.copy(BASE).multiply(M4().makeTranslation(FEET.lx-.012,.0236+s*Math.sin(a)+d*Math.cos(a),-.020-n-s*Math.cos(a)+d*Math.sin(a))).multiply(M4().makeRotationY(13*Math.PI/180)).multiply(M4().makeRotationX(a))}
   this.man.skin.matrixAutoUpdate=false;this.man.skin.matrixWorldAutoUpdate=false;this.all=[...this.ped,this.pad];this.g.add(this.man.skin);this.w=M4()}
  /** cab: where the cabin is in the world */
- frame(cab,car,dt){const f=footwork(car,dt),w=this.w.multiplyMatrices(cab,BACK);this.man.pose(f);const o=this.man.o;[-.10,.035,.128].forEach((x,i)=>this.ped[i].matrix.copy(BASE).multiply(M4().makeRotationX(o.ped[i]*Math.PI/180).setPosition(x,BOX.PV[1],BOX.PV[2])))
+ frame(cab,car,dt){const f=footwork(car,dt),w=this.w.multiplyMatrices(cab,BACK);this.man.pose(f);const o=this.man.o;[BOX.C[5],BOX.B[5],BOX.T[5]].forEach((x,i)=>this.ped[i].matrix.copy(BASE).multiply(M4().makeRotationX(o.ped[i]*Math.PI/180).setPosition(x,BOX.PV[1],BOX.PV[2])))
   for(const q of this.all)q.matrixWorld.multiplyMatrices(w,q.matrix);const S=this.man.skin;S.matrixWorld.copy(w);for(const e of S.children){e.matrixWorldAutoUpdate=false;e.matrixWorld.copy(w)}}
  dispose(){this.g.removeFromParent();this.man.dispose();for(const q of this.all)q.material.dispose();this.pad.geometry.dispose()}}
 /** the legs that belong into this cabin, once his figure is here; null for somebody who has none */

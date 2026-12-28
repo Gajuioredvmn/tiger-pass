@@ -50,7 +50,7 @@ class Body{
 }
 /** the streets as those see them who live there */
 export class Streets{
- constructor(t){this.t=t;const P=this.P=(t.P||[[0,t.L]]).map(([a,b],i)=>({i,a,b,len:b-a,hw:(t.hl[(a+b)/2|0]+t.hr[(a+b)/2|0])/2,out:[],dead:false}))
+ constructor(t){this.t=t;const P=this.P=(t.P||[[0,t.L]]).map(([a,b],i)=>i?[a,b]:[a,b+(t.ext||0)]).map(([a,b],i)=>({i,a,b,len:b-a,hw:(t.hl[(a+b)/2|0]+t.hr[(a+b)/2|0])/2,out:[],dead:false}))
   this.M=(t.info&&t.info.mouths||[]).map(([s,sd,h,p])=>{const m={s:t.far(s),sd,h,p:t.far(p)};m.on=t.P?t.pi[m.s|0]:0;m.of=t.pi[m.p|0];m.end=Math.abs(m.p-P[m.of].a)<4?0:1;return m});
   for(const m of this.M){P[m.on].out.push(m);P[m.of].out.push({...m,own:1})}
   for(const q of P)if(q.i)q.dead=q.out.filter(m=>m.own).length<2
@@ -180,7 +180,7 @@ export class Traffic{
   this.tick++;for(const b of this.L){const d=Math.hypot(b.x-E.x,b.z-E.z),g=b.seg,q=g&&this.net.P[g.j],end=g&&!b.turn?(g.dir>0?q.b-g.s:g.s-q.a):1e9;if(d>300||d>150&&this.unseen(b,E)&&(d>210||b.lost)||b.wait>26&&d>26&&this.unseen(b,E)||p.spd>4&&d>115&&(b.x-p.x)*p.vx+(b.z-p.z)*p.vz<-.7*d*p.spd/* left behind */||g&&g.j===0&&end<38||b.lost&&d>70&&this.unseen(b,E)||end<1)b.gone=true}
   if(this.L.some(b=>b.gone))this.L=this.L.filter(b=>!b.gone);this.cool-=dt;if(this.L.length<this.want&&this.cool<=0){this.cool=.12;this.bring(p,E)}}
  /** on which part of the road's picture of light it stands */
- lit(b){const t=this.t,g=b.turn;if(g){const far=g.u>g.len*.5,h=far?g.to.s:g.s0;if(b.lk!==h){b.lk=h;b.s1=h}}else if(b.mode==='road'&&b.seg){b.s1=b.seg.s;b.lk=null}const o=t.locate(b.x,b.z,b.s1??b.s0??0,C);b.s1=o.s;b.ls=t.raw(o.s);b.ld=o.d;b.lth=t.th_(o.s)}
+ lit(b){const t=this.t,g=b.turn;if(g){const far=g.u>g.len*.5,h=far?g.to.s:g.s0;if(b.lk!==h){b.lk=h;b.s1=h}}else if(b.mode==='road'&&b.seg){b.s1=b.seg.s;b.lk=null}const o=t.locate(b.x,b.z,b.s1??b.s0??0,C);b.s1=o.s;b.ls=t.raw(o.s);/* in the tunnel at the end: the light of the one at the beginning */if(t.ext&&b.seg&&b.seg.j===0&&b.seg.s>t.L)b.ls=30+b.seg.s%24;b.ld=o.d;b.lth=t.th_(o.s)}
  unseen(b,E){return!!(this.hide&&this.hide.on&&this.hide.spot(b.x,b.y+b.K.H,b.z,b.K.L/2))}
  /** somebody new, where nobody is looking. first: at the very beginning also in plain sight */
  bring(p,E,first){const t=this.t,N=this.net,R=this.rnd;for(let k=0;k<10;k++){const W=N.P.filter(q=>!q.dead);/* a narrow street gets one now and then */const lot=q=>q.len*(q.i?q.hw<4.3?.35:.8:1);let w=R()*W.reduce((a,q)=>a+lot(q),0),q=W[0];for(q of W)if((w-=lot(q))<=0)break;let s;if(q.i===0){/* near him on the long road */const c=t.pi&&p.s0===undefined?null:p.s0;s=c!==null&&c!==undefined&&c<=t.L?c+(R()<(first?.66:p.spd>6?.8:.6)?1:-1)*(first?25+R()*240:55+R()*225)*(p.dir||1):q.a+R()*q.len}else s=q.a+8+R()*(q.len-16);if(s<q.a+45||s>q.b-(q.i?8:60))continue;const x=t.at(t.x,s),z=t.at(t.z,s),d=Math.hypot(x-E.x,z-E.z);const back=!first&&((x-E.x)*Math.cos(p.psi)+(z-E.z)*Math.sin(p.psi))<-.35*d;/* behind his back nobody notices; far ahead a car fades in as small as a match */if(d<(first?24:back?48:95)||d>285||back&&p.spd>10)continue;const y=t.at(t.y,s);if(!first&&!back&&d<190&&!(this.hide&&this.hide.on&&this.hide.spot(x,y+2,z,4)))continue;const along=Math.cos(p.psi-t.th_(s))>=0?1:-1,dir=back?along:q.i===0&&p.spd>4?along*(R()<.64?-1:1):R()<.5?1:-1;/* with room between them: there must always be a way past */if(this.L.some(b=>Math.hypot(b.x-x,b.z-z)<(this.want>16?17:b.seg&&b.seg.j===q.i&&b.seg.dir===dir?55:24)))continue;const big=q.hw>=4.3&&this.L.filter(b=>b.K.big).length<3;return this.add(this.pick(big,q.i,s),q.i,s,dir)}return null}

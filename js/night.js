@@ -61,8 +61,12 @@ export class Night{
   await sl(200);this.cloud(false);this.say(K);this.busy=0;this.save();return true;}
  /** 換好路、把車放上去 */
  async land(id,o){const g=this.g,S=this.S;const ok=S.track===id||await this.road(id);if(!ok)return false;this.leave();this.at={i:this.i,road:id,up:!!o.up};this.mode='road';g.roam({s:o.s,d:o.d,up:!!o.up,v:o.v??15,fly:o.fly,holes:HOLE[id]});if(o.man)g.stand(o.man);await g.v.fit();await sl(60);return true;}
+ /** 隧道外面換成另一條路了 */
+ joint(id){if(!id||!this.at)return;this.at.road=id;this.at.up=!!this.g.t.up;this.k=this.st.k=id;this.up=this.at.up?1:0;this.pre=null;this.st.n=(this.st.n|0)+1;this.shade();this.save();}
+ /** 快開出去了，外面還沒鋪好：停一下 */
+ async wait(on,id){if(on){this.cloud(true,id?`往 ${TRACKS[id].n}`:'',true);await sl(520);if(this.g.pass.hold)this.hold(true);}else{this.hold(false);this.cloud(false,'',true);}}
  /** 從路上拉回天上 */
- async rise(){if(this.busy)return;this.busy=1;const g=this.g,A=this.at,I=this.I;g.lift();this.sfx('door');await sl(620);this.cloud(true);await sl(460);const a=I.at(A.road,cl((A.up?g.t.L-g.race.p.s:g.race.p.s)/g.t.L,0,1),{});this.i=A.i;this.k=A.road;this.up=A.up?1:0;this.up_();I.look({x:a.x,z:a.z,d:15,el:1.1,f:40},1.5,true);this.busy=0;g.quiet();this.open();await sl(90);this.cloud(false);}
+ async rise(){if(this.busy)return;this.busy=1;await this.g.pass.settled();const g=this.g,A=this.at,I=this.I;g.lift();this.sfx('door');await sl(620);this.cloud(true);await sl(460);const a=I.at(A.road,cl((A.up?g.t.L-g.race.p.s:g.race.p.s)/g.t.L,0,1),{});this.i=A.i;this.k=A.road;this.up=A.up?1:0;this.up_();I.look({x:a.x,z:a.z,d:15,el:1.1,f:40},1.5,true);this.busy=0;g.quiet();this.open();await sl(90);this.cloud(false);}
  /** 快到盡頭了：先把下一條路的檔案抓下來 */
  ahead(end){const N=next(this.at.road,end);if(!N||this.pre===N.n)return;this.pre=N.n;const v=this.g.v;v.fetchAll(v.roadFiles(TRACKS[N.n])).catch(()=>{this.pre=null;});}
  /** 開到路的盡頭：鑽進山洞或雲霧裡，出來就是下一條。天色和天氣有時候會跟著變 */

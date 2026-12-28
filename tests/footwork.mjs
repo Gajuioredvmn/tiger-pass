@@ -73,7 +73,7 @@ console.log('Six pairs of shoes reach three pedals, clear of the wheel, the floo
 {
  const view=new Cams({at:()=>0,th_:()=>0}),look=(c,s)=>{for(let i=0;i<s*60;i++)view.glance(c,1/60);return view.down}
  assert.ok(look(car({thr:1}),2)<.002);assert.ok(look(car({brk:.3}),2)<.002)
- const hard=look(car({brk:1}),1.2);assert.ok(hard>.035&&hard<.06)
+ const hard=look(car({brk:1}),1.2);assert.ok(hard>.022&&hard<.034)
  assert.ok(look(car({thr:.6}),1.5)<.002)
  const wait=look(car({spd:0,thr:.7}),1.5);assert.ok(wait>.09&&wait<.13);assert.ok(look(car({spd:9,thr:1}),1.5)<.002)
  console.log('He looks down only when it matters')

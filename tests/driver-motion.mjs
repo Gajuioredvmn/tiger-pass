@@ -171,13 +171,21 @@ for(const [turn,kph,fov,lo,hi] of [
   const [w,e,s]=[0,3,6].map(j=>new Vector3().fromArray(joints,j))
   assert.ok(Math.abs(w.distanceTo(e)-.28)<1e-5&&Math.abs(e.distanceTo(s)-.32)<1e-5)
   w.project(cam);e.project(cam)
-  // Straight ahead the right elbow is carried out to the side on purpose:
-  // the gear lever, low beside the wheel, has to show below the forearm.
+  // Straight ahead the right arm hangs like the left one, elbow well below
+  // the hand and not carried out to the side, and the gear lever shows to
+  // the right of the sleeve. Measured from where his eyes really are.
   if(side===1&&Math.abs(turn)<.5){
-   const m=c.p.lever.matrixWorld.elements,knob=new Vector3(m[12],m[13]+.15,m[14]).project(cam)
-   const k=(knob.x-w.x)/(e.x-w.x),above=(w.y+(e.y-w.y)*k-knob.y)*461
-   if(process.env.SHOW)console.log(id,turn,fov,'arm above the knob',above.toFixed(0),'px')
-   assert.ok(e.x>w.x&&above>200,`the arm lies over the gear lever ${id} ${turn} ${above}`)
+   const [W,E,S]=[0,3,6].map(j=>new Vector3().fromArray(joints,j)),eye=new Vector3(0,.05,.29)
+   assert.ok(W.y-E.y>.07&&E.y<S.y-.08,`a raised elbow ${id} ${turn} ${[W.y,E.y,S.y].map(v=>v.toFixed(2))}`)
+   assert.ok(E.x-Math.max(W.x,S.x)<.03,`elbowing his passenger ${id} ${turn} ${(E.x-W.x).toFixed(3)}`)
+   const m=c.p.lever.matrixWorld.elements,knob=c.knob.clone().applyMatrix4(c.p.lever.matrixWorld).sub(eye)
+   const look=p=>[p.x/-p.z,p.y/-p.z],K=look(knob)
+   // the sleeve in small steps: how far is the knob from its edge, in degrees
+   let clear=9
+   for(let k=0;k<=1;k+=.05){const p=W.clone().lerp(E,k).sub(eye),q=look(p);clear=Math.min(clear,Math.hypot(K[0]-q[0],K[1]-q[1])-.043/-p.z-.022/-knob.z)}
+   clear*=180/Math.PI
+   if(process.env.SHOW)console.log(id,turn,fov,'knob clear of the sleeve by',clear.toFixed(1),'deg')
+   assert.ok(clear>-1.2,`the arm lies over the gear lever ${id} ${turn} ${clear.toFixed(2)}`)
    continue
   }
   const span=Math.hypot((w.x-e.x)*1024,(w.y-e.y)*461)*Math.min(1,(1+w.y)/(w.y-e.y))

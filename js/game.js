@@ -12,7 +12,7 @@ import {Climate,wxOf} from './climate.js';
 import {lie,hand,depth} from './open.js';
 import {Windshield,tyreWake,tunnelCover} from './fx.js';
 // Game flow: title -> garage -> intro film -> battle -> finish -> result -> replay
-import {View,poseOf} from './view.js';import {Race,MODES,DT} from './race.js';import {Line,LEVELS} from './ai.js';import {Cams,cabinLens,seated,roadSpan,Director,SHOTS,trackside,local,lerp3,FP,SEAT,EYE} from './cam.js';import {CARS,PAINTS,WHEELS,TUNE,TUNE_DEF,buildSpec,stats,AR} from './cars.js';import {Car,wrap} from './sim.js';import {Recorder,Player} from './replay.js';import {HuntView} from './huntview.js';import {TRACKS} from './tracks.js';import {Trial} from './gates.js';
+import {Passage,joined} from './passage.js';import {View,poseOf} from './view.js';import {Race,MODES,DT} from './race.js';import {Line,LEVELS} from './ai.js';import {Cams,cabinLens,seated,roadSpan,Director,SHOTS,trackside,local,lerp3,FP,SEAT,EYE} from './cam.js';import {CARS,PAINTS,WHEELS,TUNE,TUNE_DEF,buildSpec,stats,AR} from './cars.js';import {Car,wrap} from './sim.js';import {Recorder,Player} from './replay.js';import {HuntView} from './huntview.js';import {TRACKS} from './tracks.js';import {Trial} from './gates.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};const ease=t=>t*t*(3-2*t);
 export const DEF={car:'tsubame',rival:'kitsune',level:0,mode:'normal',rain:false,wx:'auto',tod:'dusk',track:'tiger',cam:'chase',tune:{},look:{tsubame:{paint:0,livery:1,wheel:0,rim:0},kitsune:{paint:2,livery:0,wheel:2,rim:0},okami:{paint:5,livery:0,wheel:1,rim:2},shihu:{paint:3,livery:0,wheel:4,rim:3},mikado:{paint:8,livery:0,wheel:2,rim:0},rusa:{paint:9,livery:0,wheel:3,rim:2}},rubber:1,best:{},wins:[0,0,0,0,0,0],seen:0};
 const RLOOK={tsubame:{paint:3,livery:3,wheel:1,rim:1},kitsune:{paint:5,livery:0,wheel:0,rim:2},okami:{paint:1,livery:2,wheel:2,rim:2},shihu:{paint:2,livery:3,wheel:0,rim:3},mikado:{paint:7,livery:2,wheel:1,rim:0},rusa:{paint:6,livery:3,wheel:3,rim:2}};
@@ -195,7 +195,7 @@ export function roadHands(c,now,dt,dry=true){
  h.due=now+(cup?.1:smoke?21:BETEL.chew);
 }
 export class Game{
- constructor(cv,o={}){this.o=o;this.S=o.save||JSON.parse(JSON.stringify(DEF));this.v=new View(cv,o);this.state='load';this.ts=1;this.acc=0;this.time=0;this.rec=new Recorder();this.lev=[{a:0,b:0,h:0},{a:0,b:0,h:0}];this.I={st:0,thr:0,brk:0,hb:0};this.hooks={};this.post={lb:0,fade:0,flash:0,zone:0,rad:0,ca:0};this.pev=[];}
+ constructor(cv,o={}){this.o=o;this.S=o.save||JSON.parse(JSON.stringify(DEF));this.v=new View(cv,o);this.state='load';this.ts=1;this.acc=0;this.time=0;this.rec=new Recorder();this.lev=[{a:0,b:0,h:0},{a:0,b:0,h:0}];this.I={st:0,thr:0,brk:0,hb:0};this.hooks={};this.pass=new Passage(this);this.post={lb:0,fade:0,flash:0,zone:0,rad:0,ca:0};this.pev=[];}
  async load(prog){const grips=loadGrips();if(!TRACKS[this.S.track])this.S.track='tiger';this.v.first=this.S.car;this.v.second=this.S.rival;await this.v.load(prog,this.S.track);await grips;await this.settle();prog&&prog(.99);this.setup(this.S.tod);prog&&prog(1);}
  /** hand the loaded road to the physics, the rival's line, the cameras */
  async settle(){const K=this.v.kit;this.t=this.v.track;const L=await(await fetch(K.dir+'line.json')).json();this.line=this.t.line=new Line(this.t,L);const m=this.cam&&this.cam.mode;this.cam=new Cams(this.t);if(m)this.cam.mode=m;this.dir=new Director(this.t,this.v.world);}
@@ -217,22 +217,29 @@ export class Game{
   if(this.v.panels&&state!=='finish'&&state!=='coast')this.v.panels.clear();this.prev=this.state;this.state=state;this.stT=0;this.rivalCut?.hide();this.sc=o;this.emit('state',state,this.prev);this.v.cut=true;}
  title(){this.quiet();this.go('title');}
  /** 路上沒有人在跑：車子擺好，回到原來的方向 */
- quiet(){this.dr=this.hu=this.ro=null;this.hv?.clear();this.way(false);this.setup(this.S.tod);}
+ quiet(){this.dr=this.hu=this.ro=null;this.hv?.clear();this.pass.reset();this.way(false);this.setup(this.S.tod);}
  /** 這條路上只有你一個人（單練、自由開） */
  get only(){return !!(this.dr||this.ro);}
  /** 這條路往哪個方向開。up：從山下往山上。同一塊地、同一道護欄，只是里程反過來算（track.js 的 flip） */
- way(up){const B=this.v.track;if(!B)return;const T=up?B.flip():B;if(B.land)lie(T,B.land);if(this.t===T)return;if(!T.line)T.line=new Line(T,{h:1,d:Array.from(B.turn(B.line.d,-1))});this.t=T;this.line=T.line;this.cam.t=T;this.dir.t=T;}
+ way(up){const B=this.base||this.v.track;if(!B)return;const T=up?B.flip():B;if(B.land)lie(T,B.land);if(this.t===T)return;if(!T.line)T.line=new Line(T,{h:1,d:Array.from(B.turn(B.line.d,-1))});this.t=T;this.line=T.line;this.cam.t=T;this.dir.t=T;}
  /** 自由開。o.s 從哪裡（照開的方向算）、o.v 多快、o.up 往山上 */
- roam(o={}){this.dr=this.hu=null;this.hv?.clear();this.way(false);this.toRoam=true;this.setup(this.S.tod);this.toRoam=false;this.ro={fly:o.fly===0?0:1,lift:0,end:0,t:0,back:0,holes:o.holes||[0,0],fog:this.v.sh.uFog.value.x};this.cam.mode=o.fly===0?this.S.cam||'chase':'chase';const R=this.race,p=R.p;R.solo=true;R.phase='race';R.time=14;R.r.reset(26,-2,0);if(o.up)this.about(false);const T=this.t;if(T.land)p.tr=hand(T,p);const s=cl(o.s<0?T.L+o.s:o.s??60,34,T.L-70);p.reset(s,o.d??Math.max(0,Math.min(1.7,T.at(T.hr,s)-1.15)),o.v??15);p.ev.length=R.ev.length=0;p.cruise=false;this.rec.clear();this.rec.on=false;this.v.fx.clear();this.cam.reset();this.v.cut=true;this.fadeK=1;this.post.fade=1;this.acc=0;this.ts=1;this.go('race');this.streets();}
+ roam(o={}){this.dr=this.hu=null;this.hv?.clear();this.pass.reset();this.way(false);this.toRoam=true;this.setup(this.S.tod);this.toRoam=false;this.ro={fly:o.fly===0?0:1,lift:0,end:0,t:0,back:0,holes:o.holes||[0,0],fog:this.v.sh.uFog.value.x};this.cam.mode=o.fly===0?this.S.cam||'chase':'chase';const R=this.race,p=R.p;R.solo=true;R.phase='race';R.time=14;R.r.reset(26,-2,0);if(o.up)this.about(false);const T=this.t;if(T.land)p.tr=hand(T,p);const s=cl(o.s<0?T.L+o.s:o.s??60,34,T.L-70);p.reset(s,o.d??Math.max(0,Math.min(1.7,T.at(T.hr,s)-1.15)),o.v??15);p.ev.length=R.ev.length=0;p.cruise=false;this.rec.clear();this.rec.on=false;this.v.fx.clear();this.cam.reset();this.v.cut=true;this.fadeK=1;this.post.fade=1;this.acc=0;this.ts=1;this.go('race');this.streets();}
  /** 路上有別人的車（traffic.js）。車的模型第一次用到才去拿，拿到之前路上先空著 */
  /** 觀景台停的車：有人在那裡逛的時候換成仔細的 */
  lookout(on){const v=this.v,id=v.track&&v.track.kit&&v.track.kit.id;if(!on||!LOTS[id]){v.lots&&v.lots.show(false);return}const O=this.ro;v.street().then(q=>{if(!q||this.ro!==O||v.track.kit.id!==id||!v.props)return;(v.lots||(v.lots=new Lots(id,v.props.group,v.track))).show(true)})}
  streets(){this.tf=null;this.lookout(!!this.ro);const O=this.ro,v=this.v;const w=(v.track.kit||{}).crowd??(v.track.kit&&(v.track.kit.open?1:v.track.kit.city?.9:0));/* 山路上的車等兩邊接起來再放 */if(!O||this.noTraffic||!w)return;v.street().then(q=>{if(!q||this.ro!==O||this.tf)return;const B=v.track,K=B.kit||{},n=w,T=this.tf=new Traffic(B,{n:Math.round({high:9,mid:8,low:6}[v.qn]*n)||0,hide:v.hide,land:B.land,mix:K.mix,areas:K.areas});T.fill(this.me_(),this.cam.p);if(B.land&&v.folk&&v.folk.C)T.err=new Errands(T,{folk:v.folk});});}
- me_(){const p=this.race.p,t=this.t,m=this.tm||(this.tm={});for(const k of['x','y','z','psi','vx','vz','spd','zcg','sp'])m[k]=p[k];const on=p.s<=t.L+1;m.s0=on?(t.up?t.L-p.s:p.s):undefined;m.dir=t.up?-1:1;return m;}
+ me_(){const p=this.race.p,t=this.t,m=this.tm||(this.tm={});for(const k of['x','y','z','psi','vx','vz','spd','zcg','sp'])m[k]=p[k];const on=p.s<=t.L+1;m.s0=on?(t.up?t.L-p.s:p.s):undefined;if(this.pass.on)m.s0=this.pass.there(m.s0);m.dir=t.up?-1:1;return m;}
  /** 車流的每一格：剛才撞到的先算，再讓大家往前開 */
  flow(d){const T=this.tf,E=T.ev;for(const e of E)if(e.t==='crash'&&e.me)this.pev.push({t:'hit',v:e.v,x:e.x,z:e.z,m:e.m,kind:e.kind});if(E.length)this.emit('street',E);T.step(d,this.me_(),this.cam.p);if(T.err){const E=this.eye_||(this.eye_={}),e=this.v.cam.matrixWorld.elements,l=Math.hypot(e[8],e[10])||1;E.x=this.cam.p.x;E.z=this.cam.p.z;E.fx=-e[8]/l;E.fz=-e[10]/l;T.err.step(d,T.meB,E);if(T.err.ev.length){T.ev.push(...T.err.ev);T.err.ev.length=0}}if(T.ev.length){this.emit('street',T.ev);T.ev.length=0;}}
  /** 掉頭：車子不動，路換一個方向算 */
  about(keep=true){const R=this.race,p=R.p,M=this.t;this.way(!this.t.up);const T=this.t;R.t=T;R.line=this.line;R.vSafe=this.line.profile(p.sp,.96,null,!!R.o.rain);R.ai.t=T;R.ai.line=this.line;if(R.two)R.pairs();if(R.surge)R.surge.to(T);for(const c of R.cars){c.tr=c===p&&T.land&&this.ro?hand(T,c):T;c.loc.s=M.mir(c.loc.s);c.loc.d=-c.loc.d;c.s=c.loc.s;c.d=c.loc.d;for(const w of c.w){if(w.s!==undefined)w.s=M.mir(w.s);if(w.d!==undefined)w.d=-w.d;}c.stk=0;}R.trial=[new Trial(T.kit?.gates),new Trial(T.kit?.gates)];if(keep){this.cam.yaw=null;this.emit('about',T.up);}}
+ /** the same place on another track: a road, or the tunnel that lies over its end (through.js). f: from the metres of the one to those of the other, both counted forwards */
+ rebase(B,f){const R=this.race,p=R.p,M=this.t,up=!!M.up;this.base=B===this.v.track?null:B;if(up){if(B.land)lie(B,B.land);this.t=null;this.way(true);}else{this.t=null;this.way(false);}const T=this.t,g=s=>{const q=up?T.mir(f(M.mir(s))):f(s);return q<1?1:q>T.L-1.5?T.L-1.5:q;};R.t=T;R.line=this.line;R.vSafe=this.line.profile(p.sp,.96,null,!!R.o.rain);R.ai.t=T;R.ai.line=this.line;
+  for(const c of R.cars){const l=g(c.loc.s);c.tr=c===p&&T.land?hand(T,c):T;for(const w of c.w)if(w.s!==undefined)w.s=g(w.s);c.loc.s=c.s=l;}R.trial=[new Trial(T.kit?.gates),new Trial(T.kit?.gates)];const O=this.ro;if(O){O.near=1;O.back=0;O.dry=null;}}
+ /** the road that has just been laid gets its line, and the director his places */
+ async track(id){const v=this.v,L=await(await fetch(v.kit.dir+'line.json')).json();v.track.line=new Line(v.track,L);this.dir=new Director(this.t,v.world);}
+ /** cars and camera, all by the same distance */
+ carry(d){for(const c of this.race.cars){c.x+=d.x;c.y+=d.y;c.z+=d.z;}const C=this.cam;for(const q of[C.p,C.q]){q.x+=d.x;q.y+=d.y;q.z+=d.z;}if(C.ylag!==null)C.ylag+=d.y;this.v.carry(d);}
  /** 離開路面，往天上去 */
  lift(){if(!this.ro)return;this.ro.lift=1e-3;if(this.cam.mode!=='chase'){this.cam.mode='chase';this.cam.reset();this.v.cut=true;}}
  /** drive both cars to the viewpoint once after every rebuild */
@@ -412,7 +419,7 @@ export class Game{
   if(this.foot&&st==='race'){const p=R.p;if(p.spd<.4)p.vx=p.vz=p.r=0;if(this.tf)this.tf.foot=this.foot.enter?null:this.foot.body;this.foot.step(d);if(this.foot.done)this.offFoot(true);}
   if(this.tf){if(st==='race'&&this.ro)this.flow(d);else if(st!=='race')this.tf=null;}
   for(const e of this.pev)this.onEvent(e);this.emit('events',this.pev);this.pev.length=0;
-  if(this.ro&&st==='race')this.wander(dt);
+  if(this.ro&&st==='race'){this.wander(dt);if(!this.ro.lift&&!this.ro.fly)this.pass.step(dt);}
   if(this.dr&&st==='race'){const D=this.dr,g=this.t.kit.gates[D.i];if(D.wait>0){D.wait-=dt;if(D.wait<.16)this.fadeK=Math.max(0,D.wait/.16);if(D.wait<=0)this.retry();}else if(R.p.s>g.b+70||R.p.s<g.a-190)this.retry();}
   if(st==='bust'){this.fT+=dt;this.ts=this.fT<1.25?mix(.16,.30,this.fT/1.25):Math.min(1,this.ts+dt*1.5);}
   if(st==='finish'){this.fT+=dt;if(this.fT<1.5)this.ts=mix(.20,.34,this.fT/1.5);else if(this.ts<1)this.ts=Math.min(1,this.ts+dt*1.6);if(this.fT>4.6&&this.state==='finish'){this.go('coast');this.shots=null;this.ts=1;}}
@@ -422,9 +429,9 @@ export class Game{
   /* 掉進水裡：先濺起來、沉下去，再放回剛剛離開馬路的地方 */if(p.tr.root){if(O.sunk){O.sunk+=dt;const k=Math.max(0,1-dt*2.6);p.vx*=k;p.vz*=k;p.vy=Math.max(p.vy,-2.2);this.fadeK=1-sm(.75,1.15,O.sunk);if(O.sunk>1.3){O.sunk=0;const q=O.dry||{s:60,d:1.5,up:T.up},m=q.up!==T.up;p.reset(m?T.mir(q.s):q.s,m?-q.d:q.d,0);p.ev.length=0;p.cruise=false;this.cam.reset();this.v.cut=true;this.fadeK=1;this.post.fade=0;this.emit('dunk',1);}}else if(depth(p)>.45){O.sunk=1e-3;this.v.fx.plunge(0,p,this.v.cars[0],5,Math.max(12,p.spd),90);this.cam.hit(.5);this.emit('dunk',0);}else if(!p.offR&&!p.free&&p.spd>3){O.dry||(O.dry={});O.nose=0;O.dry.s=p.s;O.dry.up=T.up;O.dry.d=cl(p.d,-2.4,2.4);}}
   /* 車頭頂著牆：告訴他怎麼倒車，會了就不再說 */if(p.tr.root&&!O.sunk){if(p.rev)this.S.backs=1;O.nose=p.spd<.9&&p.thr>.3&&T.land.sd(p.x+Math.cos(p.psi)*2.9,p.z+Math.sin(p.psi)*2.9)<.5?(O.nose||0)+dt:0;if(O.nose>.7&&!this.S.backs&&!O.told){O.told=1;this.emit('note','放開油門，踩住煞車，就會倒車');}}
   const he=Math.abs(wrap(p.psi-T.th_(p.s)));O.back=he>1.95&&!p.offR?O.back+dt:0;p.stk=he>1.3&&!p.free?0:p.stk;if(O.back>.22&&!O.lift){O.back=0;this.about();}
-  /* 快到盡頭：有山洞的一直開進去；沒有的，前後兩頭都泡在雲霧裡，越靠近越濃 */const e0=T.up?1:0,e1=1-e0,L=T.L,main=p.s<L+1;if(main&&p.s>L-1500&&!O.near){O.near=1;this.emit('ahead',e1);}
-  /* 起點是觀景台，有人站在那裡看風景：霧只留在最後那幾十公尺，掉頭往回開才慢慢濃起來 */const f1=!main?0:Math.max(O.holes[e1]?0:sm(L-270,L-88,p.s),O.holes[e0]?0:sm(88,46,p.s)),fg=O.fg=O.fg===undefined?f1:O.fg+(f1-O.fg)*Math.min(1,dt*1.1),F=this.v.sh.uFog.value;F.x=this.v.P.fog[0]+fg*fg*.042;this.mist=fg;
-  if(main&&!O.end&&!O.lift&&O.t>2.5&&p.s>L-(O.holes[e1]?64:78)){O.end=1;this.emit('edge',e1);}}
+  /* 快到盡頭：有山洞的一直開進去；沒有的，前後兩頭都泡在雲霧裡，越靠近越濃 */const e0=T.up?1:0,e1=1-e0,L=T.L,main=p.s<L+1&&!this.pass.on,id=T.kit.id,j0=joined(id,e0),j1=joined(id,e1);if(main&&p.s>L-1500&&!O.near){O.near=1;this.emit('ahead',e1);}
+  /* 起點是觀景台，有人站在那裡看風景：霧只留在最後那幾十公尺，掉頭往回開才慢慢濃起來 */const f1=!main?0:Math.max(O.holes[e1]||j1?0:sm(L-270,L-88,p.s),O.holes[e0]||j0?0:sm(88,46,p.s)),fg=O.fg=O.fg===undefined?f1:O.fg+(f1-O.fg)*Math.min(1,dt*1.1),F=this.v.sh.uFog.value;F.x=this.v.P.fog[0]+fg*fg*.042;this.mist=fg;
+  if(main&&!j1&&!O.end&&!O.lift&&O.t>2.5&&p.s>L-(O.holes[e1]?64:78)){O.end=1;this.emit('edge',e1);}}
  /** 市區一種開法、山路一種開法，他自己看著辦（mood.js） */
  manners(d){const p=this.race.p,on=this.ro&&this.state==='race';if(!on){if(p.calm)p.calm=0;this.mood=null;return}const T=this.t;let M=this.mood;if(!M||M.c!==p){M=this.mood=new Mood(p.sp.id);M.c=p}const k=M.step(d,p,streetly(T.kit,T.up?T.mir(p.s):p.s));if(k)this.emit('mood',k,p.sp.id)}
  /** 剛落地、要離開的那幾秒，方向和油門由車子自己來 */
@@ -463,7 +470,7 @@ export class Game{
   // Same simulation seconds for the lever, shoulders, eye and fingers
   // when either the replay controls or a comic inset slows the race.
   const handDt=this.handDt=st==='replay'||st==='race'?d*(this.bt??1):d;
-  const poses=C.map((c,i)=>{const L=this.shiftLever(i,c,handDt);const pose=poseOf(c,this.ex||0,this.lamps(i,c));pose.steerIn=steeringAngle(c);return pose;});if(this.only)poses[1]={...poses[1],vis:false};/* 往回開的時候，畫面還是用原來那個方向的里程 */if(this.t.up)for(const q of poses){q.s=this.t.mir(q.s);q.d=-q.d;q.th-=Math.PI;}if(this.t.land){const B=v.track;for(const q of poses){q.lth=B.th_(q.s);q.ls=B.raw(q.s);}}if(this.hu&&this.race.hunt){const H=this.race.hunt;if(H.sway)poses[1].rol+=H.sway;if(H.lay)poses[1].flip=H.lay;}const third=this.hu&&!this.dr&&v.cars[2]&&this.race.extra[0];if(v.cars[2])poses[2]=third&&!(third.heavy&&third.heavy.gone)?{...poseOf(third,this.ex||0),headOn:true,head:0,pos:1,tail:.5,brake:third.brk?1:0,turnL:0,turnR:0,rev:0,fog:0,glow:0,shiftB:0,hand:0}:{...poses[1],vis:false};
+  const poses=C.map((c,i)=>{const L=this.shiftLever(i,c,handDt);const pose=poseOf(c,this.ex||0,this.lamps(i,c));pose.steerIn=steeringAngle(c);return pose;});if(this.only)poses[1]={...poses[1],vis:false};/* 往回開的時候，畫面還是用原來那個方向的里程 */if(this.t.up)for(const q of poses){q.s=this.t.mir(q.s);q.d=-q.d;q.th-=Math.PI;}if(this.t.land){const B=v.track;for(const q of poses){q.lth=B.th_(q.s);q.ls=B.raw(q.s);}}else if(this.pass.on){const B=this.base;for(const q of poses){q.lth=B.th_(q.s);q.ls=this.pass.metre(q.s);}}if(this.hu&&this.race.hunt){const H=this.race.hunt;if(H.sway)poses[1].rol+=H.sway;if(H.lay)poses[1].flip=H.lay;}const third=this.hu&&!this.dr&&v.cars[2]&&this.race.extra[0];if(v.cars[2])poses[2]=third&&!(third.heavy&&third.heavy.gone)?{...poseOf(third,this.ex||0),headOn:true,head:0,pos:1,tail:.5,brake:third.brk?1:0,turnL:0,turnR:0,rev:0,fog:0,glow:0,shiftB:0,hand:0}:{...poses[1],vis:false};
   if(st==='race'||st==='grid'||st==='replay'||st==='finish'||st==='coast'){
    const clock=st==='replay'?this.pl.t-this.rec.start:st==='grid'?this.stT-3.6:this.race.time;
    C.forEach((c,i)=>seatMotion(c,clock,handDt,this.lev[i].h||0,C[1-i]));
@@ -530,6 +537,7 @@ export class Game{
     cam.q[key]+=offset+(body[i+8]*4.75-body[i+4]*8.6)*glance;
    }
   }
+  // What he does with his hands is his affair: while somebody is driving, the road hardly moves for it.
   if(habit){
    const p=C[focus].posture,body=v.cars[focus].body.matrixWorld.elements;
    const mirror=p?.mirror||0;
@@ -540,14 +548,14 @@ export class Game{
   }
   if(habit&&C[focus].response?.button){
    const e=v.cars[focus].body.matrixWorld.elements;
-   const glance=C[focus].response.button*(st==='replay'?1.66:.51);
+   const glance=C[focus].response.button*(st==='replay'?1.66:.16);
    cam.q.x-=e[8]*glance;cam.q.z-=e[10]*glance;cam.q.y-=glance*.5;
   }
   if(habit==='okami'&&C[focus].flick){
    const f=C[focus].flick;
    // Follow the reach briefly. Once the hand is below the sill,
    // return to the road instead of holding on an empty window.
-   const look=sm(.68,1.14,f)*(1-sm(1.20,1.95,f))*(st==='replay'?3.6:.45);
+   const look=sm(.68,1.14,f)*(1-sm(1.20,1.95,f))*(st==='replay'?3.6:.15);
    const e=v.cars[focus].body.matrixWorld.elements;
    cam.q.x-=e[8]*look;cam.q.z-=e[10]*look;cam.q.y-=look*.49;
   }
@@ -555,17 +563,17 @@ export class Game{
   if(habit&&action.activity==='drink'){
    const look=sm(0,.33,at)*(1-sm(.61,1.1,at))*back;
    const e=v.cars[focus].body.matrixWorld.elements;
-   const turn=st==='replay'?2.05:.43;
+   const turn=st==='replay'?2.05:.14;
    cam.q.x-=e[8]*look*turn;cam.q.z-=e[10]*look*turn;cam.q.y-=look*turn*.65;
   }
   if(habit==='shihu'&&action.activity==='meal'){
    const pick=sm(.02,.43,at)*(1-sm(.69,1.06,at))*back;
-   cam.q.y-=pick*(st==='replay'?4.6:.91);
+   cam.q.y-=pick*(st==='replay'?4.6:.25);
   }
   if(habit==='rusa'&&moving<0){
    // A slight downwards glance during the lift keeps the rim above
    // the pedals on wide phones. Leave the vanishing point clear.
-   cam.q.y-=sm(.19,.82,-moving)*(1-sm(1.46,1.98,-moving))*(1-sm(0,.67,action.roadExit||0))*.60;
+   cam.q.y-=sm(.19,.82,-moving)*(1-sm(1.46,1.98,-moving))*(1-sm(0,.67,action.roadExit||0))*(st==='replay'?.60:.18);
   }
   const chew=habit==='rusa'?action.chewTime||0:
     habit==='shihu'&&action.activity==='meal'?Math.max(0,at-1.35):0;
@@ -596,7 +604,7 @@ export class Game{
   const still=this.still??={rain:{c:new Climate('rain'),o:0},dry:{c:new Climate('dry'),o:0}},wx=this.race.wx||still[this.race.o.rain?'rain':'dry'];
   const now=this.now=wx.c.at(this.nowT=Math.max(0,clock)+wx.o),free=wx.mode==='auto'||wx.mode==='gale',damp=now.w>.03;
   if(this.ro&&st==='race'){if(wx.mode==='auto'&&this.air)this.air.t=this.nowT;if(wx.mode==='gale')this.blown=this.nowT;}
-  this.damp=now.r>.12||now.w>.45;v.mood(now.k);
+  this.damp=now.r>.12||now.w>.45;if(!v.laying)v.mood(now.k);
   const squall=.32+.48*sm(0,6,storm)*(1-sm(22,34,storm))
     +.20*sm(6,10,storm)*(1-sm(16,21,storm))+.62*sm(30,32,storm)*(1-sm(33,37,storm)),wet=!free?now.r*squall:wx.mode==='gale'?now.r*(.80+.20*squall):now.r*(.30+.70*squall);
   const snows=!!(wet&&v.P?.snow);// up on the pass it does not rain, it snows
@@ -695,7 +703,7 @@ export class Game{
   /* 兩頭都有山洞的路：認近的那一個 */if(this.t&&this.t.kit&&this.t.kit.tuns)this.bore(driver.s);const cs=this.t?cam.p:0;const tn=this.t&&this.t.kit&&this.t.kit.tun,tin=tn?sm(tn[0],tn[0]+14,driver.s)*(1-sm(tn[1]-10,tn[1]+2,driver.s)):0;this.ad=(this.ad||0)+((st==='race'||st==='replay'?tin:0)-(this.ad||0))*(1-Math.exp(-dt*(tin>this.ad?1.8:4.9)));// Adapt slowly to grouped patches of sun and shade along the route.
   const shade=sm(.28,1.24,Math.sin(driver.s*.08)+.52*Math.sin(driver.s*.173))*(1-tin)*(1-v.sh.uNight.value)*(1-rain);
   this.shadeEye=cut?shade:(this.shadeEye||0)+(shade-(this.shadeEye||0))*(1-Math.exp(-dt*3));
-  U.expo.value=v.tl.expo*v.belt.ex*(1+.105*this.shadeEye)*(1-.18*v.sh.uRain.value)*(1-.13*now.g*(v.sh.uNight.value<.5?1:.3))*(1+this.ad*(v.todN==='day'?1.1:v.todN==='dusk'?.45:.0));v.sh.uEmis.value=Math.max(v.P.emis,this.ad*.95);
+  this.eyeK=1+((this.eyeK||1)-1)*Math.exp(-dt*.9);U.expo.value=v.tl.expo*this.eyeK*v.belt.ex*(1+.105*this.shadeEye)*(1-.18*v.sh.uRain.value)*(1-.13*now.g*(v.sh.uNight.value<.5?1:.3))*(1+this.ad*(v.todN==='day'?1.1:v.todN==='dusk'?.45:.0));v.sh.uEmis.value=Math.max(v.P.emis,this.ad*.95);
   if(d>0&&st!=='title')C.forEach((c,i)=>{if(v.cars[i]&&v.cars[i].g.visible)v.fx.car(i,c,v.cars[i],d,{seat:eye>0&&i===focus,trail:!wet&&!damp&&v.sh.uNight.value>.2?(c.spd>9?sm(9,24,c.spd):0)*(v.todN==='night'?.75:.2)*(drive&&i===0?0:1):0});});
   if((wet||damp)&&d>0)C.forEach((car,i)=>{
    const flow=U.runoffCars.value,j=2*i;
