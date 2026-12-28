@@ -5,6 +5,7 @@ import {OnFoot} from './onfoot.js'
 import {pose,held,WAY,CAN,CUP,BAG,PHONE} from './lean.js'
 import {POSES,wayOf,take,between,REACH} from './posing.js'
 import {Seat} from './seat.js'
+import {EveCrowd} from './eve-crowd.js'
 import {Show,PARTS,BAR,LENGTH,spot} from './fireshow.js'
 import {VCOM,FCOM} from './glsl.js'
 const PI=Math.PI,cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,k)=>a+(b-a)*k,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x)},wrap=a=>{while(a>PI)a-=2*PI;while(a<-PI)a+=2*PI;return a},V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),RAD=PI/180
@@ -60,7 +61,11 @@ const LENS={
  giant:(t,h)=>({p:[h.x-.62+.02*t,h.y-.10,h.z-2.25+.03*t],az:89,el:17,fov:74}),
  harbour:(t,h)=>({p:[h.x+.3,h.y+.1,h.z+.6],spot:[452,346],y:32,fov:25-.10*t}),
  quay:(t,h)=>({p:[h.x+.3,h.y+.1,h.z+.6],spot:[376,340],y:40,fov:21-.08*t}),
- bridge:(t,h)=>({p:[h.x+.3,h.y+.1,h.z+.6],spot:[520,350],y:34,fov:22-.06*t})
+ bridge:(t,h)=>({p:[h.x+.3,h.y+.1,h.z+.6],spot:[520,350],y:34,fov:22-.06*t}),
+ /* the others at the railing (eve-crowd.js). road: metres along the road, from its middle, above the boards. From behind them, over their hands; then their faces, from outside the railing */
+ deck:t=>({road:[83.4-.05*t,17.0+.06*t,1.86],spot:[452,346],y:330,fov:60}),
+ people:t=>({road:[91.9-.10*t,24.5,1.62],to_:[88.95-.07*t,21.8,1.30],fov:40}),
+ couple:t=>({road:[97.3-.05*t,24.3,1.66],to_:[94.9-.02*t,21.7,1.28],fov:40})
 }
 /** 葉歸根 stands on the other side of the car */
 const ACROSS={over:(t,h)=>({p:[1.75+.04*t,1.92,-2.5+.03*t],az:96,el:6,fov:54}),front:(t,h)=>({p:[3.5-.05*t,1.42,-3.0+.02*t],to:[h.x+.45,1.06,h.z+.25],fov:33}),low:(t,h)=>({p:[h.x-2.5+.03*t,.85,h.z-2.0],to:[h.x+.35,1.32,h.z+.3],fov:42}),face:(t,h)=>({p:[h.x+.95-.02*t,h.y+.06,h.z+2.15-.03*t],to:[h.x-.02,h.y-.09,h.z],fov:26}),bust:(t,h)=>({p:[h.x-1.15+.03*t,h.y+.12,h.z+2.45],to:[h.x+.05,h.y-.16,h.z],fov:31})}
@@ -69,7 +74,7 @@ const SEATED={shoulder:(t,h)=>({p:[h.x-1.62+.02*t,1.02,h.z+.18],az:63,el:9,fov:5
 /** how close, one tap after another */
 const ZOOM=[1,.62,1.75]
 /** from which bar on which lens. The sky first: he, his car and the light on them come in between */
-export const CUTS=[[-9,'over'],[-3.2,'face'],[-1.2,'wide'],[2.5,'over'],[6,'face'],[8,'high'],[11,'shoulder'],[13,'wide'],[15.4,'over'],[18.6,'eyes'],[21.6,'high'],[24,'bust'],[26,'beside'],[28.5,'sky'],[30,'harbour'],[33,'over'],[36,'harbour'],[38.4,'low'],[40,'wide'],[44,'shoulder'],[46.6,'front'],[48.5,'sky'],[50,'quay'],[53.5,'over'],[56.5,'sky'],[60,'eyes'],[63,'low'],[64.5,'wide'],[67,'high'],[68.5,'bridge'],[73,'harbour'],[78,'over'],[81,'face'],[83.5,'harbour'],[86.4,'giant'],[91,'wide'],[92,'over'],[96,'front'],[98,'shoulder'],[102,'high'],[106,'face'],[108,'wide'],[112,'bust'],[116,'over'],[118,'wide'],[122,'over'],[126,'face'],[128,'beside'],[132,'high'],[136,'low'],[138.2,'wide'],[145.4,'giant'],[151.5,'face'],[154.5,'high'],[157,'over']]
+export const CUTS=[[-9,'over'],[-3.2,'face'],[-1.2,'deck'],[1.9,'people'],[3.3,'over'],[6,'face'],[8,'high'],[11,'shoulder'],[12.6,'couple'],[15.4,'over'],[18.6,'eyes'],[21.6,'high'],[24,'bust'],[26,'beside'],[28.5,'sky'],[30,'harbour'],[33,'over'],[36,'harbour'],[38.4,'low'],[40,'wide'],[44,'shoulder'],[46.6,'front'],[48.5,'sky'],[50,'quay'],[53.5,'over'],[56.5,'sky'],[60,'eyes'],[63,'low'],[64.5,'deck'],[67,'high'],[68.5,'bridge'],[73,'harbour'],[78,'over'],[81,'face'],[83.5,'harbour'],[86.4,'giant'],[90.6,'people'],[92,'over'],[96,'front'],[98,'shoulder'],[102,'high'],[106,'face'],[108,'wide'],[112,'bust'],[116,'over'],[118,'deck'],[122,'over'],[126,'face'],[128,'beside'],[132,'high'],[136,'low'],[138.2,'wide'],[145.4,'giant'],[151.5,'face'],[153.4,'high'],[155,'people'],[158.4,'over']]
 /* pic: how much more he smiles into a lens */const MOOD={tsubame:{smile:.18,brow:.10,wow:.8,pic:.18},shihu:{smile:.85,brow:.30,wow:1.1,pic:.35},kitsune:{smile:.28,brow:.05,wow:.7,pic:.32},mikado:{smile:.35,brow:.08,wow:.6,pic:.50},rusa:{smile:.15,brow:.02,wow:.5,pic:.10},okami:{smile:.30,brow:.10,wow:.6,pic:.38}}
 export class Evening extends OnFoot{
  /** o: car, traffic, folk as in onfoot.js; at: seconds after midnight to begin with; year */
@@ -78,10 +83,10 @@ export class Evening extends OnFoot{
   const sh=view.sh,mk=n=>{const m=new T.Mesh(THING[n](),new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:{...sh,uGlow:{value:1}},vertexShader:VCOM+TINT,fragmentShader:FCOM+PAINT,side:T.DoubleSide}));m.matrixAutoUpdate=false;m.frustumCulled=false;this.group.add(m);this.things[n]=m;return m}
   for(const m of[W.L,W.R])if(THING[m])mk(m);if(W.R==='pick')mk('ball');mk('phone').visible=false;this.mode='lean';this.still=null;this.go=null;this.from=null;this.bl=1;this.eye_=V();this.near_=0
   if(this.things.cup||this.things.smoke){const g=new T.BufferGeometry(),P=[],I=[];for(let i=0;i<=9;i++)P.push(-1,i/9,1,i/9);for(let i=0;i<9;i++){const a=i*2;I.push(a,a+1,a+2,a+1,a+3,a+2)}g.setAttribute('position',new T.Float32BufferAttribute(P,2));g.setIndex(I);const w=this.wisp=new T.Mesh(g,new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:{...sh,uAt:{value:V()},uWsp:{value:new T.Vector4(.02,.24,0,0)},uAmt:{value:.5}},vertexShader:WISP,fragmentShader:WISPF,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor}));w.frustumCulled=false;w.matrixAutoUpdate=false;w.renderOrder=66;view.scene.add(w)}
-  /* nobody goes home tonight */if(view.folk){view.folk.h_=(view.kit.hear||{})[view.todN]||view.todN;view.folk.hour('eve')}this.frame();const e=this.world(W.x,W.z,{});this.show=new Show(this.fw,[e.x,e.z],{at:o.at??-20,year:o.year||yearOf()});this.fw.ears.push((what,s,at)=>this.event('fire',V(...at),{what,shell:s}))}
+  /* nobody goes home tonight */if(view.folk){view.folk.h_=(view.kit.hear||{})[view.todN]||view.todN;view.folk.hour('eve')}this.frame();const e=this.world(W.x,W.z,{});this.show=new Show(this.fw,[e.x,e.z],{at:o.at??-20,year:o.year||yearOf()});this.fw.ears.push((what,s,at)=>this.event('fire',V(...at),{what,shell:s}));/* the others at the railing (eve-crowd.js) */if(view.folk&&view.folk.C&&view.kit.guests&&view.kit.guests.eve)this.crowd=new EveCrowd(view,this.fw,(k,at,v,late=0)=>this.event('folk',V(at.x,at.y,at.z),{k,v,late}))}
  get T(){return this.show.t}
  /** another lens, until the next cut of the show */
- turn(){if(this.mode==='walk'){this.zoom_=((this.zoom_||0)+1)%ZOOM.length;return'walk'}const L=['over','eyes','face','wide','shoulder','front','high','bust','sky','harbour'],i=L.indexOf(this.lens);this.hold=L[(i+1)%L.length];this.free=0;this.holdT=12;return this.hold}
+ turn(){if(this.mode==='walk'){this.zoom_=((this.zoom_||0)+1)%ZOOM.length;return'walk'}const L=['over','eyes','face','wide','shoulder','front','high','bust','sky','harbour','deck','people'],i=L.indexOf(this.lens);this.hold=L[(i+1)%L.length];this.free=0;this.holdT=12;return this.hold}
  /** a finger on the picture: he looks round for himself */
  look(dx,dy){if(this.mode==='walk')return super.look(dx,dy);if(this.free<=0&&this.cam_){const c=this.cam_,x=c.q.x-c.p.x,z=c.q.z-c.p.z,y=c.q.y-c.p.y;this.cy=Math.atan2(z,x);this.cp=cl(Math.atan2(y,Math.hypot(x,z)),-.6,.4);if(this.lens!=='eyes'){/* from in front one looks at him: come round behind him first */if(Math.cos(this.cy-this.out)<.1)this.cy=this.out}}this.free=7;super.look(dx,dy)}
  /** the stick: he gets up from his car and goes where he likes; a pose ends when he walks */
@@ -132,6 +137,7 @@ export class Evening extends OnFoot{
   if(this.mode==='walk'&&!this.seat){if(this.go)this.lead(dt)}
   if(this.mode==='walk'&&!this.still&&!this.seat)super.step(dt);else{this.advance(dt);this.track(0)}if(this.bl<1)this.bl=Math.min(1,this.bl+dt/(this.dur||.4));if(this.still)this.still.k=Math.min(1,this.still.k+dt/1.1)
   const S=this.show,t0=S.t;/* lag: how far the radio is ahead (eve-ui.js) */S.step(Math.max(0,dt+(this.lag||0)));this.lag=0;const t=S.t;for(let n=10;n>0;n--)if(t0<-n&&t>=-n)this.event('count',null,n);if(t0<0&&t>=0)this.event('zero');const p=S.part;if(p!==this.part){this.part=p;if(p)this.event('part',null,p)}if(t0<LENGTH&&t>=LENGTH)this.event('end')
+  if(this.crowd)this.crowd.step(dt,t,this.pos&&this.world(this.pos.x,this.pos.z,{}));
   if(this.free>0)this.free-=dt;if(this.hold&&(this.holdT-=dt)<0)this.hold=null
   this.act(dt)}
  /** his eyes, his face, his hands */
@@ -163,11 +169,11 @@ export class Evening extends OnFoot{
   if(this.wisp){const w=this.wisp,U=w.material.uniforms,cup=this.things.cup,c=out?null:this.R.hold.cup||this.R.hold.smoke,W=this.view.sh.uWind.value;w.visible=!!(c||cup);if(w.visible){if(c)U.uAt.value.copy(c.at).addScaledVector(c.axis,cup?CUP.h/2:.042);else U.uAt.value.copy(this.spot_.p).addScaledVector(this.spot_.n,CUP.h);U.uAt.value.applyMatrix4(this.group.matrix);U.uWsp.value.set(cup?.020:.010,cup?.20:.34,this.age%600,.10*W.x*(.3+W.z));U.uAmt.value=(cup?.34:.55)*(1-.6*this.lift)}}
   if(out){this.lens='walk';this.shot(cam,dt);this.cam_=cam;return}
   if(this.free>0){this.lens='free';this.cam_=cam;return}
-  /* which lens: the one he asked for, or the one of this bar */const b=this.T/BAR;let n=this.hold;if(!n){n='over';for(const[k,l]of CUTS)if(b>=k)n=l;if(b>157){const L=['over','face','high','shoulder'];n=L[Math.floor((b-157)/5)%4]}}
-  if(n!==this.lens){this.lens=n;this.t0=this.age;this.cut=true}const K=WAY[this.id],t=14*(1-Math.exp((this.t0-this.age)/14)),s=((K.z<0?ACROSS:K.sit==='ground'?SEATED:LENS)[n]||LENS[n])(t,h),y0=this.at_.y,at=(x,y,z)=>{const w=this.world(x,z,{});return V(w.x,y0+y,w.z)},p=at(...s.p);p.y=Math.max(p.y,this.high(p.x,p.z)+.35);let q
-  if(s.to)q=at(...s.to);else if(s.spot){const[x,z]=spot(...s.spot);q=V(x,s.y,z)}else{const az=s.eye?-this.gaze[0]:s.az*RAD,el=s.eye?this.gaze[1]*.8+.03:s.el*RAD,c=Math.cos(el)*12;q=at(s.p[0]+Math.cos(az)*c,s.p[1]+Math.sin(el)*12,s.p[2]+Math.sin(az)*c);q.y+=p.y-(y0+s.p[1])}
+  /* which lens: the one he asked for, or the one of this bar */const b=this.T/BAR;let n=this.hold;if(!n){n='over';for(const[k,l]of CUTS)if(b>=k)n=l;if(b>160){const L=['over','face','high','shoulder'];n=L[Math.floor((b-160)/5)%4]}}
+  if(n!==this.lens){this.lens=n;this.t0=this.age;this.cut=true}const K=WAY[this.id],t=14*(1-Math.exp((this.t0-this.age)/14)),s=((K.z<0?ACROSS:K.sit==='ground'?SEATED:LENS)[n]||LENS[n])(t,h),y0=this.at_.y,at=(x,y,z)=>{const w=this.world(x,z,{});return V(w.x,y0+y,w.z)},deck=r=>{const k=this.view.track,w=k.pos(r[0],r[1],0,{}),b=k.pos(r[0],19,0,{});return V(w.x,this.view.ground_(b.x,b.z)+r[2],w.z)},p=s.road?deck(s.road):at(...s.p);if(!s.road)p.y=Math.max(p.y,this.high(p.x,p.z)+.35);let q
+  if(s.to_)q=deck(s.to_);else if(s.to)q=at(...s.to);else if(s.spot){const[x,z]=spot(...s.spot);q=V(x,s.y,z)}else{const az=s.eye?-this.gaze[0]:s.az*RAD,el=s.eye?this.gaze[1]*.8+.03:s.el*RAD,c=Math.cos(el)*12;q=at(s.p[0]+Math.cos(az)*c,s.p[1]+Math.sin(el)*12,s.p[2]+Math.sin(az)*c);q.y+=p.y-(y0+s.p[1])}
   /* held by a hand, not by a stand */const a=this.age,l=p.distanceTo(q)*.0011;q.x+=l*(Math.sin(a*.83)+.6*Math.sin(a*1.71+1));q.y+=l*(Math.sin(a*.97+2)+.5*Math.sin(a*2.13));q.z+=l*Math.sin(a*.71+4)
-  cam.p=p;cam.q=q;cam.fov=s.fov;cam.roll=.004*Math.sin(a*.6);cam.dof=s.to?[.0016,p.distanceTo(q)]:[0,30];this.cam_=cam;if(this.cut){this.cut=false;this.view.cut=true}}
+  cam.p=p;cam.q=q;cam.fov=s.fov;cam.roll=.004*Math.sin(a*.6);cam.dof=s.to||s.to_?[.0016,p.distanceTo(q)]:[0,30];this.cam_=cam;if(this.cut){this.cut=false;this.view.cut=true}}
  /** the lens for a pose: it glides to the side where he and the sky are both in the picture, from there the finger takes it round him */
  shot(cam,dt){const S=this.still;if(S)this.S_=S;const L=this.S_;this.sw=cl((this.sw||0)+(S?dt/.85:-dt/.55),0,1);if(S&&S.k<1&&!S.own){if(this.quiet<.05&&S.k>.02)S.own=true;else{const u=sm(0,1,S.k);this.cy=wrap(S.cy0+wrap(S.cy1-S.cy0)*u);this.cp+=(S.P.up-this.cp)*Math.min(1,dt*3.4)}}
   this.zm=(this.zm??1)+((ZOOM[this.zoom_||0])-(this.zm??1))*Math.min(1,dt*5);this.eye_.copy(cam.p);if(!this.sw||!L)return
@@ -175,5 +181,5 @@ export class Evening extends OnFoot{
   for(let i=2;i<=14;i++){const x=C.x-c*k*D*i/14,z=C.z-s*k*D*i/14;if(this.land.blind?this.land.blind(x,z):this.land.sd(x,z)<.15){d=Math.max(.7,D*i/14-.18);break}}
   const p=V(C.x-c*k*d,Math.max(C.y-Math.sin(this.cp)*d,g+.28),C.z-s*k*d);p.y=Math.max(p.y,this.high(p.x,p.z)+.28);/* his car between him and the lens: over it */{const l=this.local(p.x,p.z,{}),h=this.hull,m=this.local(C.x,C.z,{});let in_=0;for(let i=0;i<=12;i++){const x=l.x+(m.x-l.x)*i/12,z=l.z+(m.z-l.z)*i/12;if(x>h.x0-.2&&x<h.x1+.2&&Math.abs(z)<h.w+.2)in_=Math.max(in_,1)}this.ov=(this.ov||0)+(in_-(this.ov||0))*Math.min(1,dt*4);p.y=mix(p.y,Math.max(p.y,this.at_.y+1.80),this.ov)}
   const q=V(p.x+c*k*3,p.y+Math.sin(this.cp)*3-(p.y-Math.max(C.y-Math.sin(this.cp)*d,g+.28))*Math.min(1,2.2/d)*this.ov,p.z+s*k*3);cam.p.lerp(p,u);cam.q.lerp(q,u);cam.fov=mix(cam.fov,50,u);cam.dof=[.0011*u,d];this.eye_.copy(cam.p)}
- dispose(){const F=this.view.folk;if(F&&F.h_)F.hour(F.h_);for(const n in this.things){const m=this.things[n];m.geometry.dispose();m.material.dispose()}if(this.wisp){this.wisp.removeFromParent();this.wisp.geometry.dispose();this.wisp.material.dispose()}const v=this.view;super.dispose();v.blaze(false)}
+ dispose(){const F=this.view.folk;if(this.crowd){this.crowd.dispose();this.crowd=null}if(F&&F.h_)F.hour(F.h_);for(const n in this.things){const m=this.things[n];m.geometry.dispose();m.material.dispose()}if(this.wisp){this.wisp.removeFromParent();this.wisp.geometry.dispose();this.wisp.material.dispose()}const v=this.view;super.dispose();v.blaze(false)}
 }

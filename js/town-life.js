@@ -408,6 +408,8 @@ export class TownLife{
   if(changed)s.U.uTask.value.needsUpdate=true
  }
  write(i,key,start,span,aim,paused=0){
+  // Tonight he watches the fireworks (eve-crowd.js).
+  if(this.party?.has(i))return false
   const a=this.street.U.uTask.value.image.data,j=i*4
   const id=beats[key].id+paused*.25
   if(abs(a[j]-id)<.002&&abs(a[j+1]-start)<.002&&abs(a[j+2]*span-1)<.001&&abs(a[j+3]-aim)<.002)return false

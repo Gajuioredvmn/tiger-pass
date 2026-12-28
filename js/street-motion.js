@@ -263,7 +263,7 @@ void streetPose(inout vec3 p,inout vec3 n,int g,float w1,float w2,
  vec4 task=texelFetch(uTask,ivec2(fI&127,fI/128),0);
  vec4 arms=vec4(0.);
  float fan_=0.,speaking=0.,expression=0.;
- if(task.x>.5){
+ if(task.x>.5&&task.x<199.){
   float u=clamp((uTime-task.y)*task.z,0.,1.);
   float restTask=1.-4.*fract(task.x);task.x=floor(task.x);
   float doing=restTask*(1.-smoothstep(.04,.73,attention))*(1.-aside);

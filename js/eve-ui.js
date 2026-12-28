@@ -35,7 +35,7 @@ export class EveUI{
  tap(){this.snd.play('detent',{v:.12,r:1.3})}
  wake(){this.idle=0;this.e.classList.add('awake')}
  pick(on){this.e.classList.toggle('pick',!!on);if(on)this.e.classList.remove('strike');if(on){const id=this.E&&this.E.id;for(const b of this.q.six.children)b.classList.toggle('sel',PEOPLE[+b.dataset.i].car===id)}}
- knows(n){return n==='eve'||n==='mode'||n==='pose'||n==='fire'||n==='count'||n==='zero'||n==='part'||n==='end'}
+ knows(n){return n==='eve'||n==='mode'||n==='pose'||n==='fire'||n==='folk'||n==='count'||n==='zero'||n==='part'||n==='end'}
  say(b,s,ms=3600){const p=this.q.part;this.q.pn.textContent=b;this.q.ps.textContent=s;p.classList.remove('on');void p.offsetWidth;p.classList.add('on');clearTimeout(this.pt);this.pt=setTimeout(()=>p.classList.remove('on'),ms)}
  /** from the evening: name, where, what */
  on(name,p,x){const g=this.g,E=this.E;
@@ -44,6 +44,7 @@ export class EveUI{
   if(name==='mode'){this.e.classList.toggle('roam',x==='walk');if(x!=='walk')this.e.classList.remove('strike');this.wake();return}
   if(name==='pose'){for(const b of this.q.poses.children)b.classList.toggle('sel',b.dataset.p===x);return}
   if(name==='fire')this.fs.fire(x.what,x.shell,p,g.cam);
+  else if(name==='folk')this.fs.folk(x.k,g.cam,p,x.v,x.late);
   else if(name==='count'){const n=this.q.num;n.textContent=x;n.classList.remove('on');void n.offsetWidth;n.classList.add('on');this.snd.blip(x>3?620:820,.12,.10,'triangle');if(x===10)this.fs.cheer(g.cam,.16,'cheer2')}
   else if(name==='zero'){this.q.num.classList.remove('on');this.buzz([40,60,90]);this.fs.horns(g.cam);this.fs.cheer(g.cam,.40,'cheer0',.2);this.fs.cheer(g.cam,.30,'cheer3',3)}
   else if(name==='part'){this.say(x.n,x.id==='zero'?`${E?E.show.year:''}　${SUB.zero}`:SUB[x.id]||'');if(x.id==='bridge'||x.id==='hush')this.fs.cheer(g.cam,.26,'cheer1',1)}

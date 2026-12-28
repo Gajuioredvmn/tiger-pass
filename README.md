@@ -165,7 +165,7 @@ python3 -m http.server 8000   # 然後打開 http://localhost:8000/
 - 儀表上的字：Michroma、Kanit、Saira Condensed、Share Tech Mono、Yesteryear（SIL OFL，只有畫好的圖，沒有附字型檔）
 - 音樂：預設〈切線 160〉（Sound 生成的 96 秒原創器樂，160 BPM，起跑與漫畫分鏡對拍）、〈虎口 156〉本作原創；〈Pure Raceway〉MintoDog、〈Speedier than Photons〉Joth（OpenGameArt，CC0）
 - 聲音：發動、怠速、行車引擎聲與輪胎聲是本作用引擎與輪胎模型算出來的；蟲鳴（Wolfgang_）、鳥聲（isaiah658）、起動電磁開關（looneybits）、關門（GGBotNet）、方向燈繼電器（miastodzwiekow、morgantj，qubodup 整理）、撞擊與刮擦（qubodup 等）、海浪（Jasinski）、山風取自 OpenGameArt（CC0）
-- 南方澳的聲音：狗（magnus589、rickyjezz）、貓（Jeanine2012）、公雞（bob58）、笑聲（sagetyrtle、JulieBaka）、碼頭繩索（morosopher）取自 freesound 的 CC0 錄音，經 [ESC-50](https://github.com/karolpiczak/ESC-50) 整理；叫賣、路人、電視和誦念的人聲由 [Kokoro](https://github.com/hexgrad/kokoro)（Apache 2.0）唸出本作自己寫的句子；水拍岸、船引擎、鍋鏟、麻將、鞭炮、海鷗與黑鳶是算出來的
+- 南方澳的聲音：狗（magnus589、rickyjezz）、貓（Jeanine2012）、公雞（bob58）、笑聲（sagetyrtle、JulieBaka）、碼頭繩索（morosopher）取自 freesound 的 CC0 錄音，經 [ESC-50](https://github.com/karolpiczak/ESC-50) 整理；叫賣、路人、電視和誦念的人聲由 [Kokoro](https://github.com/hexgrad/kokoro)（Apache 2.0）唸出本作自己寫的句子，跨年夜觀景台上一起倒數、喊新年快樂的那一排人也是（二十幾個人混在一起），「哇」和鼓掌是算出來的；水拍岸、船引擎、鍋鏟、麻將、鞭炮、海鷗與黑鳶是算出來的
 - 分鏡裡的運動鞋：改自 Shopify「Materials Variants Shoe」（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）
 - 手部模型：WebXR Input Profiles（MIT）
 - 3D 引擎：[three.js](https://threejs.org/)（MIT）

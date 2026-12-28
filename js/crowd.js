@@ -3,6 +3,7 @@
 import * as T from '../lib/three.module.min.js'
 import {VCOM,FCOM} from './glsl.js'
 import {habitOf,streetMotion,shoeContacts} from './street-motion.js'
+import {PARTY,armsOf} from './party-pose.js'
 export const FREE=40                                        // that many may be moved about by the game itself: riders, people at a crossing
 const lin=c=>Math.pow(c/255,2.2)
 const VS=(get,line)=>VCOM+get+`uniform sampler2D uWho,uPal;uniform highp sampler2D uLMs,uLMa,uLM2;uniform highp vec4 uTk;uniform vec4 uLmSel;in vec4 position;in vec4 aN;in vec4 aG;uniform vec4 uJa,uJb;uniform vec3 uHd,uTone[10];uniform float uSc,uRow,uFN;uniform int uDo;
@@ -15,6 +16,7 @@ vec3 alignBone(vec3 x,vec3 a,vec3 b){
  vec3 v=cross(a,b);
  return x+cross(v,x)+cross(v,cross(v,x))/(1.+dot(a,b));
 }
+${PARTY}
 // A static rider belongs to the parked scooter mesh. The moving ones
 // have their own steering and stop blend, but all still use their
 // personal look-ahead. Nothing below the collar moves off the scooter.
@@ -180,6 +182,8 @@ void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;vP=p;vM=int(position.w+.5
  if(!free){if(!walkingFigure)p.y+=k*.020*cos(fU*2.);if(!step_)p.x+=(1.-k)*.010*sin(t*.55)*p.y*float(g!=1&&g!=2);}else if(!rider){float a=fW.z,c=cos(a),s=sin(a);p.yz=vec2(p.y*c-p.z*s,p.z*c+p.y*s);n.yz=vec2(n.y*c-n.z*s,n.z*c+n.y*s);a=fW.y;c=cos(a);s=sin(a);p.xy=vec2(p.x*c+p.y*s,p.y*c-p.x*s);n.xy=vec2(n.x*c+n.y*s,n.y*c-n.x*s);}
  }
  if(fade>0.&&fade<1.){p=mix(detailP,p,fade);n=mix(detailN,n,fade);}
+ /* New Year's Eve (party-pose.js) */
+ if(uParty.w>0.&&uDo!=5){vec4 cue=texelFetch(uTask,ivec2(fI&127,fI/128),0);if(cue.x>199.){vec3 q=vP,m=aN.xyz;if(g==3||g==4||g==5||g==0){float keep=g==0?1.:0.;p=mix(q,p,max(keep,k));n=mix(m,n,max(keep,k));}party(p,n,g,w1*(1.-.8*k),w2*(1.-.8*k),sd,cue,uGait.x==0.,1.-smoothstep(5.,14.,range));diner=false;}}
  // Keep elbows by the ribs even in the distant, simplified pose.
  if(diner&&(g==3||g==4)){
   float tuck=smoothstep(.165,.311,abs(p.x));
@@ -188,7 +192,7 @@ void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;vP=p;vM=int(position.w+.5
  if(!rider)p*=fW.w;n=normalize(n);float c=cos(fA_),s=sin(fA_);p=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);n=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);vN=vec4(n,aN.w);
  vec4 q=texelFetch(uPal,ivec2(vM,int(uRow)+int(who.x)%4),0);vec3 al=pow(q.rgb,vec3(2.2))*(aG.w*255./200.);vPt=int(q.a*255.+.5);int hi=int(who.z),sk=hi%8,hr=hi/8;if(vM<=1)al=uTone[sk]*(aG.w*255./200.);else if(vM==2)al=uTone[5+hr];else if(vM==12){al=uTone[5+hr];al=dot(al,vec3(.333))<.05?al*1.6+.055:al*.34;}vC=al;
  vF=vec4(mod(who.y,uFN),floor(who.y/uFN),sd,rider?1.:0.);vS=vec2(-1.,1.);vE=fE.rgb;
- if(who.w>.5){vec4 a=texelFetch(uDat,ivec2((fI&127)*4+2,fI/128),0);vec2 r=vec2(fA.x*255.*256.+fA.y*255.,(fA.z*255.-127.)*.125);/* moves about: it stands in whatever light the road has there */vS.y=texture(uLMa,luv(r)).r;vSh=texture(uLMs,luv(r)).r;vec3 l=texture(uLM2,luv(r)).rgb;vE=l*1.7;}
+ if(who.w>.5&&!(uParty.w>0.&&who.w>2.5)){vec4 a=texelFetch(uDat,ivec2((fI&127)*4+2,fI/128),0);vec2 r=vec2(fA.x*255.*256.+fA.y*255.,(fA.z*255.-127.)*.125);/* moves about: it stands in whatever light the road has there */vS.y=texture(uLMa,luv(r)).r;vSh=texture(uLMs,luv(r)).r;vec3 l=texture(uLM2,luv(r)).rgb;vE=l*1.7;}
  else{vSh=dot(fL,uLmSel);vS.y=fL.b;if(fE.a<.998){vS.x=fE.a*255.;vSh=0.;vS.y=fE.r;vE=vec3(0.);}}
  ${line?'float z=length(o+p-cameraPosition);float w=.72+.56*sin(vP.y*23.+vP.x*31.+sd*40.)*sin(vP.y*9.+vP.z*17.+sd*9.);/* the hand presses, and lets go */p+=n*clamp(.00150*z,.0026,.0100)*w*(vM==1?.85:1.);':'if(vM>10){vec3 e=cameraPosition-o-p;p+=e*clamp(.0007,.0,.012/length(e));}'}
  place(o+p);}`
@@ -261,6 +265,7 @@ void main(){if(beyondRange(vW,uRange.x))discard;vec3 N=normalize(vN.xyz),V=norma
  if(vS.x>=0.){float lp=vS.x;vec3 R=vec3(mix(.62,1.42,uEmis))+(1.-uEmis)*vec3(.95,1.,1.08)*exp(-lp*.045)*.55;float u=smoothstep(-.25,.15,N.y*.8+dot(N,V)*.5);c=a*1.8*R*max(vS.y,.25)*mix(tint*.72,vec3(1.),u)*(.5+.5*hem);}
  else{c=a*amb*mix(tint*1.02,vec3(1.),t);c+=a*uSunCol*sn*t*(mix(.70,.47,sk)/PI)*(.6+.4*hem);
   float u=smoothstep(-.12,.18,N.y+.35*dot(N,V));c+=vE*vE*uLampK*a/PI*2.0*mix(tint*.55,vec3(1.),u);c+=beams(vW,N,V,a,.9)+tails(vW,N,a);
+  if(uFwK>0.){for(int i=0;i<3;i++){vec3 F=uFwP[i].xyz-vW;float d2=dot(F,F),nl=dot(N,F)*inversesqrt(d2);c+=fwT(uFwC[i].rgb)*(3.3e5/(d2+2.2e5))*(a*(smoothstep(-.04,.30,nl)*.34+.07*sat(nl))+(.03+.10*sk)*smoothstep(.55,.95,1.-dot(N,V))*smoothstep(-.05,.45,nl));}}
   float rim=pow(1.-abs(dot(N,V)),3.)*sat(dot(L,-V)*.5+.5)*sn;c+=uSunCol*rim*.05*(.3+a);}
  /* pen strokes in the shade, only close by */
  if(px<.0042){float q=(vP.x+vP.y*1.15+vP.z*.6)/.0125,l=smoothstep(.36,.46,abs(fract(q)-.5)),d=(1.-smoothstep(.30,.50,ao))*(1.-t*.4)*(1.-smoothstep(.0022,.0042,px));c*=1.-.34*l*d*(vM==1||vM==0?1.:.8);}
@@ -279,16 +284,17 @@ export function buildCrowd(pk,faces,get,U,n){
  const tx=(a,w,q)=>{const t=new T.DataTexture(a,w,q,T.RGBAFormat,T.UnsignedByteType);t.needsUpdate=true;return t}
  const S=Object.assign({},U,{uWho:{value:tx(who,W,h)},uPal:{value:tx(pal,16,A.length*4)},uFc:{value:faces},uFN:{value:H.faces||4},uTone:{value:[...H.skins,...H.hairs,[0,0,0]].slice(0,10).map(c=>new T.Vector3(...c.map(lin)))}})
  while(S.uTone.value.length<10)S.uTone.value.push(new T.Vector3())
+ const armU=o=>({uArm:{value:o.J.map(v=>new T.Vector3(...v))},uArmW:{value:new T.Vector4(...o.W)},uArmF:{value:new T.Vector3(...o.F)}}),arms=[],party={uParty:{value:new T.Vector4()}};Object.assign(S,party)
  const K=A.map((a,i)=>{const act=habitOf(a.n)
-  const u=Object.assign({},S,{uSole:{value:new T.Vector4(...shoeContacts(pk,a))},uGait:{value:new T.Vector4(...act)},uHands:{value:new T.Vector3(...act.slice(4))},uJa:{value:new T.Vector4(...a.ja)},uJb:{value:new T.Vector4(...a.jb)},uHd:{value:new T.Vector3(...a.head)},uSc:{value:a.l[0].sc},uRow:{value:i*4},uDo:{value:a.n.startsWith("ride")?5:a.do},uRange:{value:new T.Vector4(130,130,130,130)}})
+  const u=Object.assign({},S,{uSole:{value:new T.Vector4(...shoeContacts(pk,a))},uGait:{value:new T.Vector4(...act)},uHands:{value:new T.Vector3(...act.slice(4))},uJa:{value:new T.Vector4(...a.ja)},uJb:{value:new T.Vector4(...a.jb)},uHd:{value:new T.Vector3(...a.head)},...armU(arms[i]=/^(dog|cat)/.test(a.n)?{J:Array.from({length:6},()=>[0,0,0]),W:[1,1,1,1],F:[0,0,0]}:armsOf(pk,a)),uSc:{value:a.l[0].sc},uRow:{value:i*4},uDo:{value:a.n.startsWith("ride")?5:a.do},uRange:{value:new T.Vector4(130,130,130,130)}})
   const mat=(line,near)=>new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:Object.assign({},u,{uNear:{value:near?1:0}}),side:line?T.BackSide:T.DoubleSide,vertexShader:VS(get,line),fragmentShader:line?LINE:FS}),m0=mat(false,true),m1=mat(false,false),ml=mat(true)
   return a.l.map((l,j)=>{const q=new T.InstancedBufferGeometry(),at=(n,b,c,z)=>q.setAttribute(n,new T.BufferAttribute(pk.get(b),c,z));at('position',l.p,4,false);at('aN',l.n,4,true);at('aG',l.g,4,true);q.setIndex(new T.BufferAttribute(pk.get(l.i),1));const ar=new Float32Array(256),ia=new T.InstancedBufferAttribute(ar,1);ia.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',ia);q.instanceCount=0;q.boundingSphere=new T.Sphere(new T.Vector3(),1e5);const qs=Object.assign(new T.InstancedBufferGeometry(),{index:q.index,attributes:q.attributes,boundingSphere:q.boundingSphere,instanceCount:0});qs.setDrawRange(0,(l.ts||l.t)*3)
    const mk=(m,q_=q)=>{const o=new T.Mesh(q_,m);o.frustumCulled=false;o.matrixAutoUpdate=false;o.visible=false;g.add(o);return o};return{q,qs,ar,ia,n:0,t:l.t,ts:l.ts||l.t,o:[mk(j===0?m0:m1),...(j<2?[mk(ml,qs)]:[])]}})})
  const SN=700,sq=new T.InstancedBufferGeometry(),sa=new Float32Array(SN),sh_=new Float32Array(SN);sq.setAttribute('position',new T.BufferAttribute(new Float32Array([-1,-1,1,-1,-1,1,1,1]),2));sq.setIndex([0,2,1,1,2,3]);sq.boundingSphere=new T.Sphere(new T.Vector3(),1e5);const sA=new T.InstancedBufferAttribute(sa,1),sH=new T.InstancedBufferAttribute(sh_,1);sA.setUsage(T.DynamicDrawUsage);sH.setUsage(T.DynamicDrawUsage);sq.setAttribute('aI',sA);sq.setAttribute('aH',sH);sq.instanceCount=0;
  const sm_=new T.Mesh(sq,new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:S,vertexShader:SHV(get),fragmentShader:SHF,side:T.DoubleSide,transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.ZeroFactor,blendDst:T.SrcColorFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-5}));sm_.frustumCulled=false;sm_.matrixAutoUpdate=false;sm_.renderOrder=1;g.add(sm_);let sn=0,s0=0;const HGT=A.map(a=>/^dog|^cat/.test(a.n)?.30:/^sit/.test(a.n)?.0:/^ride/.test(a.n)?-1:1.70*(a.n==='child'?.72:1)),shade=(i,a,d2)=>{if(d2<6400&&HGT[a]>=0&&sn<SN){sa[sn]=i;sh_[sn++]=HGT[a]}},sup=()=>{sq.instanceCount=sn;sm_.visible=sn>0;if(sn)for(const t of[sA,sH]){t.clearUpdateRanges();t.addUpdateRange(0,sn);t.needsUpdate=true}};
  const by={};A.forEach((a,i)=>by[a.n]=i)
- return{group:g,by,A,st:{t:0,n:0},
-  /** who this one is. a: index of the cast; r: a number of its own */set(i,a,r,free=0){const c=A[a],R=k=>{const x=Math.sin((r+1)*12.9898+k*78.233)*43758.5453;return x-Math.floor(x)};const o=i*4;who[o]=Math.floor(R(1)*4);who[o+1]=c.face[Math.floor(R(2)*c.face.length)];let hr=c.hair;if(hr===0&&R(5)<.18)hr=1;who[o+2]=c.skin[Math.floor(R(3)*c.skin.length)]+8*hr;who[o+3]=free},
+ return{group:g,by,A,arms,party,st:{t:0,n:0},
+  /** who this one is. a: index of the cast; r: a number of its own; face: this one and no other */set(i,a,r,free=0,face=-1){const c=A[a],R=k=>{const x=Math.sin((r+1)*12.9898+k*78.233)*43758.5453;return x-Math.floor(x)};const o=i*4;who[o]=Math.floor(R(1)*4);who[o+1]=face<0?c.face[Math.floor(R(2)*c.face.length)]:face;let hr=c.hair;if(hr===0&&R(5)<.18)hr=1;who[o+2]=c.skin[Math.floor(R(3)*c.skin.length)]+8*hr;who[o+3]=free},
   ready(){S.uWho.value.needsUpdate=true},
   begin(){sn=0;for(const k of K)for(const l of k)l.n=0},
   /** those who move about, counted anew for every picture. d2: how far off */more(i,a,d2){shade(i,a,d2);const l=K[a][d2<46?0:d2<420?1:2];if(l.n<256){l.ar[l.n++]=i;l.late=true}},
@@ -300,5 +306,5 @@ export function buildCrowd(pk,faces,get,U,n){
 }
 /** who might stand here. kind: 0..6 from the tools (man, man in a cap, woman, woman in a skirt, man and woman on a stool, rider); job: what the tools know about the spot */
 const POOL=[['uncle',2,'boy',2,'courier',2,'tourist',2,'clerk',3,'grandpa',2,'child',.4],['fisher',2,'fishman',1.4,'courier',3,'grandpa',2.4,'porter',1.2,'uncle',1],['auntie',3,'lady',2,'granny',2.4,'girl',1.6,'fishwife',1],['girl',2,'lady',3,'auntie',1.6,'tourist',.6],['sitman',3,'situncle',2.4,'sitclerk',2.4],['sitlady',3,'sitgranny',2,'sitgirl',2.4],['rideM',1]]
-const JOBS={1:['fishwife',3,'fishman',2],2:['porter',3,'fishman',2,'fisher',1],3:['girl',1,'boy',1],4:['tourist',3,'lady',2,'courier',1],5:['granny',2,'grandpa',2,'auntie',1],6:['child',1],7:['auntie',1,'lady',1],8:['uncle',2,'grandpa',2],9:['fisher',2,'fishman',1,'uncle',1]}
+const JOBS={1:['fishwife',3,'fishman',2],2:['porter',3,'fishman',2,'fisher',1],3:['girl',1,'boy',1],4:['tourist',3,'lady',2,'courier',1],5:['granny',2,'grandpa',2,'auntie',1],6:['child',1],7:['auntie',1,'lady',1],8:['uncle',2,'grandpa',2],9:['fisher',2,'fishman',1,'uncle',1],/* under a parasol by the coffee van: nobody has rice there */10:['situncle',2.4,'sitclerk',3]}
 export const pick=(kind,job,r)=>{const L=JOBS[job]||POOL[kind];let s=0;for(let i=1;i<L.length;i+=2)s+=L[i];let u=r*s;for(let i=0;i<L.length;i+=2)if((u-=L[i+1])<0)return L[i];return L[0]}
