@@ -235,7 +235,7 @@ for(const offline of [true,false]){
 // The car remains reachable throughout the 5.5–30 metre gap. The
 // moving player can also stop before the door sequence takes control.
 {
- const nodes={'.fin b':{},'.fcar span':{},'.fcar i':{style:{}}}
+ const nodes={'.fin b':{},'.fcar span':{},'.fcar i':{style:{}},'.fmail':{firstElementChild:{}}}
  const foot={dataset:{},classList:{toggle(){}},querySelector:key=>nodes[key]}
  const view={s:{foot}},pos={x:0,z:0}
  const state={world:(x,z)=>({x,z}),cy:0,start:pos,pos}
@@ -253,5 +253,12 @@ for(const offline of [true,false]){
  for(const kind of ['key','pad','touch']){
   UI.prototype.footHint.call(view,{...state,far:10},kind)
   assert.equal(foot.dataset.input,kind)
+  const bag=nodes['.fmail']
+  assert.ok(bag.hidden)
+  for(const stowed of [false,true]){
+   UI.prototype.footHint.call(view,{...state,far:3,mail:{available:true,stowed}},kind)
+   assert.ok(!bag.hidden)
+   assert.equal(bag.firstElementChild.textContent,(kind==='touch'?'':'B　')+(stowed?'取回報袋':'放到副駕'))
+  }
  }
 }

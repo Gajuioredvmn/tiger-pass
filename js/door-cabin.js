@@ -234,19 +234,20 @@ export class DoorCabin{
   const h=d.top-d.bottom,length=d.front-d.rear
   const doorFit=(z,side)=>fit(col.x-.1775,col.y-.2855,z,
     (length-.041)/1.497,(h-.033)/.845,.84,(d.front+d.rear)*.5,(d.top+d.bottom)*.5+.009,side*.728)
+  const passenger=d.sign<0,rightFit=doorFit(.682,1)
   this.driverFit=doorFit(-.862,-1)
-  this.hinge=move(-d.pivot.x,0,-d.pivot.z).multiply(this.driverFit)
+  this.hinge=move(-d.pivot.x,0,-d.pivot.z).multiply(passenger?rightFit:this.driverFit)
   this.panel=M()
   const alt=p.race?.visible?'race':'soft'
   const cushion=p[alt]
   if(cushion){
    const [chair,left,right,rest]=select(cushion,frame,col,null,null,true)??[]
    if(rest){this.rest=rest;this.owned.push(rest)}
-   add('door',cushion,this.panel,identity,left)
-   add('passenger door',cushion,doorFit(.682,1),identity,right)
+   add('door',cushion,passenger?this.driverFit:this.panel,identity,left)
+   add('passenger door',cushion,passenger?this.panel:rightFit,identity,right)
    add('chair',cushion,fit(0,col.y,.394,1,.926,1,0,col.y,.36),identity,chair)
   }
-  if(this.meshes.has('door')){
+  if(this.meshes.has(passenger?'passenger door':'door')){
    this.parts=doorParts(door)
    this.owned.push(this.parts.arm,this.parts.edge)
   }

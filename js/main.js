@@ -118,13 +118,16 @@ inp.bindWalking($('#board .walkStick'));inp.bindStroll($('#foot .fl'),$('#foot .
 const step_=()=>{
  const w=g.foot;
  if(!w){g.alight();return;}
- if(w.leaving||w.enter){w.skip();return;}
+ if(w.leaving||w.enter||w.mail?.playing){w.skip();return;}
  sfx.tick();
- if(w.auto){w.auto=false;return;}
+ if(w.auto){w.mail?.cancel();w.auto=false;return;}
  if(w.far>=30)g.offFoot(true);
  else w.use(inp.walking()[2]>.5);
 };
 $('#bout').addEventListener('click',e=>{e.stopPropagation();step_();});$('#foot .fin').addEventListener('click',step_);
+const mail=()=>{if(!paused&&g.state==='race'&&g.foot?.mail?.request())sfx.tick();};
+$('#foot .fmail').addEventListener('click',e=>{e.stopPropagation();mail();});
+addEventListener('keydown',e=>{if(e.code==='KeyB'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey)mail();});
 $('#board .boardAct').addEventListener('click',()=>g.board?.use(inp.walking()[2]>.5));
 $('#board .boardView').addEventListener('click',()=>g.board?.inspect());
 $('#board .boardSkip').addEventListener('click',()=>g.board?.skip());
@@ -194,7 +197,7 @@ g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.cla
    if(g.rv&&snd.want?.[1]!==g.rv)snd.bank(1,g.rv);
   }
   if(night.air&&['board','intro','grid','race','result'].includes(s))night.leave();
-  if(s==='board'){steps.prime();ui.show('board');song.stop();ui.walkHint(g.board,inp.kind==='touch'&&desk?'key':inp.kind);}
+  if(s==='board'){steps.prime();steps.primeAir();ui.show('board');song.stop();ui.walkHint(g.board,inp.kind==='touch'&&desk?'key':inp.kind);}
   else if(s==='intro'){ui.show('film');song.stop();snd.bank(0,S.car);snd.bank(1,g.rv);}
   else if(s==='race'&&g.hu){ui.s.hud.classList.remove('drill');ui.show('hud');ui.startHud(g.race.p,desk);modeSetup();hud.start(g.hu);tips=[];sinceSay=0;g.cam.mode=S.cam||'chase';g.v.panels.on=Math.min(0,S.opt.comic??2);/* 這時候畫面上已經有無線電、喊話、鈑金，狀聲詞先收起來 */if(snd.ctx)song.play({from:'riff',lead:.1}).catch(()=>{});hunt.radio('go');try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{});}catch(e){}}
   else if(s==='race'&&g.ro){const p=PEOPLE[night.at.i],e=ui.s.hud.querySelector('.ru');ui.s.hud.classList.remove('drill');ui.s.hud.classList.add('roam');ui.s.hud.classList.toggle('open',!!g.t.land);ui.show('hud');ui.startHud(g.race.p,desk);modeSetup();tips=[];sinceSay=0;g.v.panels.on=Math.min(1,S.opt.comic??2);e.style.setProperty('--c',p.c);e.querySelector('img').src='tex/cast/'+p.id+'_i.webp';e.querySelector('b').textContent=TRACKS[S.track].n;e.querySelector('span').textContent=p.n;if(snd.ctx)song.play({from:'intro',lead:1.2}).catch(()=>{});try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{});}catch(e){}}
@@ -218,15 +221,20 @@ g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.cla
  alone(why){if(pal.vs)pal.vs.alone=true;ui.tip(why==='bye'?'朋友離開了，電腦接手他的車':'朋友斷線了，電腦接手他的車',5200);},
  /** 自己下車走路：車熄火、按鈕換一組；上車再發動 */
  foot(name,p,shoe){const H=ui.s.hud;if(eve.knows(name)){eve.on(name,p,shoe);return;}if(p){g.hooks.boarding(name,p,shoe);return;}
-  if(name==='go'||name==='stand')steps.prime();
+  if(name==='go'||name==='stand'){steps.prime();steps.primeAir();}
   if(name==='go'){H.classList.add('afoot');ui.show('hud','foot');ui.s.foot.dataset.st='';ui.plate.clear();snd.engine(0,0);snd.play('detent',{v:.2,r:1.2});}
   else if(name==='stand'){H.classList.add('afoot');ui.show('hud','foot');ui.s.foot.dataset.st='';snd.engine(0,0);}
   else if(name==='out')buzz(14);
+  else if(name==='mailBlocked')ui.tip('副駕旁邊空間不夠，換個地方停',2400);
+  else if(name==='mailIn')ui.tip('報袋已放在副駕座',1600);
+  else if(name==='mailOut')ui.tip('背好報袋了',1400);
   else if(name==='occupied')ui.tip('前面有人，等路空了再上車',2400);
   else if(name==='seated'){H.classList.remove('afoot');ui.show('hud');const t=snd.ignite(0,S.car);setTimeout(()=>{if(g.state==='race'&&!g.foot)snd.engine(0,1);},Math.max(200,(t||.7)*1000));}
  },
  boarding(name,p,shoe){
   const at=project(g.cam,p.x,p.y,p.z);
+  if(name==='breath')return steps.breathe(shoe,at);
+  if(name==='parcel')return steps.fabric('rise',at);
   const hit=(sample,v,r,d=0)=>snd.play(sample,{v,r,d,at});
   if(name==='latch'){hit('detent',.32,.94);hit('gate',.17,.85,.05);}
   if(shoe)steps.play(shoe,at);
@@ -253,6 +261,8 @@ function say(k){if(g.pal||g.hu||g.ro)return;/* a friend says what he has to say 
 let still_=0,mus_=null;/** 在街上音樂小聲一點，像車上開著的收音機；他認真起來就全開，漫畫格也才出來 */
 function ease(p){const c=g.ro?p.calm||0:0,w=S.opt.vmus*(1-.42*c);if(mus_===null?c>0:Math.abs(w-mus_)>.008){mus_=w;snd.ctx&&snd.level('music',w);if(!c)mus_=null;}if(g.ro)g.v.panels.on=c>.35?0:Math.min(1,S.opt.comic??2);}
 function present(dt){const R=g.race,p=R.p;ease(p);{const b=$('#bout'),on=g.canAlight&&(still_+=dt)>.45;if(!g.canAlight)still_=0;if(b.hidden===!!on)b.hidden=!on;if(g.foot)ui.footHint(g.foot,inp.kind==='touch'&&desk?'key':inp.kind);}ui.hud(R,dt,{grid:g.state==='grid',t:g.time});if(R.hunt)hud.frame(dt,R);sinceSay+=dt;
+ if(g.foot)steps.follow(g.foot,g.cam);
+ else if(steps.voice)steps.stopAir();
  {const D=R.net;if(D){if(g.state==='grid'&&!D.goAt){if(!pal.wait&&g.stT>.9){pal.wait=1;ui.tip('等朋友到起跑線',6e5);}}else if(pal.wait===1){pal.wait=2;ui.tip('');}if(g.state==='race'&&D.ghost.late>.7&&!(pal.weak>R.time)){pal.weak=R.time+9;ui.tip('朋友的訊號不穩');}}}
  if(g.state==='race'){if(tips.length&&(typeof tips[0][0]==='string'?p.s>+tips[0][0].slice(1):R.time>tips[0][0])){ui.tip(tips.shift()[1]);}/* a hint comes by the clock, or where the road asks for it ('s520') */if(!g.only&&!g.hu&&R.ai.press>.42&&sinceSay>11&&R.gap<0)say('press');if(!g.only&&!g.hu&&p.s>(g.t.kit?.climax||3930)&&p.s<(g.t.kit?.climax||3930)+60)climax(2);
   // a lamp on the brake pedal, never a foot on it: it lights when the bend ahead is coming too fast
@@ -297,7 +307,11 @@ function act(a){const st=g.state;
   return;
  }
  if(a==='foot'){if(st==='race'&&g.ro){step_();return;}a='nos';}
- if(g.foot&&['cam','up','down','heel1','heel0','reset','nos','vent','ok'].includes(a)){if(a==='ok'||a==='up')step_();return;}
+ if(g.foot&&['cam','up','down','heel1','heel0','reset','nos','vent','ok'].includes(a)){
+  if(a==='ok'||a==='up')step_();
+  else if(a==='nos'&&inp.kind==='pad')mail();
+  return;
+ }
  if(a==='vent'){ui.cb.vent();return;}
  if(st==='garage'){if(a==='pause')shop.esc();return;}if(st==='intro'&&(a==='ok'||a==='pause')){ui.cb.skip();return;}if(a==='pause'){pause(!(paused||menu_));return;}if(a==='cam'&&(st==='race'||st==='grid')){const M=['cockpit','chase','far','hood'];g.cam.mode=S.cam=M[(M.indexOf(g.cam.mode)+1)%4];g.cam.reset();g.v.cut=true;save();return;}if(st==='race'){if(a==='up')g.race.p.shift(1,true);else if(a==='down')g.race.p.shift(-1,true);else if(a==='heel1')g.race.p.heel(true);else if(a==='heel0')g.race.p.heel(false);else if(a==='reset')g.race.respawn(0);else if(a==='nos'&&g.race.hunt)g.race.hunt.dash();}if(st==='result'&&a==='ok')ui.cb.again();}
 // A paused race stops polling Input. Handle its shortcuts before they

@@ -137,6 +137,11 @@ export function walk(w,dt,v){
  const rate=blend(1.34*s.speed,g.speed,speed)
  const pace=lerp(walk,lerp(.351+.077*(1.56-s.speed),lerp(lerp(g.period,g.split,w.effort),g.interval,w.drive),rate),w.launch)
  const walking=speed>.085
+ // A runner finishes on a slightly staggered stance. Keep the planted
+ // soles there during the long breath instead of shuffling both feet
+ // into parade rest. A door mark or a new step still takes priority.
+ const recovering=!w.auto&&w.acting?.runner?.hold
+ if(walking||w.auto)w.keepsStance=false
  const aim=(shoe,lead)=>{
   const at=shoe.rest.clone()
   at.z*=1-.27*clamp(fractional,0,1)
@@ -162,7 +167,19 @@ export function walk(w,dt,v){
   if(!walking){
    // A stop can fall halfway through a stride. Bring each foot under
    // its hip in turn, including after an in-place change of heading.
-   const errors=steps.map(h=>Math.max(aim(h,0).distanceTo(h.p),.063*Math.abs(turn(h.yaw,yaw))))
+   const offsets=steps.map(h=>aim(h,0).sub(h.p))
+   const errors=steps.map((h,k)=>Math.max(offsets[k].length(),.063*Math.abs(turn(h.yaw,yaw))))
+   if(recovering||w.keepsStance){
+    const c=Math.cos(yaw),s=Math.sin(yaw)
+    const dx=offsets.map(p=>s*p.z-c*p.x)
+    const balanced=Math.min(...dx)<.044&&Math.max(...dx)>-.036
+    if(balanced&&Math.min(...dx)>-.106&&Math.max(...dx)<.153&&
+        offsets.every((p,k)=>Math.abs(s*p.x+c*p.z)<.041&&Math.abs(turn(steps[k].yaw,yaw))<.119)){
+     w.keepsStance=true
+     return
+    }
+    i=+(errors[1]>errors[0])
+   }
    const stop=w.auto?.00083:.012
    if(Math.max(...errors)<stop)return
    if(errors[i]<stop)i=1-i
@@ -213,6 +230,10 @@ export function walk(w,dt,v){
  }
  const a=w.swing
  const grounded=steps[1-a.i]
+ if(recovering&&a.u<.69&&speed<.62){
+  const relax=1-blend(.13,.62,speed)
+  a.time-=Math.max(0,a.time-.319)*(1-Math.exp(-10*dt*relax))
+ }
  grounded.grade=w.floor(pos.x,pos.z)-w.floor(grounded.p.x,grounded.p.z)
  if(a.flight>0&&w.launch<a.run&&a.u<.605){
   const ease=(a.run-w.launch)*(1-Math.exp(-15*dt))

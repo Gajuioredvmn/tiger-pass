@@ -51,6 +51,74 @@ async function swap(id,dt=1/60){
  }
 }
 const owned=['body','flame','lighter','cap','wheel','smoker','stick','trail','breath','ash','dust']
+// Free roam returns to the cockpit without a countdown. Both a
+// hand-off from a previously lit car and a fresh start use this path.
+for(const hz of [20,30,60,120]){
+ const step=await swap('okami',1/hz),p=step(0).car
+ const back=()=>Game.prototype.offFoot.call({race:{p},foot:{seatMix:1,dispose(){}},
+  seatView:'cockpit',cam:{inside:true},emit(){}},true)
+ assert.ok(cab.props.stick.visible)
+ back()
+ let took=-1,spark=-1,puff=-1,smoke=-1
+ for(let i=1;i<=hz*7;i++){
+  const t=i/hz,o=step(t,false,{spd:0})
+  const {stick,flame,trail}=cab.props
+  if(t<1.25)assert.ok(!o.gesture&&!stick.visible&&!flame.visible&&!trail.visible)
+  if(stick.visible&&took<0)took=t
+  if(flame.visible&&spark<0)spark=t
+  if(trail.visible&&smoke<0)smoke=t
+  if(p.exhaleTime>0&&puff<0){
+   assert.ok(o.gesture>3.01&&!cab.props.smoker.visible,'exhaled before the catch')
+   puff=t
+  }
+  if(took>0)assert.ok(stick.visible,[hz,'lost grip',t,o.gesture,p.relight?.time])
+  if(spark<0)assert.ok(!trail.visible&&!p.burn&&!p.exhaleTime)
+  if(o.gesture)assert.ok(!p.activity&&!p.response.button)
+ }
+ assert.ok(took>1.5&&spark>took+.65&&smoke>spark&&puff>smoke,[hz,took,spark,smoke,puff])
+ assert.ok(!p.relight&&p.burn>0&&cab.props.stick.visible)
+ // An early departure can interrupt the hand on the way to the lips
+ // or once the flame is already there. The unlit return never glows,
+ // the lit one finishes the catch and continues its single exhale.
+ for(const [i,when] of [.72,1.36,1.54,1.73,2.32,2.65].entries()){
+  back()
+  const base=7+i*6,lit=when>1.51
+  let stamp=-1,lastCloud=0,lever=false
+  const turn=when===1.54||when===2.32
+  for(let j=1;j<=hz*5;j++){
+   const now=base+j/hz
+   if(stamp<0&&p.relight?.time>=when)stamp=now
+   const move=stamp>=0
+   const urgent=turn&&move&&now-stamp<.36
+   step(now,false,{spd:move?5:0,thr:move?.49:0,steerA:urgent?.34:0,shT:urgent?.12:0})
+   if(!move)continue
+   if(turn&&p.relight?.time)assert.equal(cab.reach,0)
+   if(turn&&cab.reach>.96)lever=true
+   const {stick,flame,trail}=cab.props
+   if(!lit)assert.ok(!flame.visible&&!trail.visible&&!p.burn&&!p.exhaleTime)
+   else{
+    assert.ok(stick.visible,[hz,when,now])
+    if(p.exhaleTime>0&&lastCloud>0)assert.ok(p.exhaleTime>lastCloud)
+    lastCloud=p.exhaleTime
+   }
+  }
+  assert.ok(stamp>base)
+  if(turn)assert.ok(lever,'gear change was lost after ignition')
+  assert.equal(cab.props.stick.visible,lit)
+  assert.equal(!!p.relight,!lit)
+  if(!lit)assert.equal(p.relight.time,0)
+ }
+ back()
+ for(let i=1;i<=hz*14;i++){
+  // Press the pedal immediately. No flick, no phantom draw/sip transfer.
+  const o=step(43+i/hz,false,{spd:14,thr:.42})
+  assert.ok(!o.gesture&&!p.roadGesture&&!p.burn&&!p.exhaleTime&&!p.flick)
+  assert.ok(!cab.props.stick.visible&&!cab.props.trail.visible)
+  assert.ok(!['retrieve','offer'].includes(o.activity))
+ }
+}
+console.log('Parked pickup, ignition, first breath and empty-handed departure passed')
+
 for(const id of ['tsubame','shihu','kitsune','mikado','rusa','okami']){
  const light=await swap('okami')
  light(1.25,true)

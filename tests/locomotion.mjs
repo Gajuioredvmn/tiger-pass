@@ -29,6 +29,7 @@ for(const id of ids){
  for(const [stick,tempo,knee,flight,support,travel] of modes){
   const running=stick>.8
   const swing=[]
+  const pump=[0,0].map(()=>({rear:0,ribs:0,clear:0}))
   let tick=0,two=0,air=0,min=180,max=0,up=0,down=2,count=0
   let lastY,vertical,peak=0
   const contacts=[],strength=[],previous=[]
@@ -68,6 +69,13 @@ for(const id of ids){
    }
    if(contact===2)two++
    if(!contact)air++
+   if(id==='okami'&&stick>2)for(const [i,n] of [8,14].entries()){
+    const hips=joint(w,0),elbow=joint(w,n+1).sub(hips),wrist=joint(w,n+2).sub(hips)
+    const p=pump[i]
+    if(elbow.x<-.10&&elbow.y>.23)p.rear++
+    if(wrist.x>.37&&wrist.y>.23)p.ribs++
+    if(wrist.x<.08&&Math.abs(wrist.z)>.215)p.clear++
+   }
    // Compare only hands that are free. A driver might be checking a
    // watch or holding a strap in the middle of an ordinary stride.
    if(stick===.61&&!w.acting.action&&!w.behavior.active)for(const n of [8,14]){
@@ -82,6 +90,11 @@ for(const id of ids){
    }
   }
   const key=id+' stick '+stick
+  if(id==='okami'&&stick>2)for(const p of pump){
+   // Read from the rear as well as the side. A short elbow swing
+   // hidden entirely by the shirt should not count as a sprint.
+   assert.ok(p.rear>count*.13&&p.ribs>count*.14&&p.clear>count*.24,JSON.stringify(p))
+  }
   if(stick===.61){
    range(up-down,.011,.022,key+' relaxed stance')
    assert.ok(swing.length>48,key+' free arms')
@@ -143,9 +156,15 @@ for(const id of ids){
   if(stick>=2){
    range(peakBrace,.38,1,key+' brakes')
    range(w.brace,0,.01,key+' relaxes')
-   range(untilStop,.61,1.23,key+' rollout')
-   range(coast.distanceTo(w.pos),1.49,4.63,key+' stopping distance')
-   range(contacts.length-countAtRelease,3,6,key+' check steps')
+   if(stick>2){
+    range(untilStop,1.74,1.94,key+' sprint runoff')
+    range(coast.distanceTo(w.pos)/speed,.88,.98,key+' stride length while braking')
+    range(contacts.length-countAtRelease,6,8,key+' shortening steps')
+   }else{
+    range(untilStop,.92,1.18,key+' rollout')
+    range(coast.distanceTo(w.pos),2.26,3.96,key+' stopping distance')
+    range(contacts.length-countAtRelease,3,6,key+' check steps')
+   }
   }
   w.dispose()
  }

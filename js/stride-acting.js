@@ -3,6 +3,7 @@
 import {rise,mix,limit,roles} from './driver-manner.js'
 import {adjustPose,performArm} from './gesture.js'
 import {contacts} from './reach-points.js'
+import {RunnerBreath} from './runner-breath.js'
 
 const damp=(a,b,k,dt)=>mix(a,b,1-Math.exp(-k*dt))
 const pass=(t,a,b,c,d)=>rise(a,b,t)*(1-rise(c,d,t))
@@ -74,6 +75,7 @@ export class StrideActing{
  constructor(id){
   this.r=roles[id];this.m=manners[id]
   this.accent=accents[id]
+  this.runner=new RunnerBreath(id)
   this.lean=this.drag=this.late=this.check=this.carry=this.pulse=0
   this.roll=this.sweep=this.offer=this.courtesy=this.releaseTurn=0
   this.time=0;this.load=0;this.breath=0;this.lung=.86*this.r.i
@@ -94,12 +96,12 @@ export class StrideActing{
   const crowd=Math.max(p?.tight||0,p?.guard||0)
   const space=manual?1-rise(.02,.7,crowd):0
   this.time+=dt
-  // Continuous breath phase. A short dash and a long run differ both
-  // in depth of breath and in the time it takes to recover.
-  const effort=limit(run*speed+.064*speed)
+  this.runner.advance(w,dt)
+  const effort=limit(.58*this.runner.effort+.42*run*speed+.048*speed)
   this.load=damp(this.load,effort,effort>this.load?.46/r.beat:.32/(r.beat*r.effort),dt)
   this.lung+=dt*(1.52/r.beat+1.96*this.load+.44*speed+.12*Math.sin(.67*this.time))
-  this.breath=Math.sin(this.lung)+.13*Math.sin(2*this.lung+.56)
+  this.breath=(Math.sin(this.lung)+.13*Math.sin(2*this.lung+.56))*
+    (1-Math.max(this.runner.pant,this.runner.recover))
   this.recovery=damp(this.recovery,moving?0:this.load,3.7,dt)
   if(moving){
    if(this.idle>.78||!this.ready)this.first=1
@@ -139,6 +141,7 @@ export class StrideActing{
   const early=bluster&&this.delay<(this.count?3.64:1.1)
   if(!this.action&&(this.delay<=0||early)&&clear&&moving&&quiet&&speed>.32&&this.idle===0){
    let key=quick?m.quick:bluster?w.wind.touch:m.moves[this.count%m.moves.length]
+   if(w.mail?.stowed&&(key==='strap'||key==='bag'))key=quick?null:'hem'
    if(!bluster&&!quick&&o.rain&&r.id==='kitsune'&&this.count===0)key='zip'
    if(key&&key===w.behavior.touched&&w.behavior.age-w.behavior.lastTouch<7)key=null
    // Start on the upswing, with one hand always free. At a sprint

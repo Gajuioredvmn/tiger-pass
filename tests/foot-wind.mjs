@@ -198,10 +198,17 @@ for(const id of ids){
  tick(sprint,60,1)
  assert.ok(a.length()>.68*fringe,id+' release should not reset hair')
  let forward=0
- for(let i=0;i<127;i++){
+ // Hair must keep reacting throughout the longer run-out, then
+ // settle within a second of the runner actually coming to rest.
+ let stoppedAt
+ for(let i=0;i<180;i++){
   tick(sprint,60,1)
+  if(stoppedAt===undefined&&sprint.velocity.length()<.12)stoppedAt=i
+  if(i===72)assert.ok(a.length()>.07*fringe,id+' tracks residual speed')
   forward=Math.max(forward,sprint.figure.U.sweep.value.y)
+  if(stoppedAt!==undefined&&i-stoppedAt>=60)break
  }
+ assert.ok(stoppedAt>97&&stoppedAt<121,id+' braking under wind')
  assert.ok(forward>.17*fringe,id+' follow-through')
  assert.ok(Math.abs(sprint.figure.U.sweep.value.y)<.002&&sprint.figure.U.ripple.value.x<.001)
  assert.ok(a.length()<.0001,id+' settles')

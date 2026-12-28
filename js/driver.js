@@ -259,7 +259,7 @@ function pose(rig,car,rest,clock,air,dt,shift,steer){
  rig.head.rotation.set(.088*rest,-.53*car.steerA-(p?.anticipate||0)-.17*(p?.mirror||0),.018*Math.sin(clock*2.7));
  // The exterior and cockpit views share one timeline.
  // Use the actual lip on this head mesh, in local car coordinates.
- const exchange=handoff('okami',car.activity,car.actTime);
+ const exchange=car.relight?null:handoff('okami',car.activity,car.actTime);
  const t=car.roadGesture||0;
  const atMouth=exchange?exchangeAtLips(exchange):t>=DRAW.lips&&t<DRAW.taken;
  const lips=V(.097,-.057,-.014).applyQuaternion(rig.head.quaternion).add(rig.head.position);
@@ -280,7 +280,7 @@ function pose(rig,car,rest,clock,air,dt,shift,steer){
    wrist.lerp(V(-.088,1.099,-.579),smoothstep(rest,0,.28))
         .lerp(V(-.046,1.106,-.963),extend)
         .lerp(V(-.064,.865+wave,-.972),lower);
-   const show=rest>.19&&!atMouth;
+   const show=rest>.19&&!atMouth&&!car.relight;
    rig.filter.visible=rig.stick.visible=rig.fingers.visible=show;
    rig.ash.visible=rig.dust.visible=false;
    rig.tap.value=thumbTap(f)*lower;

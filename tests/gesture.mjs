@@ -156,10 +156,11 @@ for(const id of ['okami','rusa'])for(const fps of [30,60,120]){
    assert.ok(gap>-.85&&gap<.6,'finger or palm contact '+g.stT+' '+gap+' mm')
    pinched++
   }
-  if(props.stick.visible&&g.stT<3.01){
+  if(props.stick.visible){
    const filter=new Vector3(-.024,0,0).applyMatrix4(props.stick.matrix)
    const distance=pos(props.stick).distanceTo(pos(props.smoker))
-   assert.ok(props.smoker.matrix.elements[10]>.56)
+   if(props.smoker.visible)assert.ok(props.smoker.matrix.elements[10]>.56)
+   else assert.equal(cabin.p.handL.material.uniforms.hiddenHand.value,0)
    if(g.stT>.63&&g.stT<.95&&fps===30){
     const {position,joint}=props.smoker.geometry.attributes
     const rel=props.stick.matrix.clone().invert().multiply(props.smoker.matrix)
@@ -172,7 +173,7 @@ for(const id of ['okami','rusa'])for(const fps of [30,60,120]){
     }
     for(const d of nearest.slice(1))assert.ok(d>.0035&&d<.0048,'index and middle finger contact')
    }
-   if(g.stT>.96&&g.stT<2.56){
+   if(g.stT>.96&&g.stT<2.64){
     lip??=filter.clone()
     assert.ok(filter.distanceTo(lip)<1e-5,'filter must not move with shielding hand')
    }
@@ -180,12 +181,17 @@ for(const id of ['okami','rusa'])for(const fps of [30,60,120]){
     assert.ok(distance>.075&&props.smoker.material.uniforms.press.value>.95)
     guard=true
    }
-   if(props.breath.visible&&g.stT<2.31){
-    assert.ok(distance>.1)
+   if(props.breath.visible){
+    assert.ok(retaken&&g.stT>=LIGHT_EXHALE)
+    assert.ok(filter.distanceTo(lip)>.3)
     puffed=true
    }
-   if(g.stT>2.60&&g.stT<2.84){
-    assert.ok(puffed&&distance<.001)
+   if(g.stT>=2.63){
+    const hand=cabin.p.handL
+    assert.ok(!props.smoker.visible&&hand.material.uniforms.pinch.value===1)
+    const pads=new Vector3(.029,.016,-.030).applyMatrix4(hand.matrix)
+    const paper=new Vector3(-.012,0,0).applyMatrix4(props.stick.matrix)
+    assert.ok(paper.distanceTo(pads)<1e-6,'lost the filter on the way back to the rim')
     retaken=true
    }
   }
@@ -210,7 +216,7 @@ for(const id of ['okami','rusa'])for(const fps of [30,60,120]){
    }
   }
  }
- assert.ok(id==='okami'?retaken&&burning>fps*.45:carried&&pinched>fps*.90)
+ assert.ok(id==='okami'?retaken&&puffed&&burning>fps*.45:carried&&pinched>fps*.90)
  g.state='race'
  assert.equal(Game.prototype.cabI.call(g,c,0).gesture,null)
  console.log(id,fps,'fps grip, prop and return passed')

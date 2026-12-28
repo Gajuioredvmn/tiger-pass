@@ -6,6 +6,7 @@ import {Boarding,finish} from './boarding.js'
 import {Alight,exitProgress,leaveDuration} from './egress.js'
 import {passingCar} from './stride-acting.js'
 import {FootTraffic} from './foot-traffic.js'
+import {Mail} from './mail.js'
 import {Solids} from './solid.js'
 const PI=Math.PI,cl=(v,a,b)=>v<a?a:v>b?b:v,wrap=a=>{while(a>PI)a-=2*PI;while(a<-PI)a+=2*PI;return a},sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x)}
 const V=(...a)=>new T.Vector3(...a),M=()=>new T.Matrix4(),Q=()=>new T.Quaternion(),ONE=V(1,1,1),UP=V(0,1,0)
@@ -43,6 +44,7 @@ export class OnFoot extends Boarding{
   this.M=M();this.up=0;this.q0=Q();this.q1=Q();this.at_=V();this.follow=0;this.cy=0;this.cp=-.10;this.quiet=9;this.pan_=0;this.cd=2.9;this.ey=null
   this.body={man:1,x:o.car.x,y:o.car.y-(o.car.zcg||.5),z:o.car.z,psi:0,vx:0,vz:0,spd:0,sp:{L:.6,W:.6,m:80,id:'*'}};this.settle();this.frame()
   this.people=new FootTraffic(this)
+  if(actor.id==='tsubame')this.mail=new Mail(this)
   if(o.stand)this.noSpace=!this.stood(o.stand)
  }
  /** he is not in the car at all: he stands beside it, and the sky lets you down to him */
@@ -59,7 +61,7 @@ export class OnFoot extends Boarding{
   this.recoveryAge=this.skirtTime=this.blockedAt=this.bumpAt=undefined
   this.supportShift=this.supportRate=undefined
   this.recoilSpeed=this.beatRate=this.dash=this.lengthen=this.launch=this.burst=this.build=this.effort=0
-  this.sprint=this.kick=this.drive=this.runOut=this.brace=0
+  this.sprint=this.kick=this.drive=this.runOut=this.brace=this.coast=0
   for(const h of this.steps)h.grade=0
   // Skipping can miss the last frame where the seated pose releases.
   const u=this.figure.U
@@ -99,12 +101,13 @@ export class OnFoot extends Boarding{
  }
  get far(){return Math.hypot(this.pos.x-this.start.x,this.pos.z-this.start.z)}
  get near(){return this.far<5.5}
- move(f,s,run=0,burst=0,sprint=0){if(this.enter)return;const l=Math.min(1,Math.hypot(f,s));this.push=l>.12?s/Math.max(l,.001)*l:0;if(l<=.12){this.input.set(0,0,0);this.waitReleased=false}else{const h=Math.atan2(s,f)+this.cy-this.psi;this.input.set(Math.cos(h)*l,0,Math.sin(h)*l);if(!this.waitReleased)this.auto=false}this.jog=cl(+run||0,0,1);this.burst=cl(+burst||0,0,1);this.sprint=cl(+sprint||0,0,1)}
+ move(f,s,run=0,burst=0,sprint=0){if(this.enter||this.mail?.playing)return;const l=Math.min(1,Math.hypot(f,s));this.push=l>.12?s/Math.max(l,.001)*l:0;if(l<=.12){this.input.set(0,0,0);this.waitReleased=false}else{const h=Math.atan2(s,f)+this.cy-this.psi;this.input.set(Math.cos(h)*l,0,Math.sin(h)*l);if(!this.waitReleased)this.auto=false}this.jog=cl(+run||0,0,1);this.burst=cl(+burst||0,0,1);this.sprint=cl(+sprint||0,0,1)}
  /** a finger on the other half of the screen turns his head for him */
  look(dx,dy){this.cy=wrap(this.cy+dx);this.cp=cl(this.cp+dy,-.75,.42);this.quiet=0}
  inspect(){}
  /** seen that often enough */
  skip(){
+  if(this.mail?.playing)return this.mail.finish()
   // Debounce the touch that opened the door. Once the skip prompt
   // appears it must work for every driver, whatever their exit duration.
   if(this.enter&&(!this.leaving||this.age>=.45))this.hurry=1
@@ -112,7 +115,7 @@ export class OnFoot extends Boarding{
  // ---- hooks of boarding.js -------------------------------------------------------------------------------------------------------------
  /** where to go next on the way to the door, round the car if need be */
  goal(){const p=this.pos,h=this.hull,s=this.start,w=h.w+.16,hit=(a,b)=>{for(let k=1;k<16;k++){const u=k/16,x=a.x+(b.x-a.x)*u,z=a.z+(b.z-a.z)*u;if(x>h.x0-.16&&x<h.x1+.16&&Math.abs(z)<w)return true}return false};if(!hit(p,s))return s
-  const C=[[h.x0-.55,-w-.42],[h.x1+.55,-w-.42],[h.x0-.55,w+.42],[h.x1+.55,w+.42]].map(c=>V(c[0],0,c[1]));let best=null,m=1e9;for(const[i,j]of[[0,-1],[1,-1],[2,0],[3,1]]){const c=C[i];if(hit(p,c))continue;const q=this.world(c.x,c.z,{}),l=p.distanceTo(c)+(j<0?c.distanceTo(s):c.distanceTo(C[j])+C[j].distanceTo(s))+(this.land&&this.land.sd(q.x,q.z)<.3?30:0);if(l<m&&p.distanceTo(c)>.12){m=l;best=c}}return best||s}
+  const C=[[h.x0-.55,-w-.42],[h.x1+.55,-w-.42],[h.x0-.55,w+.42],[h.x1+.55,w+.42]].map(c=>V(c[0],0,s.z>0?-c[1]:c[1]));let best=null,m=1e9;for(const[i,j]of[[0,-1],[1,-1],[2,0],[3,1]]){const c=C[i];if(hit(p,c))continue;const q=this.world(c.x,c.z,{}),l=p.distanceTo(c)+(j<0?c.distanceTo(s):c.distanceTo(C[j])+C[j].distanceTo(s))+(this.land&&this.land.sd(q.x,q.z)<.3?30:0);if(l<m&&p.distanceTo(c)>.12){m=l;best=c}}return best||s}
  // Read the changes of level ahead, including the near edge of a
  // kerb or steps. Shorten the stride before the next foot is airborne.
  clearance(target){
@@ -124,7 +127,8 @@ export class OnFoot extends Boarding{
   const x=c*target.x-s*target.z,z=s*target.x+c*target.z
   const b=this.body
   let prev=0,h=b.y,room=9
-  for(const d of [.40,.86,1.39,2.04,2.75,3.55,4.31,5.14,5.93]){
+  for(const d of [.40,.86,1.39,2.04,2.75,3.55,4.31,5.14,5.93,6.69,7.45,8.21,8.97]){
+   if(d>6&&(!this.coast&&this.velocity.lengthSq()<24))break
    const u=b.x+x*d,v=b.z+z*d
    if(this.land?.sd(u,v)<.285){
     room=Math.max(.27,d-.41)
@@ -146,7 +150,7 @@ export class OnFoot extends Boarding{
  carRoom(v){
   const h=this.hull,p=this.pos
   const dx=Math.abs(p.x)-h.x1,dz=Math.abs(p.z)-h.w
-  if(Math.max(dx,dz)>6.3)return 9
+  if(Math.max(dx,dz)>9.32)return 9
   const x=v.x*Math.sign(p.x),z=v.z*Math.sign(p.z)
   const tx=dx>.32?(x<-.001?(.32-dx)/x:Infinity):0
   const tz=dz>.32?(z<-.001?(.32-dz)/z:Infinity):0
@@ -297,6 +301,16 @@ export class OnFoot extends Boarding{
   super.step(dt)
  }
  advance(dt){this.frame();if(this.land.look)this.land.look(this.view.props&&this.view.props.group,this.body.x,this.body.z);this.up=cl(this.up+dt*(this.leaving||this.enter?-1.6:1.25),0,1)
+  if(this.mail?.playing){
+   this.age+=dt
+   this.mail.step(dt)
+   this.track(dt)
+   return
+  }
+  if(this.mail?.pending){
+   if(!this.auto)this.mail.cancel()
+   else if(this.age-this.mail.since>10)this.mail.cancel(true)
+  }
   if(this.hurry&&!this.leaving){this.done=true;return}
   if(this.leaving){
    this.age+=dt
@@ -312,6 +326,11 @@ export class OnFoot extends Boarding{
    this.track();return
   }
   super.advance(dt)
+  if(this.mail?.pending&&this.enter){
+   this.mail.begin()
+   this.track(dt)
+   return
+  }
   if(this.auto&&!this.enter&&this.people.near.length){
    // Let an occupied door or a completely blocked approach time out
    // gently. Thumb input can take control at any moment.
@@ -401,7 +420,11 @@ export class OnFoot extends Boarding{
   return this.alight
  }
  pose(){
-  if(this.leaving)this.exitMotion().pose(this.exitTime)
+  if(this.mail?.playing){
+   if(this.mail.edge)super.pose()
+   this.mail.pose()
+  }
+  else if(this.leaving)this.exitMotion().pose(this.exitTime)
   else super.pose()
  }
  draw(cam,dt=.016){
@@ -412,7 +435,7 @@ export class OnFoot extends Boarding{
   // Let the follow shot settle on the door while both feet still move.
   // From the passenger side, first get around the parked car.
   const far=this.far
-  const approach=this.auto&&(far<1.3||
+  const approach=this.auto&&!this.mail?.pending&&!this.mail?.playing&&(far<1.3||
    far<2.75&&this.pos.z<-this.hull.w&&Math.abs(this.pos.z-this.start.z)<1.32)
   const closing=approach||(this.enter&&!this.leaving)
   if(closing&&this.follow>0&&this.doorRate==null){
@@ -456,6 +479,7 @@ export class OnFoot extends Boarding{
   if(u<1)this.clearDoor(cam,w,u)
   cam.roll=0
   cam.dof=[0,3]
+  this.mail?.camera(cam)
  }
- dispose(){this.people.dispose();super.dispose()}
+ dispose(back=false){this.mail?.dispose(back);this.people.dispose();super.dispose()}
 }

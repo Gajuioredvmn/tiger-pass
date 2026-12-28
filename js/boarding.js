@@ -20,6 +20,7 @@ import {DriverDoor,onDoor} from './car-door.js'
 import {DoorCabin} from './door-cabin.js'
 import {VCOM} from './glsl.js'
 const V=(...a)=>new T.Vector3(...a)
+const upAxis=V(0,1,0),reachAxis=V(0,0,1)
 const q=(x,y,z)=>new T.Quaternion().setFromEuler(new T.Euler(x,y,z,'YXZ'))
 const {clamp,lerp}=T.MathUtils
 const blend=(a,b,x)=>T.MathUtils.smoothstep(x,a,b)
@@ -247,12 +248,13 @@ export class Boarding{
   view.scene.add(this.group)
   this.pos=V(-3.26,0,-1.65)
   this.velocity=V()
+  this.travelSpeed=0
   this.input=V()
   this.gait=gaitFor(actor.id)
   this.twistRate=this.glance=this.alongEdge=0
   this.anticipation=this.pitch=this.beat=this.armDrive=this.armSpeed=0
   this.age=this.phase=this.stride=this.yaw=this.elapsed=this.angle=this.run=this.jog=this.dash=this.lengthen=this.burst=this.build=this.effort=0
-  this.sprint=this.kick=this.drive=this.runOut=this.brace=0
+  this.sprint=this.kick=this.drive=this.runOut=this.brace=this.coast=0
   this.auto=this.enter=this.done=this.inspecting=false
   this.portrait=this.orbit=this.zoom=this.viewAge=0
   this.steps=[7,13].map(i=>({
@@ -381,6 +383,7 @@ export class Boarding{
     ...this.conditions,near:this.nearDoor,heading:this.yaw,byBoot:this.pos.x<-1.71,
     compact:this.people?.tight>.11||this.acting.squeeze>.12,
     reaching:this.acting.action?.weight>.14,
+    catchingBreath:this.acting.runner.hold,
     inspecting:this.inspecting,framing:this.inspecting&&this.viewAge<3.35&&Math.abs(this.orbit)<.2,
     moving:this.stride>.058||this.velocity.length()>.09||
       !this.inspecting&&this.input.length()>.11,
@@ -479,8 +482,7 @@ export class Boarding{
   this.topSpeed=lerp(lerp(fast,this.gait.burst,this.build),this.gait.sprint,this.kick)
   const max=lerp(s.speed,this.topSpeed,rush*straight*straight*blend(.32,1,this.stride))
   const speedFactor=lerp(.22+.78*straight,.10+.90*straight**4,this.auto?+this.runUp:this.jog)
-  // A release takes a short braking stride. Do not stop a running
-  // pelvis mid-flight while both heels are already committed.
+  // Keep the feet committed to the ground or flight already in progress.
   // Leave time for the leading heel to come down before someone
   // enters the next stride. Predict the slowdown from the clear
   // distance while the pace controls are still easing back.
@@ -490,14 +492,27 @@ export class Boarding{
   const drive=v.dot(acceleration)>=0
   // Release from a fast run: finish the flight, take a few shorter
   // steps and balance over the last heel. A new command takes priority.
-  if(!coastDown)this.runOut=0
-  else if(speedIn>3.14)this.runOut=Math.max(this.runOut,blend(3.14,4.95,speedIn))
-  else if(speedIn<.36)this.runOut=Math.max(0,this.runOut-4.8*dt)
+  const top=this.gait.sprint*(1-this.wind.drag)
+  if(!coastDown)this.runOut=this.coast=0
+  else if(speedIn>3.14){
+   this.runOut=Math.max(this.runOut,blend(3.14,4.95,speedIn))
+   // Remember the pace at thumb lift, not the now empty stick.
+   // A headwind lowers the speed even during an all-out effort.
+   this.coast=Math.max(this.coast,blend(.732,.977,speedIn/top))
+  }else if(speedIn<.36){
+   this.runOut=Math.max(0,this.runOut-4.8*dt)
+   this.coast=0
+  }
   const check=this.runOut*blend(1.17,4.8,room)
   const caution=blend(.07,1.4,speedIn-safe)*blend(2.3,5.2,speedIn)
-  const settle=Math.max(check*blend(.14,1.47,speedIn),.66*caution)
+  // On open ground let the stride unwind. Keep the original short
+  // stop for a turn, kerb, pedestrian or car approaching the runner.
+  const freeRun=this.coast*check*blend(.69,1.65,room-speedIn*speedIn/(2*top/1.82))
+  const flight=blend(.52,1,speedIn/top)
+  const settle=Math.max(check*blend(.14,1.47,speedIn)*(1-.52*freeRun*flight),.66*caution)
   this.brace=lerp(this.brace,settle,1-Math.exp(-dt*(settle>this.brace?9:5.9)))
-  const decel=lerp(8.55+1.91*this.run,6.74+.69*this.gait.load,check)
+  const brake=lerp(8.55+1.91*this.run,6.74+.69*this.gait.load,check)
+  const decel=lerp(brake,top*(1.06-.19*flight-.08*blend(.3,.87,1-speedIn/top))/1.82,freeRun)
   v.add(acceleration.clampLength(0,(drive?5.67+1.04*rush:decel)*dt))
   // Ease the pelvis towards the planted heel before pivoting on a
   // direction change. Allow a longer reach only while the heel is up.
@@ -532,6 +547,7 @@ export class Boarding{
   if(parked){p.copy(this.start);this.yaw=0;v.setScalar(0)}
   const travel=parked?V():V(p.x-x,0,p.z-z).multiplyScalar(1/dt)
   const speed=travel.length()
+  this.travelSpeed=Math.max(0,speed-shove/dt)
   const blocked=blend(.047,.355,shove/dt)*blend(.092,.38,speed)
   const tangent=Math.atan2(-travel.z,travel.x)
   const steady=blend(.06,.32,travel.dot(travelVelocity)/(speed*travelVelocity.length()+.0001))
@@ -899,7 +915,9 @@ export class Boarding{
    if(left){
     const lead=blend(.29,.678,onRim)
     wrist.z+=.050*sweep*(1-lead)
-    wrist.y+=.109*sweep*(1-lead)
+    // Follow the armrest towards nine o'clock after the latch clicks.
+    // Clear the leg without raising an empty hand to the windscreen.
+    wrist.y+=.047*sweep*(1-lead)-.046*e(4.034,4.259)*(1-e(4.294,4.534))
     // Pass beneath the window ledge, then bring the fingertips in from
     // outside the ring. Larger cuffs need the largest elbow clearance.
     const clear=(this.car.id==='shihu'||this.car.id==='rusa'||this.car.id==='mikado')?1:0
@@ -946,13 +964,17 @@ export class Boarding{
   const yaw=this.yaw
   const strideQ=q(0,yaw,0)
   const act=this.acting,crowd=this.people
-  const breathe=(.0019+.0021*act.load)*act.breath
+  const air=act.runner
+  const rest=1-blend(.057,.66,k)
+  const breathe=(.0019+.0021*act.load)*act.breath+rest*(.0065*air.lift-.012*air.bow)
   const bank=lead*(.033+.081*run)
   const hips=q(-.051*sway*g.shift-bank*.45,yaw-(.082+.02*run)*swing,-.041*run-accel*.28)
   const reach=(.088+.034*run+.043*this.lengthen+.028*this.effort+.015*this.drive)*g.drive*k*Math.cos(cycle-.23+.09*run)
   const chest=q(.032*sway*g.shift-bank,yaw+reach+.163*lead,
     -.013-s.slope*k-(.073+.069*g.drive)*run-.081*this.lengthen-.078*this.effort-accel-k*lerp(0.007+0.006*run,.016+.007*run,this.lengthen)*Math.sin(2*cycle-.45))
   const portrait=blend(.2,1,this.portrait)
+  const pump=(g.pump||0)*run*(.26*this.lengthen+.42*this.effort+.32*this.drive)
+  if(pump)chest.multiply(q(.026*sway*pump,.049*pump*Math.cos(cycle-.164),-.029*pump))
   // Let the first expression be readable as the camera arrives.
   // Release it into an idle glance when the player starts orbiting.
   const art=this.art
@@ -965,9 +987,10 @@ export class Boarding{
     yaw+scan+.49*lead+.017*swing+.143*glance*Math.sin(.63*breath),
     lerp(-.044,art.nod,hold)-.011*swing-.03*run-.38*accel+g.nod*k)
   const impulse=this.current=this.behavior.sample()
+  if(pump)look.multiply(q(.013*sway*pump,.023*swing*pump,-.052*pump))
   const dial=Math.max(act.watch,impulse?.[0]?.dial*impulse?.[0]?.weight||0)
   const loose=(1-this.portrait)*(1-.77*(impulse?.amount||0))
-  const press=act.rest*loose,winded=act.recovery*loose
+  const press=act.rest*loose*(1-.69*air.recover),winded=act.recovery*loose
   const aside=(crowd?.turn||0)*act.m.turn,answer=(crowd?.nod||0)*act.r.reply
   const see=act.head*loose*(1-.49*run)
   const accent=act.accent,acting=act.pulse*loose
@@ -982,6 +1005,11 @@ export class Boarding{
   look.multiply(q(-.022*press+.037*act.sweep-.05*see,.12*aside-.326*see+.213*dial-.097*act.check,
     -.41*dial-.078*act.dip-.047*winded-act.m.nod*answer-.27*nod-
     .045*Math.abs(act.check)+.067*acting*(act.lean-1.37*act.drag)))
+  // A shared breath reaches the ribs, chin, and relaxed hands at
+  // different times, without stretching the spine or the arm rig.
+  const expansion=air.lift,fold=air.bow
+  chest.multiply(q(.016*fold*act.m.hip,0,(.116*expansion-.169*fold)*(.32+.68*rest)))
+  look.multiply(q(-.019*air.drop*act.m.hip,0,(.143*expansion-.176*fold-.078*air.drop)*(.35+.65*rest)))
 
   const center=this.pos.clone()
   if(impulse){
@@ -1014,7 +1042,7 @@ export class Boarding{
   face.gaze=clamp(face.gaze+.246*act.check,-1,1)
   face.down=clamp(face.down+Math.abs(act.check)*.21,0,1)
   face.brow=clamp(face.brow+accent.brow*response-.093*Math.abs(act.check),-1,1)
-  face.smile=clamp(face.smile+.115*response*act.r.reply,-1,1)
+  face.smile=clamp(face.smile+(act.r.id==='shihu'?.326:.115)*response*act.r.reply,-1,1)
   face.jaw=clamp(face.jaw+response*.109*act.r.reply,0,1)
   // Keep watching the path in a sprint. A hard acceleration
   // narrows the eyes, then breathing carries on through the run-out.
@@ -1029,7 +1057,14 @@ export class Boarding{
   face.blink+=brace*(.29+.079*Math.sin(age*4))*(1-face.blink)
   face.brow=clamp(face.brow-.173*brace,-1,1)
   face.down=clamp(face.down+.165*brace,0,1)
-  f.features(face,clamp(.51*act.air*(1-hold),0,.45))
+  const spent=Math.max(air.pant,air.recover*rest)
+  face.jaw=clamp(lerp(face.jaw,0,.84*spent)+air.open,0,.98)
+  face.smile=lerp(face.smile,-.18,.88*spent)
+  face.blink+=.78*air.close*(1-face.blink)
+  face.down=clamp(face.down+.258*fold-.082*expansion,0,1)
+  face.brow=clamp(face.brow+.105*expansion-.13*air.drop,-1,1)
+  const pursed=Math.max(.72*run,.78*spent+.23*air.drop)*(1-.89*response)
+  f.features(face,clamp(.51*act.air*(1-hold),0,.45),pursed)
   if(f.U.satchel){
    const looseBag=acting*(1-.89*act.carry)*(1-act.squeeze)
    const sway=k*(.019+.021*run)*(.63-.42*Math.cos(cycle-.59)-.16*Math.sin(2*cycle))
@@ -1074,10 +1109,20 @@ export class Boarding{
    const shoulder=j[a][0].clone().applyMatrix4(f.m[2])
    const hanging=j[a+2][0].clone().sub(j[a][0])
    const motion=armSwing(this,side,cycle,hanging,f.actor.lengths[a],f.actor.lengths[a+1])
-   const wrist=hanging.applyQuaternion(strideQ).add(shoulder)
+   if(rest*(fold+expansion)>.0001){
+    hanging.applyAxisAngle(upAxis,side*.165*expansion*rest)
+    hanging.applyAxisAngle(reachAxis,rest*(.114*fold-.129*expansion))
+   }
    const hand=q(.038*k*side+motion.tilt,yaw+.32*side*k*run+motion.roll,motion.angle)
    f.U.handBend.value.setComponent(+!left,motion.curl)
    const pole=V(-.84,-.57,motion.pole)
+   if(motion.pump){
+    // Carry the bend plane through the swing. A fixed low pole lets
+    // the elbow flare sideways when a trailing wrist passes the hip.
+    const target=V(hanging.y,-hanging.x,side*.079).normalize()
+    pole.lerp(target,motion.pump)
+   }
+   const wrist=hanging.applyQuaternion(strideQ).add(shoulder)
    f.limb(a,wrist,pole.applyQuaternion(strideQ),hand,.34,strideQ)
    if(impulse)performArm(f,a,chest,impulse)
    act.arm(f,a,chest)
@@ -1146,8 +1191,11 @@ export class Boarding{
  doorKit(){
   const k=this.view.cabin
   if(!k||k.kit?.id!==this.car.id)return
-  if(this.trim&&this.trim.kit!==k.kit){this.trim.dispose();this.trim=null}
-  return this.trim??=new DoorCabin(this.door,k)
+  // Use the same cut in the dressed cockpit as in the body outside.
+  // Each hinge owns its temporary panels and restores them on release.
+  const w=this.mail?.door?this.mail:this
+  if(w.trim&&w.trim.kit!==k.kit){w.trim.dispose();w.trim=null}
+  return w.trim??=new DoorCabin(w.door,k)
  }
  reveal(rig,car,time){
   if(!rig||!this.enter&&this.pos.distanceToSquared(this.start)>13)return
@@ -1157,6 +1205,7 @@ export class Boarding{
   return trim
  }
  dispose(){
+  if(this.acting.runner.audible)this.acting.runner.play(this,'stop',0)
   this.trim?.dispose()
   this.car.boarder=null
   this.car.walker=null

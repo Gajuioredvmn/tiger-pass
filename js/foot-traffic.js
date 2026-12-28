@@ -251,7 +251,8 @@ export class FootTraffic{
    }
    if(w.auto&&!w.enter&&w.far<1.6){
     const g=w.local(p.x,p.z)
-    if(g.x>-.94-p.radius&&g.x<.51+p.radius&&g.z<.19-w.hull.w&&g.z>-.995-w.hull.w-p.radius)this.blocked=true
+    const side=w.mail?.pending||w.mail?.playing?-g.z:g.z
+    if(g.x>-.94-p.radius&&g.x<.51+p.radius&&side<.19-w.hull.w&&side>-.995-w.hull.w-p.radius)this.blocked=true
    }
    p.dx=p.x-p.baseX;p.dz=p.z-p.baseZ
    // A blocked procession waits on its feet. Follow the actual
@@ -381,10 +382,10 @@ export class FootTraffic{
  }
  reserveDoor(p,dt){
   const w=this.w,l=w.local(p.x,p.z),g=w.hull
-  const out=g.w+1.08+p.radius+l.z
+  const sign=w.mail?.playing?-1:1,out=g.w+1.08+p.radius+sign*l.z
   const back=l.x+.98+p.radius,front=.54+p.radius-l.x
-  if(out<=0||min(back,front)<=0||l.z>=-g.w+.22)return
-  const v=out<min(back,front)?w.world(l.x,l.z-out):w.world(l.x+(back<front?-back:front),l.z)
+  if(out<=0||min(back,front)<=0||sign*l.z>=-g.w+.22)return
+  const v=out<min(back,front)?w.world(l.x,l.z-sign*out):w.world(l.x+(back<front?-back:front),l.z)
   const ax=v.x-p.x,az=v.z-p.z
   const speed=w.enter?1:min(1,dt*1.09/max(.001,hypot(ax,az)))
   if(this.clear(p.x+ax*speed,p.z+az*speed,.265,p.y)){
@@ -491,7 +492,7 @@ export class FootTraffic{
      if(len>=r-.0001||len<.00001)continue
      changed=this.adjust(p,t.x+u*r/len,t.z+v*r/len,x,z)||changed
     }
-    if(w.enter)this.reserveDoor(p,dt)
+    if(w.enter||w.mail?.playing)this.reserveDoor(p,dt)
    }
    if(!changed)break
   }

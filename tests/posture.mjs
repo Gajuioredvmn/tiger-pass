@@ -635,6 +635,66 @@ console.log('Six driver profiles match both sleeves, wheel, props and replay swa
 }
 console.log('Grid handoff, low replay angle, filter rim and flame passed')
 
+// After free-roam re-entry the player's eye is further back than the
+// grid camera. The lighter must not make the left elbow change sides
+// when the fingers roll the paper into the mouth.
+{
+ const c=car('okami'),cab=new Cabin({},pack,{})
+ c.spd=0
+ const pk=parsePack(await fetchBuf('data:image/png;base64,'+(await read('cab/okami.png')).toString('base64')))
+ cab.dress({pk,h:pk.h,id:'okami'})
+ for(const fps of [20,30,60,120]){
+  const eye=new PerspectiveCamera(63.6,2.21,.12,9000)
+  const last={},seen=new Set()
+  const o={car:c,habit:'okami',driveTime:12,dt:1/fps,handDt:1/fps,steer:0,a:0,b:0,ax:0,ay:0,reach:0}
+  for(let i=0;i<3.36*fps;i++){
+   const t=i/fps
+   const glance=Math.min(1,Math.max(0,(t-.48)/.47),Math.max(0,(2.3-t)/.37))
+   eye.position.set(-.004,.084,.272+.055*glance)
+   eye.rotation.set(-.27-.126*glance,-.045,.008,'YXZ')
+   eye.updateMatrixWorld()
+   cab.pose({...o,gesture:t,eye})
+   if(t>1.8){
+    const left=cab.props.smoker.visible?cab.props.smoker:cab.p.slL
+    const elbow=checkBones(left)
+    const wrist=new Vector3().fromArray(left.material.uniforms.pickupArm.value.elements)
+    if(last.wrist){
+     assert.ok(wrist.distanceTo(last.wrist)*fps<2.6,'wrist jumped on catch at '+t)
+     assert.ok(elbow.distanceTo(last.elbow)*fps<3.5,'elbow jumped on catch at '+t)
+    }
+    last.wrist=wrist
+    last.elbow=elbow
+    if(t>=1.92&&t<2.4)assert.ok(cab.props.draw.value>.85)
+    if(t>2.75)assert.equal(cab.props.draw.value,0)
+   }
+   for(const key of ['smoker','lighter']){
+    const m=cab.props?.[key]
+    if(!m?.visible){delete last[key];continue}
+    const elbow=checkBones(m)
+    if(!seen.has(key)){
+     seen.add(key)
+     // Attaching the item to an open hand in view used to make the
+     // whole cigarette appear between two consecutive frames.
+     for(const part of key==='smoker'?['stick']:['body','cap','wheel']){
+      const prop=cab.props[part],p=prop.geometry.attributes.position
+      assert.ok(prop.visible)
+      for(let k=0;k<p.count;k++){
+       const pt=new Vector3().fromBufferAttribute(p,k).applyMatrix4(prop.matrix).project(eye)
+       assert.ok(pt.y< -1,part+' appeared in frame at '+t+' ('+fps+' Hz)')
+      }
+     }
+    }
+    if(last[key])assert.ok(elbow.distanceTo(last[key])*fps<3.5,key+' elbow snap '+fps+' at '+t)
+    last[key]=elbow
+    const axis=key==='smoker'?new Vector3(-1,0,0):new Vector3(.144,-.134,.05)
+    const wrist=new Vector3().fromArray(m.material.uniforms.pickupArm.value.elements)
+    assert.ok(elbow.clone().sub(wrist).angleTo(axis.transformDirection(m.matrix))<1.32,key+' folded wrist at '+t)
+   }
+  }
+  assert.equal(seen.size,2)
+ }
+}
+
 // The left watch must stay seated on the active arm during a cup swap.
 // Switching to another driver must also clear a lazily created watch.
 {

@@ -19,7 +19,7 @@ const outbound={
 }
 export function personalTouch(f,t,chest,leaving){
  const id=f.actor.id,cue=(leaving?outbound:inbound)[id]
- if(!cue)return
+ if(!cue||id==='tsubame'&&f.U.mailAway?.value)return
  const [key,a,b,c,d]=cue
  if(t<=a||t>=d)return
  const w=rise(a,b,t)*(1-rise(c,d,t))

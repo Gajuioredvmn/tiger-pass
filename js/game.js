@@ -3,7 +3,7 @@ import {doorCamera} from './door-camera.js'
 import {Traffic} from './traffic.js';import {Errands} from './errands.js';import {Mood,streetly} from './mood.js';import {Boarding} from './boarding.js';import {OnFoot,placeOf} from './onfoot.js';import {Evening,PLACE} from './newyear.js';import {Lots,LOTS} from './lots.js';import {loadActor} from './driver-model.js';
 import {driversStep} from './driver-response.js';
 import {steeringAngle} from './steering.js';
-import {LIGHT_EXHALE,FADE,exchangeAtLips} from './smoke.js';
+import {LIGHT_EXHALE,FADE,exchangeAtLips,emptyGrip,parkedLight} from './smoke.js';
 import {BETEL,handoff,routine,reservedForWindow} from './routine.js';
 import {driverCues} from './foley.js';
 import {seatMotion,passResponse} from './posture.js';
@@ -25,6 +25,11 @@ const JOLT={3:.22,4:.17,5:.34,6:.17,7:.10,9:.12,10:.26,12:.20,13:.13,15:.11,17:.
 export function roadHands(c,now,dt,dry=true){
  const id=c.sp.id;
  if(id==='rusa')c.chewTime=c.chewTime>0&&c.chewTime<7.5?c.chewTime+dt:0;
+ if(id==='okami'&&c.relight){
+  if(!c.relight.time)routine(c,now,dt);
+  parkedLight(c,now,dt);
+  return;
+ }
  routine(c,now,dt);
  if(id!=='okami'&&id!=='rusa')return;
  if(!c.handRoutine||now<c.handRoutine.last||c.handRoutine.reset!==c.resetId){
@@ -225,7 +230,9 @@ export class Game{
  /** 這條路往哪個方向開。up：從山下往山上。同一塊地、同一道護欄，只是里程反過來算（track.js 的 flip） */
  way(up){const B=this.base||this.v.track;if(!B)return;const T=up?B.flip():B;if(B.land)lie(T,B.land);if(this.t===T)return;if(!T.line)T.line=new Line(T,{h:1,d:Array.from(B.turn(B.line.d,-1))});this.t=T;this.line=T.line;this.cam.t=T;this.dir.t=T;}
  /** 自由開。o.s 從哪裡（照開的方向算）、o.v 多快、o.up 往山上 */
- roam(o={}){this.dr=this.hu=null;this.hv?.clear();this.pass.reset();this.way(false);this.toRoam=true;this.setup(this.S.tod);this.toRoam=false;this.ro={fly:o.fly===0?0:1,lift:0,end:0,t:0,back:0,holes:o.holes||[0,0],fog:this.v.sh.uFog.value.x};this.cam.mode=o.fly===0?this.S.cam||'chase':'chase';const R=this.race,p=R.p;R.solo=true;R.phase='race';R.time=14;R.r.reset(26,-2,0);if(o.up)this.about(false);const T=this.t;if(T.land)p.tr=hand(T,p);const s=cl(o.s<0?T.L+o.s:o.s??60,34,T.L-70);p.reset(s,o.d??Math.max(0,Math.min(1.7,T.at(T.hr,s)-1.15)),o.v??15);p.ev.length=R.ev.length=0;p.cruise=false;this.rec.clear();this.rec.on=false;this.v.fx.clear();this.cam.reset();this.v.cut=true;this.fadeK=1;this.post.fade=1;this.acc=0;this.ts=1;this.go('race');this.streets();}
+ roam(o={}){this.dr=this.hu=null;this.hv?.clear();this.pass.reset();this.way(false);this.toRoam=true;this.setup(this.S.tod);this.toRoam=false;this.ro={fly:o.fly===0?0:1,lift:0,end:0,t:0,back:0,holes:o.holes||[0,0],fog:this.v.sh.uFog.value.x};this.cam.mode=o.fly===0?this.S.cam||'chase':'chase';const R=this.race,p=R.p;R.solo=true;R.phase='race';R.time=14;R.r.reset(26,-2,0);if(o.up)this.about(false);const T=this.t;if(T.land)p.tr=hand(T,p);const s=cl(o.s<0?T.L+o.s:o.s??60,34,T.L-70);p.reset(s,o.d??Math.max(0,Math.min(1.7,T.at(T.hr,s)-1.15)),o.v??15);
+  if(o.v===0)emptyGrip(p);
+  p.ev.length=R.ev.length=0;p.cruise=false;this.rec.clear();this.rec.on=false;this.v.fx.clear();this.cam.reset();this.v.cut=true;this.fadeK=1;this.post.fade=1;this.acc=0;this.ts=1;this.go('race');this.streets();}
  /** 路上有別人的車（traffic.js）。車的模型第一次用到才去拿，拿到之前路上先空著 */
  /** 觀景台停的車：有人在那裡逛的時候換成仔細的 */
  lookout(on){const v=this.v,id=v.track&&v.track.kit&&v.track.kit.id;if(!on||!LOTS[id]){v.lots&&v.lots.show(false);return}const O=this.ro;v.street().then(q=>{if(!q||this.ro!==O||v.track.kit.id!==id||!v.props)return;(v.lots||(v.lots=new Lots(id,v.props.group,v.track))).show(true)})}
@@ -276,6 +283,9 @@ export class Game{
   this.v.cars[0].pose(poseOf(p,0,this.lamps(0,p)),0)
   this.v.cars[0].g.updateMatrixWorld(true)
   this.foot=new OnFoot(this.v,a,this.emit.bind(this,'foot'),{car:p,traffic:()=>this.tf||(this.v.lots&&this.v.lots.on?this.v.lots.tf:null),folk:this.v.folk})
+  // Clear the previous draw at the start of the door shot, including
+  // a cloud or a handoff interrupted by the get-out button.
+  emptyGrip(p)
   this.emit('foot','go')
   return true
  }
@@ -286,14 +296,16 @@ export class Game{
    this.emit('note','這裡太擠了，換個空位再下車')
    return false
   }
+  emptyGrip(p)
   this.foot.home=true;this.v.cut=true;this.emit('foot','stand');return true}
  /** 跨年夜：車停在觀景台，他斜靠在車上看煙火（newyear.js）。at: 零點之後幾秒開始，還沒到就是負的 */
- eve(a,o={}){const O=this.ro,p=this.race&&this.race.p;if(!O||!a||this.state!=='race'||this.t.kit.id!=='suhua'||!this.v.cpk.has(p.sp.id))return false;if(this.foot)this.offFoot();O.fly=0;p.reset(PLACE.s,PLACE.d,0);/* he has been standing there for a while: the springs have come to rest */for(let i=0;i<360;i++){p.step(1/240,{st:0,thr:0,brk:1,hb:1});p.vx=p.vz=p.r=0}p.ev.length=0;p.spd=0;this.seatView=this.S.cam||'chase';const g=placeOf(this.v.track);g.look&&g.look(this.v.props&&this.v.props.group,p.x,p.z);{const C=this.v.cars[0],q=poseOf(p,0,this.lamps(0,p,false));/* the lamps have long gone out, and their lids are down */for(let i=0;i<90;i++)C.pose(q,.05);C.g.updateMatrixWorld(true);}this.foot=new Evening(this.v,a,this.emit.bind(this,'foot'),{car:p,traffic:()=>this.tf,folk:this.v.folk,...o});this.v.cut=true;this.emit('foot','eve');return true}
+ eve(a,o={}){const O=this.ro,p=this.race&&this.race.p;if(!O||!a||this.state!=='race'||this.t.kit.id!=='suhua'||!this.v.cpk.has(p.sp.id))return false;if(this.foot)this.offFoot();O.fly=0;p.reset(PLACE.s,PLACE.d,0);/* he has been standing there for a while: the springs have come to rest */for(let i=0;i<360;i++){p.step(1/240,{st:0,thr:0,brk:1,hb:1});p.vx=p.vz=p.r=0}p.ev.length=0;p.spd=0;this.seatView=this.S.cam||'chase';const g=placeOf(this.v.track);g.look&&g.look(this.v.props&&this.v.props.group,p.x,p.z);{const C=this.v.cars[0],q=poseOf(p,0,this.lamps(0,p,false));/* the lamps have long gone out, and their lids are down */for(let i=0;i<90;i++)C.pose(q,.05);C.g.updateMatrixWorld(true);}emptyGrip(p);this.foot=new Evening(this.v,a,this.emit.bind(this,'foot'),{car:p,traffic:()=>this.tf,folk:this.v.folk,...o});this.v.cut=true;this.emit('foot','eve');return true}
  /** 直接回到車上（走太遠、離開這個地方） */
  offFoot(back=false){
   const w=this.foot
   if(!w)return
-  w.dispose()
+  if(back)emptyGrip(this.race?.p)
+  w.dispose(back)
   this.foot=null
   if(this.tf)this.tf.foot=null
   this.cam.mode=this.seatView||this.S.cam||'chase'
@@ -365,6 +377,14 @@ export class Game{
   }
   L.active=shifting;
   const m=L.move;
+  // Pulling away can interrupt the lighter at the same time as the
+  // gearbox requests a shift. Keep its destination until the catch.
+  // Only the lever animation waits, never steering or transmission.
+  if(c.relight?.time){
+   L.h=0;
+   if(m)m.delayed=true;
+   return L;
+  }
   if(m){
    // Let the left hand regrip first. While the palm is closing around
    // the knob, keep the selector in its old gate.
@@ -406,7 +426,8 @@ export class Game{
   const ready=time<3.45&&time>=0&&c.spd<1&&Math.abs(c.steerA)<.1&&!this.race.net;
   const underway=this.state==='race'||this.state==='finish'||this.state==='coast'||this.state==='replay';
   const road=underway&&!this.race.net&&habit===c.sp?.id?c.roadGesture||0:0;
-  const gesture=road>0?road:ready&&(habit==='okami'||habit==='rusa')?time:null;
+  const light=underway&&habit==='okami'&&!this.foot&&c.relight?.time;
+  const gesture=light|| (road>0?road:ready&&(habit==='okami'||habit==='rusa')?time:null);
   const previous=this.handHistory?.[i];
   const jumped=this.state==='replay'&&previous&&Math.abs(time-previous.time)>.25;
   const resetHands=jumped||time<3.45&&(!previous||previous.c!==c||time<previous.time);
@@ -428,12 +449,13 @@ export class Game{
   if(st==='intro'&&this.ig)this.ignition(dt);const N=R.net,live=N&&(st==='grid'||st==='race');/* two phones, one clock: nothing here may stretch time */const pn=this.v.panels,tk=pn&&!live?pn.time(this):1;this.bt=this.bt===undefined?1:this.bt+(tk-this.bt)*Math.min(1,dt*(tk<this.bt?26:8));if(pn&&(st==='race'||st==='finish'||st==='replay'||st==='intro'))pn.step(dt,this);if(live){this.ts=this.bt=1;if(N.watch())this.alone();}const d=live&&R.net&&st==='race'?N.pace(dt,R.time,this.acc):dt*this.ts*this.bt;this.time+=d;
   if(st==='grid'||st==='race'||st==='finish'||st==='coast'||st==='bust'||st==='lost'){if(live&&R.net&&st==='grid')R.time=N.T();this.acc=Math.min(this.acc+d,live?.2:.10+DT);this.manners(d);while(this.acc>=DT){this.acc-=DT;R.step(DT,this.ro&&st==='race'?this.steady(I):I);if(this.tf&&st==='race')this.tf.touch(R.p,DT);
    if(!N)for(const car of R.cars){
+    if(this.foot&&car===R.p)continue;
     if((st==='race'||st==='finish'||st==='coast')&&!this.hu)roadHands(car,R.time,DT,!this.damp);
     else {
      car.roadGesture=car.roadExit=car.flick=car.lipDraw=0;
      car.exhaleTime=st==='grid'&&car.sp.id==='okami'?Math.max(0,this.stT-LIGHT_EXHALE):0;
      if(st==='grid'){
-      car.routine=null;car.activity=car.sp.id==='kitsune'?'unwrap':'';
+      car.routine=car.relight=null;car.activity=car.sp.id==='kitsune'?'unwrap':'';
       car.actTime=car.activity?this.stT:0;car.actExit=0;
       car.chewTime=car.sp.id==='rusa'?Math.max(0,this.stT-BETEL.bite):0;
       car.passAge=null;car.handRoutine=null;car.bites=car.spits=car.burn=car.ashLength=0;}
@@ -552,13 +574,14 @@ export class Game{
   v.cars.forEach((cv,i)=>{if(!cv)return;const on=eye&&i===(st==='replay'?focus:0);cv.u.uEye.value=on?(eye===2?-.20:-.35):-99;cv.parts.driver.visible=!(hideDrv&&i===0);});
   // Jaw motion is felt at the eyes, with the sound locked to each bite.
   const moving=(st==='race'||st==='replay')&&C[focus].roadGesture;
-  const jawTime=moving>0?moving:st==='grid'?this.stT:st==='replay'?this.pl.t-this.rec.start+3.6:99;
+  const relight=st==='race'&&!this.foot&&C[focus].relight?.time;
+  const jawTime=relight||(moving>0?moving:st==='grid'?this.stT:st==='replay'?this.pl.t-this.rec.start+3.6:99);
   const habit=eye===2&&!this.race.net&&!this.hu&&C[focus].sp.id;
   const handsFree=habit&&C[focus].spd<1&&Math.abs(C[focus].steerA)<.1;
-  if(handsFree&&habit==='okami'&&jawTime<3.1){
+  if((handsFree||relight)&&habit==='okami'&&jawTime<3.1){
    // A short downward glance keeps the near hand and flame in view.
    const glance=sm(.48,.95,jawTime)*(1-sm(1.93,2.30,jawTime));/* eyes back on the road while the hand puts the lighter away */
-   cam.q.y-=3.20*glance;
+   cam.q.y-=1.38*glance;
    // He holds his head back from the flame. That also keeps his hands from filling the picture.
    {const f=v.cars[focus].body.matrixWorld.elements,b=.055*glance;cam.p.x-=f[0]*b;cam.p.y-=f[1]*b;cam.p.z-=f[2]*b}
   }
@@ -772,7 +795,7 @@ export class Game{
   if(!this.only&&!this.hu)this.rivalCut?.frame(this);
   if(eye===2&&(drive||st==='replay')&&v.cabin){
    const time=st==='grid'?this.stT-3.6:st==='replay'?this.pl.t-this.rec.start:this.race.time;
-   const gesture=moving||((handsFree&&jawTime<3.45)?jawTime:0);
+   const gesture=relight||moving||((handsFree&&jawTime<3.45)?jawTime:0);
    this.lastCue=driverCues(this.lastCue,v.cabin,C[focus],time,gesture,e=>this.emit('ev',{...e,w:focus}));
   }else this.lastCue=null;
  }

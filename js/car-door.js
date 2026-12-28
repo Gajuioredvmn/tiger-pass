@@ -13,14 +13,16 @@ const seams={
  mikado:[-.547,.599,.209,.866,.837,-.406,.760,.830],
  rusa:[-.332,.659,.236,.966,.840,-.225,.840,.831]
 }
-export function doorSpec(id){
+export function doorSpec(id,passenger=false){
  const [rear,front,bottom,top,width,x,y,z]=seams[id]
- return {rear,front,bottom,top,width,pivot:V(front,0,-width+.045),handle:V(x,y,-z)}
+ const sign=passenger?-1:1
+ return {rear,front,bottom,top,width,sign,pivot:V(front,0,sign*(-width+.045)),handle:V(x,y,-sign*z)}
 }
 
 // Keep the window, seal, mirror housing and mouldings whole. Their bevels
 // share positions but not normals, so weld by position only for labelling.
 function fittings(p,ix,scale,d){
+ const side=d.sign||1
  const remap=new Map(),root=[],node=new Int32Array(p.length/4).fill(-1)
  const find=i=>{
   while(root[i]!==i){root[i]=root[root[i]];i=root[i]}
@@ -28,7 +30,7 @@ function fittings(p,ix,scale,d){
  }
  for(let i=0;i<node.length;i++){
   const j=i*4,m=p[j+3]
-  if((m!==2&&m!==4&&m!==26&&m!==27)||p[j+2]*scale>-.42)continue
+  if((m!==2&&m!==4&&m!==26&&m!==27)||side*p[j+2]*scale>-.42)continue
   const key=[p[j],p[j+1],p[j+2],m].join(',')
   if(!remap.has(key)){remap.set(key,root.length);root.push(root.length)}
   node[i]=remap.get(key)
@@ -43,7 +45,7 @@ function fittings(p,ix,scale,d){
   if(node[i]===-1)continue
   const j=i*4,key=find(node[i])
   const b=boxes[key]??=new T.Box3()
-  b.expandByPoint(V(p[j],p[j+1],p[j+2]).multiplyScalar(scale))
+  b.expandByPoint(V(p[j],p[j+1],side*p[j+2]).multiplyScalar(scale))
  }
  const moving=boxes.map(({min:l,max:h})=>
    l.x>=d.rear-.008&&h.x<=d.front+.04&&l.y>d.bottom+.02&&
@@ -74,7 +76,10 @@ export function cutDoor(source,scale,d){
  }
  // Clip only the paint, the seam, and the inner door card. Crossing
  // polygons get matching intersection vertices on both sides.
- const planes=[[2,-.664,-1],[0,d.rear,1],[0,d.front,-1],[1,d.bottom,1],[1,d.top+.002,-1]]
+ // Reflect just the cutting plane. Keep the original door's paint,
+ // UVs, glass, triangle winding and all asymmetric details intact.
+ const side=d.sign||1
+ const planes=[[2,-.664*side,-side],[0,d.rear,1],[0,d.front,-1],[1,d.bottom,1],[1,d.top+.002,-1]]
  const coord=data[attrs.findIndex(([name])=>name==='position')]
  for(let i=0;i<ix.length;i+=3){
   const a=ix[i],b=ix[i+1],c=ix[i+2],m=p[a*4+3]
@@ -82,7 +87,7 @@ export function cutDoor(source,scale,d){
    const target=withDoor(a)&&withDoor(b)&&withDoor(c)?door:fixed
    target.push(a,b,c);continue
   }
-  if((m===21||m===22)&&Math.max(p[a*4+2],p[b*4+2],p[c*4+2])*scale>-.65){
+  if((m===21||m===22)&&Math.max(side*p[a*4+2],side*p[b*4+2],side*p[c*4+2])*scale>-.65){
    fixed.push(a,b,c);continue
   }
   let poly=[a,b,c]
@@ -121,7 +126,7 @@ export function cutDoor(source,scale,d){
 // Return the latch at any fraction of the opening arc, in vehicle space.
 // The approach and hand target use the same contact point as the hinge.
 export function onDoor(d,point,angle){
- return point.clone().sub(d.pivot).applyAxisAngle(V(0,1,0),-angle).add(d.pivot)
+ return point.clone().sub(d.pivot).applyAxisAngle(V(0,1,0),-angle*(d.sign||1)).add(d.pivot)
 }
 
 function leafMaterial(mat,uObj){
@@ -155,9 +160,10 @@ export function doorTrim(boxes,material){
 }
 
 export class DriverDoor{
- constructor(cv){
+ constructor(cv,passenger=false){
   this.cv=cv
-  const d=this.spec=doorSpec(cv.id)
+  this.wasBoarding=!!cv.boarding
+  const d=this.spec=doorSpec(cv.id,passenger)
   const group=this.group=new T.Group(),uObj=this.uObj={value:new T.Matrix4()}
   group.position.copy(d.pivot)
   const leaves=this.leaves=[]
@@ -182,6 +188,7 @@ export class DriverDoor{
    [r+.010,b+h*.525,-w+.075,.006,.071,.043,9],
    [r+.009,b+h*.525,-w+.075,.015,.030,.028,2]
   ],leaves[0].leaf.material)
+  if(passenger)back.scale.z=-1
   back.position.copy(d.pivot).negate()
   group.add(back)
   const sill=this.sill=doorTrim([
@@ -190,6 +197,7 @@ export class DriverDoor{
    [r-.021,b+h*.45,-w+.086,.046,h*.90,.123,21],
    [f+.020,b+h*.45,-w+.086,.046,h*.90,.123,21]
   ],cv.mat.solid)
+  if(passenger)sill.scale.z=-1
   for(const e of leaves)e.mesh.geometry=e.fixed
   cv.body.add(group,sill)
   this.driver=cv.parts.driver
@@ -200,7 +208,7 @@ export class DriverDoor{
   this.set(0)
  }
  set(angle){
-  this.group.rotation.y=-angle
+  this.group.rotation.y=-angle*this.spec.sign
   this.group.updateWorldMatrix(true,true)
   this.uObj.value.makeTranslation(...this.spec.pivot.toArray())
     .multiply(this.group.matrixWorld.clone().invert())
@@ -216,6 +224,6 @@ export class DriverDoor{
   this.group.removeFromParent()
   this.sill.removeFromParent()
   this.driver.visible=this.occupied
-  this.cv.boarding=false
+  this.cv.boarding=this.wasBoarding
  }
 }

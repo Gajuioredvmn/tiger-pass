@@ -1,7 +1,7 @@
 // A seat owns one gesture solver, even when the camera rides with
 // the other car. Only the final transformation changes between views.
 import * as T from '../lib/three.module.min.js'
-import {Figure,loadActor} from './driver-model.js'
+import {Figure,loadActor,dropParcel} from './driver-model.js'
 import {expression} from './mirror-driver.js'
 import {pickupLean} from './cabin.js'
 
@@ -113,6 +113,7 @@ export class RoadSeat{
   this.pane=cab.g.children[0]
  }
  prepare(cab,o){
+  if(this.figure.U.mailAway)this.figure.U.mailAway.value=+!!o.car.mailStowed
   const refs=sit(this.figure,this.fit,cab,o,this.inverse)
   // Match the visible exterior knob (local to its actual gate pivot).
   const selector=V(-.006,.215,.002).applyEuler(new T.Euler(.12*o.b,0,.30*o.a))
@@ -172,6 +173,7 @@ export class RoadSeat{
   this.group.visible=false
  }
  dispose(){
+  dropParcel(this.cv)
   // These proxies borrow the cockpit's materials. The seat may be
   // replaced while the same cabin is still being used by the next car.
   for(const copy of this.links.values())copy.removeFromParent()
@@ -183,6 +185,7 @@ export class RoadSeat{
 // Solve both seats even if the driver is too far away for skinning.
 // Loading a new kit in the background must not apply it to a prior car.
 export function prepareSeat(cv,cab,o,sh,inside){
+ if(cv?.mailBag&&!cv.boarding&&!o?.car?.mailStowed)dropParcel(cv)
  if(!cv||!cab||!o)return
  // Story cases use their own cast, even when the same car was just
  // driven by one of the six rivals in a duel.

@@ -76,6 +76,9 @@ export class Behavior{
   this.recent.push(kind)
   if(this.recent.length>4)this.recent.shift()
   this.active=bank[j]
+  // This instance only. Another courier may still have his satchel.
+  if(this.noMail)this.active={...this.active,hands:this.active.hands.map(line=>
+   line.map(k=>k==='strap'?'zip':k==='bag'?'hem':k))}
   this.clock=0
   this.interrupt=0
   this.round++
@@ -153,7 +156,11 @@ export class Behavior{
     this.lastStop=this.age
     if(this.swivel>1.1&&!o.near&&!o.automatic)this.observe('turn',6.8)
     this.swivel=0
-    if(this.strain>.205)this.observe('run',2.6,o.near?2:this.hardStop?3:this.strain<1.06?1:0)
+    if(o.catchingBreath){
+     // The continuous full-body recovery takes the place of a
+     // scripted stop, rather than playing both back to back.
+     this.next=this.age+4.5
+    }else if(this.strain>.205)this.observe('run',2.6,o.near?2:this.hardStop?3:this.strain<1.06?1:0)
     else if(this.travel>.237&&!o.near){
      // After an unhurried walk they return to a personal habit.
      // Preserve the immediate reaction to a sudden stop or U-turn.
@@ -162,9 +169,9 @@ export class Behavior{
      else this.observe('walk',2.1,this.travel>2.8?2:-1)
     }
     this.hardStop=false
-    if(this.strain>1.06)this.observe('recover',10.1)
+    if(!o.catchingBreath&&this.strain>1.06)this.observe('recover',10.1)
     this.travel=this.strain=0
-    this.next=this.age+.15
+    if(!o.catchingBreath)this.next=this.age+.15
    }
    if(o.near&&(!this.near||wasMoving))this.observe('door',6.5)
    this.idle+=dt
@@ -186,7 +193,7 @@ export class Behavior{
     this.clock=this.interrupt=0
    }
   }
-  if(!block&&!o.reaching&&!o.compact&&!o.framing&&!(this.release>this.age)&&!this.active&&this.idle>.13&&(this.queue.length||this.age>=this.next)){
+  if(!block&&!o.reaching&&!o.catchingBreath&&!o.compact&&!o.framing&&!(this.release>this.age)&&!this.active&&this.idle>.13&&(this.queue.length||this.age>=this.next)){
    const pending=this.queue.shift()
    this.choose(pending?.kind||this.background(o),pending?.preferred)
   }

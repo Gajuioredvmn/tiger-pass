@@ -1,4 +1,5 @@
 import {fetchBuf,parsePack} from './pack.js'
+import {place,project} from './space.js'
 
 // One mono contact per landing. Let Sound.play spatialise it at the
 // planted foot. With all four surfaces cached the bank stays under 0.8 MiB.
@@ -101,13 +102,49 @@ export class Footsteps{
    for(const key in bank.h.one)delete this.s.buf[key]
   }).catch(()=>{this.loading=null})
  }
- sample(key,floor,n){
-  const pair=this.bank?.h.one[key],s=this.s
+ sample(key,floor,n,bank=this.bank){
+  const pair=bank?.h.one[key],s=this.s
   if(!pair)return contact(s.ctx,floor,n)
-  const d=s.decode(pair[0],pair[1],this.bank)
-  const sample=s.ctx.createBuffer(1,d.length,this.bank.h.fs)
+  const d=s.decode(pair[0],pair[1],bank)
+  const sample=s.ctx.createBuffer(1,d.length,bank.h.fs)
   sample.getChannelData(0).set(d)
   return sample
+ }
+ // Optional mono sports breaths. No load on a normal driving start.
+ primeAir(){
+  return this.airLoading??=fetchBuf('data/snd/breath.png').then(bytes=>{
+   this.air=parsePack(bytes)
+  }).catch(()=>{this.airLoading=null})
+ }
+ stopAir(){
+  const part=this.voice
+  if(!part)return
+  this.voice=null
+  const time=this.s.ctx.currentTime
+  part.gain?.setTargetAtTime(0,time,.033)
+  part.src?.stop?.(time+.132)
+ }
+ follow(w,cam){
+  const part=this.voice
+  if(!part?.node)return
+  const p=w.figure.mouth().applyMatrix4(w.space)
+  place(part.node,project(cam,p.x,p.y,p.z),this.s.ctx.currentTime,.022)
+ }
+ breathe({kind,tone,force,pitch,take},at){
+  this.stopAir()
+  if(kind==='stop'||!this.s.ctx)return
+  const pant=kind==='pant'
+  const key='air-'+tone+'-'+(pant?take%4:kind)
+  if(!this.air?.h.one[key])return
+  const s=this.s,voice=this.voice={}
+  s.buf[key]??=this.sample(key,null,null,this.air)
+  const r=pitch*(pant?.904+.068*Math.sin(4.61*take):kind==='in'?.928:1)
+  const v=(pant?.147:kind==='in'?.139:.21)*force
+  const src=voice.src=s.play(key,{v,r,at,voice})
+  if(src?.addEventListener)src.addEventListener('ended',()=>{
+   if(this.voice===voice)this.voice=null
+  },{once:true})
+  return src
  }
  // Only at the two actual weight transfers. Don't generate a footstep
  // in place of fabric if the optional sample bank hasn't arrived yet.

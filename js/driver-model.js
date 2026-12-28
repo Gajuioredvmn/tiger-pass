@@ -11,6 +11,17 @@ import {hairUniforms,strandVS} from './hair.js'
 import {markDigits,signUniforms,SIGNS} from './hand-signs.js'
 
 const library=new Map()
+
+// Fen's mouth is already curved up in the source drawing. Preserve
+// the original happy pose but give the actor a real resting shape.
+// Use the same response curve for the full figure and the mirror.
+export function lipShape(id,value,jaw=0){
+ if(id!=='shihu')return value
+ // The jaw also pulls the centre of the lower lip down. Ease the
+ // corners as it opens, including speech, panting and chewing.
+ const pose=-.726+T.MathUtils.clamp(value*(value<0?.56:2.03),-.51,1.52)
+ return T.MathUtils.lerp(pose,-.49,Math.min(.51,1.03*jaw))
+}
 const V=(...a)=>new T.Vector3(...a),Q=()=>new T.Quaternion()
 const names=['Hips','Waist','Spine','Neck','Head',
  ...['L','R'].flatMap(s=>['Thigh','Shin','Foot','UpperArm','Forearm','Hand'].map(j=>j+'.'+s))]
@@ -116,11 +127,25 @@ export const portraitVS=`
  in vec3 position,normal,lids,jaw,motion;
  in vec4 paint;
  uniform vec4 face,pose;
+ #ifdef PURSE
+ uniform float purse;
+ #endif
  vec3 facePosition(){
    vec3 p=position*.00001;
    float key=paint.a==1.?face.z:paint.a==2.?face.y:
     paint.a==4.?pose.w:paint.a==5.?pose.y:pose.x;
    p+=.00025*(face.x*lids+face.w*jaw+key*motion);
+   #ifdef PURSE
+   // Fen's open jaw exposes the teeth of her drawn grin. During a
+   // breath, narrow the entire lip stack about the off-centre mouth,
+   // wrapping it back onto the face and tucking the teeth behind it.
+   if(paint.a==5.){
+    float z=p.z-.000718,u=abs(z)/.040;
+    p.z-=.602*purse*z;
+    p.y-=.0036*purse*smoothstep(.13,1.,u);
+    p.x+=purse*(.0042*u*u+.0009-(paint.g>220.?.012:0.));
+   }
+   #endif
    if(paint.a==1.)p.y-=.003*pose.z*(1.-face.x);
    return p;
  }`
@@ -145,6 +170,7 @@ const bodyVS=parkedGrip+`
  #endif
  #ifdef DISPATCH
  uniform float satchel;
+ uniform float mailAway;
  // The papers move as a single package. Rotate the strap about the
  // shoulder, allowing only its lower end to turn with the flap.
  void carryMail(inout vec3 p,inout vec3 up){
@@ -339,16 +365,72 @@ const courierFS=`
   return mix(pigment,vec3(.907,.505,.091),tartan.z*tape*min(1.,1./aa));
  }`
 
+// The same pouch, newspapers, buckle and cross-body strap travel to
+// the car. Only the soft part of the strap folds over the flap.
+const parcelVS=`
+ in vec3 position,normal;
+ in vec4 paint;
+ uniform vec2 pouch;
+ vec3 parcel(){
+  vec3 p=position/16000.-vec3(.031,.804,.205);
+  if(paint.a==5.){
+   float loop=smoothstep(.08,.503,p.y);
+   float crown=smoothstep(.245,.515,p.y);
+   float fold=smoothstep(.075,.178,p.y)*pouch.y;
+   // The back run of the strap must clear the left ear before it
+   // crosses the crown. Pin both ends, bow the slack around the hair.
+   float back=(1.-smoothstep(-.102,.076,p.x))*smoothstep(.054,.293,p.y);
+   back*=1.-.51*smoothstep(.326,.552,p.y);
+   float freeLoop=smoothstep(0.,.358,pouch.x)*(1.-smoothstep(.02,.56,pouch.y));
+   p.xz+=back*vec2(.03*pouch.x,-.143*freeLoop);
+   // Once clear, let the slack drape over his fingers.
+   float sag=.156*smoothstep(.314,.554,p.y);
+   p+=vec3(.088,.100-sag,-.014)*pouch.x*loop;
+   vec3 bent=vec3(p.x*(.88-.43*crown),
+                    .105+.061*sin(6.22*(p.y-.087))+.033*crown,
+                    .015+.047*loop+.015*sin(p.y*17.));
+   p=mix(p,bent,fold);
+  }
+  return p;
+ }`
+
+export function parcelMesh(actor,sh){
+ const geometry=actor.parcel??=new T.BufferGeometry()
+ if(!geometry.index){
+  const body=actor.body,{paint}=body.attributes
+  const ix=body.index.array,triangles=[]
+  for(let k=0;k<actor.h.body.carryEnd;k+=3){
+   const tag=paint.getW(ix[k])
+   if(tag===4||tag===5)triangles.push(ix[k],ix[k+1],ix[k+2])
+  }
+  for(const k of ['position','normal','paint'])geometry.setAttribute(k,body.attributes[k])
+  geometry.setIndex(triangles)
+ }
+ const mesh=new T.Mesh(geometry,surface({...sh,pouch:{value:new T.Vector2()},shelter:{value:0}},false))
+ mesh.name='送報包'
+ mesh.frustumCulled=mesh.matrixAutoUpdate=false
+ return mesh
+}
+export function dropParcel(cv){
+ const bag=cv.mailBag
+ if(!bag)return
+ bag.removeFromParent()
+ bag.material.dispose()
+ cv.mailBag=null
+}
+
 function surface(uniforms,head,line=false,weave=''){
  const ends=head==='ends'
  const detail=!head&&!line&&!!uniforms.swatch
  const locks=head&&!ends&&uniforms.locksL
- const move=ends?'vec3 up=normal*(1./127.),p=stroke();':
+ const move=uniforms.pouch?'vec3 up=normal*(1./127.),p=parcel();':
+  ends?'vec3 up=normal*(1./127.),p=stroke();':
   head?'vec3 p=facePosition(),up=normal*(1./127.);'+(locks?'p=comb(p);':''):'vec3 p,up;bend(p,up);'
  return new T.RawShaderMaterial({
-  defines:{...(!head&&uniforms.sitCloth?{TROUSER:1}:{}),...(!head&&uniforms.satchel?{DISPATCH:1}:{}),...(!head&&uniforms.drape?{APRON:1}:{}),...(!head&&uniforms.settling?{WALK_UP:1}:{}),...(!head&&uniforms.digits?{SIGNED:1}:{}),...(uniforms.uStand?{STREET:1}:{})},
+  defines:{...(head&&!ends&&uniforms.purse?{PURSE:1}:{}),
+   ...(!head&&uniforms.sitCloth?{TROUSER:1}:{}),...(!head&&uniforms.satchel?{DISPATCH:1}:{}),...(!head&&uniforms.drape?{APRON:1}:{}),...(!head&&uniforms.settling?{WALK_UP:1}:{}),...(!head&&uniforms.digits?{SIGNED:1}:{}),...(uniforms.uStand?{STREET:1}:{})},
   uniforms,glslVersion:T.GLSL3,side:line?T.BackSide:T.DoubleSide,
-  vertexShader:VCOM+(ends?fibreVS:head?portraitVS:bodyVS)+(locks?strandVS:'')+(detail?garmentVS:'')+(weave?'in vec2 weave;out vec3 tartan;':'')+`
+  vertexShader:VCOM+(uniforms.pouch?parcelVS:ends?fibreVS:head?portraitVS:bodyVS)+(locks?strandVS:'')+(detail?garmentVS:'')+(weave?'in vec2 weave;out vec3 tartan;':'')+`
    #ifdef WALK_UP
    uniform float eyeCut,armCut;
    out float hidden;
@@ -376,6 +458,13 @@ function surface(uniforms,head,line=false,weave=''){
     // when the camera hides the collar, chest and neck at eye level.
     if(bones.x==2.&&(bones.y==8.||bones.y==14.||paint.r<135.))hidden=0.;
     #endif
+    #endif
+    #ifdef DISPATCH
+    // Also applies to the race LOD, which only contains the shoulder
+    // loop. All vertices of a paper, buckle or strap share their tag.
+    if(mailAway>.5&&(paint.a==4.||paint.a==5.)){
+     gl_Position=vec4(2.,2.,2.,1.);return;
+    }
     #endif
     n=mat3(modelMatrix)*up;
     // Join the complexion across the skull and its moving neck. Only
@@ -499,8 +588,12 @@ export class Figure{
    if(body.attributes.ease)this.U.sitCloth={value:0}
    markDigits(actor,body)
    Object.assign(this.U,signUniforms(actor))
+   if(actor.id==='shihu')this.U.purse={value:0}
   }
-  if(!racing&&actor.id==='tsubame')this.U.satchel={value:0}
+  if(actor.id==='tsubame'){
+   this.U.satchel={value:0}
+   this.U.mailAway={value:0}
+  }
   if(actor.id==='shihu')Object.assign(this.U,{
    drape:{value:new T.Vector4(0,0,0,0)},thighL:{value:V()},thighR:{value:V()}})
   const weave=body.attributes.weave?(actor.id==='okami'?checkFS:courierFS):''
@@ -552,9 +645,10 @@ export class Figure{
   this.head.matrix.copy(m[4]).multiply(new T.Matrix4().makeTranslation(...centre.toArray()))
   this.head.matrixWorldNeedsUpdate=true
  }
- features(f,air){
+ features(f,air,breath=0){
+  if(this.U.purse)this.U.purse.value=clamp(breath,0,1)*T.MathUtils.smoothstep(f.jaw,.011,.149)
   this.U.face.value.set(f.blink,f.brow,f.gaze,f.jaw)
-  this.U.pose.value.set(air,f.smile,f.down,f.attention)
+  this.U.pose.value.set(air,lipShape(this.actor.id,f.smile,f.jaw),f.down,f.attention)
  }
  point(i,root,tip){
   aim(this.m[i],this.actor.joints[i],root,tip)

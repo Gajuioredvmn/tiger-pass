@@ -1,6 +1,6 @@
 import * as T from '../lib/three.module.min.js';
 import {VCOM,HEAD} from './glsl.js';
-import {DRAW} from './routine.js';
+import {DRAW,reservedForWindow} from './routine.js';
 
 const {smoothstep:sm}=T.MathUtils;
 export {DRAW};
@@ -10,7 +10,47 @@ export const rightTake=.55;
 export function exchangeAtLips(stage){
  return !!stage&&stage.left*DRAW.held>=DRAW.lips&&stage.right<rightTake;
 }
-export const LIGHT_EXHALE=2.01, FADE=3.45;
+// On both the grid and re-entry, let the fingers collect the filter
+// and reach the wheel before the long out-breath obscures them.
+export const LIGHT_EXHALE=3.16, FADE=3.45;
+
+// Returning from a walk is a fresh pair of empty hands. A camera
+// change must never create a cigarette or replay the ignition.
+export function emptyGrip(car){
+ if(car?.sp?.id!=='okami')return;
+ car.relight={wait:0,time:0,abort:0};
+ car.handRoutine=car.routine=null;
+ car.activity='';
+ car.roadGesture=car.roadExit=car.actTime=car.actExit=0;
+ car.flick=car.lipDraw=car.exhaleTime=car.burn=car.ashLength=0;
+}
+
+// Use the start-line pickup, ignition and return, timed by physics.
+// Before the spark, lower the unlit item again if the driver pulls
+// away. Afterwards finish the catch quickly, without a second draw.
+export function parkedLight(c,now,dt){
+ const s=c.relight;
+ const safe=c.spd<.32&&!(c.thr>.03||c.scr||c.shT||c.hs||c.activity)&&
+  Math.abs(c.steerA)<.047&&Math.abs(c.r||0)<.15;
+ if(!s.time){
+  const clear=safe&&!reservedForWindow(c,now)&&!(now<c.response?.handFree);
+  s.wait=clear?s.wait+dt:0;
+  if(s.wait<1.26)return;
+ }
+ if(!safe&&!s.abort)s.abort=s.time<=1.51?-1:1;
+ if(s.abort<0){
+  s.time=Math.max(0,s.time-dt*3.85);
+  if(!s.time)s.wait=s.abort=0;
+  return;
+ }
+ s.time+=dt*(s.abort?4.85:1);
+ if(s.time>LIGHT_EXHALE)c.exhaleTime=s.abort?(c.exhaleTime||0)+dt:s.time-LIGHT_EXHALE;
+ if(s.time>=3.36){
+  c.relight=null;
+  // Preserve the first cloud when the ordinary road routine starts.
+  c.handRoutine={last:now,reset:c.resetId,due:now+8,check:0,quiet:0};
+ }
+}
 
 // Angles relative to the face, after the camera has already followed
 // the driver's head. Lean and eye travel are separately damped by the

@@ -5,6 +5,8 @@ import {driversStep,recordedResponse,toggleWindow,windowRequested,windowWaiting,
 import {seatMotion} from '../js/posture.js'
 import {Recorder,Player} from '../js/replay.js'
 import {expression} from '../js/mirror-driver.js'
+import {lipShape} from '../js/driver-model.js'
+import {onFoot,gettingIn,gettingOut} from '../js/driver-manner.js'
 
 const ids=['tsubame','shihu','kitsune','mikado','rusa','okami']
 const dt=1/120
@@ -221,6 +223,31 @@ for(const rain of [false,true]){
  assert.ok(f(5,true).blink>f(5,false).blink)
 }
 
+// Fen has smiling corners in the neutral drawing. Check the amount
+// reaching the actual mesh, including the jaw channel on open vowels.
+{
+ const id='shihu'
+ const mouth=f=>lipShape(id,f.smile,f.jaw)
+ const drive=(response={},activity='')=>expression({
+  habit:id,car:{response},activity,driveTime:4,actTime:2
+ },{toLips:activity?1:0,beverage:{straw:true}})
+ const still=mouth(drive()),won=mouth(drive({passAhead:1}))
+ assert.ok(still<-.68&&still>-.8&&won>0&&won<.5)
+ assert.ok(mouth(drive({passBehind:1}))<still)
+ assert.ok(mouth(drive({tension:1}))<still)
+ assert.ok(drive({},'drink').jaw<.2&&drive({},'meal').jaw>.35)
+ // A straw stays between pursed lips. A can has to tilt past them.
+ for(const habit of ['tsubame','shihu','okami']){
+  const jaw=(toLips,straw=true)=>expression({habit,car:{},activity:'drink'},
+   {toLips,beverage:{straw}}).jaw
+  assert.ok(jaw(0)<jaw(.5)&&jaw(.5)<jaw(1))
+  assert.ok(jaw(1)>.08&&jaw(1)<.2&&jaw(1,false)>.3)
+ }
+ for(const f of [onFoot(id,3,0,0),onFoot(id,3,1,1),gettingIn(id,3,2.69,0),gettingOut(id,2,2.84)]){
+  assert.ok(mouth(f)<-.55)
+ }
+ for(const other of ids)if(other!==id)near(lipShape(other,.42,.11),.42)
+}
 // Record different hands and different incidents. Seeking out of order,
 // changing seats or replaying the same frame must yield identical values.
 {

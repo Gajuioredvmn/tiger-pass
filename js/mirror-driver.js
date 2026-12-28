@@ -2,7 +2,7 @@
 // separate, small depth buffer and is sampled only by the centre glass.
 import * as T from '../lib/three.module.min.js'
 import {fetchBuf,parsePack} from './pack.js'
-import {loadActor,portraitVS} from './driver-model.js'
+import {loadActor,portraitVS,lipShape} from './driver-model.js'
 import {HEAD} from './glsl.js'
 
 const roles=['tsubame','shihu','kitsune','mikado','rusa','okami']
@@ -91,7 +91,7 @@ const ramp=(a,b,x)=>{const u=sat((x-a)/(b-a));return u*u*(3-2*u)}
 //   won and lost: lids, brow, lip, jaw, nod;  follow-through of the gaze
 const overtakes=[
  [[-.04,.22,.56,.17,.026],[ -.14,.66,-.44,.49,-.069],1.04],
- [[ .21,.36,.42,.39,.073],[ .02,.38,-.78,.28,-.047], .91],
+ [[ .21,.36,.68,.39,.073],[ .02,.38,-.78,.28,-.047], .91],
  [[ .04,.04,.37,.02,.021],[ .17,-.51,-.38,.05,.035], .72],
  [[ .16,.27,.43,.28,.048],[ -.1,.41,-.53,.34,-.044],1.07],
  [[ .06,.06,.28,.03,.024],[ .08,-.45,-.31,.01,.033], .74],
@@ -140,7 +140,7 @@ export function expression(o,cab={}){
  const ex=car.exhaleTime||0
  const puff=ex>0?ramp(0,.19,ex)*(1-ramp(1.28,2.14,ex)):0
  const release=p.release||0, glance=p.mirror||0
- const smile=([-.22,.54,-.26,.41,-.1,.04][i]||0)-(id==='shihu'?.46*(r.tension||0):0)
+ const smile=([-.22,0,-.26,.41,-.1,.04][i]||0)-(id==='shihu'?.46*(r.tension||0):0)
  const button=cab.press||0
  const [won,lost,follow]=overtakes[i]||overtakes[0]
  const reaction=k=>won[k]*(r.passAhead||0)+lost[k]*(r.passBehind||0)
@@ -152,7 +152,7 @@ export function expression(o,cab={}){
   brow:Math.max(-1,Math.min(1,1.15*surprise+.31*glance+reaction(1)-(id==='kitsune'?.37*(r.drift||0):0)-.71*focus+.12*Math.sin(t*2.73))),
   gaze:Math.tanh(.83*leanEyes+1.1*glance+3.4*(p.anticipate||0)+.34*(o.steer||0)+.08*Math.sin(t*2.1)+.7*reach+.74*pick-.48*rest-.42*button),
   down:sat(glanceDown+.28*shift+.25*button),
-  jaw:sat(jaw+reaction(3)*free+.56*surprise*(1-(r.hold||0))+.36*sip+.52*bite+.48*puff+.17*release+.39*spit),
+  jaw:sat(jaw+reaction(3)*free+.56*surprise*(1-(r.hold||0))+(cab.beverage?.straw?.114:.36)*sip+.52*bite+.48*puff+.17*release+.39*spit),
   smile:smile+reaction(2)*free-.72*eating*sip+.34*release-.42*focus-.27*surprise,
   nod:reaction(4)*free-.13*eating+.032*jaw+.62*pitch+tilt-.07*surprise+.034*puff,
   yaw:.13+.084*leanEyes*free+(p.anticipate||0)+.15*glance+.46*turn+.072*cross+
@@ -329,7 +329,7 @@ export class DriverReflection{
   head.geometry=mesh
   u.fit.value.fromArray(mesh.userData.driver?mirrorFit[id]:[1,0])
   u.face.value.set(f.blink,f.brow,f.gaze,f.jaw)
-  u.pose.value.set(cab.U.uWindow.value*Math.min(1,(o.car.spd||0)/32),f.smile,f.down,f.attention)
+  u.pose.value.set(cab.U.uWindow.value*Math.min(1,(o.car.spd||0)/32),lipShape(id,f.smile,f.jaw),f.down,f.attention)
   const night=cab.U.uNight.value
   u.light.value.set(.29+.35*cab.U.uSunL.value.x,(.79-.49*night)*(o.rain?.83:1),0)
   this.meal(cab,o,f)

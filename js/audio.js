@@ -71,8 +71,9 @@ export class Sound{
  /** turn the key: the starter works against the compression, the engine catches, flares and settles. Returns the moment it catches (s) */
  ignite(i,id){this.on[i]=1;this.send({t:'start',i});id=voiceOf(id);const P=this.eng.get(id),g=P&&P.h&&P.h.ign&&P.h.ign[id];return g?g.ca:.73;}
  send(m){this.ok&&this.n.port.postMessage(m);}
- play(k,{v=1,r=1,pan=0,d=0,bus,at}={}){const c=this.ctx,b=this.buf[k];if(!c||!b)return null;const s=c.createBufferSource();s.buffer=b;s.playbackRate.value=r;const g=this.G(v);
+ play(k,{v=1,r=1,pan=0,d=0,bus,at,voice}={}){const c=this.ctx,b=this.buf[k];if(!c||!b)return null;const s=c.createBufferSource();s.buffer=b;s.playbackRate.value=r;const g=this.G(v);
   const node=at&&point(c,bus||this.sfx,at);
+  if(voice){voice.gain=g.gain;voice.node=node;}
   if(node){s.connect(g);g.connect(node);s.onended=()=>{g.disconnect();node.disconnect();};}
   else if(!pan&&!bus&&this.front){s.connect(g);g.connect(this.front);}
   else if(c.createStereoPanner){const p=c.createStereoPanner();p.pan.value=cl(pan,-1,1);s.connect(g);g.connect(p);p.connect(bus||this.sfx);}else{s.connect(g);g.connect(bus||this.sfx);}s.start(c.currentTime+d);return s;}

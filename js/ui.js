@@ -55,13 +55,19 @@ export class UI{
    <button class="boardAct" data-a="walk"><span>自動上車</span></button>
    <button class="boardView" data-a="viewBoard" aria-pressed="false">看角色</button>
    <button class="boardSkip" data-a="skipBoard">略過</button>`);
-  A('foot',`<div class="fpad fl" aria-label="走路"><i></i></div><div class="fpad fr" aria-label="轉頭看"></div><div class="fcar"><span></span><i></i></div><button class="fin" data-a="foot"><b>上車</b></button>`);
+  A('foot',`<div class="fpad fl" aria-label="走路"><i></i></div><div class="fpad fr" aria-label="轉頭看"></div><div class="fcar"><span></span><i></i></div><button class="fmail" hidden><b>放到副駕</b></button><button class="fin" data-a="foot"><b>上車</b></button>`);
   A('film',`<button id="skip">略過</button>`).querySelector('button').addEventListener('click',()=>this.cb.skip());
   this.face={};this.last={};}
  /** on foot: how far the car is and which way, and the button that brings him back into it */
  footHint(w,input='touch'){
   const f=this.s.foot,far=w.far;
-  const st=w.leaving||w.enter?'busy':w.auto?'auto':far<5.5?'near':far<30?'mid':'far';
+  const st=w.leaving||w.enter||w.mail?.playing?'busy':w.auto?'auto':far<5.5?'near':far<30?'mid':'far';
+  const bag=f.querySelector('.fmail'),hide=!w.mail?.available;
+  if(bag.hidden!==hide)bag.hidden=hide;
+  if(!hide){
+   const b=bag.firstElementChild,s=(input==='key'||input==='pad'?'B　':'')+(w.mail.stowed?'取回報袋':'放到副駕');
+   if(b.textContent!==s)b.textContent=s;
+  }
   if(f.dataset.input!==input)f.dataset.input=input;
   if(f.dataset.st!==st){
    f.dataset.st=st;

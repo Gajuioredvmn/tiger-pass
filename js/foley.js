@@ -5,7 +5,7 @@ import {exchangeAtLips} from './smoke.js';
 export function driverCues(prev,cab,car,clock,gesture,emit){
  const t=gesture||0,f=car.flick||0;
  const phase=cab.phase,reach=cab.reach,rest=cab.lean;
- const contact=car.sp.id==='okami'&&exchangeAtLips(handoff('okami',car.activity,car.actTime));
+ const contact=car.sp.id==='okami'&&!car.relight&&exchangeAtLips(handoff('okami',car.activity,car.actTime));
  const current={car,window:cab.U?.uWindow?.value||0,contact,pull:car.lipDraw||0,cloud:car.exhaleTime||0,reset:car.resetId,clock,t,f,phase,reach,rest,
   activity:car.activity,act:car.actTime||0,shock:car.posture?.shock||0,grab:cab.grab||0,wheel:cab.st,adjust:cab.gripAdjust||0,exit:car.roadExit||0,relief:car.posture?.release||0,slide:0};
  if(!prev||prev.car!==car||prev.reset!==car.resetId||clock<=prev.clock||

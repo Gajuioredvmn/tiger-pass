@@ -188,7 +188,8 @@ export function routine(c,t,h){
  const urgent=c.scr||c.hs||c.shT>0||c.brk>.22||Math.abs(c.beta)>.115||
   Math.abs(c.steerA)>.151||Math.abs(c.r||0)>.52;
  const steady=!urgent&&c.spd>7&&Math.abs(c.steerA)<.078&&c.brk<.10&&Math.abs(c.r||0)<.27;
- if(transferTimes[id]){
+ const exchange=transferTimes[id]&&!c.relight;
+ if(exchange){
   if(t>=(s.lookAt||0)){
    s.lookAt=t+.055;
    // Once the right hand takes the stick, look ahead just far
@@ -231,7 +232,7 @@ export function routine(c,t,h){
   s.quiet=steady?s.quiet+h:0;
   const overdue=t>s.due+8;
   if(s.quiet<(overdue?.22:.31))return;
-  if(!transferTimes[id]&&(kind==='drink'||kind==='meal')){
+  if(!exchange&&(kind==='drink'||kind==='meal')){
    if(!canLift(c,s,t,false,kind==='meal'))return;
   }else if(!(id==='kitsune'&&kind==='drink'&&s.canOffer)){
    const tr=c.tr;
@@ -239,7 +240,7 @@ export function routine(c,t,h){
     if(Math.abs(tr.at(tr.k,c.s+d))>Math.max(.009,6/(c.spd*c.spd))){s.quiet=.20;return;}
   }
   if(kind==='pop'&&(t<c.response?.handFree||t<s.catching))return;
-  if(kind==='drink'&&transferTimes[id]){
+  if(kind==='drink'&&exchange){
    if(t<c.response?.handFree-.075||t<s.catching||id==='kitsune'&&t<s.regrip)return;
    if(s.bend&&(id!=='kitsune'||!s.canOffer))return;
    c.activity='offer';c.actTime=0;return;

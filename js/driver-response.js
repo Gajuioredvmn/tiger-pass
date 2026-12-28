@@ -72,7 +72,7 @@ function motor(s,c,now,dt,rain){
  const landed=!(now<s.handFree||settling)
  const free=landed&&handsAtRim(c.sp.id,c.activity,c.actTime,c.roadGesture,tapping)
  const extended=!!c.windowChoice||tapping
- const handsSafe=free&&!c.roadExit&&!c.flick&&!c.shT&&!c.scr&&!soaked&&
+ const handsSafe=free&&!c.relight?.time&&!c.roadExit&&!c.flick&&!c.shT&&!c.scr&&!soaked&&
   Math.abs(c.steerA||0)<(tapping?.059:extended?.044:.032)&&
   Math.abs(c.beta||0)<(extended?.093:.08)&&Math.abs(c.r||0)<(extended?.33:.29)&&
   ((c.brk||0)<(extended?.16:.11)||speed<.7)&&Math.abs(c.ay||0)<(extended?7:5.6)

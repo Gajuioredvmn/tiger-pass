@@ -25,13 +25,13 @@ export async function contacts(){
  }
  function group(mesh,obj,kind,frames){
   let low=Infinity,high=-Infinity,spread=0,sampler
-  const right=mesh==='right'
+  const wheelHand=mesh==='right'||mesh==='left'
   for(const [activity,actTime,steer=0] of frames){
    const event=activity==='light'?{gesture:actTime}:{activity,actTime}
    const pose={dt:1/60,driveTime:6,car,habit,ax:0,ay:0,steer,a:0,b:0,road:0,reach:0,actExit:0,...event}
    k.pose({...pose,resetHands:true})
    k.pose(pose)
-   const hand=right?k.p.handR:k.props[mesh]
+   const hand=wheelHand?(mesh==='right'?k.p.handR:k.p.handL):k.props[mesh]
    const item=k.snacks?.[obj]||k.props?.[obj]
    if(!hand?.visible||!item?.visible||hand.material.uniforms.hiddenHand?.value)throw Error('missing '+[habit,activity,actTime,mesh,obj])
    if(!sampler){
@@ -44,7 +44,7 @@ export async function contacts(){
    const pads=[Infinity,Infinity],along=[0,0]
    for(let i=0;i<count;i++){
     let finger
-    if(right){
+    if(wheelHand){
      const y=attrs.aP3.getY(i)*k.h.parts.hand.sc
      const z=attrs.aP3.getZ(i)*k.h.parts.hand.sc
      if(z>0)continue
@@ -82,7 +82,10 @@ export async function contacts(){
  group('right','sweet','stem',receiving(1.86))
  await driver('okami')
  group('right','stick','filter',receiving(1.12))
- group('smoker','stick','filter',[.6,.75,.97,2.65,2.8].map(t=>['light',t]))
+ // The cupped hand delivers the unlit cigarette. The articulated
+ // steering hand takes it back and keeps it through the whole return.
+ group('smoker','stick','filter',[.6,.75,.97].map(t=>['light',t]))
+ group('left','stick','filter',[2.63,2.65,2.8,2.97,3.14,3.21,3.27].map(t=>['light',t]))
  await driver('shihu')
  group('leaf','spoon','spoon',[.5,.6,.94,1.12,1.35,1.73,2.07].map(t=>['meal',t]))
  for(const id of ['tsubame','shihu','kitsune','mikado','rusa','okami']){
