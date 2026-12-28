@@ -592,8 +592,9 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
 #bout{position:absolute;right:calc(var(--sr) + 23.8em);bottom:calc(var(--sb) + 13.6em);height:3.6em;padding:0 1.7em;pointer-events:auto;color:#181818;background:#ffc448;clip-path:polygon(.9em 0,100% 0,calc(100% - .9em) 100%,0 100%)}#bout b{font:400 1.75em/1 Dela,GB}#bout:active{transform:scale(.95)}#hud.m-easy #bout{right:calc(var(--sr) + 17.8em)}#hud.desk:not(:has(#touch.on)) #bout{right:calc(var(--sr) + 6em);bottom:21.6em}#bout[hidden]{display:none}
 #hud.afoot :is(#touch,#tach,.spd,#bcam,#bvent,#bout,#map){visibility:hidden!important;pointer-events:none!important}#hud.afoot #touch *{visibility:hidden!important;pointer-events:none!important}
 #foot .fpad{position:absolute;bottom:0;touch-action:none}#foot .fl{left:0;width:50%;height:82%}#foot .fr{right:0;width:50%;height:82%}#foot.on .fpad{pointer-events:auto}
-#foot .fl i{position:absolute;left:calc(var(--sl) + 9em);top:68%;width:11em;height:11em;margin:-5.5em 0 0 -5.5em;border-radius:50%;border:.2em solid #fff6;background:#0c101430;opacity:.5;transition:opacity .2s}#foot .fl.on i{opacity:1;border-color:#fffb}
-#foot .fl i::after{content:"";position:absolute;left:50%;top:50%;width:4.6em;height:4.6em;margin:-2.3em 0 0 -2.3em;border-radius:50%;background:#fff7e2c8;box-shadow:0 .25em .7em #0005;transform:translate(var(--x,0),var(--y,0))}#foot .fl:not(.on) i::after{transform:none}
+#eve .fpad{position:absolute;inset:0 auto 0 0;width:44%;touch-action:none;pointer-events:none;visibility:hidden}#eve .fr{inset:0 0 0 44%;width:auto}#eve.roam .fpad{pointer-events:auto;visibility:visible}#eve.roam .pad{display:none}
+:is(#foot,#eve) .fl i{position:absolute;left:calc(var(--sl) + 9em);top:68%;width:11em;height:11em;margin:-5.5em 0 0 -5.5em;border-radius:50%;border:.2em solid #fff6;background:#0c101430;opacity:.5;transition:opacity .2s}:is(#foot,#eve) .fl.on i{opacity:1;border-color:#fffb}
+:is(#foot,#eve) .fl i::after{content:"";position:absolute;left:50%;top:50%;width:4.6em;height:4.6em;margin:-2.3em 0 0 -2.3em;border-radius:50%;background:#fff7e2c8;box-shadow:0 .25em .7em #0005;transform:translate(var(--x,0),var(--y,0))}:is(#foot,#eve) .fl:not(.on) i::after{transform:none}
 #foot .fl i::before,#board .walkStick.moving::after{position:absolute;bottom:110%;left:50%;transform:translateX(-50%);font:800 1.5em/1.3 Got,sans-serif;white-space:nowrap;color:#fff;text-shadow:0 .1em .22em #000,0 0 .3em #000;pointer-events:none}
 #foot .fl:not(.on) i::before{content:"推遠超狂奔"}
 #foot[data-input=key] .fl:not(.on) i::before{content:"Shift＋空白 超狂奔"}
@@ -602,12 +603,12 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
 #foot .fl.running i::before,#board .walkStick.running::after{content:"慢跑";color:#ffda8e}
 #foot .fl.fast i::before,#board .walkStick.fast::after{content:"快跑";color:#ffca50}
 #foot .fl.burst i::before,#board .walkStick.burst::after{content:"狂奔";color:#ffae79}
-#foot .fl.on.running i,#board .walkStick.running{border-color:#ffbc46;background:#db850532}
-#foot .fl.running i::after,#board .walkStick.running i{background:#ffd070dc}
-#foot .fl.burst i::after,#board .walkStick.burst i{background:#ff914ee8;box-shadow:0 0 0 .32em #ff9f5470}
+:is(#foot,#eve) .fl.on.running i,#board .walkStick.running{border-color:#ffbc46;background:#db850532}
+:is(#foot,#eve) .fl.running i::after,#board .walkStick.running i{background:#ffd070dc}
+:is(#foot,#eve) .fl.burst i::after,#board .walkStick.burst i{background:#ff914ee8;box-shadow:0 0 0 .32em #ff9f5470}
 #foot .fl.sprint i::before,#board .walkStick.sprint::after{content:"超狂奔";color:#ff8c77}
-#foot .fl.on.sprint i,#board .walkStick.sprint{border-color:#ff6344;background:#e94c3038}
-#foot .fl.sprint i::after,#board .walkStick.sprint i{background:#ff6847;box-shadow:0 0 0 .38em #f2664059}
+:is(#foot,#eve) .fl.on.sprint i,#board .walkStick.sprint{border-color:#ff6344;background:#e94c3038}
+:is(#foot,#eve) .fl.sprint i::after,#board .walkStick.sprint i{background:#ff6847;box-shadow:0 0 0 .38em #f2664059}
 #foot .fin{position:absolute;right:calc(var(--sr) + 1.8em);bottom:calc(var(--sb) + 1.8em);min-width:11em;height:5.4em;padding:0 2.2em;pointer-events:auto;color:#181818;background:#ffc448;clip-path:polygon(1.5em 0,100% 0,calc(100% - 1.5em) 100%,0 100%)}#foot .fin b{font:400 2.1em/1 Dela,GB}#foot .fin:active{transform:scale(.96)}
 #foot .fcar{position:absolute;right:calc(var(--sr) + 2.4em);bottom:calc(var(--sb) + 8.2em);display:flex;align-items:center;gap:.7em;font:800 1.45em/1 Got,GB;color:#fff;text-shadow:0 .1em .5em #000c}#foot .fcar i{width:1.1em;height:1.1em;background:#ffc448;clip-path:polygon(100% 50%,0 0,28% 50%,0 100%)}
 #foot.by .fcar,#foot[data-st=busy] :is(.fcar,.fl i){visibility:hidden}#foot[data-st=busy] .fin{opacity:0;visibility:hidden;animation:finin .3s 1.1s forwards;min-width:7em;height:4em;background:#0d1320cc;color:#fff}@keyframes finin{from{visibility:visible}to{visibility:visible;opacity:.85}}#foot[data-st=auto] .fin{background:#0d1320cc;color:#fff;min-width:8em}
@@ -624,5 +625,10 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
 #eve.awake .row,#eve.end .row{opacity:1;visibility:visible;transform:none}
 #eve .row button{position:relative;font:800 1.55em/1 Got,GB;letter-spacing:.08em;color:#fff;padding:1em 1.5em;isolation:isolate;pointer-events:auto}#eve .row button::before{content:"";position:absolute;inset:0;z-index:-1;transform:skew(-14deg);background:#0a0f1ab8;box-shadow:inset 0 0 0 .08em #ffffff2e}
 #eve .row button:active::before{background:#2a3350d0}#eve .row .go{color:#1a1207}#eve .row .go::before{background:#ffbe45;box-shadow:none}#eve .row .go:active::before{background:#ffd680}
+#eve .fl i{opacity:.0}#eve.awake .fl i{opacity:.42}#eve .bk{display:none}#eve.roam .bk{display:block}#eve.roam :is(.wk,.wh,.ag){display:none}
+#eve .poses{position:absolute;right:calc(var(--sr) + 1.6em);bottom:calc(var(--sb) + 6.6em);display:flex;gap:.45em;opacity:0;visibility:hidden;transform:translateY(.8em);transition:opacity .3s,transform .3s,visibility .3s}#eve.strike .poses{opacity:1;visibility:visible;transform:none}#eve.strike.shy .poses{opacity:0;visibility:hidden}
+#eve .poses button{position:relative;width:5.5em;height:7.6em;pointer-events:auto;color:#fff;isolation:isolate;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:.5em;padding-bottom:.75em}#eve .poses button::before{content:"";position:absolute;inset:0;z-index:-1;transform:skew(-6deg);background:linear-gradient(#0a0f1a70,#0a0f1ad0);box-shadow:inset 0 0 0 .08em #ffffff2e}
+#eve .poses svg{width:3.7em;height:4.6em;overflow:visible;fill:none;stroke:#fff;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;transition:transform .16s}#eve .poses .s{fill:#0a0f1a}#eve .poses span{font:800 1.15em/1 Got,GB;letter-spacing:.02em;white-space:nowrap}#eve .poses button:active svg{transform:scale(1.14)}
+#eve .poses .sel{color:#1a1207}#eve .poses .sel::before{background:#ffbe45;box-shadow:none}#eve .poses .sel svg{stroke:#1a1207}#eve .poses .sel .s{fill:#ffbe45}
 #eve .six{position:absolute;right:calc(var(--sr) + 1.8em);bottom:calc(var(--sb) + 7.6em);display:flex;gap:1em;opacity:0;visibility:hidden;transform:translateY(.8em);transition:opacity .3s,transform .3s,visibility .3s}#eve.pick .six{opacity:1;visibility:visible;transform:none}
 #eve .six button{width:6em;pointer-events:auto;color:#fff;text-align:center;text-shadow:0 .1em .5em #000}#eve .six img{display:block;width:5.4em;height:5.4em;margin:0 auto .5em;border-radius:50%;object-fit:cover;background:var(--c);box-shadow:0 0 0 .16em #fff8}#eve .six .sel img{box-shadow:0 0 0 .28em #ffc24a}#eve .six span{font:800 1.3em/1 Got,GB}

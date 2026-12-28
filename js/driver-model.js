@@ -8,6 +8,7 @@ import {openDriver} from './actor-stream.js'
 import {garment,garmentVS,garmentFS,tailored,threadColor} from './garment-ink.js'
 import {looseEnds,fibreVS} from './hair-ends.js'
 import {hairUniforms,strandVS} from './hair.js'
+import {markDigits,signUniforms,SIGNS} from './hand-signs.js'
 
 const library=new Map()
 const V=(...a)=>new T.Vector3(...a),Q=()=>new T.Quaternion()
@@ -128,6 +129,7 @@ export const portraitVS=`
 const bodyVS=parkedGrip+`
  in vec3 position,normal,bones,weights,grip,arc,gripN;
  in vec4 paint;
+ #ifdef SIGNED${SIGNS} #endif
  uniform vec2 handBend;
  uniform vec3 foldL,foldR;
  uniform vec4 qr[17],qd[17];
@@ -206,7 +208,13 @@ const bodyVS=parkedGrip+`
  #endif
  void bend(out vec3 p,out vec3 up){
   float f=bones.x==10.?handBend.x:bones.x==16.?handBend.y:0.;
+  #ifdef SIGNED
+  f=ownFinger(f);
+  #endif
   p=position*(1./16000.)+grip*(f*.001)+arc*(f*(1.-f)*(4./3000.));
+  #ifdef SIGNED
+  p+=parted(position/16000.);
+  #endif
   up=normal*(1./127.)+gripN*(f/63.);
   #ifdef DISPATCH
   if(paint.a==4.||paint.a==5.)carryMail(p,up);
@@ -338,7 +346,7 @@ function surface(uniforms,head,line=false,weave=''){
  const move=ends?'vec3 up=normal*(1./127.),p=stroke();':
   head?'vec3 p=facePosition(),up=normal*(1./127.);'+(locks?'p=comb(p);':''):'vec3 p,up;bend(p,up);'
  return new T.RawShaderMaterial({
-  defines:{...(!head&&uniforms.sitCloth?{TROUSER:1}:{}),...(!head&&uniforms.satchel?{DISPATCH:1}:{}),...(!head&&uniforms.drape?{APRON:1}:{}),...(!head&&uniforms.settling?{WALK_UP:1}:{}),...(uniforms.uStand?{STREET:1}:{})},
+  defines:{...(!head&&uniforms.sitCloth?{TROUSER:1}:{}),...(!head&&uniforms.satchel?{DISPATCH:1}:{}),...(!head&&uniforms.drape?{APRON:1}:{}),...(!head&&uniforms.settling?{WALK_UP:1}:{}),...(!head&&uniforms.digits?{SIGNED:1}:{}),...(uniforms.uStand?{STREET:1}:{})},
   uniforms,glslVersion:T.GLSL3,side:line?T.BackSide:T.DoubleSide,
   vertexShader:VCOM+(ends?fibreVS:head?portraitVS:bodyVS)+(locks?strandVS:'')+(detail?garmentVS:'')+(weave?'in vec2 weave;out vec3 tartan;':'')+`
    #ifdef WALK_UP
@@ -489,6 +497,8 @@ export class Figure{
     this.U.threadColor={value:threadColor[actor.id]}
    }
    if(body.attributes.ease)this.U.sitCloth={value:0}
+   markDigits(actor,body)
+   Object.assign(this.U,signUniforms(actor))
   }
   if(!racing&&actor.id==='tsubame')this.U.satchel={value:0}
   if(actor.id==='shihu')Object.assign(this.U,{
