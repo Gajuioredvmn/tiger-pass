@@ -1,3 +1,5 @@
+import {doorOccupied} from './foot-traffic.js'
+import {doorCamera} from './door-camera.js'
 import {Traffic} from './traffic.js';import {Errands} from './errands.js';import {Mood,streetly} from './mood.js';import {Boarding} from './boarding.js';import {OnFoot,placeOf} from './onfoot.js';import {Evening,PLACE} from './newyear.js';import {Lots,LOTS} from './lots.js';import {loadActor} from './driver-model.js';
 import {driversStep} from './driver-response.js';
 import {steeringAngle} from './steering.js';
@@ -264,13 +266,40 @@ export class Game{
  get canAlight(){const p=this.race&&this.race.p,O=this.ro;return!!(O&&this.state==='race'&&!this.foot&&!this.alighting&&(p.tr.root||!(this.t.kit||{}).city)&&!this.t.deck?.[p.s|0]&&p.spd<.6&&!O.sunk&&!O.lift&&!(O.fly>0)&&this.v.cpk.has(p.sp.id))}
  async alight(){if(!this.canAlight)return false;const p=this.race.p,g=placeOf(this.v.track);g.look&&g.look(this.v.props&&this.v.props.group,p.x,p.z);const c=Math.cos(p.psi),s=Math.sin(p.psi),w=p.sp.W/2;for(const[x,z]of[[-.35,.85],[.5,.95],[-.35,1.25],[-.9,.6]])if(g.sd(p.x+c*x+s*(w+z),p.z+s*x-c*(w+z))<.22){this.emit('note','左邊太貼了，車門開不了，往右停一點');return false}
   this.alighting=true;let a=null;try{a=await loadActor(p.sp.id)}catch(e){console.warn('actor',e)}this.alighting=false;if(!a||!this.canAlight)return false;
-  {/* no clock runs while he stretches his legs */const q=this.race.trial&&this.race.trial[0];if(q&&q.in){q.in=null;q.i++}}this.seatView=this.cam.mode;this.cam.mode='chase';this.v.cars[0].pose(poseOf(p,0,this.lamps(0,p)),0);this.v.cars[0].g.updateMatrixWorld(true);this.foot=new OnFoot(this.v,a,this.emit.bind(this,'foot'),{car:p,traffic:()=>this.tf||(this.v.lots&&this.v.lots.on?this.v.lots.tf:null),folk:this.v.folk});this.v.cut=true;this.emit('foot','go');return true}
+  if(doorOccupied(p,this.v.folk?.street,this.tf||(this.v.lots?.on?this.v.lots.tf:null))){
+   this.emit('note','車門旁邊有人，等他走過再開門')
+   return false
+  }
+  {/* no clock runs while he stretches his legs */const q=this.race.trial&&this.race.trial[0];if(q&&q.in){q.in=null;q.i++}}
+  if(!this.cam.inside||!this.v.cabin?.kit)this.v.cut=true
+  this.seatView=this.cam.mode;this.cam.mode='chase'
+  this.v.cars[0].pose(poseOf(p,0,this.lamps(0,p)),0)
+  this.v.cars[0].g.updateMatrixWorld(true)
+  this.foot=new OnFoot(this.v,a,this.emit.bind(this,'foot'),{car:p,traffic:()=>this.tf||(this.v.lots&&this.v.lots.on?this.v.lots.tf:null),folk:this.v.folk})
+  this.emit('foot','go')
+  return true
+ }
  /** 從天上落下來的時候，他就站在自己停好的車旁邊 */
- stand(a){const O=this.ro,p=this.race&&this.race.p;if(!O||!a||this.state!=='race'||!this.v.cpk.has(p.sp.id)||!(p.tr.root||!(this.t.kit||{}).city))return false;p.vx=p.vz=p.r=p.spd=0;this.seatView=this.S.cam||'chase';const g=placeOf(this.v.track);g.look&&g.look(this.v.props&&this.v.props.group,p.x,p.z);this.v.cars[0].pose(poseOf(p,0,this.lamps(0,p)),0);this.v.cars[0].g.updateMatrixWorld(true);this.foot=new OnFoot(this.v,a,this.emit.bind(this,'foot'),{car:p,traffic:()=>this.tf||(this.v.lots&&this.v.lots.on?this.v.lots.tf:null),folk:this.v.folk,stand:[-2.35,-1.75,.35]});this.foot.home=true;this.v.cut=true;this.emit('foot','stand');return true}
+ stand(a){const O=this.ro,p=this.race&&this.race.p;if(!O||!a||this.state!=='race'||!this.v.cpk.has(p.sp.id)||!(p.tr.root||!(this.t.kit||{}).city))return false;p.vx=p.vz=p.r=p.spd=0;this.seatView=this.S.cam||'chase';const g=placeOf(this.v.track);g.look&&g.look(this.v.props&&this.v.props.group,p.x,p.z);this.v.cars[0].pose(poseOf(p,0,this.lamps(0,p)),0);this.v.cars[0].g.updateMatrixWorld(true);this.foot=new OnFoot(this.v,a,this.emit.bind(this,'foot'),{car:p,traffic:()=>this.tf||(this.v.lots&&this.v.lots.on?this.v.lots.tf:null),folk:this.v.folk,stand:[-2.35,-1.75,.35]});
+  if(this.foot.noSpace){
+   this.foot.dispose();this.foot=null;this.cam.mode=this.seatView
+   this.emit('note','這裡太擠了，換個空位再下車')
+   return false
+  }
+  this.foot.home=true;this.v.cut=true;this.emit('foot','stand');return true}
  /** 跨年夜：車停在觀景台，他斜靠在車上看煙火（newyear.js）。at: 零點之後幾秒開始，還沒到就是負的 */
  eve(a,o={}){const O=this.ro,p=this.race&&this.race.p;if(!O||!a||this.state!=='race'||this.t.kit.id!=='suhua'||!this.v.cpk.has(p.sp.id))return false;if(this.foot)this.offFoot();O.fly=0;p.reset(PLACE.s,PLACE.d,0);/* he has been standing there for a while: the springs have come to rest */for(let i=0;i<360;i++){p.step(1/240,{st:0,thr:0,brk:1,hb:1});p.vx=p.vz=p.r=0}p.ev.length=0;p.spd=0;this.seatView=this.S.cam||'chase';const g=placeOf(this.v.track);g.look&&g.look(this.v.props&&this.v.props.group,p.x,p.z);{const C=this.v.cars[0],q=poseOf(p,0,this.lamps(0,p,false));/* the lamps have long gone out, and their lids are down */for(let i=0;i<90;i++)C.pose(q,.05);C.g.updateMatrixWorld(true);}this.foot=new Evening(this.v,a,this.emit.bind(this,'foot'),{car:p,traffic:()=>this.tf,folk:this.v.folk,...o});this.v.cut=true;this.emit('foot','eve');return true}
  /** 直接回到車上（走太遠、離開這個地方） */
- offFoot(back=false){if(!this.foot)return;this.foot.dispose();this.foot=null;if(this.tf)this.tf.foot=null;this.cam.mode=this.seatView||this.S.cam||'chase';this.cam.reset();this.v.cut=true;if(back)this.emit('foot','seated')}
+ offFoot(back=false){
+  const w=this.foot
+  if(!w)return
+  w.dispose()
+  this.foot=null
+  if(this.tf)this.tf.foot=null
+  this.cam.mode=this.seatView||this.S.cam||'chase'
+  if(!back||w.seatMix!==1||!this.cam.inside){this.cam.reset();this.v.cut=true}
+  if(back)this.emit('foot','seated')
+ }
  boarding(actor){
   if(!actor||this.pal||actor.id!==this.S.car||!this.v.cpk.has(actor.id))return this.intro();
   this.setup(this.S.tod);
@@ -490,7 +519,7 @@ export class Game{
   else if(st==='title'){const t=this.time*.055;const R=7.55+Math.sin(t*2.1)*.55;const m={x:(a.x+b.x)/2,y:a.y,z:(a.z+b.z)/2};const an=a.psi+.58+Math.sin(t)*.38;cam.p={x:m.x+Math.cos(an)*R,y:m.y+.55+Math.sin(t*1.3)*.35+.2,z:m.z+Math.sin(an)*R};cam.q={x:m.x+Math.cos(a.psi)*.2-Math.sin(an)*.95,y:m.y+.59,z:m.z+Math.sin(a.psi)*.2+Math.cos(an)*.95};cam.fov=36;cam.roll=0;cam.dof=[.001,R];cam.safe(cam.p,a.s,.4,.35);}
   else if(st==='board'){
    v.cars[0].pose(poses[0],0);
-   this.board.draw(cam);
+   this.board.draw(cam,dt);
    hideDrv=true;mb=this.board.portrait>0?0:.08;
   }
   else if(st==='intro'){this.sT+=dt;let S=this.shots[this.si];if(!S||this.sT>S.t){this.si++;this.sT=0;cut=true;S=this.shots[this.si];if(!S){this.grid();return this.draw(dt);}S.on&&S.on();}cam.time+=dt;if(S.cab){v.cars[0].pose(poses[0],0);cab=S.cab(this.sT,dt,v.cars[0]);eye=2;mb=0;}else{cam.shot(S,this.sT,{a,b});eye=S.eye;mb=.2;}lb=.10;}
@@ -505,7 +534,15 @@ export class Game{
    }
    lb=.10*(st==='coast'?1:0);mb=.35;}
   else if(st==='replay'){focus=this.rf||0;if(this.rin){cam.mode='cockpit';v.cars[focus].pose(poses[focus],0);cam.drive(C[focus],v.cars[focus],handDt,{other:C[1-focus],lean:focus?0:v.cabin.lean});eye=2;if(book)book.aim(cam,v.cars[focus],C[focus]);}else if(book)book.film(cam);else{const c2=this.dir.step({a:C[focus],b:C[1-focus]},d,cam);cut=cut||c2;}lb=.105;mb=.6;}
-  else if(this.foot&&st==='race'){v.cars[0].pose(poses[0],0);this.foot.draw(cam,dt);hideDrv=true;mb=.05;}
+  else if(this.foot&&st==='race'){
+   const w=this.foot
+   v.cars[0].pose(poses[0],0)
+   w.draw(cam,dt);hideDrv=true;mb=.05;
+   if(doorCamera(w,cam,a,dt,v.cam.aspect,this.seatView)&&w.inSeat){
+    eye=2
+    cab={...this.cabI(a,0),dt:d,boarding:w}
+   }
+  }
   else if(drive){cam.drive(a,v.cars[0],cam.mode==='cockpit'?handDt:dt,{other:C[1],ex:this.ex||0,lookBack:this.lookBack,lean:v.cabin.lean});eye=cam.inside?2:0;if(eye)mb=.23+.56*sm(6,34,a.spd)+.09*sm(34,53,a.spd);hideDrv=cam.mode==='hood'&&!cam.out;}
   if(this.ro&&drive){const O=this.ro,f=O.lift>0?O.lift*O.lift*(2-O.lift)*.9:O.fly*O.fly*O.fly;if(f>0){const s=a.s,th=this.t.th_(s),c=Math.cos(th),n=Math.sin(th),h=168*f,b=78*Math.pow(f,.8),y=a.y-a.zcg;if(eye){eye=0;cab=null;}cam.p={x:mix(cam.p.x,a.x-c*b,Math.min(1,f*6)),y:mix(cam.p.y,y+1.4,Math.min(1,f*6))+h,z:mix(cam.p.z,a.z-n*b,Math.min(1,f*6))};cam.q={x:mix(cam.q.x,a.x+c*10*f,Math.min(1,f*6)),y:mix(cam.q.y,y+.4,Math.min(1,f*6)),z:mix(cam.q.z,a.z+n*10*f,Math.min(1,f*6))};cam.fov=mix(cam.fov,54,Math.min(1,f*3));cam.roll*=1-Math.min(1,f*4);cam.dof=[0,30];mb=.5;}}
   // he has dropped in behind you: the lens rises over his roof instead of standing in his engine
@@ -595,8 +632,8 @@ export class Game{
   const seated=eye===2&&(drive||st==='replay'&&this.rin);
   // A single projection for the road, trim and glass. At speed, give only
   // the nearby roadside more motion blur, leaving the driver's view intact.
-  const lens=seated&&!book?cabinLens(cam.fov,v.cam.aspect):cam.fov;
-  v.look(cam.p,cam.q,v.bow(!!(seated&&!book),lens),cam.roll,1,book&&!this.rin?book.up:null);
+  const lens=seated&&!book&&!this.foot?cabinLens(cam.fov,v.cam.aspect):cam.fov;
+  v.look(cam.p,cam.q,v.bow(!!((seated||this.foot?.bow)&&!book),lens),cam.roll,1,book&&!this.rin?book.up:null);
   v.post.U.peripheral.value=seated&&!book?roadSpan(cam.vs??0)-1:0;
   {const film=(st==='replay'&&!this.rin)||st==='finish'||st==='coast'||st==='result';const c=C[focus]||a;v.veg.sight(film?cam.p:null,film?{x:c.x,y:c.y+.25,z:c.z}:null);}v.fx.U.uSmokeK.value=drive?.42:1;// while driving, his smoke must not hide the road
   const U=v.post.U;
@@ -727,7 +764,7 @@ export class Game{
   const pedestrian=st==='board'?this.board:this.foot;
   if(pedestrian){
    pedestrian.street(now,rain,U.roadWet.value,v.P?.snow,v.sh.uNight.value,
-    v.sh.uSunDir.value.y,U.thunder>=0,!!v.train?.blow?.length,cover);
+    v.sh.uSunDir.value.y,U.thunder>=0,!!v.train?.blow?.length,cover,this.nowT);
   }
   if(this.hv)this.hv.update(st==='title'||st==='garage'?0:d,this.hu?this.race.hunt:null,C,{seat:eye===2&&drive});
   v.frame(book?book.hide(poses):poses,Math.max(d,1e-4),{ink:book,hands:!si,hideDrv,cut,mb:this.o.mb===0?0:mb,focus,lod:st==='title'||st==='board'||this.foot?0:undefined,shLod:st==='board'||this.foot?0:undefined,fullReflect:cut&&!this.o.fast,cabin:cab||(inside?drivers[seatIndex]:null),drivers,game:!book&&!(this.hu&&st!=='race')&&(st==='race'||st==='finish'||st==='coast'||st==='replay'||st==='intro')?this:null});

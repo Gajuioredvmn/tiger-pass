@@ -40,9 +40,11 @@ function contact(ctx,floor,take){
  press(.001,.012,mix(.021,.047),570,2300,mix(.043,.085)*soft)
  const drag=mix(.041,.097)
  press(foot+drag,.019,mix(.041,.077),225,1590,mix(.097,.197))
- press(heel,.0035,mix(.018,.032),46,149*k,1.37)
- press(heel+.002,.0028,.016,146,353*k,.28*soft)
- press(foot+heel,.005,.025,68,162*k,mix(.57,1.33))
+ // Leave space for the sole to unroll. Match the lighter contact in
+ // the sample pack even on the first steps over a slow connection.
+ press(heel,.006,mix(.020,.032),78,180*k,.58)
+ press(heel+.002,.004,.018,146,353*k,.28*soft)
+ press(foot+heel,.008,.025,90,215*k,mix(.32,.54))
  press(foot+heel,.005,.018,240,1080*k,.236*soft)
  press(heel-.004,.006,mix(.021,.036),560,2210*k,.124*soft)
  press(foot+drag*.94,.017,mix(.029,.057),750,3740,mix(.034,.15))
@@ -78,7 +80,8 @@ function contact(ctx,floor,take){
   power+=x*x
   peak=Math.max(peak,Math.abs(x))
  }
- const gain=Math.min(.86/peak,.082/Math.sqrt(power/a.length))
+ const rms=wet?.066:cold?.059:mat?.046:.043
+ const gain=Math.min(.70/peak,rms/Math.sqrt(power/a.length))
  for(let i=0;i<a.length;i++)a[i]*=gain
  return b
 }
@@ -125,7 +128,8 @@ export class Footsteps{
   const key='sole-'+floor+'-'+n
   s.buf[key]??=this.sample(key,floor,n)
   const r=pitch*(.953+.084*rand()+side*bias+.065*pace)
-  const v=weight*(floor==='mat'?.084:.162)*(.38+.65*force+.19*pace)*(.861+.197*rand()+side*bias)
+  const strength=floor==='mat'?.084:.117+.045*pace*pace
+  const v=weight*strength*(.38+.65*force+.19*pace)*(.861+.197*rand()+side*bias)
   return s.play(key,{v,r,at})
  }
 }

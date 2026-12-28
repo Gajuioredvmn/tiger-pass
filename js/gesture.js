@@ -159,11 +159,20 @@ export function performArm(f,i,chest,state){
  const a=point(i),b=point(i+1),c=point(i+2)
  const d=b.clone().sub(a).normalize(),e=c.clone().sub(b).normalize()
  const action=joints(f,i,pose.angles,chest)
- const finger=f.U.handBend.value,amt=pose.weight
+ const amt=pose.weight
+ // A sidestep can interrupt somebody with a hand on their glasses.
+ // Keep the incoming sleeve twist, not just the direction of the
+ // bones. Solving from the bind pose here used to snap at 0% weight.
+ const incoming=amt<.99999?
+  [i,i+1].map(n=>new T.Quaternion().setFromRotationMatrix(m[n])):null
+ // The watch face is weighted to the radius, not the palm. Pronate
+ // the forearm around its own axis as the knuckles turn upwards.
+ if(pose.dial)action.forearm.premultiply(quat(action.lower,rad*111*pose.dial))
+ const finger=f.U.handBend.value
  const chase=(x,y,t)=>x.applyQuaternion(new T.Quaternion().identity().slerp(
   new T.Quaternion().setFromUnitVectors(x,y),t))
- const hi=chase(d,action.upper,amt)
- const lo=chase(e,action.lower,amt)
+ const hi=chase(incoming?d.clone():d,action.upper,amt)
+ const lo=chase(incoming?e.clone():e,action.lower,amt)
  const out=a.clone().addScaledVector(hi,l[i]).addScaledVector(lo,l[i+1])
  const hand=new T.Quaternion().setFromRotationMatrix(m[i+2]).slerp(action.hand,amt)
  // Some gestures deliberately touch an object. The contact should stay
@@ -193,14 +202,24 @@ export function performArm(f,i,chest,state){
   // Follow an arc around the face when changing a contact point.
   out.addScaledVector(V(1,0,side?.5:-.5).applyQuaternion(chest),amt*pose.clearance)
  }
- f.limb(i,out,hi,hand)
+ let limit=pose.wristLimit
+ if(incoming&&limit){
+  const axis=j[i+2][1].clone().applyMatrix4(m[i+2]).sub(c)
+  const previous=axis.angleTo(e)
+  if(previous>limit-.08)limit=mix(previous+.08,limit,amt)
+ }
+ f.limb(i,out,hi,hand,limit)
  // Blend at release and during an interruption, with the same joint
  // centres throughout. Swing the reference plane onto the solved axis.
  const orient=(n,rot)=>{
   const origin=point(n),axis=point(n+1).sub(origin).normalize()
   const bind=j[n][1].clone().sub(j[n][0]).normalize().applyQuaternion(rot)
   const target=rot.premultiply(new T.Quaternion().setFromUnitVectors(bind,axis))
-  const r=amt>=.99999?target:new T.Quaternion().setFromRotationMatrix(m[n]).slerp(target,amt)
+  let r=target
+  if(incoming){
+   r=incoming[n-i].premultiply(new T.Quaternion().setFromUnitVectors(n===i?d:e,axis))
+   r.slerp(target,amt)
+  }
   m[n].makeRotationFromQuaternion(r).setPosition(origin.sub(j[n][0].clone().applyQuaternion(r)))
  }
  orient(i,action.shoulder)
@@ -210,6 +229,8 @@ export function performArm(f,i,chest,state){
 
 
 export function adjustPose(id,side,key){
+ if(key==='watch'&&!side&&(id==='rusa'||id==='mikado'))
+  return id==='rusa'?[58,14,85,57,3,-102,.49]:[56,15,87,60,5,-97,.37]
  const a=arms[key].slice()
  if(id==='tsubame'&&side===1&&low.has(key))a[1]+=7
  if(id==='shihu'){
@@ -382,14 +403,20 @@ function playArm(line,side,state,r,t,interruption){
  a[6]=limit(a[6])
  if(strength>0)a[6]=mix(a[6],pin[1][6],strength)
  const holding=q&&u>.531?q:p
- const elbow=holding==='strap'&&side?[.29,0,.134]:holding==='apron'?[.19,0,side?.14:-.14]:null
+ const apron=state.stance==='turnL'?.041:.19
+ const elbow=holding==='strap'&&side?[.29,0,.134]:holding==='apron'?[apron,0,side?.14:-.14]:null
  const around=(p==='bag'||q==='bag')&&q?Math.sin(advance*Math.PI)*.131:0
  const clearance=q&&firstHigh&&focus.has(q)?(.049*Math.sin(advance*Math.PI)+(q==='ear'?.016*advance*power:0)):0
  const seam=holding==='bag'&&['hipR','dipR'].includes(state.stance)
  const round=r.id==='shihu'&&side&&(
   p==='hood'&&state.stance==='close'?[.136,0,.087]:
-  p==='cheek'&&state.stance==='dipR'?[.297,0,.022]:null)
- return {angles:a,pin,strength,seam,elbow,round,around,clearance,weight:pass(u,.017,.14,.864,.999)*(1-interruption)}
+  // Keep an outboard pole on the way up to the cheek. Near a straight
+  // elbow a forward-only offset can flip its bend plane in one frame.
+  p==='cheek'&&state.stance==='dipR'?[.201,0,.136]:null)
+ const dial=!side&&(r.id==='rusa'||r.id==='mikado')?
+  power*mix(+(p==='watch'),+((q||p)==='watch'),advance):0
+ const wristLimit=.442+.092*strength
+ return {angles:a,pin,strength,seam,elbow,round,around,clearance,dial,wristLimit,weight:pass(u,.017,.14,.864,.999)*(1-interruption)}
 }
 export function performanceAt(state,r,u,interruption=0){
  const cue=state.cue,body=stances[state.stance],t=timing(cue.tempo,u,r)

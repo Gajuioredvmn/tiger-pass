@@ -59,11 +59,12 @@ export function gettingIn(id,age,t,run){
 // to find the kerb. Effort peaks at lift-off from the cushion.
 export function gettingOut(id,age,t){
  const r=roles[id],p=(a,b,c,d)=>rise(a,b,t)*(1-rise(c,d,t))
- const check=p(3.42,4.12,4.49,4.94),step=p(2.18,2.89,3.38,3.84)
- const stand=p(1.39,2.04,2.51,2.925)*r.effort
- const shut=p(.19,.41,.864,1.285)
- return {blink:Math.max(eyelid(age,r),r.lid,p(.29,.38,.424,.506)),
-  gaze:limit(.16*drift(age,r)-.68*check+.49*shut-.11*stand,-1,1),
+ const check=p(.007,.397,.671,1.12),step=p(.78,1.393,2.138,2.725)
+ const stand=p(2.046,2.526,2.93,3.5)*r.effort
+ const shut=p(3.23,3.93,4.705,5.236)
+ const free=rise(4.75,5.46,t)
+ return {blink:Math.max(eyelid(age,r),r.lid,p(4.771,4.845,4.877,4.993)),
+  gaze:mix(limit(.16*drift(age,r)-.68*check+.49*shut-.11*stand,-1,1),.21*drift(age,r)+r.look,free),
   down:.62*step+.32*stand+.25*shut,brow:r.brow+.23*check-.26*stand,
   attention:.32*check+.19*step+.18*shut,smile:r.lip-.14*stand,
   jaw:.106*stand+.035*step}

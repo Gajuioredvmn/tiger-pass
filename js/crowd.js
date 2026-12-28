@@ -2,16 +2,33 @@
 // The people of a town, drawn with the pen the six were drawn with. Twenty-five of them, each in three sizes, four sets of clothes, several faces; who stands where, and how he walks, is in folk.js.
 import * as T from '../lib/three.module.min.js'
 import {VCOM,FCOM} from './glsl.js'
+import {habitOf,streetMotion,shoeContacts} from './street-motion.js'
 export const FREE=40                                        // that many may be moved about by the game itself: riders, people at a crossing
 const lin=c=>Math.pow(c/255,2.2)
 const VS=(get,line)=>VCOM+get+`uniform sampler2D uWho,uPal;uniform highp sampler2D uLMs,uLMa,uLM2;uniform highp vec4 uTk;uniform vec4 uLmSel;in vec4 position;in vec4 aN;in vec4 aG;uniform vec4 uJa,uJb;uniform vec3 uHd,uTone[10];uniform float uSc,uRow,uFN;uniform int uDo;
 out vec4 vN;out vec3 vP,vC,vE;out float vSh;flat out vec4 vF;flat out int vM,vPt;flat out vec2 vS;
 void bend(inout vec3 p,inout vec3 n,vec2 o,float a){float c=cos(a),s=sin(a);vec2 q=p.yz-o;p.yz=o+vec2(q.x*c+q.y*s,q.y*c-q.x*s);q=n.yz;n.yz=vec2(q.x*c+q.y*s,q.y*c-q.x*s);}
 vec2 luv(vec2 q){float r=floor(q.x/512.);return vec2((q.x-r*512.)/512.,(r*113.+56.5+clamp(q.y,-13.8,13.8)*4.)*uTk.w);}
+${streetMotion}
 // Rotate a section about its socket without changing its thickness.
 vec3 alignBone(vec3 x,vec3 a,vec3 b){
  vec3 v=cross(a,b);
  return x+cross(v,x)+cross(v,cross(v,x))/(1.+dot(a,b));
+}
+// A static rider belongs to the parked scooter mesh. The moving ones
+// have their own steering and stop blend, but all still use their
+// personal look-ahead. Nothing below the collar moves off the scooter.
+void riderCheck(inout vec3 p,inout vec3 n,float stop){
+ vec4 cue=texelFetch(uTask,ivec2(fI&127,fI/128),0);
+ if(cue.x<.5)return;
+ float t=clamp((uTime-cue.y)*cue.z,0.,1.);
+ vec4 body=taskKey(t,floor(cue.x),0.);
+ float focus=mix(.19,1.,stop)*(1.-4.*fract(cue.x));
+ float turn=body.x*cue.w*focus*.508;
+ vec3 hub=uHd-vec3(0.,.094,.02);
+ p.xz=hub.xz+turn2(p.xz-hub.xz,turn);n.xz=turn2(n.xz,turn);
+ bend(p,n,hub.yz,-body.y*.49*focus);
+ vLook.y=clamp(vLook.y+.75*turn,-.39,.39);
 }
 void scooter(inout vec3 p,inout vec3 n,int m,int g,float t){
  // Bind hands to the two grips. The sleeve follows the wrist.
@@ -28,7 +45,18 @@ void scooter(inout vec3 p,inout vec3 n,int m,int g,float t){
   mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a));
   p.z-=.655;p.xz=R*p.xz;p.z+=.655;n.xz=R*n.xz;
  }else if(g==5){
+  // A rider waiting at a light checks one side, pauses, then looks
+  // back up the lane. The stop blend comes from the feet, so the
+  // helmet turns back to the bars before the scooter gains speed.
+  float waiting=smoothstep(.3,.94,t);
+  float beat_=fract(uTime/(6.11+3.7*fB.g)+fB.g);
+  float side=fB.g<.5?-1.:1.;
+  float check=beat(beat_,.127,.202,.29,.385)-.47*beat(beat_,.562,.617,.669,.766);
   float a=clamp(.56*fW.w+.36*fW.y,-.35,.35);
+  a+=waiting*side*.319*check;
+  vLook.x=beat(beat_,.362,.397,.401,.427);
+  vLook.y=clamp(vLook.y-side*.22*waiting*beat(beat_,.106,.153,.28,.345),-.39,.39);
+  bend(p,n,uHd.yz-vec2(.11,.018),waiting*(-.043*check+.022*sin(12.56*beat_)));
   mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a));
   p.xz=R*p.xz;n.xz=R*n.xz;
  }else if(m==4||g==1||g==2){
@@ -58,6 +86,14 @@ void scooter(inout vec3 p,inout vec3 n,int m,int g,float t){
   }
   p.x*=side;n.x*=side;
  }
+ // Rest into the shoulders while stopped. Hands, shoes and the
+ // contact at the saddle remain bound to the scooter.
+ if(t>.01&&g!=1&&g!=2&&m!=4){
+  float air=sin(uTime*1.74+fB.g*29.);
+  float ribs=smoothstep(.90,1.18,p.y);
+  if(g==3||g==4)ribs*=1.-smoothstep(.043,.352,vP.z);
+  p.yz+=ribs*t*vec2(.005*air,.004-.009*air);
+ }
  // A scooter's rotation centre is the road, not the rider's hip.
  p.z-=.26;
  float c=cos(fW.y),s=sin(fW.y);
@@ -65,19 +101,90 @@ void scooter(inout vec3 p,inout vec3 n,int m,int g,float t){
  c=cos(fW.z);s=sin(fW.z);
  p.yz=vec2(p.y*c-p.z*s,p.z*c+p.y*s);n.yz=vec2(n.y*c-n.z*s,n.z*c+n.y*s);
 }
-void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;vP=p;vM=int(position.w+.5);int g=int(aG.x*255.+.5);float w1=aG.y,w2=aG.z,sd=fract(fP.x*.731+fP.z*.417+float(fI)*.6180),t=uTime+sd*90.;vec4 who=floor(texelFetch(uWho,ivec2(fI%${128},fI/${128}),0)*255.+.5);bool step_=who.w>2.5&&who.w<3.5,free=who.w>.5&&who.w<2.5;bool rider=free&&fW.x<-.5;float cr=0.,ln=0.,lf=0.;if(step_){fK=fW.y;fU=fW.z;if(fW.x<-.0005){/* gets into a car: how far the knees give way, how far he bends, how far the shins reach out */float q=-fW.x;ln=floor(q)/64.;cr=fract(q)*1.3;lf=fW.y;fK=0.;fU=0.;}}
- float k=free?0.:fK,sw=g==1||g==4?0.:PI;
+void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;vP=p;vM=int(position.w+.5);int g=int(aG.x*255.+.5);float w1=aG.y,w2=aG.z,sd=fract(float(fI)*.6180),t=uTime+sd*90.;vec4 who=floor(texelFetch(uWho,ivec2(fI%${128},fI/${128}),0)*255.+.5);bool step_=who.w>2.5&&who.w<3.5,free=who.w>.5&&who.w<2.5;bool rider=free&&fW.x<-.5;float cr=0.,ln=0.,lf=0.;
+ if(step_||rider){sd=fB.g;t=uTime+sd*90.;}
+ // A close encounter on foot. Turn the head independently and
+ // draw the elbow in on the side of the passer-by.
+ bool passing=fW.x>.001&&fW.x<=.1;
+ float notice=passing?(fract(640.*fW.x)-.5)/.48:0.;
+ float nod=passing?(floor(640.*fW.x)-2.)/56.:0.;
+ bool aside=passing&&fW.y<0.;
+ if(step_||passing){fK=fW.y;fU=fW.z;if(fW.x<-.0005){/* gets into a car: how far the knees give way, how far he bends, how far the shins reach out */float q=-fW.x;ln=floor(q)/64.;cr=fract(q)*1.3;lf=fW.y;fK=0.;fU=0.;}}
+ if(aside)fU=0.;
+ // Walk the same stride on the scripted path and during a local detour.
+ float stride=uGait.x;
+ if(fW.x>.1&&stride>0.){
+  float len=2.*fW.x/max(3.,floor(fB.r*255.+.5));
+  fU*=.68/len;stride=len/fW.w;
+ }else if((passing||step_)&&fW.y>=2.){
+  stride=floor(.5*fW.y)*.001/fW.w;
+  fK=mod(fW.y,2.);
+  float pivot=floor((fU+.5)*.125);
+  fTurn=pivot/1024.;fU-=8.*pivot;
+  if(step_&&pivot!=0.)stride=0.;
+ }
+ float k=(free||aside)?0.:fK,sw=g==1||g==4?0.:PI;
+ vLook=vec4(0.);
+ float range=length(o-cameraPosition);
+ bool walkingFigure=uHands.x>.5&&!free&&fW.x>=0.;
+ bool activePose=walkingFigure&&range<23.;
+ bool diner=uGait.x==0.&&uHands.x>.5;
+ if(diner)tuckAtTable(p,n,sd);
+ bool parked=who.w<.5&&uDo==5;
+ if(g==5&&range<23.&&(rider||parked))riderCheck(p,n,parked?1.:-1.-fW.x);
  if(rider){scooter(p,n,vM,g,-1.-fW.x);}
- else if(g==1||g==2){float f=fU+sw;bend(p,n,uJb.zw,-w2*k*(.08+.95*max(0.,cos(f))));bend(p,n,uJb.xy,w1*k*(.46*sin(f)+.05));if(cr>0.){bend(p,n,uJb.zw,-w2*(1.45*cr-lf));bend(p,n,uJb.xy,w1*1.45*cr);}}
+ float weight=0.,load=0.;
+ if(aside){
+  vec2 h=(floor(-fW.yz/65536.)-96.)*.001;
+  vec2 x=(mod(floor(-fW.yz),256.)-128.)*.002;
+  vec2 z=(mod(floor(-fW.yz/256.),256.)-128.)*.002;
+  weight=smoothstep(.005,.124,length(x)+length(z)+2.*length(h));
+  load=clamp((h.x-h.y)*20.+(x.x+x.y)*1.75,-1.,1.);
+  if(g==1||g==2){
+   int i=g-1;
+   float leg=1.-smoothstep(.125,uJb.x,p.y);
+   p.xz+=vec2(x[i],z[i])*leg;
+   p.z+=max(0.,h[i])*4.2*leg*(1.-leg);
+   p.y+=h[i]*leg*leg;
+  }
+ }
+ if(walkingFigure&&(k>0.||aside||fTurn!=0.))streetFeet(p,n,g,w1,w2,k,stride,weight);
+ // Keep the cheap distant animation, but never switch legs or
+ // drop a raised hand on the frame an actor crosses 23 metres.
+ float fade=activePose?smoothstep(17.5,23.,range):1.;
+ vec3 detailP=p,detailN=n;
+ if(activePose){
+  streetPose(p,n,g,w1,w2,sd,k,notice,nod,
+     1.-smoothstep(4.,9.,range),weight,load,uGait.x>0.?0.:1.);
+  if(fade>0.){
+   vec3 orig=detailP,norm=detailN;
+   detailP=p;detailN=n;p=orig;n=norm;
+  }
+ }
+ if(fade>0.&&!rider&&!parked){
+ if(!walkingFigure&&(g==1||g==2)){float f=fU+sw;bend(p,n,uJb.zw,-w2*k*(.08+.95*max(0.,cos(f))));bend(p,n,uJb.xy,w1*k*(.46*sin(f)+.05));if(cr>0.){bend(p,n,uJb.zw,-w2*(1.45*cr-lf));bend(p,n,uJb.xy,w1*1.45*cr);}}
+ else if(walkingFigure&&(g==3||g==4)){
+  float drive=(g==3?uHands.y:uHands.z)*k;
+  float phase=(g==3?-1.:1.)*cos(fU-.17)*uGait.y;
+  bend(p,n,uJa.zw,drive*(.225+.128*phase)*w2);
+  bend(p,n,uJa.xy,drive*.348*phase*w1);
+ }
  else if(g==3||g==4){float f=fU+sw,el=k*(.40+.22*sin(f))*w2,sh=k*.42*sin(f);
-  if(uDo==1){float a=sin(t*2.1+(g==3?0.:2.2)),b=sin(t*.37);el+=.16*a*step(-.3,b);sh+=.10*sin(t*1.3+float(g))*step(-.3,b);}
+  if(uDo==1){float a=sin(t*2.1+(g==3?0.:2.2)),b=smoothstep(-.52,-.07,sin(t*.37));el+=.16*a*b;sh+=.10*sin(t*1.3+float(g))*b;}
   else if(uDo==2&&g==4){float a=smoothstep(.25,.75,sin(t*1.15)*.5+.5);el+=.42*a;sh+=.10*a;}
-  else if(uDo==3&&g==4){float a=step(.0,sin(t*.42));el+=a*.22*sin(t*2.6);}
+  else if(uDo==3&&g==4){float a=smoothstep(-.26,.26,sin(t*.42));el+=a*.22*sin(t*2.6);}
   else if(uDo==4&&g==4)el+=.03*sin(t*.8);
-  el+=.80*cr*w2;sh+=.42*cr;bend(p,n,uJa.zw,el);bend(p,n,uJa.xy,w1*sh+(1.-k)*w1*.02*sin(t*.9));}
- else if(g==5){/* looks about: at the street, at whoever it is talking to */float y=.42*sin(t*.31+sd*20.)*smoothstep(-.2,.6,sin(t*.17+sd*9.))*(1.-.6*k);if(uDo==2||uDo==4)y*=.35;if(free)y=who.w>1.5?y*.6:0.;float c=cos(y),s=sin(y);vec2 q=p.xz-uHd.xz*vec2(1.,.4);p.xz=uHd.xz*vec2(1.,.4)+vec2(q.x*c+q.y*s,q.y*c-q.x*s);q=n.xz;n.xz=vec2(q.x*c+q.y*s,q.y*c-q.x*s);float d=(uDo==4?.10:uDo==2?.06:.0)+.04*sin(t*.53+sd*7.);bend(p,n,uHd.yz-vec2(.10,.02),-d);}
+  el+=.80*cr*w2+.34*max(0.,g==3?notice:-notice)*w2;sh+=.42*cr;bend(p,n,uJa.zw,el);bend(p,n,uJa.xy,w1*sh+(1.-k)*w1*.02*sin(t*.9));}
+ else if(g==5){/* looks about: at the street, at whoever it is talking to */float y=.42*sin(t*.31+sd*20.)*smoothstep(-.2,.6,sin(t*.17+sd*9.))*(1.-.6*k);if(uDo==2||uDo==4)y*=.35;if(free)y=who.w>1.5?y*.6:0.;y=mix(y,.63*notice,abs(notice));float c=cos(y),s=sin(y);vec2 q=p.xz-uHd.xz*vec2(1.,.4);p.xz=uHd.xz*vec2(1.,.4)+vec2(q.x*c+q.y*s,q.y*c-q.x*s);q=n.xz;n.xz=vec2(q.x*c+q.y*s,q.y*c-q.x*s);float d=(uDo==4?.10:uDo==2?.06:.0)+.04*sin(t*.53+sd*7.)+.137*nod;bend(p,n,uHd.yz-vec2(.10,.02),-d);}
  if(ln>0.){float f=g>=3?1.:smoothstep(-.02,.17,p.y-uJb.x)*(g>0?1.-w1:1.);bend(p,n,vec2(uJb.x,0.),-ln*f);}
- if(!free){p.y+=k*.020*cos(fU*2.);if(!step_)p.x+=(1.-k)*.010*sin(t*.55)*p.y*float(g!=1&&g!=2);}else if(!rider){float a=fW.z,c=cos(a),s=sin(a);p.yz=vec2(p.y*c-p.z*s,p.z*c+p.y*s);n.yz=vec2(n.y*c-n.z*s,n.z*c+n.y*s);a=fW.y;c=cos(a);s=sin(a);p.xy=vec2(p.x*c+p.y*s,p.y*c-p.x*s);n.xy=vec2(n.x*c+n.y*s,n.y*c-n.x*s);}
+ if(!free){if(!walkingFigure)p.y+=k*.020*cos(fU*2.);if(!step_)p.x+=(1.-k)*.010*sin(t*.55)*p.y*float(g!=1&&g!=2);}else if(!rider){float a=fW.z,c=cos(a),s=sin(a);p.yz=vec2(p.y*c-p.z*s,p.z*c+p.y*s);n.yz=vec2(n.y*c-n.z*s,n.z*c+n.y*s);a=fW.y;c=cos(a);s=sin(a);p.xy=vec2(p.x*c+p.y*s,p.y*c-p.x*s);n.xy=vec2(n.x*c+n.y*s,n.y*c-n.x*s);}
+ }
+ if(fade>0.&&fade<1.){p=mix(detailP,p,fade);n=mix(detailN,n,fade);}
+ // Keep elbows by the ribs even in the distant, simplified pose.
+ if(diner&&(g==3||g==4)){
+  float tuck=smoothstep(.165,.311,abs(p.x));
+  p.x-=sign(p.x)*.047*tuck;
+ }
  if(!rider)p*=fW.w;n=normalize(n);float c=cos(fA_),s=sin(fA_);p=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);n=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);vN=vec4(n,aN.w);
  vec4 q=texelFetch(uPal,ivec2(vM,int(uRow)+int(who.x)%4),0);vec3 al=pow(q.rgb,vec3(2.2))*(aG.w*255./200.);vPt=int(q.a*255.+.5);int hi=int(who.z),sk=hi%8,hr=hi/8;if(vM<=1)al=uTone[sk]*(aG.w*255./200.);else if(vM==2)al=uTone[5+hr];else if(vM==12){al=uTone[5+hr];al=dot(al,vec3(.333))<.05?al*1.6+.055:al*.34;}vC=al;
  vF=vec4(mod(who.y,uFN),floor(who.y/uFN),sd,rider?1.:0.);vS=vec2(-1.,1.);vE=fE.rgb;
@@ -87,7 +194,7 @@ void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;vP=p;vM=int(position.w+.5
  place(o+p);}`
 const LIGHT=`in vec4 vN;in vec3 vP,vC,vE;in float vSh;flat in vec4 vF;flat in int vM,vPt;flat in vec2 vS;uniform vec3 uHd;`
 const LINE=FCOM+LIGHT+`void main(){if(beyondRange(vW,uRange.x))discard;vec3 c=vec3(.020,.015,.018)*(.55+.45*uNight*0.+.45*vS.y)*(1.-.5*uNight);if(vS.x>=0.)c=vec3(.03,.02,.02);fin(c,vW);}`
-const FS=FCOM+LIGHT+`uniform sampler2D uFc;uniform float uNear,uFN;
+const FS=FCOM+LIGHT+`flat in vec4 vLook;uniform sampler2D uFc;uniform float uNear,uFN;
 float hx1(vec2 q){return fract(sin(dot(q,vec2(12.98,78.23)))*43758.5);}
 vec3 cloth(vec3 a,vec3 p,float px){float lu=dot(a,vec3(.3,.6,.1));vec3 dk=a*.42,lt=mix(a,vec3(.75,.73,.68),.62);vec3 on=lu>.22?dk:lt;int k=vPt;bool top=vM==3;float ang=atan(p.x,p.z+.02),r=length(p.xz);
  float fade=1.-smoothstep(.006,.020,px);
@@ -100,7 +207,38 @@ vec3 cloth(vec3 a,vec3 p,float px){float lu=dot(a,vec3(.3,.6,.1));vec3 dk=a*.42,
  return a;}
 void main(){if(beyondRange(vW,uRange.x))discard;vec3 N=normalize(vN.xyz),V=normalize(cameraPosition-vW);if(dot(N,V)<0.)N=-N;float px=length(fwidth(vP))*.7;vec3 a=vC;float sk=vM<=1?1.:0.;
  if(vM==3||vM==4||(vM==8&&vPt>0))a=cloth(a,vP,px);
- if(vM==1&&vP.z>uHd.z){vec2 u=vec2((vP.x-uHd.x)/.24+.5,.5-(vP.y-uHd.y)/.24);if(all(greaterThan(u,vec2(.01)))&&all(lessThan(u,vec2(.99)))){vec4 f=texture(uFc,(vF.xy+u)/uFN,-1.0);f.a=min(1.,f.a*1.2);a=mix(a,f.rgb*f.rgb,f.a);}}
+ if(vM==1&&vP.z>uHd.z){vec2 u=vec2((vP.x-uHd.x)/.24+.5,.5-(vP.y-uHd.y)/.24);if(all(greaterThan(u,vec2(.01)))&&all(lessThan(u,vec2(.99)))){// Keep the glasses and the original closed-eye smiles intact.
+  vec2 eyes=u-vec2(.5);eyes.x=abs(eyes.x)-.172;
+  float face=vF.y*uFN+vF.x;
+  bool openEye=face!=5.&&face!=9.&&face!=16.&&face!=19.&&face!=21.;
+  bool frames=face==10.||face==11.||face==20.;
+  vec2 uv=u;
+  if(openEye)uv.x-=.026*vLook.y*(1.-smoothstep(.046,.083,length(eyes)));
+  uv.y+=.032*vLook.w*(1.-smoothstep(.026,.085,abs(eyes.y+.11)));
+  // Move the original mouth line. Preserve open smiles, masks,
+  // moustaches, stubble and the small line under the bottom lip.
+  bool smile=face==1.||face==5.||face==10.||face==13.||face==16.||face==21.;
+  bool open=face==9.||face==15.||face==19.||face==22.;
+  float mouth=smile?.844:face==23.?.788:.821;
+  vec2 lip=u-vec2(.5,mouth);
+  float speak=face==24.?0.:vLook.z*(1.-smoothstep(.068,.146,length(lip)));
+  uv.y-=speak*(.016+.24*lip.y);
+  vec4 f=texture(uFc,(vF.xy+uv)/uFN,-1.0);
+  if(speak>.06&&!open){
+   float halfWidth=face==23.?.039:smile?.078:.055;
+   float curve=smile?1.5:face==3.||face==14.||face==18.||face==20.?-1.:0.;
+   float edge=lip.y+curve*lip.x*lip.x-.018*speak;
+   float oval=1.-smoothstep(.73,1.23,length(vec2(lip.x/halfWidth,edge/(.009+.035*speak))));
+   float ink=oval*smoothstep(.06,.33,speak);
+   f.rgb=mix(f.rgb,vec3(.236,.124,.128),ink);f.a=max(f.a,ink);
+  }
+  if(openEye&&!frames&&vLook.x>.01){
+   float lid=eyes.y-.013+eyes.x*eyes.x*1.7;
+   float shut=vLook.x*(1.-smoothstep(.087,.12,abs(eyes.x)))*(1.-smoothstep(.057,.077,abs(eyes.y)));
+   float line=(1.-smoothstep(.009,.022,abs(lid)))*(1.-smoothstep(.068,.10,abs(eyes.x)));
+   f.rgb=mix(f.rgb,vec3(.115,.073,.068),shut*line);f.a=mix(f.a,line,shut);
+  }
+  f.a=min(1.,f.a*1.2);a=mix(a,f.rgb*f.rgb,f.a);}}
  if(vM==11){vec3 c=vec3(.020,.015,.018)*(.55+.45*vS.y)*(1.-.5*uNight);if(vS.x>=0.)c=vec3(.03,.02,.02);fin(c,vW);return;}
  /* the tooth of the paper: colour lies a little uneven, as on the sheet of the six */
  if(px<.004){vec2 g=vP.xy*vec2(1.,.93)+vP.zx*.7;float q=vns(g*420.)*.6+vns(g*190.+7.)*.4;a*=1.+(q-.5)*(sk>.5?.10:.24)*(1.-smoothstep(.0016,.004,px));}
@@ -141,7 +279,8 @@ export function buildCrowd(pk,faces,get,U,n){
  const tx=(a,w,q)=>{const t=new T.DataTexture(a,w,q,T.RGBAFormat,T.UnsignedByteType);t.needsUpdate=true;return t}
  const S=Object.assign({},U,{uWho:{value:tx(who,W,h)},uPal:{value:tx(pal,16,A.length*4)},uFc:{value:faces},uFN:{value:H.faces||4},uTone:{value:[...H.skins,...H.hairs,[0,0,0]].slice(0,10).map(c=>new T.Vector3(...c.map(lin)))}})
  while(S.uTone.value.length<10)S.uTone.value.push(new T.Vector3())
- const K=A.map((a,i)=>{const u=Object.assign({},S,{uJa:{value:new T.Vector4(...a.ja)},uJb:{value:new T.Vector4(...a.jb)},uHd:{value:new T.Vector3(...a.head)},uSc:{value:a.l[0].sc},uRow:{value:i*4},uDo:{value:a.do},uRange:{value:new T.Vector4(130,130,130,130)}})
+ const K=A.map((a,i)=>{const act=habitOf(a.n)
+  const u=Object.assign({},S,{uSole:{value:new T.Vector4(...shoeContacts(pk,a))},uGait:{value:new T.Vector4(...act)},uHands:{value:new T.Vector3(...act.slice(4))},uJa:{value:new T.Vector4(...a.ja)},uJb:{value:new T.Vector4(...a.jb)},uHd:{value:new T.Vector3(...a.head)},uSc:{value:a.l[0].sc},uRow:{value:i*4},uDo:{value:a.n.startsWith("ride")?5:a.do},uRange:{value:new T.Vector4(130,130,130,130)}})
   const mat=(line,near)=>new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:Object.assign({},u,{uNear:{value:near?1:0}}),side:line?T.BackSide:T.DoubleSide,vertexShader:VS(get,line),fragmentShader:line?LINE:FS}),m0=mat(false,true),m1=mat(false,false),ml=mat(true)
   return a.l.map((l,j)=>{const q=new T.InstancedBufferGeometry(),at=(n,b,c,z)=>q.setAttribute(n,new T.BufferAttribute(pk.get(b),c,z));at('position',l.p,4,false);at('aN',l.n,4,true);at('aG',l.g,4,true);q.setIndex(new T.BufferAttribute(pk.get(l.i),1));const ar=new Float32Array(256),ia=new T.InstancedBufferAttribute(ar,1);ia.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',ia);q.instanceCount=0;q.boundingSphere=new T.Sphere(new T.Vector3(),1e5);const qs=Object.assign(new T.InstancedBufferGeometry(),{index:q.index,attributes:q.attributes,boundingSphere:q.boundingSphere,instanceCount:0});qs.setDrawRange(0,(l.ts||l.t)*3)
    const mk=(m,q_=q)=>{const o=new T.Mesh(q_,m);o.frustumCulled=false;o.matrixAutoUpdate=false;o.visible=false;g.add(o);return o};return{q,qs,ar,ia,n:0,t:l.t,ts:l.ts||l.t,o:[mk(j===0?m0:m1),...(j<2?[mk(ml,qs)]:[])]}})})

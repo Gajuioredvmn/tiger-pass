@@ -136,7 +136,7 @@ function leafMaterial(mat,uObj){
 
 // Dark returns behind the exposed skin. These pieces exist only while
 // walking up to the car. Interior cockpit assets stay independent.
-function trim(boxes,material){
+export function doorTrim(boxes,material){
  const p=[],n=[],i=[]
  for(const [x,y,z,w,h,t,m] of boxes){
   const a=new T.BoxGeometry(w,h,t),k=p.length/4
@@ -175,7 +175,7 @@ export class DriverDoor{
   }
   const {front:f,rear:r,top:t,bottom:b,width:w}=d
   const x=(f+r)/2,h=t-b
-  const back=this.back=trim([
+  const back=this.back=doorTrim([
    [x,b+h*.41,-w+.096,f-r-.019,h*.805,.068,21],
    [x,t-.089,-.73,f-r-.024,.144,.048,2],
    [r+.022,b+h*.425,-w+.081,.020,h*.82,.098,2],
@@ -184,7 +184,7 @@ export class DriverDoor{
   ],leaves[0].leaf.material)
   back.position.copy(d.pivot).negate()
   group.add(back)
-  const sill=this.sill=trim([
+  const sill=this.sill=doorTrim([
    [x,b-.018,-.740,f-r+.012,.058,.107,21],
    [x,b+.007,-.738,f-r-.015,.014,.069,9],
    [r-.021,b+h*.45,-w+.086,.046,h*.90,.123,21],

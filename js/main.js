@@ -222,6 +222,7 @@ g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.cla
   if(name==='go'){H.classList.add('afoot');ui.show('hud','foot');ui.s.foot.dataset.st='';ui.plate.clear();snd.engine(0,0);snd.play('detent',{v:.2,r:1.2});}
   else if(name==='stand'){H.classList.add('afoot');ui.show('hud','foot');ui.s.foot.dataset.st='';snd.engine(0,0);}
   else if(name==='out')buzz(14);
+  else if(name==='occupied')ui.tip('前面有人，等路空了再上車',2400);
   else if(name==='seated'){H.classList.remove('afoot');ui.show('hud');const t=snd.ignite(0,S.car);setTimeout(()=>{if(g.state==='race'&&!g.foot)snd.engine(0,1);},Math.max(200,(t||.7)*1000));}
  },
  boarding(name,p,shoe){

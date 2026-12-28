@@ -27,6 +27,13 @@ export class Behavior{
   this.lastStop=-100
   this.next=.34+.1*this.r.beat
  }
+ afterExit(){
+  // The latch just clicked and the free hand is coming down. Give
+  // the driver a moment to look up before any new standing gesture.
+  this.next=this.release=this.age+1.31*this.r.beat
+  this.near=true
+  this.seen.atdoor=this.age
+ }
  observe(kind,life=4,preferred=-1){
   if(!this.book[kind])return
   const stamp=this.age
@@ -54,7 +61,12 @@ export class Behavior{
   const many=bank.length
   const free=x=>!(tried&(1<<x))
   const alternatives=Array.from({length:many},(_,k)=>(j+k*stride)%many).filter(free)
-  j=alternatives.find(x=>bank[x]!==last&&!(kind==='run'&&x===2&&!this.near))??alternatives[0]
+  const fresh=x=>bank[x]!==last&&!(kind==='run'&&x===2&&!this.near)
+  // Don't check the same watch, glasses or bag twice in a row just
+  // because the last touch happened to finish during a walking step.
+  const avoid=kind==='habit'&&this.age-this.lastTouch<6.4?this.touched:null
+  j=alternatives.find(x=>fresh(x)&&(!avoid||!bank[x].hands.some(h=>h.includes(avoid))))??
+    alternatives.find(fresh)??alternatives[0]
   const used=tried|(1<<j)
   this.bags[kind]=used===(1<<many)-1?0:used
   this.history.push(bank[j])
@@ -71,6 +83,7 @@ export class Behavior{
  background(o){
   if(!this.round)return 'arrive'
   if(o.near&&this.recent.at(-1)!=='door'&&this.age-(this.seen.atdoor??-99)>11)return 'door'
+  if(!o.near&&!this.seen.habit&&this.idle>3.15)return 'habit'
   if(o.near&&!this.recent.includes('ready'))return 'ready'
   const allowed=ordinary.slice(0,this.idle>16?6:this.idle>9?5:4)
   if(o.rain)allowed.unshift('rain')
@@ -141,7 +154,13 @@ export class Behavior{
     if(this.swivel>1.1&&!o.near&&!o.automatic)this.observe('turn',6.8)
     this.swivel=0
     if(this.strain>.205)this.observe('run',2.6,o.near?2:this.hardStop?3:this.strain<1.06?1:0)
-    else if(this.travel>.237&&!o.near)this.observe('walk',2.1,this.travel>2.8?2:-1)
+    else if(this.travel>.237&&!o.near){
+     // After an unhurried walk they return to a personal habit.
+     // Preserve the immediate reaction to a sudden stop or U-turn.
+     if(this.travel>1.35&&this.age-(this.seen.athabit??-25)>14&&!this.queue.some(q=>q.kind==='turn'))
+      this.observe('habit',3.2,this.r.id==='mikado'?3:0)
+     else this.observe('walk',2.1,this.travel>2.8?2:-1)
+    }
     this.hardStop=false
     if(this.strain>1.06)this.observe('recover',10.1)
     this.travel=this.strain=0
@@ -157,17 +176,17 @@ export class Behavior{
    const urgent=this.queue[0]
    const priority=force[this.active.cue.kind]||1
    // Keep the artwork view readable before reacting to the camera.
-   if(block||o.framing||this.interrupt||urgent&&urgent.priority>=priority+2){
-    const soft=this.active.close?.375:.31
+   if(block||o.compact||o.framing||this.interrupt||urgent&&urgent.priority>=priority+2){
+    const soft=this.active.close?.494:.432
     this.interrupt=Math.min(1,this.interrupt+dt/(block?soft:.41))
    }
    if(this.clock>=this.active.duration||this.interrupt>=1){
-    this.next=this.age+(this.queue.length?.045:(.81+.35*Math.sin(this.round*2.4+this.r.i))*this.r.beat)
+    this.next=this.age+(this.queue.length?.045:(2.31+1.16*Math.sin(this.round*2.4+this.r.i))*this.r.beat)
     this.active=null
     this.clock=this.interrupt=0
    }
   }
-  if(!block&&!o.framing&&!this.active&&this.idle>.13&&(this.queue.length||this.age>=this.next)){
+  if(!block&&!o.reaching&&!o.compact&&!o.framing&&!(this.release>this.age)&&!this.active&&this.idle>.13&&(this.queue.length||this.age>=this.next)){
    const pending=this.queue.shift()
    this.choose(pending?.kind||this.background(o),pending?.preferred)
   }

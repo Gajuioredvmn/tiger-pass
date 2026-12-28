@@ -74,7 +74,17 @@ export class Evening extends OnFoot{
  look(dx,dy){if(this.free<=0&&this.cam_){const c=this.cam_,x=c.q.x-c.p.x,z=c.q.z-c.p.z,y=c.q.y-c.p.y;this.cy=Math.atan2(z,x);this.cp=cl(Math.atan2(y,Math.hypot(x,z)),-.6,.4);if(this.lens!=='eyes'){/* from in front one looks at him: come round behind him first */if(Math.cos(this.cy-this.out)<.1)this.cy=this.out}}this.free=7;super.look(dx,dy)}
  move(){}
  get out(){const a=this.world(0,0,{}),b=this.world(.09,1,{});return Math.atan2(b.z-a.z,b.x-a.x)}
- advance(dt){this.age+=dt;this.frame();this.up=1}
+ advance(dt){
+  this.frame();this.up=1
+  // Even in the fixed close-ups the breeze at the overlook is live.
+  // Integrate only the hair springs here. Keep the lean, the show and
+  // its countdown on their own clocks.
+  const start=this.age,n=Math.max(1,Math.ceil(dt*120-.000001))
+  for(let i=1;i<=n;i++){
+   this.age=start+dt*(i/n)
+   this.wind.advance(this,dt/n)
+  }
+ }
  step(dt){this.advance(dt);this.track(0);const S=this.show,t0=S.t;/* lag: how far the radio is ahead (eve-ui.js) */S.step(Math.max(0,dt+(this.lag||0)));this.lag=0;const t=S.t;for(let n=10;n>0;n--)if(t0<-n&&t>=-n)this.event('count',null,n);if(t0<0&&t>=0)this.event('zero');const p=S.part;if(p!==this.part){this.part=p;if(p)this.event('part',null,p)}if(t0<LENGTH&&t>=LENGTH)this.event('end')
   if(this.free>0)this.free-=dt;if(this.hold&&(this.holdT-=dt)<0)this.hold=null
   this.act(dt)}
@@ -91,7 +101,7 @@ export class Evening extends OnFoot{
   const X=V(),Y=V(),Z=V();for(const n in R.hold){const h=R.hold[n],m=this.things[n];if(!m)continue;Y.copy(h.axis).normalize();X.copy(h.along).addScaledVector(Y,-Y.dot(h.along)).normalize();Z.crossVectors(X,Y);m.matrix.makeBasis(X,Y,Z).setPosition(h.at);m.matrixWorldNeedsUpdate=true}
   if(this.things.ball){const m=this.things.ball,j=f.m[16],[r,t]=f.actor.joints[16],al=t.clone().sub(r),e=r.clone().addScaledVector(al.normalize(),.172*(f.actor.joints[16][1].distanceTo(r)/.096)).applyMatrix4(j);m.visible=k>.12&&!(this.raise>1.0);m.matrix.makeTranslation(e.x,e.y,e.z)}
   if(this.things.smoke)this.things.smoke.material.uniforms.uGlow.value=1.2+3.5*sm(.8,1,k)}
- draw(cam,dt=.016){if(this.free>0){super.draw(cam,dt)}else{this.frame();this.pose();this.group.matrix.copy(this.space);this.group.updateMatrixWorld(true)}
+ draw(cam,dt=.016){if(this.free>0){super.draw(cam,dt)}else{this.frame();this.pose();this.wind.hair(this,dt);this.group.matrix.copy(this.space);this.group.updateMatrixWorld(true)}
   const f=this.figure;this.head_.copy(f.actor.centre).applyMatrix4(f.m[4]);const h=this.head_.clone();this.head_.applyMatrix4(this.group.matrix)
   if(this.wisp){const U=this.wisp.material.uniforms,c=this.R.hold.cup||this.R.hold.smoke,W=this.view.sh.uWind.value;U.uAt.value.copy(c.at).addScaledVector(c.axis,this.things.cup?CUP.h/2:.042).applyMatrix4(this.group.matrix);U.uWsp.value.set(this.things.cup?.020:.010,this.things.cup?.20:.34,this.age%600,.10*W.x*(.3+W.z));U.uAmt.value=(this.things.cup?.34:.55)*(1-.6*this.lift)}
   if(this.free>0){this.lens='free';this.cam_=cam;return}

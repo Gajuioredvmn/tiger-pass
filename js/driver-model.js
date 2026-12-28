@@ -5,6 +5,9 @@ import {parkedUniforms,parkedGrip} from './wheel-contact.js'
 import {VCOM,FCOM} from './glsl.js'
 import {fetchBuf,parsePack} from './pack.js'
 import {openDriver} from './actor-stream.js'
+import {garment,garmentVS,garmentFS,tailored,threadColor} from './garment-ink.js'
+import {looseEnds,fibreVS} from './hair-ends.js'
+import {hairUniforms,strandVS} from './hair.js'
 
 const library=new Map()
 const V=(...a)=>new T.Vector3(...a),Q=()=>new T.Quaternion()
@@ -66,6 +69,18 @@ export function decodeActor(id,buffer){
   return m
  }
  const face=read(h.face,{lids:3,jaw:3,motion:3})
+ // At Chen's nape the combed grey shell and warm scalp intersect
+ // even at rest. Recess only the covered skin between the ears.
+ if(id==='okami'){
+  const {position:p,paint:c}=face.attributes
+  for(let i=0;i<p.count;i++){
+   const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+   if(x>-5450||y>-1450||Math.abs(z)>5900||c.getX(i)-c.getZ(i)<13)continue
+   const w=1-T.MathUtils.smoothstep(Math.abs(y+5640),510,2390)
+   const e=1-T.MathUtils.smoothstep(Math.abs(z),2300,5700)
+   p.setX(i,x+Math.round(470*w*e))
+  }
+ }
  face.userData.driver=id
  const body=read(h.body,{bones:3,weights:3,grip:3,arc:3,gripN:3,...(h.body.weave?{weave:2}:{})})
  body.setDrawRange(h.body.liningEnd,h.body.armsEnd-h.body.liningEnd)
@@ -317,11 +332,19 @@ const courierFS=`
  }`
 
 function surface(uniforms,head,line=false,weave=''){
- const move=head?'vec3 p=facePosition(),up=normal*(1./127.);':'vec3 p,up;bend(p,up);'
+ const ends=head==='ends'
+ const detail=!head&&!line&&!!uniforms.swatch
+ const locks=head&&!ends&&uniforms.locksL
+ const move=ends?'vec3 up=normal*(1./127.),p=stroke();':
+  head?'vec3 p=facePosition(),up=normal*(1./127.);'+(locks?'p=comb(p);':''):'vec3 p,up;bend(p,up);'
  return new T.RawShaderMaterial({
   defines:{...(!head&&uniforms.sitCloth?{TROUSER:1}:{}),...(!head&&uniforms.satchel?{DISPATCH:1}:{}),...(!head&&uniforms.drape?{APRON:1}:{}),...(!head&&uniforms.settling?{WALK_UP:1}:{}),...(uniforms.uStand?{STREET:1}:{})},
   uniforms,glslVersion:T.GLSL3,side:line?T.BackSide:T.DoubleSide,
-  vertexShader:VCOM+(head?portraitVS:bodyVS)+(weave?'in vec2 weave;out vec3 tartan;':'')+`
+  vertexShader:VCOM+(ends?fibreVS:head?portraitVS:bodyVS)+(locks?strandVS:'')+(detail?garmentVS:'')+(weave?'in vec2 weave;out vec3 tartan;':'')+`
+   #ifdef WALK_UP
+   uniform float eyeCut,armCut;
+   out float hidden;
+   #endif
    out vec3 albedo,n;
    flat out float skin;
    #ifdef STREET
@@ -335,6 +358,17 @@ function surface(uniforms,head,line=false,weave=''){
     light=vec2(textureLod(uLMs,q,0.).r,textureLod(uLMa,q,0.).r);lamps=textureLod(uLM2,q,0.).rgb;lamps*=lamps;
     #endif
     `+move+`
+    `+(detail?'cutCloth();':'')+`
+    #ifdef WALK_UP
+    hidden=float(bones.x<5. && bones.x>.5)*eyeCut;
+    if(bones.x>=14.)hidden=step(.5,armCut);
+    if(bones.x>=8.&&bones.x<=10.)hidden=step(1.5,armCut);
+    #ifdef APRON
+    // Keep the apron sleeves and shoulders over the upper arm caps
+    // when the camera hides the collar, chest and neck at eye level.
+    if(bones.x==2.&&(bones.y==8.||bones.y==14.||paint.r<135.))hidden=0.;
+    #endif
+    #endif
     n=mat3(modelMatrix)*up;
     // Join the complexion across the skull and its moving neck. Only
     // the first cloth material has woven checks or the courier tape.
@@ -344,7 +378,10 @@ function surface(uniforms,head,line=false,weave=''){
     `+(line?'p+=up*'+(head?'.00176;':'.00145;'):'')+`
     place((modelMatrix*vec4(p,1.)).xyz);
    }`,
-  fragmentShader:FCOM+weave+`
+  fragmentShader:FCOM+weave+(detail?garmentFS:'')+`
+   #ifdef WALK_UP
+   in float hidden;
+   #endif
    in vec3 albedo,n;
    flat in float skin;
    uniform float shelter;
@@ -352,6 +389,9 @@ function surface(uniforms,head,line=false,weave=''){
    uniform vec4 uStand;flat in vec3 lamps;flat in vec2 light;
    #endif
    void main(){
+    #ifdef WALK_UP
+    if(hidden>.4)discard;
+    #endif
     vec3 V=normalize(cameraPosition-vW);
     vec3 N=normalize(n+V*.00001);
     if(dot(N,V)<0.)N=-N;
@@ -361,8 +401,10 @@ function surface(uniforms,head,line=false,weave=''){
     vec3 shade=mix(mix(vec3(.66,.57,.53),vec3(.87,.74,.69),skin),
       vec3(1.,.98,.95+.01*skin),smoothstep(-.13-.30*skin,.20+.25*skin,key+(.15+.03*skin)*N.y));
     vec3 day=mix(vec3(1.,.98,.96),vec3(.71,.80,.97),.57*uRain);
+    vec3 pigment=`+(weave?'woven(albedo)':'albedo')+`;
+    `+(detail?'pigment=folds(pigment);':'')+`
     vec3 col=`+(line?'vec3(.023,.017,.021);':
-      (weave?'woven(albedo)':'albedo')+'*day*shade*(1.-(.43-.17*skin)*ink);')+`
+      'pigment*day*shade*(1.-(.43-.17*skin)*ink);')+`
     float sun=(1.-.65*shelter)*(1.-.67*uNight)*(1.-.62*uEve);
     col*=sun*(.79+.155*skin+(.16-.112*skin)*N.y+(.18-.116*skin)*max(0.,key))+.07*shelter;
     col+=vec3(.004,.004,.006)*(1.-.6*uNight);
@@ -371,7 +413,7 @@ function surface(uniforms,head,line=false,weave=''){
     // Shade under the arcade by day, the signs and street lamps by night.
     float open=mix(.40,1.,light.y*(.45+.55*light.x));
     col*=mix(1.,mix(open,1.,uNight*.7),uStand.z);
-    col+=uStand.z*uNight*lamps*albedo*(.85+.35*N.y)*.95;
+    col+=uStand.z*uNight*lamps*`+(detail?'pigment':'albedo')+`*(.85+.35*N.y)*.95;
     #endif
     if(uFwK>0.){/* fireworks: drawn light, with an edge to it, and a rim where it comes from behind */for(int i=0;i<3;i++){vec3 L=uFwP[i].xyz-vW;float d2=dot(L,L),nl=dot(N,L)*inversesqrt(d2);vec3 k=fwT(uFwC[i].rgb)*(3.3e5/(d2+2.2e5));col+=k*(`+(line?'vec3(.010)':'albedo')+`*(smoothstep(-.04,.30,nl)*.50+.10*sat(nl)+.035)+(.03+.10*skin)*smoothstep(.55,.95,1.-dot(N,V))*smoothstep(-.05,.45,nl));}}
     oC=vec4(fogC(col,vW),-1./vZ);
@@ -400,10 +442,17 @@ function anchor(out,source,target,q){
  out.makeRotationFromQuaternion(q).setPosition(p)
  return out
 }
-function aim(out,joint,at,end){
+function aim(out,joint,at,end,frame){
  const original=joint[1].clone().sub(joint[0]).normalize()
  const dir=end.clone().sub(at).normalize()
- return anchor(out,joint[0],at,Q().setFromUnitVectors(original,dir))
+ // A world-space aim has no memory of the person's heading. If the
+ // sleeve is hanging almost vertically, a half turn of the body can
+ // flip the twist when blending towards a gesture. Bend in the local
+ // walking frame and carry that rotation through the elbow and knee.
+ if(frame)original.applyQuaternion(frame)
+ const q=Q().setFromUnitVectors(original,dir)
+ if(frame)q.multiply(frame)
+ return anchor(out,joint[0],at,q)
 }
 export function jointBend(root,want,pole,a,b){
  const direction=want.clone().sub(root)
@@ -427,16 +476,23 @@ export class Figure{
   this.U={...sh,face:{value:new T.Vector4()},pose:{value:new T.Vector4()},shelter:{value:+racing},
    qr:{value:names.map(()=>new T.Vector4())},qd:{value:names.map(()=>new T.Vector4())},
    handBend:{value:new T.Vector2()},foldL:{value:V()},foldR:{value:V()}}
+  // Keep walk-up buffers off the race geometry even when both cars
+  // use the same driver and the walking figure is constructed first.
+  const body=racing?actor.torso??=torso(actor):actor.tailored??=tailored(actor)
   if(!racing){
-   Object.assign(this.U,parkedUniforms())
-   fitTrousers(actor)
-   if(actor.body.attributes.ease)this.U.sitCloth={value:0}
+   Object.assign(this.U,parkedUniforms(),hairUniforms(actor),{eyeCut:{value:0},armCut:{value:0}})
+   const walking={...actor,body}
+   fitTrousers(walking)
+   const swatch=garment(walking)
+   if(swatch){
+    this.U.swatch={value:swatch}
+    this.U.threadColor={value:threadColor[actor.id]}
+   }
+   if(body.attributes.ease)this.U.sitCloth={value:0}
   }
   if(!racing&&actor.id==='tsubame')this.U.satchel={value:0}
   if(actor.id==='shihu')Object.assign(this.U,{
    drape:{value:new T.Vector4(0,0,0,0)},thighL:{value:V()},thighR:{value:V()}})
-  // Geometry ranges are immutable, even when both players pick one car.
-  const body=racing?actor.torso??=torso(actor):actor.body
   const weave=body.attributes.weave?(actor.id==='okami'?checkFS:courierFS):''
   this.skin=new T.Mesh(body,surface(this.U,false,false,weave))
   this.head=new T.Mesh(actor.face,surface(this.U,true))
@@ -447,7 +503,7 @@ export class Figure{
   // Use a second ink pass for the close walk-up only. Never double
   // the geometry cost of a driver seen through glass at racing distance.
   if(!racing){
-   actor.skinLine??=outline(actor.body,actor.h.body)
+   actor.skinLine??=outline(body,actor.h.body)
    actor.faceLine??=outline(actor.face,actor.h.face)
    for(const [parent,geometry] of [[this.skin,actor.skinLine],[this.head,actor.faceLine]]){
     const edge=new T.Mesh(geometry,surface(this.U,parent===this.head,true))
@@ -455,6 +511,21 @@ export class Figure{
     edge.frustumCulled=false
     parent.add(edge)
    }
+   // One shared buffer per haircut. No extra geometry inside the car.
+   const line=this.U.strokeZoom={value:0}
+   const ends=new T.Mesh(actor.ends??=looseEnds(actor.id),surface(this.U,'ends'))
+   ends.frustumCulled=false
+   const viewport=new T.Vector4()
+   // Use the active render target, not CSS pixels. Fade in the thicker
+   // contour as the projected head falls below a few dozen pixels.
+   ends.onBeforeRender=(renderer,scene,cam)=>{
+    const e=ends.matrixWorld.elements,c=cam.matrixWorldInverse.elements
+    const z=cam.isOrthographicCamera?1:-(c[2]*e[12]+c[6]*e[13]+c[10]*e[14]+c[14])
+    renderer.getCurrentViewport(viewport)
+    const millimetres=2000*z/Math.max(1,viewport.w*cam.projectionMatrix.elements[5])
+    line.value=T.MathUtils.smoothstep(millimetres,2.6,10)
+   }
+   this.head.add(ends)
   }
   this.spine(V(),Q(),Q(),Q())
  }
@@ -492,12 +563,12 @@ export class Figure{
   const fold=i===8?this.U.foldL:this.U.foldR
   fold.value.subVectors(shoulder,elbow).normalize().add(b).multiplyScalar(.024)
  }
- limb(i,goal,pole,rotation,wristLimit=0){
+ limb(i,goal,pole,rotation,wristLimit=0,frame=null){
   const {joints:j,lengths:l}=this.actor,m=this.m
   const start=j[i][0].clone().applyMatrix4(m[i===5||i===11?0:2])
   const {elbow,end}=jointBend(start,goal,pole,l[i],l[i+1])
-  aim(m[i],j[i],start,elbow)
-  aim(m[i+1],j[i+1],elbow,end)
+  aim(m[i],j[i],start,elbow,frame)
+  aim(m[i+1],j[i+1],elbow,end,frame)
   // Keep the heel of the hand aligned with the forearm even as the
   // palm rolls from the door pull to the rim. Limit swing, not twist.
   if(wristLimit){

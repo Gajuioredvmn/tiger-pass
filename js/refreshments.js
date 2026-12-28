@@ -199,7 +199,7 @@ export function separateDrink(cab,id){
  const empty=new T.BufferAttribute(new index.constructor(trim),1);
  const original=top?new T.BufferAttribute(new index.constructor(trim.concat(cup)),1):geo.index;
  geo.setIndex(original);
- cab.beverage={id,mesh,base,rack,radius:r*.001,top,original,empty,
+ cab.beverage={id,mesh,base,rack,radius:r*.001,top,original,empty,holderEnd:docks[id][3],
   lip:V(...info.tip).multiplyScalar(.001),straw:!!info.from,
   parked:M().setPosition(base),local:M().makeTranslation(-base.x,-base.y,-base.z)};
  showDrink(cab,null);

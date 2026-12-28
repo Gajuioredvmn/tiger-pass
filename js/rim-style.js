@@ -19,10 +19,10 @@ export const parkedHold={
 // Pitch and roll of the palm about the leather, followed by elbow flare.
 // Measured against each shoulder / upper arm / forearm in the seat.
 export const wristRest={
- tsubame:[[.703,-.438,.277],[.672,-.36,.501]],
+ tsubame:[[.823,-.478,.277],[.791,-.344,.538]],
  shihu:[[.653,-.438,.277],[.531,.145,.208]],
  kitsune:[[.714,-.192,.277],[.687,-.1,.407]],
- mikado:[[.718,-.243,.277],[.647,-.391,.370]],
+ mikado:[[.746,-.239,.277],[.676,-.39,.38]],
  rusa:[[.735,-.202,.277],[.73,-.095,.405]],
  okami:[[.632,.174,.222],[.613,.179,.147]]
 }

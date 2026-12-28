@@ -11,7 +11,7 @@ const listeners={},listen=(key,fn)=>(listeners[key]??=[]).push(fn)
 const gamepad={connected:true,axes:[0,0],buttons:[]}
 let active=false
 const replace={addEventListener:listen,document:{addEventListener:listen},
- navigator:{getGamepads:()=>[gamepad]},innerWidth:0}
+ navigator:{getGamepads:()=>[gamepad]},innerWidth:0,innerHeight:0}
 const original=Object.getOwnPropertyDescriptors(globalThis)
 try{
  for(const [k,value] of Object.entries(replace))
@@ -25,6 +25,33 @@ try{
   assert.deepEqual(input.take(),[],'running must not request boarding')
   key('keyup','KeyW');key('keyup',shift)
  }
+ key('keydown','KeyW')
+ key('keydown','KeyZ')
+ assert.deepEqual(input.walking(),[.9,0,.72])
+ key('keydown','KeyD')
+ assert.ok(Math.abs(Math.hypot(...input.walking().slice(0,2))-.9)<1e-5)
+ key('keyup','KeyD')
+ key('keyup','KeyZ')
+ key('keydown','Space')
+ assert.deepEqual(input.walking(),[1,0,1,1])
+ key('keydown','ShiftLeft')
+ assert.deepEqual(input.walking(),[1,0,1,1,1])
+ key('keyup','ShiftLeft')
+ assert.deepEqual(input.walking(),[1,0,1,1])
+ assert.deepEqual(input.take(),[])
+ key('keyup','KeyW')
+ key('keyup','Space')
+ gamepad.axes[1]=-1;gamepad.buttons[7]={value:1}
+ input.poll(1/60,0)
+ assert.equal(input.walking()[3],1)
+ gamepad.buttons[10]={value:1}
+ input.poll(1/60,0)
+ assert.equal(input.walking()[4],1)
+ gamepad.buttons[10]=null
+ gamepad.axes[1]=0
+ input.poll(1/60,0)
+ assert.equal(input.walking().some(Boolean),false,'RT alone must not move the player')
+ gamepad.buttons[7]=null
  active=false
  key('keydown','ShiftLeft');key('keyup','ShiftLeft')
  assert.deepEqual(input.take(),['up'],'shifting still works while driving')
@@ -32,7 +59,7 @@ try{
   gamepad.axes[1]=-a;input.poll(1/60,0);assert.equal(input.walking()[2],run)
  }
  for(const [w,h,em] of [[640,320,6],[844,390,8],[915,412,9],[1024,768,12]])for(const rot of [false,true]){
-  input.o.rot=rot;globalThis.innerWidth=rot?h:w
+  input.o.rot=rot;globalThis.innerWidth=rot?h:w;globalThis.innerHeight=rot?w:h
   const make=(x,y,width,height)=>{
    const actions={},tags=new Set(),style={setProperty(k,v){this[k]=v}}
    return {style,tags,addEventListener(k,f){actions[k]=f},setPointerCapture(){},
@@ -52,23 +79,58 @@ try{
   board.firstElementChild=make(0,0,4.85*em,4.85*em)
   input.bindWalking(board)
   for(const [stick,x,y,r] of [[left,10*em,h*.68,5.5*em],[board,8.8*em,h-8.5*em,11.6*em*.34]]){
+   for(const [dx,dy] of [[-1,0],[0,1]]){
+    stick.do('pointerdown',x,y)
+    stick.do('pointermove',x+r*dx,y+r*dy)
+    assert.equal(input.walking()[3],undefined)
+    stick.do('pointermove',dx?.14*r:x,dy?h-.14*r:y)
+    assert.equal(input.walking()[4],1,'outermost pace before the bezel')
+    assert.ok(Math.abs(input.walking()[0]+dy)<1e-5&&Math.abs(input.walking()[1]-dx)<1e-5)
+    stick.do('pointerup')
+   }
    for(const end of ['pointerup','pointercancel','lostpointercapture','blur']){
     stick.do('pointerdown',x,y)
     stick.do('pointermove',x,y-r*.6)
     const [f,s,j]=input.walking()
     assert.ok(Math.abs(f-.6)<.001&&Math.abs(s)<.001&&j===0)
-    stick.do('pointermove',x,y-r)
-    assert.ok(stick.tags.has('running'))
+    const read=(d)=>{
+     stick.do('pointermove',x,y-d*r)
+     return input.walking()
+    }
+    const slow=read(.82)
+    assert.ok(Math.abs(slow[0]-.90)<.0001&&slow[2]===.72)
+    assert.ok(stick.tags.has('running')&&!stick.tags.has('fast'))
+    read(1)
+    assert.ok(stick.tags.has('running')&&stick.tags.has('fast'))
+    assert.equal(input.walking()[3],undefined)
+    assert.equal(read(1.13)[3],undefined)
+    assert.equal(read(1.72)[3],1)
+    assert.ok(stick.tags.has('burst'))
+    assert.equal(input.walking()[4],undefined)
+    assert.equal(read(2.13)[4],1)
+    assert.ok(stick.tags.has('sprint'))
+    // Sweep down, preserving direction and crossing each band without
+    // the old dead spot where a shorter throw meant a faster step.
+    let last=read(2.15)
+    for(let d=2.145;d>=.55;d-=.005){
+     const q=read(d)
+     for(const i of [0,2,3,4]){
+      const drop=(last[i]||0)-(q[i]||0)
+      assert.ok(drop>=-1e-8&&drop<.039)
+     }
+     last=q
+    }
+    read(2.14)
     assert.equal(input.walking()[2],1)
     stick.do('pointerdown',x,y,2)
     assert.equal(input.walking()[2],1)
     right.do('pointerdown',w*.67,y,3);right.do('pointermove',w*.71,y,3)
     assert.ok(input.looking()[0]>0)
     right.do('pointerup',0,0,3)
-    assert.equal(input.walking()[2],1)
+    assert.equal(input.walking()[4],1)
     if(end==='blur')listeners.blur.forEach(f=>f())
     else stick.do(end)
-    assert.ok(!stick.tags.has('running')&&!input.walking().some(Boolean))
+    assert.ok(!stick.tags.has('sprint')&&!stick.tags.has('running')&&!input.walking().some(Boolean))
    }
   }
  }
@@ -142,6 +204,13 @@ for(const offline of [true,false]){
    assert.ok(a.length<=.4*22050)
    const power=a.reduce((sum,x)=>sum+x*x,0)/a.length
    assert.ok(power>.0007&&a.every(x=>Math.abs(x)<.95))
+   if(floor==='dry'&&!offline){
+    // Keep the quieter heel AND the roll of the sole. The old bank
+    // put most of the energy into a single 20 ms thud.
+    const heel=a.subarray(0,Math.round(.023*22050))
+    const share=heel.reduce((sum,x)=>sum+x*x,0)/(power*a.length)
+    assert.ok(share>.3&&share<.67&&a.every(x=>Math.abs(x)<.57),key)
+   }
    assert.ok(Math.abs(a[0])+Math.abs(a.at(-1))<.00001)
    sig.add(a[540])
   }

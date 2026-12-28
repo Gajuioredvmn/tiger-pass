@@ -121,7 +121,7 @@ export class View{
  body(id){if(this.cpk.has(id))return null;let p=this.due.get(id);if(!p){p=fetchBuf(carFile(id)).then(b=>{this.cpk.set(id,parsePack(b));}).finally(()=>this.due.delete(id));this.due.set(id,p);}return p;}
  /** the cars other people drive (traffic-view.js): fetched the first time somebody goes for a drive */
  /** those who move about by themselves: on the scooters, over the crossings */
- moving(W,F,cam){
+ moving(W,F,cam,people){
   const C=W.C,p=cam.position,rows=this.tv.data,cars=this.tv.O
   C.fresh()
   let j=0
@@ -135,10 +135,10 @@ export class View{
    o.seed=b.no;o.x=rows[r];o.y=rows[r+1];o.z=rows[r+2]
    o.yaw=Math.PI/2-rows[r+3];o.pitch=-rows[r+4];o.roll=rows[r+5]
    o.foot=b.footPose;o.steer=rows[r+30];o.s=b.ls;o.d=b.ld;o.q=(b.x-p.x)**2+(b.z-p.z)**2
-   W.free(j++,o)
+   W.free(j++,o,b)
   }
-  const T_=F&&F.walk;if(T_&&!W.away_)for(const g of T_.G){if(g.far>130)continue;for(const q of g.P){if(j>=40)break;const o=q.rd||(q.rd={id:q.who,seed:q.seed,step:1});o.x=q.x;o.y=q.y;o.z=q.z;o.yaw=q.yaw;o.roll=q.k;o.pitch=q.u%(Math.PI*2);o.k=q.k_;o.s=this.track.raw(g.s);o.d=q.d;o.q=(q.x-p.x)**2+(q.z-p.z)**2;W.free(j++,o)}}
-  if(F&&F.err)for(const q of F.err.P){if(j>=40)break;const o=q.rd||(q.rd={id:q.id,seed:q.seed,step:1});o.x=q.x;o.y=q.y+(q.up||0);o.z=q.z;o.yaw=q.yaw;o.c=q.c;o.lean=q.lean;o.roll=q.c>.002?q.lift:q.k;o.pitch=q.u%(Math.PI*2);o.k=q.k_;const a=this.track.locateFull(q.x,q.z,this.lq||(this.lq={}));o.s=this.track.raw?this.track.raw(a.s):a.s;o.d=a.d;o.q=(q.x-p.x)**2+(q.z-p.z)**2;W.free(j++,o)}
+  const T_=F&&F.walk;if(T_&&!W.away_)for(const g of T_.G){if(g.far>130)continue;for(const q of g.P){if(j>=40)break;const o=q.rd||(q.rd={id:q.who,seed:q.seed,step:1});o.x=q.x;o.y=q.y;o.z=q.z;o.yaw=q.yaw;o.roll=2*Math.round(q.stride*1000)+q.k;o.pitch=q.u%(Math.PI*2)+8*Math.round(1024*q.turn);o.k=q.k_;o.s=this.track.raw(g.s+q.off);o.d=q.d;o.q=(q.x-p.x)**2+(q.z-p.z)**2;o.passing=0;people?.draw(q,o);W.free(j++,o,q)}}
+  if(F&&F.err)for(const q of F.err.P){if(j>=40)break;const o=q.rd||(q.rd={id:q.id,seed:q.seed,step:1});o.x=q.x;o.y=q.y+(q.up||0);o.z=q.z;o.yaw=q.yaw;o.c=q.c;o.lean=q.lean;o.roll=q.c>.002?q.lift:q.k;o.pitch=q.u%(Math.PI*2);o.k=q.k_;const a=this.track.locateFull(q.x,q.z,this.lq||(this.lq={}));o.s=this.track.raw?this.track.raw(a.s):a.s;o.d=a.d;o.q=(q.x-p.x)**2+(q.z-p.z)**2;o.passing=0;people?.draw(q,o);W.free(j++,o,q)}
   C.late();if(j){W.U.uPos.value.needsUpdate=true;W.U.uDat.value.needsUpdate=true}}
  street(){return this.tvp||(this.tvp=(async()=>{const[b,b2]=await Promise.all(['street','street2'].map(f=>fetchBuf(`data/cars/${f}.png`)));const q=new TrafficView(join(parsePack(b),parsePack(b2)),this.sh,this);q.ready=0;while(q.carve())await new Promise(k=>setTimeout(k,0));try{await this.r.compileAsync(q.g,this.cam,this.scene);}catch(e){}return this.tv=q;})().catch(e=>{console.warn('traffic',e);this.tvp=null;return null;}));}
  async rest(ids){for(const id of ids)try{await this.body(id);}catch(e){return;}}
@@ -215,6 +215,17 @@ export class View{
    solid.layers.mask=cam.layers.mask;
   }
  }
+ enterCar(ck,cv,w){
+  const r=this.r,cam=this.cam
+  const panel=w.panelMix<1?w.doorKit()?.carry(w):null
+  try{
+   r.render(this.scene,cam)
+  }finally{
+   panel?.putBack()
+   ck.g.visible=false
+   if(cv._w)cv.nose(false)
+  }
+ }
  renderRear(cam){
   try{
    this.tv?.rear(cam)
@@ -230,7 +241,7 @@ export class View{
   const m=locateCabin(this._cm??=new T.Matrix4(),cv,K.h,X,Y,Z);
   const p=this._origin??=new T.Vector3();
   p.setFromMatrixPosition(m);
-  K.place(m);K.pose({...k,eye:this.seatCam??k.eye,dt});{const L=k.habit===cv.id&&K.p.handL.visible&&k.car?legsFor(K,cv.id,this.sh,this.manga,g=>this.r.compile(g,this.cam)):null;if(K.legs)K.legs.g.visible=!!L;if(L)L.frame(m,k.car,k.handDt??dt)}cv.u.uWindow.value=K.U.uWindow.value;const U=K.U,u=cv.u;U.uEnv.value=this.rig.cube.texture;U.uMip.value=this.rig.mips;U.uTrk.value.copy(u.uTrk.value);U.uTrk2.value.copy(u.uTrk2.value);const n=this.sh.uNight.value;U.uK.value.set(1,1,n*.9,s.brake*n);this.cabin.live.step(k.car,this.time,this.sh.uNight.value);K.p.wiper.visible=!(this.post.U.motor.value.y>0);/* in the rain the moving blades belong to the wet glass */
+  K.place(m);K.pose({...k,eye:this.seatCam??k.eye,dt});{const L=k.habit===cv.id&&K.p.handL.visible&&k.car?legsFor(K,cv.id,this.sh,this.manga,g=>this.r.compile(g,this.cam)):null;if(K.legs)K.legs.g.visible=!!L;if(L)L.frame(m,k.car,k.handDt??dt,k.boarding)}cv.u.uWindow.value=K.U.uWindow.value;const U=K.U,u=cv.u;U.uEnv.value=this.rig.cube.texture;U.uMip.value=this.rig.mips;U.uTrk.value.copy(u.uTrk.value);U.uTrk2.value.copy(u.uTrk2.value);const n=this.sh.uNight.value;U.uK.value.set(1,1,n*.9,s.brake*n);this.cabin.live.step(k.car,this.time,this.sh.uNight.value);K.p.wiper.visible=!(this.post.U.motor.value.y>0);/* in the rain the moving blades belong to the wet glass */
   this.reflection.draw(this.r,K,k);
   this.mt=(this.mt||0)+1;if(this.mt%2&&!this.cut&&K.U.uMir.value)return;const c=K.mcam;c.position.copy(p).addScaledVector(X,-.55).addScaledVector(Y,.08).addScaledVector(Z,-SEAT);c.up.copy(Y);c.lookAt(c.position.x-X.x*10+Y.x*-.35,c.position.y-X.y*10+Y.y*-.35,c.position.z-X.z*10+Y.z*-.35);c.updateMatrixWorld();c.matrixWorldInverse.copy(c.matrixWorld).invert();const r=this.r;cv.g.visible=false;const all=this.world.g;r.setRenderTarget(this.mrt);r.setClearColor(0,1);r.clear(true,true,false);this.renderRear(c);cv.g.visible=true;K.U.uMir.value=this.post.wetMirror(this.mrt);}
  /** what the mirror would show, for the lens outside the car. Every other picture, like the one in the cabin */
@@ -298,13 +309,25 @@ sh.uTime.value=this.time;if(this.fw)this.fw.step(dt,cam,this.ph);const night=sh.
    if(cv.lod<2&&distance<(this.qn==='low'?8:13))showSeat(cv,seat,true,rig,cs[i]);
   }
   if(this.reflection)this.reflection.active=null;
-  this.fx.update(dt);this.cull();if(this.signals){const F=o.game&&o.game.tf;this.signals.draw(F?F.time:this.time,cam.position,night);}if(this.folk){const h=(this.kit.hear||{})[this.todN]||this.todN;if(this.folk.h_!==h){this.folk.h_=h;this.folk.hour(h);}if(this.track&&this.track.land)this.folk.shy(o.solo?[cs[0]]:cs,dt,this.track.land,this.folk.U.uTime?.value||0);this.folk.update(cam,this.cut,this.q.folk||1,this.hide&&this.hide.on?this.hide:null);}if(this.vista)this.vista.update(cam,dt,this.ph);if(this.bore)this.bore.near(cam.position,this.bore.in);if(this.tv){const F=o.game&&o.game.tf;const W=this.folk;if(W){W.still=this.tv.kinds||(this.tv.kinds=KIND);const m=sh.uLmSel.value;for(const b of W.stand)b.sun=b.L4[0]*m.x+b.L4[1]*m.y+b.L4[2]*m.z+b.L4[3]*m.w}if(this.lots&&this.lots.on)this.lots.hour(sh.uLMs.value===this.texs.lm.night?2:sh.uLMs.value===this.texs.lm.dusk?1:0);this.tv.men=!!W?.C;this.tv.draw(F?F.L:[],cam,dt,night,this.hide,this.time,this.lots&&this.lots.on?this.lots.L:W?W.stand:null);if(W&&W.C)this.moving(W,F,cam);}if(this.airL&&!this.air){this.air=new Air(this.airL[0],sh,this.airL[1],{q:this.qn==='low'?.5:1,U:this.fx.U});this.scene.add(this.air.g);}if(this.air){const X=o.game&&o.game.now;this.air.update(cam,{dt,cars:cs,night,wet:this.wet?1:0,calm:X&&X.g>.45?1:0});}if(this.train){const W=this.wood,c=cs[o.focus??0]||cs[0],own=o.cabin?o.focus??0:-1;W.begin();this.train.draw(cam,night,this.belt.murk,this.time,W);W.frame(cam,{tod:this.todN,wet:this.wet,murk:this.belt.murk,dt,fx:this.fx,at:c||{x:0,y:0,z:0,s:0},cars:cs.map((s,i)=>s&&C[i]&&C[i].g.visible?{cv:C[i],head:s.head||0,tail:s.tail||0,brake:s.brake||0,own:i===own}:null).filter(Boolean)});this.fx.pink=W.pink;}if(this.gorge){const c=cs[o.focus??0]||cs[0];this.gorge.update(cam,dt,{s:c?c.s:0,fx:this.fx,wet:this.wet});}{/* 颱風：第一次真的吹起來才準備 */const X=o.game&&o.game.now,i=o.focus??0;if(X&&X.g>.01&&!this.storm){this.storm=new Storm(this);this.scene.add(this.storm.g);}if(this.storm)this.storm.update(cam,dt,X&&cs[i]?{q:X,t:o.game.nowT,now:this.clock??0,car:cs[i],cars:cs.filter((c,j)=>c&&C[j]&&C[j].g.visible),surge:o.game.race.surge,track:o.game.t,cut:o.cut||this.cut}:{q:X});else{const W=sh.uWind.value,r=X?.10*X.r:0;W.z+=(r-W.z)*Math.min(1,dt);W.w+=dt*(.5+W.z);}if(this.folk)this.folk.calm(!!(X&&o.game.race.wx&&o.game.race.wx.mode==='gale'));}
+  this.fx.update(dt);this.cull();if(this.signals){const F=o.game&&o.game.tf;this.signals.draw(F?F.time:this.time,cam.position,night);}if(this.folk){const h=(this.kit.hear||{})[this.todN]||this.todN;if(this.folk.h_!==h){this.folk.h_=h;this.folk.hour(h);}if(this.track&&this.track.land)this.folk.shy(o.solo?[cs[0]]:cs,dt,this.track.land,this.folk.U.uTime?.value||0);o.game?.foot?.people.present();this.folk.update(cam,this.cut,this.q.folk||1,this.hide&&this.hide.on?this.hide:null);}if(this.vista)this.vista.update(cam,dt,this.ph);if(this.bore)this.bore.near(cam.position,this.bore.in);if(this.tv){const F=o.game&&o.game.tf;const W=this.folk;if(W){W.still=this.tv.kinds||(this.tv.kinds=KIND);const m=sh.uLmSel.value;for(const b of W.stand)b.sun=b.L4[0]*m.x+b.L4[1]*m.y+b.L4[2]*m.z+b.L4[3]*m.w}if(this.lots&&this.lots.on)this.lots.hour(sh.uLMs.value===this.texs.lm.night?2:sh.uLMs.value===this.texs.lm.dusk?1:0);this.tv.men=!!W?.C;this.tv.draw(F?F.L:[],cam,dt,night,this.hide,this.time,this.lots&&this.lots.on?this.lots.L:W?W.stand:null);if(W&&W.C)this.moving(W,F,cam,o.game?.foot?.people);}if(this.airL&&!this.air){this.air=new Air(this.airL[0],sh,this.airL[1],{q:this.qn==='low'?.5:1,U:this.fx.U});this.scene.add(this.air.g);}if(this.air){const X=o.game&&o.game.now;this.air.update(cam,{dt,cars:cs,night,wet:this.wet?1:0,calm:X&&X.g>.45?1:0});}if(this.train){const W=this.wood,c=cs[o.focus??0]||cs[0],own=o.cabin?o.focus??0:-1;W.begin();this.train.draw(cam,night,this.belt.murk,this.time,W);W.frame(cam,{tod:this.todN,wet:this.wet,murk:this.belt.murk,dt,fx:this.fx,at:c||{x:0,y:0,z:0,s:0},cars:cs.map((s,i)=>s&&C[i]&&C[i].g.visible?{cv:C[i],head:s.head||0,tail:s.tail||0,brake:s.brake||0,own:i===own}:null).filter(Boolean)});this.fx.pink=W.pink;}if(this.gorge){const c=cs[o.focus??0]||cs[0];this.gorge.update(cam,dt,{s:c?c.s:0,fx:this.fx,wet:this.wet});}{/* 颱風：第一次真的吹起來才準備 */const X=o.game&&o.game.now,i=o.focus??0;if(X&&X.g>.01&&!this.storm){this.storm=new Storm(this);this.scene.add(this.storm.g);}if(this.storm)this.storm.update(cam,dt,X&&cs[i]?{q:X,t:o.game.nowT,now:this.clock??0,car:cs[i],cars:cs.filter((c,j)=>c&&C[j]&&C[j].g.visible),surge:o.game.race.surge,track:o.game.t,cut:o.cut||this.cut}:{q:X});else{const W=sh.uWind.value,r=X?.10*X.r:0;W.z+=(r-W.z)*Math.min(1,dt);W.w+=dt*(.5+W.z);}if(this.folk)this.folk.calm(!!(X&&o.game.race.wx&&o.game.race.wx.mode==='gale'));}
   // Populate traffic for this instant before either mirror samples it.
   let cab=0;if(this.cabin){const K=this.cabin;K.g.visible=false;if(o.cabin){const i=cab=o.focus&&C[o.focus]?o.focus:0;if(this.worn!==i)this.wear(i);this.inside(o.cabin,C[i],cs[i],dt);for(const k of['handR','handL','slR','slL'])K.p[k].visible=o.hands!==false;if(K.watch&&o.hands===false)K.watch.visible=false;}}
   if(this.bends){const i=o.focus??0;this.bends.update(cam,dt,{clock:this.clock??this.time,car:cs[i]||cs[0],other:cs[i]&&cs[1-i]&&cs[1-i].vis!==false?cs[1-i]:null,wet:this.wet,cut:o.cut||this.cut});}this.plain&&this.plain.update(cam,this.time,this.q,post.h);this.veg.update(cam,this.q.far,o.cut);const rc=this.r.info.render;this.pre={c:rc.calls,t:rc.triangles};this.r.info.reset();this.r.setRenderTarget(post.rt);this.r.setClearColor(0,1/300);this.r.clear(true,true,false);const ck=o.cabin&&this.cabin;this.fx.U.uBoxK.value=ck?1:0;if(ck){this.fx.U.uBox.value.copy(ck.U.uCab.value).invert();ck.g.visible=true;C[cab].nose(true);}
   /* the lens stands inside a lorry: it still throws its shadow and fills the mirror, but it is not in the way */if(this.mirR&&!ck)this.behind(C[0]);cs.forEach((s,i)=>{const cv=C[i];if(cv){cv.ghost=!!(s&&s.ghost);if(cv.ghost)cv.g.visible=false;}});
-  try{this.drawScene(ck,C[cab]);}
-  finally{if(ck){ck.g.visible=false;C[cab].nose(false);}}
+  const walk=C[0]?.boarder,owner=o.game?.src?.[0];
+  if(ck&&!cab&&walk?.inSeat&&walk.seatMix<1){
+   this.enterCar(ck,C[0],walk)
+  }else{
+   const open=!ck&&walk?.reveal(rig,owner,this.time);
+   try{
+    if(open){
+     if(!this.mirR)this.behind(C[0]);
+     open.cab.U.uMir.value=this.mrt.texture;
+    }
+    this.drawScene(ck,C[cab]);
+   }
+   finally{if(open)open.hide();if(ck){ck.g.visible=false;C[cab].nose(false);}}
+  }
   if(ck&&U.motor.value.y>0){
    U.wiper.value.fromArray(wiperMotion(U.motor.value.x/.79));
    this.drawWipers??=makeWipers();

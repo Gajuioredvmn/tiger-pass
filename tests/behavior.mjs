@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {Behavior} from '../js/driver-behavior.js'
 import {roles} from '../js/driver-manner.js'
 import {Boarding} from '../js/boarding.js'
+import {FootWind} from '../js/foot-wind.js'
 import {moments} from '../js/driver-cues.js'
 import {Matrix4} from '../lib/three.module.min.js'
 
@@ -70,16 +71,19 @@ for(const id of ids){
  assert.ok(stop.queue.some(q=>q.kind==='turn'))
 }
 const car=x=>({g:{visible:true},body:{matrixWorld:new Matrix4().makeTranslation(x,0,0)}})
-const s={conditions:{},car:car(0),view:{cars:[null,car(4)]},pos:{x:-1},age:.5}
+const s={conditions:{},car:car(0),view:{cars:[null,car(4)]},pos:{x:-1},age:.5,
+ space:new Matrix4(),wind:new FootWind('tsubame')}
 const observe=(...args)=>Boarding.prototype.street.call(s,...args)
 const o=s.conditions
 observe({g:0,k:.2},0,0,false,0,.65)
 assert.ok(o.rival&&o.glare&&!o.night&&!o.rain&&!o.cold&&!o.wind&&!o.carPassing)
 observe({g:.65,k:.9},.35,.85,false,.72,0)
 assert.ok(o.rain&&o.night&&o.wind&&!o.cold&&!o.glare)
+assert.ok(s.wind.air>=s.wind.storm&&s.wind.storm>0)
 observe({g:.8,k:.98},.35,.85,true,.12,.4)
 assert.ok(o.cold&&!o.rain&&!o.wetRoad)
 s.view.cars[1]=car(3)
 observe({g:.42,k:.3},0,.27,false,0,.42,true,false,1)
+assert.equal(s.wind.air,0)
 assert.ok(!o.rain&&o.wetRoad&&o.carPassing&&!o.wind&&!o.glare&&o.sound)
 console.log(poses.size,'gesture profiles and',faces.size,'facial performances. Conditions passed.')

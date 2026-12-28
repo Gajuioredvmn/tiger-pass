@@ -187,6 +187,7 @@ for(const id of ids){
  const startCues=sounds.length,firstShoe=landings.length
  let travel=0,peak=0,worst=0,last,reach=0,roof=-1,plant=0,hinge=0
  let apron,split=0
+ const treadPoint=new T.Vector3()
  while(!b.done){
   checkFrame(b,paint())
   let d=b.door.spec,t=b.elapsed,h=actor.centre.clone().applyMatrix4(m[4])
@@ -211,7 +212,10 @@ for(const id of ids){
   travel+=Math.abs(b.angle-(last?.angle||0));peak=Math.max(peak,b.angle)
   const now=[7,10,13,16,6,9,12,15].map(i=>point(i))
   if(t<2.45){
-   const gap=Math.min(now[0].y-j[7][0].y,now[2].y-j[13][0].y)
+   // The heel peels up before the trailing toe leaves the pavement.
+   let gap=Infinity
+   for(let s=0;s<2;s++)for(const p of soles[s])
+    gap=Math.min(gap,treadPoint.copy(p).applyMatrix4(m[s?13:7]).y)
    plant=Math.max(plant,Math.abs(gap))
   }
   if(last)for(let i=0;i<now.length;i++){
@@ -300,7 +304,7 @@ for(const id of ids){
   near(u.shelter.value,0)
   if(skip)assert.deepEqual(events,['latch','out'])
   else{
-   assert.deepEqual(events,['latch','rise','step','step','step','step','close','step','out'])
+   assert.deepEqual(events,['latch','step','rise','step','step','step','close','step','out'])
    assert.deepEqual(feet,[-1,1,-1,1,-1])
   }
   driver.dispose()

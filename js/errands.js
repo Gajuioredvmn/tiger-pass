@@ -1,6 +1,7 @@
 // 街上的人有自己的事：計程車靠邊放客人下車、有人在路邊等到車坐進去、有人把車靠邊停，下車去店裡，辦完事再走回來開走。車門會開，人是真的坐進去、站出來
 // What people do with cars. A taxi pulls over and somebody gets out; somebody who waited by the road gets into one; somebody stops at the kerb, gets out, goes to a shop, comes back and drives off. Pure logic: who stands where, how far the door is open, how deep somebody sits. Drawn by crowd.js and traffic-view.js
 import {DOOR} from './street-door.js'
+import {stepSize} from './street-motion.js'
 const PI=Math.PI,cl=(v,a,b)=>v<a?a:v>b?b:v,wrap=a=>{while(a>PI)a-=2*PI;while(a<-PI)a+=2*PI;return a},ease=x=>{x=cl(x,0,1);return x*x*(3-2*x)}
 /** how high the hips are when the knees give way that far (0 upright, 1 seated) and the soles stay on the ground */
 export const hips=c=>.478+.387*Math.cos(1.45*c)
@@ -28,7 +29,7 @@ export class Errands{
  walk(p,x,z,dt,cars,near=.16,own=null){const dx=x-p.x,dz=z-p.z,l=Math.hypot(dx,dz);if(l<near){p.k+=(0-p.k)*Math.min(1,dt*9);p.vx=p.vz=p.spd=0;return true}
   let h=Math.atan2(dz,dx),v=p.v*Math.min(1,.35+l*1.2);if(this.land&&!(own&&Math.hypot(p.x-own.x,p.z-own.z)<own.K.L/2+1.6)){let best=1e9,bh=h;for(const a of[0,.35,-.35,.75,-.75,1.2,-1.2,1.75,-1.75]){let m=9;for(const r of[.45,.95])if(r<l+.3)m=Math.min(m,this.land.sd(p.x+Math.cos(h+a)*r,p.z+Math.sin(h+a)*r));const c=Math.abs(a)+(m<.30?3+(.3-m)*9:m<.5?(.5-m)*1.6:0)+(p.turn_!==undefined?Math.abs(wrap(h+a-p.turn_))*.12:0);if(c<best){best=c;bh=h+a}}p.stuck=best>2.8?p.stuck+dt:Math.max(0,p.stuck-dt);if(best>2.8)v=0;h=bh;p.turn_=h}
   for(const b of cars){if(b===own)continue;const c=Math.cos(b.psi),s=Math.sin(b.psi),X=p.x+Math.cos(h)*.7-b.x,Z_=p.z+Math.sin(h)*.7-b.z,u=X*c+Z_*s,w=-X*s+Z_*c,vb=b.spd||0;if(u<b.sp.L/2+.5+vb*1.5&&u>-b.sp.L/2-.4&&Math.abs(w)<b.sp.W/2+.45){v=0;break}}
-  const w=PI/2-h,q=wrap(w-p.yaw);p.yaw+=cl(q,-6*dt,6*dt);if(Math.abs(q)>1.1)v*=.25;p.vx=Math.cos(h)*v;p.vz=Math.sin(h)*v;p.spd=v;p.x+=p.vx*dt;p.z+=p.vz*dt;/* his shoulder does not brush the wall */if(this.land&&!(own&&Math.hypot(p.x-own.x,p.z-own.z)<own.K.L/2+1.6)){const e=.24-this.land.sd(p.x,p.z);if(e>0&&this.land.out(p.x,p.z,OUT)){const m=Math.min(e,1.6*dt);p.x+=OUT.x*m;p.z+=OUT.z*m}}const y=this.floor(p.x,p.z,p.y);p.y+=(y-p.y)*Math.min(1,dt*11);p.u+=v*dt/.68*PI/p.k_;p.k+=((v>.05?Math.min(1,v/.9):0)-p.k)*Math.min(1,dt*8);return false}
+  const w=PI/2-h,q=wrap(w-p.yaw);p.yaw+=cl(q,-6*dt,6*dt);if(Math.abs(q)>1.1)v*=.25;p.vx=Math.cos(h)*v;p.vz=Math.sin(h)*v;p.spd=v;p.x+=p.vx*dt;p.z+=p.vz*dt;/* his shoulder does not brush the wall */if(this.land&&!(own&&Math.hypot(p.x-own.x,p.z-own.z)<own.K.L/2+1.6)){const e=.24-this.land.sd(p.x,p.z);if(e>0&&this.land.out(p.x,p.z,OUT)){const m=Math.min(e,1.6*dt);p.x+=OUT.x*m;p.z+=OUT.z*m}}const y=this.floor(p.x,p.z,p.y);p.y+=(y-p.y)*Math.min(1,dt*11);p.u+=v*dt*Math.PI/stepSize(p.id,p.k_);p.k+=((v>.05?Math.min(1,v/.9):0)-p.k)*Math.min(1,dt*8);return false}
  /** getting in or out: u as in sit() */
  pose(p,b,u){const D=DOOR[b.kind],o=sit(u,b.kind,this.o_||(this.o_={}));this.at(b,o.x,o.z*D.side,p);const K=D.side>0?RR:FL,e=K[K.length-1],q=this.at(b,e[1],e[2]*D.side,Q3),g=this.floor(q.x,q.z,b.y),r=ease((Math.abs(o.z)-1.0)/.3);p.y=b.y+(g-b.y)*r+o.y*p.k_;p.yaw=PI/2-b.psi-D.side*o.turn*PI/2;p.c=o.c;p.lean=o.lean;p.lift=o.lift;p.k=0;p.vx=p.vz=p.spd=0}
  // ---- what may happen where ----------------------------------------------------------------------------------------------------------------
@@ -45,7 +46,7 @@ export class Errands{
   if(kind==='drop'){const q=this.some(['taxi'],E);if(!q)return false;this.halt(q[0],q[1]);this.J.push({kind,b:q[0],st:'come',t:0,who:WHO[this.rnd()*WHO.length|0],seed:this.rnd()*999|0});return true}
   if(kind==='pick'){const q=this.some(['taxi'],E);if(!q)return false;const[b]=q,g=b.seg,t=this.t,F=this.folk;
    for(let e=0;e<100;e+=5){const s=q[1]+g.dir*e;if(!this.kerb(s,g.dir)||!this.room(s,g.dir))continue;const hw=g.dir>0?t.at(t.hr,s):t.at(t.hl,s),o=t.pos(s,g.dir*(hw+1.8),0,Z),i=F&&F.idle?F.idle(o.x,o.z,5.5):-1;
-    if(i>=0){this.halt(b,s);this.J.push({kind,b,st:'come',t:0,i});return true}
+    if(i>=0){this.halt(b,s);F.street?.life?.taxi(i,b);this.J.push({kind,b,st:'come',t:0,i});return true}
     /* or somebody has just come to the kerb, too far off for anybody to have seen where from */const u=t.pos(s-g.dir*1.2,g.dir*(hw+.95),0,Z),d=Math.hypot(u.x-E.x,u.z-E.z);if(d<78||d>135||this.land&&this.land.sd(u.x,u.z)<.3)continue;const w=WHO[this.rnd()*WHO.length|0],p=this.make(w,this.rnd()*999|0,w==='grandpa'?.96:1,u.x,this.floor(u.x,u.z,u.y),u.z,PI/2-t.th_(s)+g.dir*PI/2+(this.rnd()-.5)*.7);this.halt(b,s);this.J.push({kind,b,st:'come',t:0,p});return true}return false}
   if(kind==='stop'){const q=this.some(['sedan','suv','hatch'],E);if(!q)return false;const[b,s]=q,w=this.shop(s,b.seg.dir);if(!w)return false;this.halt(b,s);this.J.push({kind,b,st:'come',t:0,w,who:DRV[this.rnd()*DRV.length|0],seed:this.rnd()*999|0});return true}return false}
  /** something by the road to walk up to: a stall, a shop front. {x,z,yaw} */
@@ -57,9 +58,14 @@ export class Errands{
  /** me: the player's car; E: the eye {x,z,fx,fz}; L: the other cars */
  step(dt,me,E){if(!(dt>0))return;const T=this.T,L=T.L,cars=this.C||(this.C=[]);cars.length=0;for(const b of L)if(Math.abs(b.x-E.x)<130&&Math.abs(b.z-E.z)<130)cars.push(b);if(me)cars.push(me)
   this.cool-=dt;if(this.cool<0&&this.J.length<3){this.cool=1.1;const K=['stop','drop','pick'],k=K[(this.turn=(this.turn??-1)+1)%3];if(!this.J.some(j=>j.kind===k)&&this.start(k,me,E))this.cool=5+this.rnd()*7}
-  for(let i=this.J.length-1;i>=0;i--){const j=this.J[i];if(this[j.kind](j,dt,cars,E)){this.end(j,0);this.J.splice(i,1)}}
+  for(let i=this.J.length-1;i>=0;i--){const j=this.J[i];if(this[j.kind](j,dt,cars,E)){this.end(j,0);this.J.splice(i,1)}
+   // Body language follows the actual job. At a halt the passenger
+   // watches for a cab. After the stop they look for their own car.
+   else if(j.p)j.p.business=j.st==='shop'?'shop':j.st==='look'||j.st==='back'?'back':
+    j.kind==='pick'?(j.st==='come'?'pick':'check'):j.kind==='drop'?'drop':'stop'
+  }
   for(let i=this.P.length-1;i>=0;i--){const p=this.P[i];if(p.way)this.stroll(p,dt,cars,E);if(me&&!p.seat)this.flee(p,me,dt);if(p.hop>0){p.hop=Math.max(0,p.hop-dt);const u=p.hop/.34;p.y+=0;p.up=.30*4*u*(1-u)}else p.up=0;if(p.gone)this.P.splice(i,1)}}
- end(j,cut){const b=j.b;if(!cut)this.done[j.kind]+=j.ok?1:0;if(!j.keep){b.job=0;b.door=0;b.halt=null;b.empty=0}if(j.p&&!j.free)j.p.gone=true;if(cut&&j.p){const k=this.P.indexOf(j.p);if(k>=0)this.P.splice(k,1)}}
+ end(j,cut){if(j.kind==='pick'&&j.i!=null)this.folk?.street?.life?.taxi(j.i,null);const b=j.b;if(!cut)this.done[j.kind]+=j.ok?1:0;if(!j.keep){b.job=0;b.door=0;b.halt=null;b.empty=0}if(j.p&&!j.free)j.p.gone=true;if(cut&&j.p){const k=this.P.indexOf(j.p);if(k>=0)this.P.splice(k,1)}}
  leaf(b,on,dt,j){const v=b.door||0,q=cl(v+(on?dt/.75:-dt/.42),0,1);if(on&&!v&&q)this.say('open',b);if(!on&&v&&!q)this.say('shut',b);b.door=q;return on?q>=1:q<=0}
  lost(j,E){const b=j.b;return b.gone||j.st==='come'&&b.mode!=='road'||Math.hypot(b.x-E.x,b.z-E.z)>150}
  /** out of the way of the player's car, in one leap if need be */

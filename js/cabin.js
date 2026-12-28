@@ -12,7 +12,7 @@ export {DRAW};
 import {BETEL,handoff,handsAtRim,popPickup} from './routine.js';
 import {separateDrink,showDrink,drinkPose,snackPose,urgentReturn} from './refreshments.js';
 import {wheelMotion,transfer,handTurn,steeringAngle,softLimit} from './steering.js';
-import {rimRoutine} from './rim-style.js';
+import {rimRoutine,parkedHold,wristRest} from './rim-style.js';
 import {atEase,toLap} from './at-ease.js';
 import {solveArm} from './posture.js';
 import {packet,squeezeCup,cupSeat,cupTilt,spitPath,topRoll,betelNut,nutPaint} from './betel.js';
@@ -1761,7 +1761,7 @@ function pressWindow(cab,o,l,u,el){
 
 function wheelSmoke(cab,o,m,u,el,stage){
  const t=stage?stage.left*DRAW.held:o.road||0;
- const carry=!o.beforeStart&&o.habit==='okami'&&(!Number.isFinite(o.gesture)||t>0||o.gesture>=3.01);
+ const carry=!o.boarding&&!o.beforeStart&&o.habit==='okami'&&(!Number.isFinite(o.gesture)||t>0||o.gesture>=3.01);
  u.pinch.value=0;
  if(!carry)return;
  const held=t>=DRAW.lips&&t<DRAW.taken;
@@ -2196,6 +2196,72 @@ export function roadsideDriver(view,i,c,inside,active,cruise,clock,dt,shift,rain
  exterior(cv,view.sh,grips.get('smoker'),c,!inside,rest,clock,dt,shift,steer);
 }
 
+// Small differences in finger pad thickness on the posed cockpit mesh
+// relative to the spread hand. Offsets are in millimetres in door space.
+const latchPads={
+ tsubame:[0,0,12],shihu:[-13,-6,7],kitsune:[0,-6,4.5],
+ mikado:[0,-17,0],rusa:[-7,-5,.5],okami:[0,-10,3]
+}
+// Settle onto the armrest and release the pull, on the stock door
+// and on the raised racing webbing. Values follow the door normal.
+const pullRest={
+ tsubame:[[24,23,21,20],[26,23,22,19]],
+ shihu:[[22,23,18,14],[18,22,20,14]],
+ kitsune:[[19,19,16,14],[18,20,18,13]],
+ mikado:[[17,14,11,16],[22,21,14,17]],
+ rusa:[[-2,3,6,4],[-6,1,4,2]],
+ okami:[[21,19,15,16],[17,18,16,14]]
+}
+function doorPad(w){
+ const id=w.car.id
+ if(!w.leaving){
+  const t=w.elapsed
+  const [a,b,c,d]=pullRest[id][w.view.cabin.p.race?.visible?1:0]
+  const along=mix(mix(mix(a,b,sm(3.44,3.571,t)),c,sm(3.626,3.763,t)),d,sm(3.773,3.893,t))
+  return new T.Vector3(0,0,along*(1-sm(3.899,4.108,t)))
+ }
+ const t=w.exitTime
+ const delta=new T.Vector3(...latchPads[id])
+ if(id==='tsubame')delta.z-=8*sm(.672,.699,t)
+ delta.multiplyScalar(sm(.415,.55,t)*(1-sm(.724,.834,t)))
+ if(id==='rusa')delta.z+=12*sm(.787,.872,t)*(1-sm(.88,.956,t))
+ if(id==='kitsune')delta.z+=3*sm(.689,.748,t)*(1-sm(.79,.856,t))
+ if(id==='mikado')delta.z+=3*sm(.652,.699,t)*(1-sm(.702,.782,t))
+ return delta
+}
+// Turn the palm from the door pull into the steering grip around its wrist
+// crease. The outside figure carries the timing, including the later release
+// of the right hand when Fan uses the rim to stand up.
+function doorHand(cab,w,m,u,side){
+ const left=side<0,slot=left?0:1,fig=w.figure
+ const curl=fig.U.handBend.value.getComponent(slot)
+ const release=1-fig.U.settling.value.getComponent(slot)
+ const off=left?(w.leaving?sm(.164,.311,w.exitTime):1-sm(4.472,4.734,w.elapsed)):release
+ u.releaseGrip.value=(left?(w.leaving?sm(.125,.248,w.exitTime):1-sm(4.58,4.813,w.elapsed)):release)*(1-.84*curl)
+ const reach=(cab.doorReach??=[])[slot]??={fore:new T.Vector3()}
+ reach.weight=off
+ if(!off)return
+ const palm=w.rim[slot].space
+ const local=cab.U.uCab.value.clone().invert().multiply(w.car.body.matrixWorld)
+ const tx=local.clone().multiply(fig.m[left?10:16])
+ const basis=i=>new T.Vector3().fromArray(palm.elements,4*i).transformDirection(tx)
+ const turn=new T.Matrix4().makeBasis(basis(2).negate(),basis(0).multiplyScalar(side),basis(1).negate())
+ const q=new T.Quaternion().setFromRotationMatrix(m).slerp(new T.Quaternion().setFromRotationMatrix(turn),off)
+ const wrist=new T.Vector3(...cab.rimWrist)
+ wrist.y*=side
+ const at=new T.Vector3().fromArray(palm.elements,12).applyMatrix4(tx)
+ const elbow=fig.actor.joints[left?9:15][0].clone().applyMatrix4(fig.m[left?9:15])
+ elbow.applyMatrix4(local)
+ reach.fore.subVectors(elbow,at).normalize()
+ if(left){
+  const delta=doorPad(w).applyAxisAngle(new T.Vector3(0,1,0),-w.angle)
+  delta.applyMatrix3(new T.Matrix3().setFromMatrix4(local))
+  at.addScaledVector(delta,.001)
+ }
+ const target=wrist.clone().applyMatrix4(m).lerp(at,off)
+ m.makeRotationFromQuaternion(q).setPosition(target.sub(wrist.applyQuaternion(q)))
+}
+
 export class Cabin{
  constructor(sh,pk,tex){this.h=pk.h;this.g=new T.Group();this.g.matrixAutoUpdate=false;this.g.matrixWorldAutoUpdate=false;this.g.visible=false;const H=pk.h;const v=x=>({value:x});const V3=a=>new T.Vector3(...a);
   this.U={...sh,rimInv:v(new T.Matrix4()),radius:v(H.RR),uWindow:v(0),uCab:v(new T.Matrix4()),uInv:v(new T.Matrix3()),uEnv:v(null),uMip:v(1),uFace:v(tex.face),uMir:v(tex.mirror),uSunL:v(new T.Vector3()),uB0:v(V3(WIN.B0)),uB1:v(V3(WIN.B1)),uT0:v(V3(WIN.T0)),uT1:v(V3(WIN.T1)),uRoad:v(new T.Vector3()),uPaint:v(new T.Vector3(.8,.8,.8)),uK:v(new T.Vector4(1,1,0,0)),uTrk:v(new T.Vector4()),uTrk2:v(new T.Vector4(1,0,0,0)),uTrim:v(tex.trim||null),uPat:v([new T.Vector3(.5,.5,.5),new T.Vector3(.5,.5,.5)]),uStitch:v(new T.Vector3(.5,.05,.03)),uGlow:v(new T.Vector3(1,.6,.25)),uHoodC:v(0),uAux:v(0)};
@@ -2414,6 +2480,16 @@ export class Cabin{
   const picking=o.habit==='rusa'&&o.gesture>0&&!stage&&!this.reach?
    pickupLean(o.gesture,o.exit):0;
   this.pickup=picking;
+  // From a parked grip, lower the palms into their usual positions
+  // in succession. Keep the original contact solver and arm lengths.
+  const boarding=o.boarding;
+  const parked=parkedHold[o.habit];
+  if(boarding)this.sitDown=boarding.leaving?0:1;
+  else if(this.sitDown)this.sitDown=this.cutHands||!dt||o.replay?0:Math.max(0,this.sitDown-dt*(1.81+3*sm(0,.47,Math.abs(s))));
+  // Match the wrist roll and elbow flare of the parked figure while
+  // its hands meet these grips. The fulcrum stays on the rim and the
+  // same two-bone solve keeps both arm lengths through the handoff.
+  const sitGrip=parked?(boarding?.leaving?sm(.003,.116,boarding.exitTime):sm(.28,1,this.sitDown||0)):0;
   const hand=(side,mesh)=>{
    const over=side===dir;
    const t=cl(stage-(over?0:1),0,1);
@@ -2424,7 +2500,12 @@ export class Cabin{
    mesh.material.uniforms.releaseGrip.value=leave;
    // Mirror both trajectories for left lock. The leading hand passes
    // above the other wrist; the trailing hand returns below the spokes.
-   const height=(side<0?routine?.left:routine?.right)?.angle??actor?.height??.255;
+   let height=(side<0?routine?.left:routine?.right)?.angle??actor?.height??.255;
+   if(parked&&(boarding||this.sitDown)){
+    const upper=boarding?.leaving?sm(side<0?.008:0,side<0?.145:.126,boarding.exitTime):
+     side<0?sm(0,.68,this.sitDown):sm(.32,1,this.sitDown);
+    height=mix(height,parked[+(side>0)],upper);
+   }
    const home=(over?height:Math.PI-height)-homeLock;
    const crossed=(over?3.74:Math.PI-.255)-crossedLock;
    const caught=(over?3.74:5.70)-finalLock;
@@ -2546,8 +2627,26 @@ export class Cabin{
    // Draw the near elbow behind the switch as the wrist turns over.
    // Keep the shoulder and both lengths in the same two-bone solve.
    const tuck=side<0?sm(.15,.89,this.press):0;
+   const flare=sitGrip?wristRest[o.habit][+(side>0)][2]:0;
    fitSleeve(u.pickupArm.value,wr,side,picking,o.posture,layer,side<0?rest:0,lag,
-     mix(angle,-1.85,tuck));
+     mix(angle+sitGrip*1.56*(flare-.334),-1.85,tuck));
+   // Transport the forearm direction, never stretch either bone to
+   // meet a hand on the moving door.
+   if(boarding?.borrowArms){
+    const reach=this.doorReach[+(side>0)]
+    if(reach.weight){
+     const j=u.pickupArm.value.elements
+     const elbow=new T.Vector3().fromArray(j,3)
+     const shoulder=new T.Vector3().fromArray(j,6)
+     const k=reach.weight
+     elbow.sub(wr).normalize().lerp(reach.fore,k).normalize()
+     // The elbow follows the rolling palm midway through the release.
+     elbow.lerp(ax,1.54*k*(1-k)).setLength(.28).add(wr)
+     shoulder.sub(elbow).setLength(.32).add(elbow)
+     elbow.toArray(j,3)
+     shoulder.toArray(j,6)
+    }
+   }
    const roll=(side>0?right:left);
    const cuff=side>0?cuffTurn:0;
    const twist=.43*cuff+side*(.27*Math.sin(roll.angle)+.13*roll.lift+.18*layer)+
@@ -2583,8 +2682,9 @@ export class Cabin{
    const adjust=style===5?.044*Math.sin(time*1.35):style===4&&side<0?.09*Math.sin(time*3.2):0;
    const free=side===this.guide?this.sweep*.69:this.glide;
    const strike=side<0?o.posture?.wristL||0:o.posture?.wristR||0;
-   const y=yaw+.018*strike+.10*(side>0?this.oneHand:0)+side*(.14*free-.052*this.grab)+side*.095*ang.adjust+.06*joint.load+.12*flex+ease*adjust;
-   const x=pit-.047*strike+(side>0?.11*cuffTurn:0)+(o.posture?.roadKick||0)*1.6-.088*free+.048*this.grab-.034*ang.adjust+.045*joint.load-.09*flex;
+   const elevation=sitGrip?parked[slot]:0;
+   const y=yaw-.36*sitGrip+.018*strike+.10*(side>0?this.oneHand:0)+side*(.14*free-.052*this.grab)+side*.095*ang.adjust+.06*joint.load+.12*flex+ease*adjust;
+   const x=pit+side*(.34+.24*elevation)*sitGrip-.047*strike+(side>0?.11*cuffTurn:0)+(o.posture?.roadKick||0)*1.6-.088*free+.048*this.grab-.034*ang.adjust+.045*joint.load-.09*flex;
    const follow=dt>0?1-Math.exp(-dt*(26+22*stack+39*Math.min(1,Math.abs(strike)))):1;
    const hold=(d,m)=>m*Math.tanh(d*(1-follow)/m);
    joint.yaw=y+hold(joint.yaw-y,.15);
@@ -2628,6 +2728,7 @@ export class Cabin{
    idleLeft(this,o,l,u,El);
    personalProp(this,o,-1,l,u,exchange);
    if(exchange&&o.habit==='kitsune'&&o.activity==='drink')snackPose(this,'pop',1.86,0);
+   if(boarding?.borrowArms)doorHand(this,boarding,l,u,-1);
    if(!wheelSmoke(this,o,l,u,El,exchange))guideGrip(this,l,u);
    l.multiply(A.makeScale(1,-1,1));
    this.set(p.handL,l);u.wrist.value.fromArray(this.rimWrist);
@@ -2650,6 +2751,7 @@ export class Cabin{
    p.handR.material.uniforms.uFlex.value.y+=rc*(.24+gate*.63);
    qr.slerp(qk,sm(.11,.83,u));if(easy.lap>0)toLap(T,o.habit,easy.lap,P,qr,X(e_,.35,.94).normalize());const m=new T.Matrix4().compose(P,qr,V(1,1,1));ignite(this,o,m,El,p.handR.material.uniforms);liftCup(this,o,m,El,p.handR.material.uniforms);
    personalProp(this,o,1,m,p.handR.material.uniforms,exchange);
+   if(boarding?.borrowArms)doorHand(this,boarding,m,p.handR.material.uniforms,1);
    if(!takeRight(this,o,m,p.handR.material.uniforms,El,exchange))guideGrip(this,m,p.handR.material.uniforms,rc);
    this.set(p.handR,m);const x2=sm(.38,.94,u)*(1-easy.lap),y2=mix(sm(.05,.37,u)*(1-sm(.66,.98,u)),.72,sm(.06,.5,easy.lap));p.handR.material.uniforms.m2.value.set(x2,y2);const wl=[0,1,2].map(i=>mix(mix(this.rimWrist[i],this.shiftWrist[i],x2),this.shiftWrist[i],y2));p.handR.material.uniforms.wrist.value.fromArray(wl);arm(p.slR,m,wl,[mix(El.r[0],ek.x,rc),mix(El.r[1],ek.y,rc)+.022*Math.sin(Math.PI*Math.pow(rc,.6)),mix(El.r[2],ek.z,rc)],{i:2,s:1});}
   if(o.habit==='okami'&&this.props){
