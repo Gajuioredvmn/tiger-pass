@@ -17,6 +17,19 @@ html,body{height:100%;overflow:hidden;background:#0a0b0e;overscroll-behavior:non
 .scr.on .hit,.scr.on button,.scr.on .paper,.hit{pointer-events:auto}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:inherit}
 button:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
+/* Before the ES module graph arrives, use the same markings as #load. */
+#startup:not([hidden]){position:fixed;inset:0;z-index:100;display:grid;place-items:center;background:#0c0d11;color:#fff;font:500 clamp(14px,2vmin,23px)/1.6 Got,system-ui,sans-serif}
+#startup>div{width:min(75vw,21em)}
+#startup .series{font-size:.92em}
+#startup h1{font:400 3.1em/1.24 Dela,system-ui,sans-serif;transform:skew(-8deg);margin:.22em 0}
+#startup .track{position:relative;overflow:hidden;height:.38em;background:repeating-linear-gradient(90deg,#3a3d46 0 2px,transparent 2px 1em)}
+#startup .track:after{content:"";display:block;width:26%;height:100%;background:#ff542f;transform:skew(-20deg);animation:ignition 1.25s ease-in-out infinite alternate}
+#startup p{margin-top:.84em;color:#dadfe6;text-wrap:balance}
+#startup button{background:#ffb42a;color:#17171d;font-weight:800;margin-top:1em;padding:.78em 1.55em;min-height:44px;clip-path:polygon(.5em 0,100% 0,calc(100% - .5em) 100%,0 100%)}
+#startup button:focus-visible{background:white}
+#startup.stopped .track:after{animation:none;width:100%}
+@keyframes ignition{to{transform:translateX(284%) skew(-20deg)}}
+@media(prefers-reduced-motion:reduce){#startup .track:after{animation:none}}
 /* loading: a cold tachometer waking up */
 #load{background:#0c0d11;display:grid;place-items:center;transition:opacity .9s,visibility .9s}
 #load .in{width:26em;text-align:left}#load .pc{font:7.6em/.9 Num;color:var(--amber);letter-spacing:-.02em}#load .bar{height:.5em;margin:.9em 0 .8em;background:repeating-linear-gradient(90deg,#3a3d46 0 2px,transparent 2px 1.3em);position:relative}#load .bar i{position:absolute;left:0;top:-.5em;bottom:-.4em;width:.32em;background:var(--tiger);transition:left .25s}#load .ln{font-size:1.35em;color:#a9a390;min-height:1.4em}
