@@ -5,7 +5,7 @@ export const PLACES={
   title:{s:3700,az:3.3,sw:.08,R:9.2,h:1.5,ay:.4,tx:2.0,fov:46},tips:{easy:[],normal:[],expert:[]},keytips:{easy:[],normal:[],expert:[]},
   todn:{day:['白天','騎樓底下最涼'],dusk:['黃昏','太陽卡在大樓中間'],eve:['傍晚','招牌一盞一盞亮起來'],night:['夜晚','整條街都是燈']},hours:['day','dusk','eve','night'],hear:{eve:'dusk'},hp:'三個直角',ln:'先別發動，前面還在擺攤',
   tod:{
-   day:{az:118,el:52,air:.7,haze:18,sun:[1.0,.91,.77],sunI:10.2,shK:3.7,skyK:1.20,exp:1.08,fog:[.00010,180,120,.000014],fA:[.62,.70,.80],fB:[.40,.54,.74],fS:[.46,.39,.28],sea:[-900,60,0,.03]},
+   day:{az:203,el:57,air:.7,haze:18,sun:[1.0,.91,.77],sunI:10.2,shK:3.7,skyK:1.20,exp:1.08,fog:[.00010,180,120,.000014],fA:[.62,.70,.80],fB:[.40,.54,.74],fS:[.46,.39,.28],sea:[-900,60,0,.03]},
    dusk:{az:196,el:11,air:.8,haze:8,sun:[1.0,.52,.25],sunI:8.4,shK:1.35,lamp:.16,exp:1.12,fog:[.000085,160,220,.000013],fA:[.60,.40,.33],fB:[.34,.36,.48],fS:[1.2,.56,.22],sea:[-900,60,0,.03],shift:5},
    /* the sun is down, the sky between the towers is still blue, every sign is on */eve:{base:'dusk',az:206,el:4,air:.65,haze:8,sun:[1.0,.42,.30],sunI:.10,shK:.62,shT:[.82,.86,1.32],skyK:.44,skyC:[.92,.84,1.14],lm:[0,0,0,0],lamp:.25,night:.84,emis:1,exp:1.28,fog:[.00022,120,200,.000036],fA:[.215,.155,.200],fB:[.110,.120,.205],fS:[.42,.20,.13],sea:[-900,60,0,.03],shift:9.5,shaft:0,bloom:.10,grade:{sat:1.12,con:1.06,lift:[.0,.001,.006],tint:[1.0,.99,1.02]}},
    night:{az:150,el:40,air:.8,sunI:.16,shK:1.5,skyK:.85,lamp:.25,exp:1.30,fog:[.00030,120,220,.000050],fA:[.085,.060,.058],fB:[.030,.030,.045],fS:[.05,.04,.05],sea:[-900,60,0,.03],bloom:.10}}},

@@ -23,7 +23,7 @@ const editions={
  "data/mn/props.png": "0f5b3972",
  "data/nfa/folk.png": "85a20b6e",
  "data/sh/props.png": "b5e4c517",
- "data/sizes.json": "2a7c8344",
+ "data/sizes.json": "a5aa6286",
  "data/tp/folk.png": "093ea221",
  "data/cars/street2.png": "99c3f7b0",
  "data/snd/breath.png": "7824e481",
@@ -49,7 +49,7 @@ const editions={
  "data/sh/lm_night.webp": "bdbf282e",
  "data/sh/veg.png": "f80c1ada",
  "data/sh/world.png": "9fc9df41",
- "data/cafe.png": "d7d5ae39",
+ "data/cafe.png": "90bfbc41",
  "tex/cafe.webp": "aa2682cb",
  "data/nfa/ground.png": "946bd1b0",
  "data/nfa/lm_ao.webp": "8314a1c0",
@@ -61,16 +61,16 @@ const editions={
  "data/nfa/lm2.webp": "5d644a5b",
  "data/nfa/props.png": "ed77ba96",
  "data/nfa/signs.webp": "fad5b679",
- "data/tp/world.png": "10b1dec5",
- "data/tp/props.png": "ffd25067",
+ "data/tp/world.png": "d27df3f2",
+ "data/tp/props.png": "23402828",
  "data/tp/veg.png": "39d7d3dc",
- "data/tp/ground.png": "acb839a3",
- "data/tp/lm_dusk.webp": "2986004b",
- "data/tp/lm2.webp": "09d371bf",
- "data/tp/lm_ao.webp": "0bfbab7b",
- "data/tp/lm_night.webp": "ea8c456d",
- "data/tp/lm_day.webp": "5965d2ea",
- "data/tp/signs.webp": "fb4631d4"
+ "data/tp/ground.png": "1d61dd06",
+ "data/tp/lm_dusk.webp": "77a0c8c2",
+ "data/tp/lm2.webp": "a323a50b",
+ "data/tp/lm_ao.webp": "3d84a32c",
+ "data/tp/lm_night.webp": "468dbd3b",
+ "data/tp/lm_day.webp": "d0515a15",
+ "data/tp/signs.webp": "b06a7230"
 }
 export function assetURL(key){const v=editions[key];return v?key+'?v='+v:key}
 export async function fetchBuf(u,prog){const r=await fetch(assetURL(u));if(!r.ok)throw new Error(u+' '+r.status);if(!r.body||!prog)return gunz(await r.arrayBuffer());const rd=r.body.getReader(),p=[];let n=0;for(;;){const{done,value}=await rd.read();if(done)break;p.push(value);n+=value.length;prog(value.length);}const o=new Uint8Array(n);let k=0;for(const a of p){o.set(a,k);k+=a.length;}return gunz(o.buffer);}
