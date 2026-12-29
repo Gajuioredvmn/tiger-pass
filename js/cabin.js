@@ -180,14 +180,63 @@ const stemAt=new T.Vector3(.023,.048,-.031)
 const stemAxis=new T.Vector3(1,.28,-.22).normalize()
 const stemPad=new T.Vector3(0,.74,.67)
 stemPad.addScaledVector(stemAxis,-stemPad.dot(stemAxis)).normalize()
-const VS=VCOM+sleeveCut+handFit+fingerSpace+relief+seatFingers+thumbGLSL+fingerJoints+`in vec4 position;in vec4 aN;in vec2 aU;in vec4 aC;uniform float sc,us,mk;uniform vec2 m2;
-uniform vec4 tea;uniform float milk;
+// Keep skinning out of the dashboard, seat, glass and wheel draws. These
+// meshes have just four packed attributes. The separate material also
+// avoids reserving registers for every morph target on a mobile GPU.
+// The wheel still takes its model matrix from the very same steering pose.
+const packedCabin=`in vec4 position;in vec4 aN;in vec2 aU;in vec4 aC;uniform float sc,us;
+uniform mat4 uCab;out vec3 vN,vC,vP,vL;out vec2 vU;out float vAo,vDorsal;flat out float vG;flat out int vM,vK;
+`
+const cabinPoint=` vP=c.xyz;vL=p;vec3 nn=mat3(modelMatrix)*n;vN=mat3(uCab)*nn;vC=pow(aC.rgb,vec3(2.2));
+`
+const trimVS=VCOM+packedCabin+`uniform float mk,milk;uniform vec4 tea;uniform vec2 windowKey;
+void main(){
+ vec3 p=position.xyz*sc,n=aN.xyz;
+ vK=mk==0.?int(aN.w*127.+.5):0;
+ // Only the removable milk-tea insert uses these packed pearl
+ // vertices. Keep the printed wall, holder and straw opening rigid.
+ if(milk>.5&&gl_VertexID>=26808&&gl_VertexID<30897){
+   vec3 local=p-vec3(-.364,-.232,-.555);
+   float phi=tea.z*.71-tea.w*.34;
+   float roll=phi*(.63+local.y*4.);
+   mat2 orbit=mat2(cos(roll),sin(roll),-sin(roll),cos(roll));
+   p.xz+=orbit*local.xz-local.xz;
+   p.y+=dot(tea.zw,local.xz)*smoothstep(.003,.058,local.y)*.8;
+   n.xz=orbit*n.xz;
+ }
+ // Only the moving vertices of the driver's switch in the stock door.
+ // All other surfaces, including the passenger controls, keep their rest pose.
+ if(windowKey.y!=0.){
+  int start=int(windowKey.x);
+  if(start==7633&&gl_VertexID>=start&&gl_VertexID<7907){
+   vec2 hub=vec2(-.470,-.330);
+   float a=windowKey.y;
+   mat2 turn=mat2(cos(a),sin(a),-sin(a),cos(a));
+   p.yz=hub+turn*(p.yz-hub);
+   n.yz=turn*n.yz;
+  }else if(start!=7633&&gl_VertexID>=start&&gl_VertexID<start+96){
+   p.y-=windowKey.y;
+  }
+ }
+ vec4 c=modelMatrix*vec4(p,1.);
+ if(mk<0.){
+   vec3 fixedPoint=modelMatrix[3].xyz+p;
+   c.xyz=mix(c.xyz,fixedPoint,-aN.w);
+   n=mix(n,transpose(mat3(modelMatrix))*n,-aN.w);
+ }
+${cabinPoint} if(milk>.5&&gl_VertexID>=25865&&gl_VertexID<26480){
+  float surface=.091+dot(tea.xy,p.xz+vec2(.364,.555))*.80;
+  vC*=1.+.41*smoothstep(surface-.007,surface+.001,p.y+.232);
+ }
+ int q=int(aC.a*255.+.5);vDorsal=0.;vG=float(q>>4)/15.;vM=q&15;if(vM==15){vM=1;vK=1;}vU=aU*us;vAo=position.w/255.;place((uCab*c).xyz);}`;
+
+const armVS=VCOM+sleeveCut+handFit+fingerSpace+relief+seatFingers+thumbGLSL+fingerJoints+packedCabin+`uniform float mk;uniform vec2 m2;
 uniform float hiddenHand,twist,tapAsh;uniform vec4 fingers;uniform vec3 uFlex;
 uniform mat4 rimInv;
 uniform vec3 wrist;uniform float pickupBlend;
 ${pickupSleeve}
-uniform float radius,releaseGrip,relaxed,rocker;uniform vec2 windowKey;
-uniform float thumb,pinch,candy,foil;in vec4 aPinch;in vec3 aPinchN;in vec4 aP2;in vec4 aN2;in vec4 aP3;in vec4 aN3;uniform mat4 uCab;out vec3 vN,vC,vP,vL;out vec2 vU;out float vAo,vDorsal;flat out float vG;flat out int vM,vK;
+uniform float radius,releaseGrip,relaxed,rocker;
+uniform float thumb,pinch,candy,foil;in vec4 aPinch;in vec3 aPinchN;in vec4 aP2;in vec4 aN2;in vec4 aP3;in vec4 aN3;
 void main(){float padLight=0.,back=aN3.x;vec2 skinAt=aP3.yz*sc*1000.;vK=mk==0.?int(aN.w*127.+.5):0;vec3 p=position.xyz*sc,n=aN.xyz;if(mk>.5){
   // The spread pose separates the digits along local Y, even where the
   // fingertips overlap in the curled pose. Blend across the webbing.
@@ -394,31 +443,6 @@ void main(){float padLight=0.,back=aN3.x;vec2 skinAt=aP3.yz*sc*1000.;vK=mk==0.?i
  }else if(mk>.5){
    p.x+=.0013*uFlex.y*smoothstep(.025,.072,p.z);
  }
- // Only the removable milk-tea insert uses these packed pearl
- // vertices. Keep the printed wall, holder and straw opening rigid.
- if(milk>.5&&gl_VertexID>=26808&&gl_VertexID<30897){
-   vec3 local=p-vec3(-.364,-.232,-.555);
-   float phi=tea.z*.71-tea.w*.34;
-   float roll=phi*(.63+local.y*4.);
-   mat2 orbit=mat2(cos(roll),sin(roll),-sin(roll),cos(roll));
-   p.xz+=orbit*local.xz-local.xz;
-   p.y+=dot(tea.zw,local.xz)*smoothstep(.003,.058,local.y)*.8;
-   n.xz=orbit*n.xz;
- }
- // Only the moving vertices of the driver's switch in the stock door.
- // All other surfaces, including the passenger controls, keep their rest pose.
- if(windowKey.y!=0.){
-  int start=int(windowKey.x);
-  if(start==7633&&gl_VertexID>=start&&gl_VertexID<7907){
-   vec2 hub=vec2(-.470,-.330);
-   float a=windowKey.y;
-   mat2 turn=mat2(cos(a),sin(a),-sin(a),cos(a));
-   p.yz=hub+turn*(p.yz-hub);
-   n.yz=turn*n.yz;
-  }else if(start!=7633&&gl_VertexID>=start&&gl_VertexID<start+96){
-   p.y-=windowKey.y;
-  }
- }
  vec4 c=modelMatrix*vec4(p,1.);
  // The hand drives the cuff. The elbow and shoulder define the other
  // two rings in every driving pose, including a shift or full lock.
@@ -435,11 +459,6 @@ void main(){float padLight=0.,back=aN3.x;vec2 skinAt=aP3.yz*sc*1000.;vK=mk==0.?i
     seatBracelet(c.xyz,pickupArm);
    }
    n=transpose(frame)*normal/vec3(dot(frame[0],frame[0]),dot(frame[1],frame[1]),dot(frame[2],frame[2]));
- }
- if(mk<0.){
-   vec3 fixedPoint=modelMatrix[3].xyz+p;
-   c.xyz=mix(c.xyz,fixedPoint,-aN.w);
-   n=mix(n,transpose(mat3(modelMatrix))*n,-aN.w);
  }
  if(mk>.5){
    float wristDepth=p.z-wrist.z;
@@ -485,12 +504,7 @@ void main(){float padLight=0.,back=aN3.x;vec2 skinAt=aP3.yz*sc*1000.;vK=mk==0.?i
    }
  }
  if(hiddenHand>.5){gl_Position=vec4(2.,2.,2.,1.);return;}
- vP=c.xyz;vL=p;vec3 nn=mat3(modelMatrix)*n;vN=mat3(uCab)*nn;vC=pow(aC.rgb,vec3(2.2));
- if(milk>.5&&gl_VertexID>=25865&&gl_VertexID<26480){
-  float surface=.091+dot(tea.xy,p.xz+vec2(.364,.555))*.80;
-  vC*=1.+.41*smoothstep(surface-.007,surface+.001,p.y+.232);
- }
- int q=int(aC.a*255.+.5);vDorsal=mk>.5?back:0.;vG=float(q>>4)/15.;vM=q&15;if(vM==15){vM=1;vK=1;}vU=mk>.5?skinAt*.001:aU*us;vAo=uFlex.x>0.?1.:mix(position.w/255.,.92,padLight);place((uCab*c).xyz);}`;
+${cabinPoint} int q=int(aC.a*255.+.5);vDorsal=mk>.5?back:0.;vG=float(q>>4)/15.;vM=q&15;if(vM==15){vM=1;vK=1;}vU=mk>.5?skinAt*.001:aU*us;vAo=uFlex.x>0.?1.:mix(position.w/255.,.92,padLight);place((uCab*c).xyz);}`;
 // Both the wheel and prop grips use the same albedo and cabin lighting.
 const skinBase='vec3('+gripBase.join(',')+')';
 const cabinSurface=FCOM+`uniform vec3 uFlex,handTone,armTone;
@@ -503,7 +517,7 @@ float gate(vec3 P){vec3 L=uSunL;float g=0.;{vec3 e1=uT0-uB0,e2=uB1-uB0;vec3 n=no
  for(int i=0;i<2;i++){float X=i==0?-.545:1.085;if(abs(L.x)>.02){float t=(X-P.x)/L.x;if(t>0.){vec3 q=P+L*t;float zf=mix(-1.045,-.63,sat((q.y+.18)/.41));g=max(g,box1(q.y,-.150,.180,.008)*box1(q.z,zf+.05,.34,.012));}}}return g;}
 vec3 env(vec3 r,float l){vec3 c=textureLod(uEnv,r,l*uMip).rgb;float m=max(c.r,max(c.g,c.b));return c*(min(m,mix(8.,3.,uNight))/max(m,.001));}
 `;
-const cabinLighting=` vec3 g0=vW-uTrk.xyz;vec4 K=uK;K.x*=texture(uLMs,luv(g0-uSunDir*(max(g0.y,0.)/max(uSunDir.y,.12)))).r;K.y*=mix(.35,1.,texture(uLMa,luv(g0)).r);vec3 ll=texture(uLM2,luv(g0)).rgb;ll=ll*ll*lampK(uTrk.w+g0.x*uTrk2.x+g0.z*uTrk2.y);
+const cabinLight=` vec3 g0=vW-uTrk.xyz;vec4 K=uK;K.x*=texture(uLMs,luv(g0-uSunDir*(max(g0.y,0.)/max(uSunDir.y,.12)))).r;K.y*=mix(.35,1.,texture(uLMa,luv(g0)).r);vec3 ll=texture(uLM2,luv(g0)).rgb;ll=ll*ll*lampK(uTrk.w+g0.x*uTrk2.x+g0.z*uTrk2.y);
  vec3 L=uSunDir;float sun=inside>.5?gate(vP):1.;
  // Project a soft canopy pattern through the windshield only in partial shade.
  K.x=mix(K.x,dap(K.x,vW,vZ),.68);
@@ -549,6 +563,9 @@ const cabinLighting=` vec3 g0=vW-uTrk.xyz;vec4 K=uK;K.x*=texture(uLMs,luv(g0-uSu
    c+=a*(uGlow*.12+vec3(.03,.045,.075))*uNight*ao*sat(-vP.z)*smoothstep(.12,-.25,vP.y);
  }
  if(fuzz>0.)c+=a*fuzz*pow(1.-sat(nv),2.5)*(shI(N)*K.y*open*ao*1.6+uSunCol*K.x*sun*.10);
+`
+const cabinOutput=` c+=em;if(inside<.5){c+=beams(vW,N,V,a,.5);c=fogC(c,vW);}oC=vec4(min(max(c,0.),vec3(40.)),-1./vZ);}`;
+const cabinLighting=cabinLight+`
  // Carry the ink wash from palm to bare wrist on both the rigged
  // hands and the prop grips. Keep the woven cuff a separate material.
  if(vM==5||vM==3){
@@ -583,7 +600,7 @@ const cabinLighting=` vec3 g0=vW-uTrk.xyz;vec4 K=uK;K.x*=texture(uLMs,luv(g0-uSu
    }
    c*=mix(vec3(1.),vec3(.20,.145,.17),edge)*mix(1.,.50,uNight);
  }
- c+=em;if(inside<.5){c+=beams(vW,N,V,a,.5);c=fogC(c,vW);}oC=vec4(min(max(c,0.),vec3(40.)),-1./vZ);}`;
+`+cabinOutput;
 // One opaque batch. Use the cabin's own light probes, road bounce and
 // signed depth, so the watch can be occluded by the hand and the wheel.
 function watchMetal(cab){
@@ -650,7 +667,9 @@ function watchMetal(cab){
     }
    `+cabinLighting})
 }
-const FS=cabinSurface+sleeveCut+handFinish+fingerSpace+skinDetail+`uniform float nearCut;/* what lies closer to the eye than this is not drawn */uniform sampler2D uPortrait;uniform float uHasDriver;in vec3 vN,vC,vP,vL;in vec2 vU;in float vAo,vDorsal;flat in float vG;flat in int vM,vK;
+// Material IDs 3 and 5 belong to sleeves and hands. All the interior
+// finishes (even animated switches and liquid) use the other program.
+const cabinStart=`uniform float nearCut;/* what lies closer to the eye than this is not drawn */in vec3 vN,vC,vP,vL;in vec2 vU;in float vAo,vDorsal;flat in float vG;flat in int vM,vK;
 void main(){
  if(nearCut>0.&&vZ<nearCut)discard;vec3 N=normalize(vN);vec3 V=normalize(cameraPosition-vW);if(!gl_FrontFacing)N=-N;vec3 a=vC;float g=vG,ao=vAo*vAo*.55+vAo*.45;vec3 em=vec3(0.),sp=vec3(.04);float ro=mix(.85,.12,g);float inside=1.;
  // Cabin-space pebbling stays attached to the dashboard. On the steering
@@ -659,6 +678,63 @@ void main(){
  float trimK=-1.,fuzz=0.;vec3 coat=N;
  float footprint=max(length(dFdx(vL)),length(dFdy(vL)));
  float detail=1.-smoothstep(.0018,.0055,footprint);
+`
+const armFS=cabinSurface+sleeveCut+handFinish+fingerSpace+skinDetail+cabinStart+`
+ if(vM==3){
+   float angle=atan(vL.y,vL.x);
+   float d=sleeveDistance(vL.z);
+   sp=vec3(.014);ro=.91;
+   a=sleevePaint(d,angle,sin(angle*30.),${skinBase}*handTone,sp,ro);
+   if(d>=handShape.w){
+    float ridge=sin(vL.z*162.+vL.x*42.+uFlex.x*3.);
+    float inked=step(.5,handStyle)*(1.-step(6.5,handStyle));
+    a*=1.+mix(.28,.085,inked)*ridge*smoothstep(.006,.05,vL.z);
+    float weave=sin((vL.x+vL.y)*1250.)*sin((vL.x-vL.y+vL.z)*1120.);
+    a*=mix(.90,1.,inked)+(1.-.74*inked)*(.18*detail*weave+.25*(vns(vL.zy*85.)-.5));
+   }
+ }
+ else if(vM==5){float q=vns(vL.xy*900.)*.5+vns(vL.yz*860.)*.5;float wrist=smoothstep(.038,.100,vL.z);
+   a=mix(${skinBase},vec3(.46,.189,.096),wrist*(handShape.w>0.?0.:1.))*(.98+.04*q);
+   // Spread-pose coordinates keep the nail beds and folds on flexing fingers.
+   vec2 mm=vU*1000.;
+   vec4 digit=digitFrame(mm);
+   vec2 uv=digit.xy;
+   float back=smoothstep(.05,.58,vDorsal);
+   float vein=abs(vU.x+.008+.006*sin(vU.y*72.)+.002*sin(vU.y*139.));
+   float veinFade=back*smoothstep(-.003,.032,vU.y)*(1.-smoothstep(.048,.086,vU.y));
+   a*=1.-vec3(.035,.012,.009)*(1.-smoothstep(.0005,.0024,vein))*veinFade;
+   a=mix(a,a*vec3(1.18,1.24,1.19),uFlex.y*exp(-abs(vU.y+.017)*76.));
+   // Shallow paired ridges along the back of the hand tighten on load.
+   float tendon=min(abs(vU.x-.018+.12*vU.y),abs(vU.x+.013-.14*vU.y));
+   float effort=uFlex.y*back*smoothstep(-.012,.022,vU.y);
+   a+=effort*(vec3(.053,.031,.018)*exp(-tendon*370.)-
+     vec3(.048,.022,.014)*exp(-abs(tendon-.004)*550.));
+   a*=1.-effort*veinFade*vec3(.18,.062,.047)*exp(-vein*870.);
+   float edge=plateEdge(uv);
+   float nail=back*(1.-smoothstep(-.1,.04,edge));
+   float u=6.*uv.y-.52*uv.x*uv.x;
+   float crease=dome((u-digit.w)*1.16)+.64*dome((u-digit.w*1.96)*1.05)+.36*dome((u-digit.w-2.)*1.52);
+   float rim=dome((edge-.068)*10.)*back;
+   float joint=dome((u-digit.w)*.13)*back;
+   sp=vec3(.025,.018,.014);ro=.67;
+   float palm=1.-back;
+   float line=abs(mm.y+5.+.18*mm.x+.006*mm.x*mm.x);
+   float crease2=abs(mm.y-13.-.06*mm.x+.008*mm.x*mm.x);
+   float palmLine=palmFolds(mm,line,crease2)*palm;
+   float knuckle=dome((mm.y-digit.z)*.17)*dome(uv.x*.74)*back;
+   float ridge=effort*dome(tendon*490.);
+   // Blood leaves the high points first under load.
+   a=mix(a,a*vec3(1.13,1.22,1.24),knuckle*(.14+.8*uFlex.y));
+   a*=1.-detail*(.21*rim+.20*palmLine+.22*crease);
+   a+=vec3(.049,.022,.013)*joint*(.4+uFlex.y);
+   nailFinish(a,sp,ro,uv,nail,${skinBase});
+   a=matchSkin(a*handTone,mm,nail,back,joint,q-.5);
+   N=skinNormal(N,vW,.001*detail*(nailRelief(uv,back)-.125*crease-.098*palmLine+.17*ridge+.11*knuckle+.021*(q-.5)));
+   localN=uInv*N;
+   if(handStyle==5.||handStyle==6.)ro+=.08;
+ }
+`+cabinLighting;
+const trimFS=cabinSurface+'uniform sampler2D uPortrait;uniform float uHasDriver;\n'+cabinStart+`
  if(vM==0||vM==2){
    bool leather=vM==2;
    // Unroll the curved crown along its rise and run. Adding Y and Z
@@ -753,59 +829,6 @@ void main(){
    em+=vec3(.095,.092,.097)*sheen*ao*(1.-.8*uNight);
 
  }
- else if(vM==3){
-   float angle=atan(vL.y,vL.x);
-   float d=sleeveDistance(vL.z);
-   sp=vec3(.014);ro=.91;
-   a=sleevePaint(d,angle,sin(angle*30.),${skinBase}*handTone,sp,ro);
-   if(d>=handShape.w){
-    float ridge=sin(vL.z*162.+vL.x*42.+uFlex.x*3.);
-    float inked=step(.5,handStyle)*(1.-step(6.5,handStyle));
-    a*=1.+mix(.28,.085,inked)*ridge*smoothstep(.006,.05,vL.z);
-    float weave=sin((vL.x+vL.y)*1250.)*sin((vL.x-vL.y+vL.z)*1120.);
-    a*=mix(.90,1.,inked)+(1.-.74*inked)*(.18*detail*weave+.25*(vns(vL.zy*85.)-.5));
-   }
- }
- else if(vM==5){float q=vns(vL.xy*900.)*.5+vns(vL.yz*860.)*.5;float wrist=smoothstep(.038,.100,vL.z);
-   a=mix(${skinBase},vec3(.46,.189,.096),wrist*(handShape.w>0.?0.:1.))*(.98+.04*q);
-   // Spread-pose coordinates keep the nail beds and folds on flexing fingers.
-   vec2 mm=vU*1000.;
-   vec4 digit=digitFrame(mm);
-   vec2 uv=digit.xy;
-   float back=smoothstep(.05,.58,vDorsal);
-   float vein=abs(vU.x+.008+.006*sin(vU.y*72.)+.002*sin(vU.y*139.));
-   float veinFade=back*smoothstep(-.003,.032,vU.y)*(1.-smoothstep(.048,.086,vU.y));
-   a*=1.-vec3(.035,.012,.009)*(1.-smoothstep(.0005,.0024,vein))*veinFade;
-   a=mix(a,a*vec3(1.18,1.24,1.19),uFlex.y*exp(-abs(vU.y+.017)*76.));
-   // Shallow paired ridges along the back of the hand tighten on load.
-   float tendon=min(abs(vU.x-.018+.12*vU.y),abs(vU.x+.013-.14*vU.y));
-   float effort=uFlex.y*back*smoothstep(-.012,.022,vU.y);
-   a+=effort*(vec3(.053,.031,.018)*exp(-tendon*370.)-
-     vec3(.048,.022,.014)*exp(-abs(tendon-.004)*550.));
-   a*=1.-effort*veinFade*vec3(.18,.062,.047)*exp(-vein*870.);
-   float edge=plateEdge(uv);
-   float nail=back*(1.-smoothstep(-.1,.04,edge));
-   float u=6.*uv.y-.52*uv.x*uv.x;
-   float crease=dome((u-digit.w)*1.16)+.64*dome((u-digit.w*1.96)*1.05)+.36*dome((u-digit.w-2.)*1.52);
-   float rim=dome((edge-.068)*10.)*back;
-   float joint=dome((u-digit.w)*.13)*back;
-   sp=vec3(.025,.018,.014);ro=.67;
-   float palm=1.-back;
-   float line=abs(mm.y+5.+.18*mm.x+.006*mm.x*mm.x);
-   float crease2=abs(mm.y-13.-.06*mm.x+.008*mm.x*mm.x);
-   float palmLine=palmFolds(mm,line,crease2)*palm;
-   float knuckle=dome((mm.y-digit.z)*.17)*dome(uv.x*.74)*back;
-   float ridge=effort*dome(tendon*490.);
-   // Blood leaves the high points first under load.
-   a=mix(a,a*vec3(1.13,1.22,1.24),knuckle*(.14+.8*uFlex.y));
-   a*=1.-detail*(.21*rim+.20*palmLine+.22*crease);
-   a+=vec3(.049,.022,.013)*joint*(.4+uFlex.y);
-   nailFinish(a,sp,ro,uv,nail,${skinBase});
-   a=matchSkin(a*handTone,mm,nail,back,joint,q-.5);
-   N=skinNormal(N,vW,.001*detail*(nailRelief(uv,back)-.125*crease-.098*palmLine+.17*ridge+.11*knuckle+.021*(q-.5)));
-   localN=uInv*N;
-   if(handStyle==5.||handStyle==6.)ro+=.08;
- }
  else if(vM==14){
    // Trim with a grain of its own: 1 vinyl, 2 leather, 3 punched leather, 4 quilted, 5 carbon, 6 suede, 7 knit, 8 carpet,
    // 9-10 this car's cloths, 11 moulded plastic, 12 thread, 13 lacquer, 14 rubber.
@@ -875,7 +898,7 @@ void main(){
    c=c*(1.-driver.a)+driver.rgb;
   }
   oC=vec4(c*.92,-1./vZ);return;}
-`+cabinLighting;
+`+cabinLight+cabinOutput;
 // One draw for the gaiter, lock rings, stitched grip and silver cap.
 // Profiles are (radius, height) in mm. The crown stays centred in the palm.
 function makeShifter(mesh,knob){
@@ -2392,7 +2415,8 @@ export class Cabin{
   // including meshes created lazily when a prop first appears.
   this.hands={panel:v(0),seatYoke:v(0),handStyle:v(0),handTone:v(new T.Vector3()),armTone:v(new T.Vector3()),handShape:v(new T.Vector4())};
   const geo={};const mk=(k)=>{const p=H.parts[k]||{sc:1,us:1};let g=geo[k];if(!g&&!H.parts[k])g=geo[k]=new T.BufferGeometry();if(!g){g=geo[k]=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pk.get(p.p),4));g.setAttribute('aN',new T.BufferAttribute(pk.get(p.n),4,true));g.setAttribute('aU',new T.BufferAttribute(pk.get(p.u),2));g.setAttribute('aC',new T.BufferAttribute(pk.get(p.c),4,true));if(p.p2){g.setAttribute('aP2',new T.BufferAttribute(pk.get(p.p2),4));g.setAttribute('aN2',new T.BufferAttribute(pk.get(p.n2),4,true));}if(p.p3){g.setAttribute('aP3',new T.BufferAttribute(pk.get(p.p3),4));g.setAttribute('aN3',new T.BufferAttribute(pk.get(p.n3),4,true));}g.setIndex(new T.BufferAttribute(pk.get(p.i),1));}
-   const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,uniforms:{...this.U,nearCut:v(0),uPortrait:v(null),uHasDriver:v(0),milk:v(0),tea:v(new T.Vector4()),hiddenHand:v(0),twist:v(0),tapAsh:v(0),...this.hands,...gripUniforms(),handSide:v(0),uFlex:v(new T.Vector3()),sc:v(p.sc),us:v(p.us),mk:v(p.p2?1:0),m2:v(new T.Vector2()),fingers:v(new T.Vector4(0,0,0,0)),thumb:v(0),pinch:v(0),candy:v(0),foil:v(0),releaseGrip:v(0),rocker:v(0),windowKey:v(new T.Vector2()),relaxed:v(0),wrist:v(new T.Vector3()),pickupArm:v(new T.Matrix3()),pickupBlend:v(0)}});const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;q.renderOrder=-5;this.g.add(q);return q;};
+   const arm=k==='hand'||k==='sleeve';
+   const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:arm?armVS:trimVS,fragmentShader:arm?armFS:trimFS,side:T.DoubleSide,uniforms:{...this.U,nearCut:v(0),uPortrait:v(null),uHasDriver:v(0),milk:v(0),tea:v(new T.Vector4()),hiddenHand:v(0),twist:v(0),tapAsh:v(0),...this.hands,...gripUniforms(),handSide:v(0),uFlex:v(new T.Vector3()),sc:v(p.sc),us:v(p.us),mk:v(p.p2?1:0),m2:v(new T.Vector2()),fingers:v(new T.Vector4(0,0,0,0)),thumb:v(0),pinch:v(0),candy:v(0),foil:v(0),releaseGrip:v(0),rocker:v(0),windowKey:v(new T.Vector2()),relaxed:v(0),wrist:v(new T.Vector3()),pickupArm:v(new T.Matrix3()),pickupBlend:v(0)}});const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;q.renderOrder=-5;this.g.add(q);return q;};
   this.p={};for(const k of['shell','face','mir','dm','bonnet','wiper','wheel','horn','lever','charm'])this.p[k]=mk(k);this.p.handR=mk('hand');this.p.handL=mk('hand');this.p.slR=mk('sleeve');this.p.slL=mk('sleeve');
   for(const side of ['L','R'])for(const part of ['hand','sl'])
    this.p[part+side].material.uniforms.handSide.value=side==='L'?-1:1;
@@ -2418,7 +2442,7 @@ export class Cabin{
  /** put this car's own dashboard, wheel, seats and trim round the driver. The hands, the glass and the lever stay */
  dress(k){if(this.kit===k)return;this.kit=k;const H=k.h,p=this.p,U=this.U,y=H.sty;const lin=a=>a.map(v=>v);
   for(const n of['shell','face','mir','dm','bonnet','wiper','wheel','horn','charm','fig','soft','race','cage','aux']){let q=p[n];const d=H.parts[n];if(!d){if(q)q.visible=false;continue;}if(!q){q=p[n]=new T.Mesh(new T.BufferGeometry(),new T.RawShaderMaterial({
-    glslVersion:T.GLSL3,vertexShader:VS,fragmentShader:FS,side:T.DoubleSide,
+    glslVersion:T.GLSL3,vertexShader:trimVS,fragmentShader:trimFS,side:T.DoubleSide,
     uniforms:{...p.shell.material.uniforms,sc:{value:1},us:{value:1},windowKey:{value:new T.Vector2()}}
    }));q.frustumCulled=false;q.matrixAutoUpdate=q.matrixWorldAutoUpdate=false;q.renderOrder=-5;q.layers.mask=p.shell.layers.mask;this.g.add(q);}
    const g=new T.BufferGeometry(),b=(a,n,z)=>new T.BufferAttribute(k.pk.get(a),n,z);g.setAttribute('position',b(d.p,4));g.setAttribute('aN',b(d.n,4,true));g.setAttribute('aU',b(d.u,2));g.setAttribute('aC',b(d.c,4,true));g.setIndex(b(d.i,1));if(q.geometry)q.geometry.dispose();q.geometry=g;q.visible=true;q.material.uniforms.sc.value=d.sc;q.material.uniforms.us.value=d.us;q.userData.k=0;}
