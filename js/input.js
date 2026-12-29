@@ -163,6 +163,12 @@ export class Input{
   // touch
   if(T.on||T.thr||T.brk||T.hb||this.kind==='touch'){const s=steeringAxis(T.st,this.o.sens);st+=Math.sign(s)*Math.pow(Math.min(1,Math.abs(s)),1.12);const bd=T.dir||0,br=bd?(bd*this.bs<0?14:5.2*this.o.sens):10;this.bs+=cl(bd-this.bs,-dt*br,dt*br);if(this.o.steer==='btn')st+=Math.sign(this.bs)*Math.pow(Math.abs(this.bs),1.2);thr=Math.max(thr,T.thr);brk=Math.max(brk,T.brk);hb=Math.max(hb,T.hb);}
   if(this.o.steer==='tilt'&&this.tilt.on&&!T.on&&this.kind==='touch'){const v=steeringAxis((this.tilt.raw-this.tilt.z)/24,this.o.sens);const q=Math.abs(v)<.05?0:v;st+=Math.sign(q)*Math.pow(Math.abs(q),1.4);}
+  // A touch held at centre remains a command. Arrow controls can
+  // also cross zero while the new direction is already held. Preserve
+  // the separate release signal for self-steer during an actual slide.
+  this.steeringHeld=!!(T.on||T.dir||kd||
+   this.kind==='pad'&&this.walkX||
+   this.kind==='touch'&&this.o.steer==='tilt'&&this.tilt.on&&st);
   this.st=cl(st,-1,1);this.thr=thr;this.brk=brk;this.hb=hb;if(this.o.autoThr&&!brk)this.thr=hb?0:1;return this;}
  take(){const a=this.act;this.act=[];return a;}
 }

@@ -63,7 +63,12 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  // calm: in the street he drives like somebody who lives there (mood.js). The gas still pushes and the tail still comes, but he keeps both in hand
  const cm=C.calm||0;
  const open=!!t.root,own0=(A.loose??1)*(1-sm(open?16:8,open?29:16.5,V))*(open?1:1-C.bm*sm(8,14,V))/* in a bend that is taken at speed the road's hand was light already */,own=Math.max(own0*(1-sm(0,.5,C.kd)),open&&I.hb>.3?1-sm(10,18,V):0);
- C.sT=as>.06?0:C.sT+dt;if(as>.04)C.sS=s0<0?-1:1;const ss=C.sS,fresh=C.sT<.28;C.sv+=((as-C.s1)/dt-C.sv)*Math.min(1,dt*12);C.s1=as;
+ // Keep the last bend for the lookahead inside the dead zone only.
+ // The first live correction must already have the new sign, even
+ // between 3% and 4% after the thumb crosses centre.
+ const steering=as>.03;
+ if(steering)C.sS=Math.sign(s0);
+ C.sT=as>.06?0:C.sT+dt;const ss=C.sS,fresh=C.sT<.28;C.sv+=((as-C.s1)/dt-C.sv)*Math.min(1,dt*12);C.s1=as;
  // the bend on the side the wheel is turned to: how tight it gets within the next second, how fast that can be taken
  let kb=0;if(V>3&&(as>.04||fresh))for(let i=0;i<5;i++){const q=t.at(t.k,S+V*(.04+.20*i)+i)*ss;if(q>kb)kb=q;}
  const inB=sm(.003,.010,kb);if(C.bs!==ss){C.bs=ss;C.bm=0;}C.bm=as>.04||fresh?Math.max(inB,C.bm-dt*1.2):Math.max(0,C.bm-dt*1.2);const vb=C.vb=kb>.002?Math.sqrt(aS*.96/kb):99;
@@ -111,7 +116,7 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  {const M=(DR.bM+DR.bX*(1-A.lim)*2.5+(I.hb>.3?.08+(open?DR.uT*(1-sm(10,18,V)):0):0)+(tn.tire===2?.05:0)+H.wide)*(1-.72*cm),r=Math.max(0,C.rw*ss);if(w>r)w=mix(w,r,sm(M-.24+.10*cm,M,sl*ss));}
  // lying against a barrier with the wheel turned into it: nothing to gain there
  if(as>.04&&V>1){const rm=t.lim(S,ss>0)-(ss>0?C.loc.d:-C.loc.d)-p.W/2,hi=wrap(C.psi-t.th_(S))*ss,r=Math.max(0,kN);if(rm<.45&&hi>-.03&&w>r)w=mix(w,r,1-sm(.10,.45,rm));}
- let r=as>.03?ss*w:0;C.yk*=Math.exp(-dt/DR.kt);r+=C.yk;
+ let r=steering?ss*w:0;C.yk*=Math.exp(-dt/DR.kt);r+=C.yk;
  if(C.swingBack){
   r+=C.swingBack*(1-sm(.12,.32,b));
   C.swingBack*=Math.exp(-dt*10);

@@ -1,14 +1,14 @@
 // A short, local record of actual animation callbacks. This is separate
 // from the 20 Hz pedal plot. One row per rendered frame, irrespective of
 // physics substeps, recording speed or the display's nominal refresh rate.
-const fields=['ms','input','tyre','front','wheel','left','right','leftOpen','rightOpen','glide','grab','lean','eyes'];
+const fields=['ms','input','tyre','front','wheel','left','right','leftOpen','rightOpen','glide','grab','lean','eyes','held','transfer'];
 const N=fields.length,capacity=12*240;
 const deg=180/Math.PI;
 function angle(u){
  const p=u?.wheelAt?.value;
  // Discard an old contact if the prop hand, gear lever or door now
  // owns the wrist. Angles are in the fixed wheel plane (+Y is up).
- if(u?.hiddenHand?.value>.5||p?.w>.055)return NaN;
+ if(u?.hiddenHand?.value>.5||p?.w>.055||(p?.w>.004&&u?.releaseGrip?.value>.22))return NaN;
  return p?Math.atan2(p.y,p.x)*deg:NaN;
 }
 export class FrameLog{
@@ -24,15 +24,15 @@ export class FrameLog{
  }
  // A frame interval belongs to this run only if both its endpoints
  // are in the same race. Do not count a loading screen or an app resume.
- frame(ms,input,car,cab){
+ frame(ms,input,car,cab,held=false){
   if(!car||this.car!==car){
    if(this.car||this.count)this.reset();
    this.car=car;
    return;
   }
-  this.push(ms,input,car,cab);
+  this.push(ms,input,car,cab,held);
  }
- push(ms,input,car,cab){
+ push(ms,input,car,cab,held=false){
   if(!Number.isFinite(ms)||ms<=0)return;
   const l=cab?.p?.handL?.material?.uniforms,r=cab?.p?.handR?.material?.uniforms;
   const a=this.data,i=N*(this.count++%capacity),p=car.posture;
@@ -47,6 +47,7 @@ export class FrameLog{
   a[i+9]=cab?.glide??NaN;
   a[i+10]=cab?.grab??NaN;
   a[i+11]=p?.right*1000;a[i+12]=p?.eyeRight*1000;
+  a[i+13]=+!!held;a[i+14]=+!!cab?.passHold?.stage;
   this.elapsed+=ms;
   if(this.tag&&this.elapsed-this.redraw>=500){
    const q=this.stats(2000);

@@ -402,11 +402,12 @@ export async function drivingGrip(){
   const pk=await pack('cab/'+habit)
   k.dress({pk,h:pk.h,id:habit,face:{id:habit}})
   let attr,count,out
-  for(const parked of [true,false]){
+  for(const mode of ['parked','city','suhua','beiyi']){
+   const parked=mode==='parked',mountain=mode==='suhua'||mode==='beiyi'
    const speed=parked?0:25
-   const car={sp:buildSpec(habit,{}),spd:speed,fwd:speed,asst:MODES.normal.asst,wheelA:0,steerA:0,brk:0,ax:0,ay:0,aS:15}
+   const car={tr:{kit:{id:mode,city:!mountain}},sp:buildSpec(habit,{}),spd:speed,fwd:speed,asst:MODES.normal.asst,wheelA:0,steerA:0,brk:0,ax:0,ay:0,aS:15}
    for(let i=0;i<=118;i++){
-    const axis=i<6?0:i<46?1:i<92?-1:0
+    const axis=(mode==='beiyi'?-1:1)*(i<6?0:i<46?1:i<92?-1:0)
     car.beta=!parked&&i>15&&i<59?-.24:0
     car.kd=car.beta?.96:0
     for(let j=0;j<4;j++){
@@ -434,7 +435,9 @@ export async function drivingGrip(){
      const side=hand===k.p.handL?-1:1
      const q=hand.material.uniforms.wheelAt.value
      const grip=parkingGrip(k.st,side,!k.shuffling)
-     const check=!k.slipContact&&!grip.release
+     const hold=k.passHold?.[side<0?'left':'right']
+     const check=hold?!(hold.release||hold.feed||hold.lift):!k.slipContact&&!grip.release
+     if(hold)grip.roll=0
      const target=Math.atan2(q.y,q.x)-grip.roll,ux=Math.cos(target),uy=Math.sin(target)
      for(let j=0;j<out.length;j+=3){
       const x=out[j],y=out[j+1],z=out[j+2]
@@ -452,8 +455,8 @@ export async function drivingGrip(){
       if(gap>maxGap){maxGap=gap;worst=[habit,parked,i,side,grip.roll]}
       maxRadial=Math.max(maxRadial,radial)
      }
-     closest=Math.min(closest,min);furthest=Math.max(furthest,min)
-     if(!(min>.01749&&min<.0205))throw Error('live leather '+[habit,parked,i,min])
+     closest=Math.min(closest,min);if(!hold?.lift)furthest=Math.max(furthest,min)
+     if(!(min>.01749&&(hold?.lift||min<.0205)))throw Error('live leather '+[habit,mode,i,side,min,hold?.lift])
      poses++;vertices+=count
     }
    }

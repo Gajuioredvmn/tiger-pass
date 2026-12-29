@@ -59,3 +59,20 @@ for(const hz of [10,12,15,18,20,25,30,60,72,90,120,144,240]){
  for(const [i,q]of turns.rows.entries())assert.equal(closestFrame(turns,q.time),i)
 }
 console.log('Twelve seconds at 13 frame rates, elapsed-time scrub, disconnected hands and mode changes passed')
+
+// Re-use the live cabin. A partially lifted palm must disappear from
+// the rim diagram, even before the wrist is 55 mm clear of the leather.
+log.reset()
+cab.reach=0
+cab.passHold={stage:.41}
+const wrist=cab.p.handL.material.uniforms
+wrist.releaseGrip={value:.6}
+wrist.wheelAt.value.w=.023
+log.frame(16,0,car,cab,true)
+log.frame(17,0,car,cab,true)
+cab.passHold.stage=0
+wrist.wheelAt.value.w=0
+log.frame(19,0,car,cab,false)
+const [active,free]=log.samples()
+assert.deepEqual([active.held,active.transfer,free.held,free.transfer],[1,1,0,0])
+assert.ok(Number.isNaN(active.left)&&Number.isFinite(free.left))

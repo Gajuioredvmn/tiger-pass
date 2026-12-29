@@ -112,7 +112,8 @@ console.log('Suhua turn-in and steering feedback passed')
 // Keep a single pointer captured through overshoot, easing off, neutral
 // and opposite lock. The other thumb stays on the throttle.
 import {Input} from '../js/input.js'
-import {wheelMotion} from '../js/steering.js'
+import {StreetSense} from '../js/street-sense.js'
+import {wheelMotion,rack} from '../js/steering.js'
 globalThis.innerWidth=960
 const area=new EventTarget()
 const input=Object.assign(Object.create(Input.prototype),{
@@ -152,7 +153,67 @@ for(const sens of [1,.75,1.3])for(const sign of [-1,1]){
    }
   }
   if(process.env.TRACE)console.log(sens,sign,kph,hb,[axis,front,visual,yaw].map(t=>Math.round(1000*t)))
-  assert.ok(axis<.09&&front<.12&&visual<.30&&Math.abs(visual-yaw)<.14&&yaw<.27,'steering reversal '+[sign,kph,hb,axis,front,visual,yaw])
+  assert.ok(axis<.09&&front<.12&&visual<.20&&Math.abs(visual-yaw)<.14&&yaw<.27,'steering reversal '+[sign,kph,hb,axis,front,visual,yaw])
  }
  slide('pointerup',end-sign*2*radius)
+}
+
+// Resting on centre while sliding and physically releasing the wheel
+// are different controls. The same input object is reused by the game.
+for(const sign of [-1,1]){
+ const race=new Race(tr,line,{car:'okami',rival:'tsubame',mode:'normal',rain:true})
+ const sense=new StreetSense('okami')
+ race.phase='race';race.solo=true;race.time=8
+ race.p.reset(3511,1.35,27)
+ const moving={asst:race.p.asst,sp:race.p.sp,spd:25,fwd:25,aS:14,
+  r:.52*sign,beta:.34*sign,kd:1,steerA:0,wheelA:0,wheelV:0}
+ input.o.sens=1
+ input.touch.hb=0
+ slide('pointerdown',190)
+ slide('pointermove',190-60*sign)
+ for(const [type,dx,pressed] of [['pointermove',0,true],['pointermove',.085,true],['pointerup',0,false]]){
+  const event=slide(type,190-sign*dx*60)
+  assert.equal(event.steeringHeld,pressed)
+  const I=sense.step(DT,event,race.p,0,race,null)
+  race.step(DT,I)
+  const q=race.I
+  assert.equal(q.steeringHeld,pressed)
+  assert.equal(q.st,event.st)
+  for(let i=0;i<96;i++)rack(moving,DT,q.st,q.steeringHeld)
+  const angle=steeringAngle(moving)*sign
+  if(!pressed)assert.ok(angle>.5,'no self-steer on release')
+  else if(!dx)assert.ok(Math.abs(angle)<1e-6,'steered under centred touch')
+  else assert.ok(angle<-.005,'yaw overruled a fine correction')
+ }
+}
+
+// Parking and driving blend at walking speed. Self-steer must not leak
+// across that boundary while the thumb stays in physical contact.
+for(const sign of [-1,1])for(const speed of [2.5,4,5,6,7.5,9.5,10,11,17]){
+ const c={asst:{lim:1,arc:1},sp:{wb:2.5},spd:speed,fwd:speed,
+  r:.44*sign,beta:.35*sign,kd:1,steerA:0,wheelA:.04*sign,wheelV:0}
+ for(let j=0;j<360;j++)rack(c,DT,0,true)
+ assert.ok(Math.abs(c.wheelA)<1e-7,'auto yaw pulled against a held centre at '+speed)
+ c.steerA=-sign*.012
+ for(let j=0;j<360;j++)rack(c,DT,-sign*.031,true)
+ assert.ok(c.wheelA*sign<-.0001,'fine control was reversed at '+speed)
+}
+
+// Verify the actual rim travel including the steep change in ratio
+// either side of zero. The maximum speed applies within every physics
+// step, not just to an average over an animation frame.
+for(const direction of [-1,1])for(const spd of [0,14]){
+ const car={spd,steerA:direction*.71}
+ const max=(spd?17.6:18.8)*DT
+ for(let sample=-7200;sample<=7200;sample++){
+  car.wheelV=direction*1.4
+  car.wheelA=sample/10000
+  const angle=steeringAngle(car)
+  assert.equal(Math.sign(angle),Math.sign(sample))
+  rack(car,DT,direction,true)
+  const delta=direction*(steeringAngle(car)-angle)
+  if(Math.abs(sample)<=7000)assert.ok(delta>=-1e-10)
+  assert.ok(Math.abs(delta)<=max+1e-10)
+ }
+ assert.ok(steeringAngle({wheelA:direction*1e-12})*direction>0)
 }

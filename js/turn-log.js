@@ -76,7 +76,7 @@ function drawTurn(c,W,H,h,i){
   }
  }
  line(cursor,H*.178,cursor,H*.85,'#19323bc0',1.5)
- lane(.293,'input','操控',blue,1,label(q.input*100,'%'))
+ lane(.293,'input',q.held?'操控・按住':q.input?'操控・回正':'操控・放開',blue,1,label(q.input*100,'%'))
  lane(.715,'wheel','方向盤',red,scale,label(q.wheel,'°'))
  text((span/1000).toFixed(1)+' 秒前',left,H*.936,.84)
  text('拖動查看',.5*(left+right),H*.936,.85,sea,'center')
@@ -90,7 +90,7 @@ function drawTurn(c,W,H,h,i){
   rightText('無手位紀錄',.59)
   return
  }
- const state=q.grab>.28?'回抓':q.glide>.28?'滑回':'手位'
+ const state=q.grab>.28?'回抓':q.glide>.28?'滑回':q.transfer?'換手':'手位'
  rightText(state,.09,state==='手位'?ink:sea)
  const point=(a,d)=>[cx+d*Math.cos(a*rad),cy-d*Math.sin(a*rad)]
  const top=90-q.wheel
@@ -200,6 +200,6 @@ export class Notebook{
   note.children[1].textContent='前輪 '+label(q.front,'°')
   note.lastChild.textContent='畫格間隔 '+q.ms.toFixed(1)+' ms'
   canvas.setAttribute('aria-valuenow',String(n+1))
-  canvas.setAttribute('aria-valuetext',[...note.children].map(e=>e.textContent).join('，')+'，操控 '+label(q.input*100,'%')+'，方向盤 '+label(q.wheel,'°')+'，重心 '+label(q.lean,' mm'))
+  canvas.setAttribute('aria-valuetext',[...note.children].map(e=>e.textContent).join('，')+(q.held?'，持續操控 ':'，已放開 ')+label(q.input*100,'%')+'，方向盤 '+label(q.wheel,'°')+'，重心 '+label(q.lean,' mm'))
  }
 }

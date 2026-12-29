@@ -29,7 +29,7 @@ export class StreetSense{
     const u=b.vx*c+b.vz*n,g=x-L;if(Math.abs(z)<W+1.1&&g<16)near=Math.max(near,1-sm(5,16,g));if(Math.abs(z)>W+.25||u<-3)continue;const q=Math.max(0,u),w=Math.sqrt(q*q+2*2.6*Math.max(0,g-2.2-k.gap*q));if(w<cap)cap=w}}
   this.cap=cap;this.near=near;this.turn=turn}
  /** I: what the player does; place: how much of a street this is (mood.js streetly); feet: false in a race, where only the wrist helps */
- step(dt,I,p,place,R,tf,feet=true){const J=this.J,k=this.k;J.brk=I.brk;J.hb=I.hb;if(!(place>0)){J.st=this.st=I.st;J.thr=this.thr=I.thr;this.va=p.spd;this.full=0;return J}
+ step(dt,I,p,place,R,tf,feet=true){const J=this.J,k=this.k;J.steeringHeld=I.steeringHeld??!!I.touch?.on;J.brk=I.brk;J.hb=I.hb;if(!(place>0)){J.st=this.st=I.st;J.thr=this.thr=I.thr;this.va=p.spd;this.full=0;return J}
   const v=p.spd,slide=sm(.12,.4,p.kd||0);if((this.look-=dt)<=0){this.look=1/30;this.see(p,R,tf)}
   // ---- the wrist
   const a=Math.abs(I.st),sg=I.st<0?-1:1;this.full=a>.86?this.full+dt:Math.max(0,this.full-dt*3)

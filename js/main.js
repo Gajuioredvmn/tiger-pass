@@ -322,11 +322,11 @@ function frame(t){requestAnimationFrame(frame);if(!running)return;const ms=t-las
  if(framesLog){
   if(st==='race'&&g.state==='race'){
    const cab=g.cam.mode==='cockpit'&&!g.foot&&!g.board?g.v.cabin:null;
-   framesLog.frame(ms,inp.st,g.race.p,cab);
+   framesLog.frame(ms,inp.st,g.race.p,cab,inp.steeringHeld);
   }else if(framesLog.car)framesLog.reset();
  }
  if(!calm&&st!=='garage'&&!g.book){const p=g.race.p;g.v.adapt(ms,ms<34&&(p.kd>.2||p.brk>.05||p.wallT>0));}}
-function tick(dt){const st=g.state,a=g.src[0];inp.poll(dt,a.spd||0);for(const c of inp.take())act(c);const I=g.I;I.st=inp.st;I.thr=inp.thr;I.brk=inp.brk;I.hb=inp.hb;if(g.race&&g.race.p){feet(g.race.p,dt);feelWheel();}
+function tick(dt){const st=g.state,a=g.src[0];inp.poll(dt,a.spd||0);for(const c of inp.take())act(c);const I=g.I;I.st=inp.st;I.steeringHeld=inp.steeringHeld;I.thr=inp.thr;I.brk=inp.brk;I.hb=inp.hb;if(g.race&&g.race.p){feet(g.race.p,dt);feelWheel();}
  if(g.foot&&!paused){const l=inp.looking(dt);if(l[0]||l[1])g.foot.look(l[0],l[1]);g.foot.move(...inp.walking());}
  if(g.board){g.board.move(...inp.walking());ui.walkHint(g.board,inp.kind==='touch'&&desk?'key':inp.kind);}
  g.step(dt,I);

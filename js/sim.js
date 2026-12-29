@@ -47,7 +47,7 @@ export class Car{
   // that same command. Adding front slip here used to steer the rendered
   // wheel through zero even with the thumb held hard over.
   if(A.lim>0&&A.arc>0)del=cl(dir+.032*this.pullWater,-lk,lk);
-  this.steerA+=cl(del-this.steerA,-dt*7.5,dt*7.5);rack(this,dt,I.hold?0:st);const dl=this.steerA,cd=Math.cos(dl),sd=Math.sin(dl);
+  this.steerA+=cl(del-this.steerA,-dt*7.5,dt*7.5);rack(this,dt,I.hold?0:st,!I.hold&&(I.steeringHeld??!!I.touch?.on));const dl=this.steerA,cd=Math.cos(dl),sd=Math.sin(dl);
   // --- wheels on the road: surface, suspension ------------------------------------------------------
   const tunnel=t.kit?.tun;
   const rainTime=this.rainTime;

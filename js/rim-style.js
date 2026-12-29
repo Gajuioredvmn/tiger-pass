@@ -80,7 +80,7 @@ export function rimRoutine(cab,o,dt,busy){
  }else g.release=0
  // When shuffling the hands, their height belongs to the contact
  // on the rim. Wait until the column is centred to change styles.
- const parked=cab.shuffling||cab.onRack&&(steering>.40||cab.slipContact)
+ const parked=cab.shuffling||cab.onRack&&(steering>.40||cab.slipContact||cab.passHold&&(steering>.045||v>.25))
  if(!busy&&!cab.phase&&!cab.feeding&&!parked){
   // A low hold traverses nearly a radian. Slow that return stroke
   // down so it settles with the same ease as a small grip adjustment.
@@ -91,7 +91,7 @@ export function rimRoutine(cab,o,dt,busy){
  }
  // In an unexpected snap turn each hand can join the normal grip on
  // its existing crossover. The crossover itself always has priority.
- if(Math.abs(cab.phase)>=1)g.t=2
+ if(!cab.onRack&&Math.abs(cab.phase)>=1)g.t=2
  for(let j=0;j<2;j++){
   const hand=j===0?g.left:g.right
   const t=clamp01(g.t-(g.from===j?0:1))

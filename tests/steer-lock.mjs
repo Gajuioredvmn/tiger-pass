@@ -42,3 +42,26 @@ const normal=run('normal',20,100,1)
 assert.ok(normal[3]>17)
 const most=run('normal',20,100,.6)[3];assert.ok(most>8&&most<normal[3],'six tenths of the way '+most)
 console.log('Full lock on 100m radius bend after 0.5s',normal)
+
+// The first live correction used to use the previous turn's sign up
+// to 4%. Cross the dead zone without lifting. Check the actual yaw
+// on a straight in addition to the command and visible front wheels.
+const straight=road(180,0)
+let tested=0
+for(const id of Object.keys(CARS))for(const mode of Object.keys(MODES)){
+ for(const side of [-1,1])for(const magnitude of [.03001,.035,.03999,.04,.04001]){
+  const car=new Car(buildSpec(id,{}),straight)
+  Object.assign(car.asst,MODES[mode].asst)
+  car.reset(30,0,24)
+  const held={st:-side,thr:.16,brk:0,hb:0,steeringHeld:true}
+  car.step(DT,held)
+  assert.equal(car.sS,-side)
+  held.st=side*magnitude
+  car.step(DT,held)
+  assert.equal(car.sS,side)
+  for(let t=0;t<40;t++)car.step(DT,held)
+  assert.ok([car.steerA,car.wheelA,car.r].every(x=>x*side>0),[id,mode,side,magnitude,car.r])
+  tested++
+ }
+}
+console.log(tested+' fine steering corrections after an opposite input')

@@ -81,7 +81,7 @@ function freeGrip(p,goal,h,loose,parking){
  }
  if(!p.loose&&settled)p.sliding=false;
 }
-function advance(p,goal,slip,canFeed,h,direct,parking){
+function advance(p,goal,slip,canFeed,h,direct,parking,loadSide=0){
  const sign=Math.sign(p.angle),turn=Math.abs(p.angle);
  // Store corner load through the instant the rear tyres straighten.
  // A dead band avoids opening again as the rack settles on centre.
@@ -102,7 +102,7 @@ function advance(p,goal,slip,canFeed,h,direct,parking){
  if(unloading){
   if(!p.guide||p.glide<.08)p.guide=sign;
   p.open=Math.max(.46,p.memory,p.glide*.98);
-  if(direct)p.unwind=sign;
+  if(direct){p.unwind=sign;p.loadedSide=loadSide;}
   p.hold=direct?.039:.024;
  }else p.hold=Math.max(0,p.hold-h);
  const loose=canFeed&&p.hold>0?p.open:0;
@@ -115,7 +115,18 @@ function advance(p,goal,slip,canFeed,h,direct,parking){
   p.catchAge=0;
  }else p.catchAge+=h;
  const age=p.catchAge;
- const pressure=p.charge*smooth(.005,.083,age)*(1-smooth(.085,.275,age));
+ // A second tyre breakaway can arrive with the thumb holding centre.
+ // Brace once against that lateral load without inventing a second
+ // wheel movement or opening the guiding hand.
+ if(direct&&p.loadedSide){
+  if(age>.57||!canFeed)p.loadedSide=0;
+  else if(age>.285&&loadSide*p.loadedSide<0&&slip>.68&&Math.abs(goal)<.14){
+   p.brace=.73*slip;
+   p.loadedSide=0;
+  }
+ }
+ if(p.brace)p.brace*=Math.exp(-h*12);
+ const pressure=Math.max(p.brace||0,p.charge*smooth(.005,.083,age)*(1-smooth(.085,.275,age)));
  if(age>.28)p.charge=0;
  damp(p,'grab',pressure,57,h);
  // With a live or recorded rack we already have the joint position.
@@ -174,7 +185,7 @@ export function wheelMotion(cab,o,dt,canFeed){
   for(let left=span;left>1e-9;){
    const h=Math.min(tick,left);
    left-=h;
-   advance(pose,mix(target,state.goal,left/span),slip,canFeed,h,true,cab.shuffling);
+   advance(pose,mix(target,state.goal,left/span),slip,canFeed,h,true,cab.shuffling,Math.sign(car.beta||0));
   }
   state.acc=0;
   cab.st=target;
@@ -429,7 +440,18 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
 // a few degrees of rim; from a real bend on it is the 14:1 of a road car, and a hairpin is more than half a turn, hand over hand.
 export const RATIO=14,LOCK=6.2;
 export const frontAngle=car=>car.wheelA??car.steerA??0;
-export const gear=a=>{const b=Math.abs(a),over=b-.2;return Math.sign(a)*(RATIO*b*(1-.55*Math.exp(-b*b/.0049))-/* far round, in a slide, the rack slows down: there is still some rim left to give */3.6*(over+Math.sqrt(over*over+.004)-.0098));};
+// Subtract the exact offset. A rounded offset gives gear(0+) a
+// negative sign and flicks the rim across centre on tiny corrections.
+const neutral=Math.sqrt(.2*.2+.004)-.2;
+function ratioAt(a){
+ const b=Math.abs(a),y=b*b/.0049,q=b-.2;
+ return RATIO*(1+.55*(2*y-1)*Math.exp(-y))-3.6*(1+q/Math.sqrt(q*q+.004));
+}
+export function gear(a){
+ const b=Math.abs(a),over=b-.2;
+ return Math.sign(a)*(RATIO*b*(1-.55*Math.exp(-b*b/.0049))-
+  3.6*(over+Math.sqrt(over*over+.004)-neutral));
+}
 export function steeringAngle(car){
  return softLimit(gear(frontAngle(car)),-LOCK,LOCK,.8);
 }
@@ -447,9 +469,13 @@ export function reach(car){
 }
 /** half over is a good deal less than half: round the middle the rim answers softly */
 const ask=st=>st*(.62+.38*Math.pow(Math.abs(st),1.5));
-export function rack(car,dt,st=0){
+// A settled thumb defines the marker, regardless of the direction of
+// travel of the rear axle. Only a released wheel can go to opposite
+// lock by itself. Drivers still use the assisted tyre model in sim.js.
+export function rack(car,dt,st=0,steeringHeld=false){
  const A=car.asst||{},V=car.fwd<-.4?0:car.spd||0;
  let goal=car.steerA||0;
+ const drive=smooth(5,10,V);
  if(A.lim>0&&A.arc>0&&V>2){
   const yaw=clamp(car.r||0,-2,2),slide=car.beta||0,into=-st*Math.sign(slide);
   const loose=(car.kd||0)*smooth(.06,.22,Math.abs(slide)),held=smooth(.05,.30,into);
@@ -457,24 +483,47 @@ export function rack(car,dt,st=0){
   const own=1-.28*(1-loose);
   const path=own*ask(st)*reach(car)*(1+.22*loose*held)+(1-own)*(Math.atan(car.sp.wb*yaw/Math.max(V,3))+LEAN*V*yaw);
   const chase=.20*slide*(1-held)*(1+smooth(0,.6,-into));
-  goal+=(path+loose*chase-goal)*smooth(2,6,V);
+  const grip=smooth(.002,.095,Math.abs(st));
+  // Keep the short, gentle corrections in the middle. Under a firm
+  // command neither yaw nor a late countersteer may oppose the driver.
+  // At road speed the tyre envelope is already narrow. Give a
+  // sustained deep turn its full travel, including when grip returns.
+  // Gentle corrections and the maximum countersteer stay unchanged.
+  const full=smooth(.52,.98,Math.abs(st))*smooth(29,35,V);
+  const response=ask(st)*reach(car)*mix(.86+.14*full,1.22,loose);
+  // Bring the parking rack into the driving range continuously. Even
+  // at the intermediate speeds a thumb at zero must not inherit yaw.
+  const commanded=steeringHeld?mix(goal,response,drive):mix(path+loose*chase,response,drive*grip);
+  goal+=(commanded-goal)*smooth(2,6,V);
  }
  // Limit speed at the *rim* in parking manoeuvres. The variable ratio
  // gives a much slower wheel at the ends of the rack with a fixed tyre
  // velocity cap. Bound both the step and the stored spring velocity.
  const a=car.wheelA||0,x=a-goal,parking=1-smooth(1.5,8,car.spd||0);
- const w=mix(15+15*smooth(.03,.16,Math.abs(x)),64,parking);
+ const w=mix(15+15*smooth(.03,.16,Math.abs(x)),64,Math.max(parking,drive));
  const k=(car.wheelV||0)+w*x,e=Math.exp(-w*dt);
  const next=goal+(x+k*dt)*e;
- let cap=1.5;
- {
-  const b=Math.abs(a),y=b*b/.0049,q=b-.2;
-  const ratio=RATIO*(1+.55*(2*y-1)*Math.exp(-y))-3.6*(1+q/Math.sqrt(q*q+.004));
-  cap=Math.min(mix(1.5,3.8,parking),mix(17.6,18.8,parking)/ratio);
+ // At centre the ratio changes rapidly. A cap computed at the
+ // beginning of a step allows the column to overspeed on its way
+ // out. Limit the actual arc, with the same gearing used for drawing.
+ const rimSpeed=mix(17.6,18.8,parking),limit=rimSpeed*dt;
+ let cap=mix(1.5,3.8,Math.max(parking,drive));
+ cap=Math.min(cap,rimSpeed/ratioAt(a));
+ let step=clamp(next-a,-cap*dt,cap*dt);
+ if(Math.abs(step)*18>limit){
+  const ref=gear(a),arc=Math.abs(gear(a+step)-ref);
+  if(arc>limit){
+   step*=limit/arc;
+   const spill=Math.abs(gear(a+step)-ref)-limit;
+   // Around the peak of the ratio a secant can still overshoot.
+   // The ratio is always above six. Stay on the safe side.
+   if(spill>0)step-=Math.sign(step)*spill/6;
+   cap=Math.abs(step)/dt;
+  }
  }
  const velocity=((car.wheelV||0)-w*k*dt)*e;
  car.wheelV=clamp(velocity,-cap,cap);
- car.wheelA=a+clamp(next-a,-cap*dt,cap*dt);
+ car.wheelA=a+step;
 }
 
 // Voluntary weight shift follows the actual direction of the rack,

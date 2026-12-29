@@ -214,7 +214,8 @@ for(const [ord,id] of ids.entries()){
  // The driving and external rigs use the same live rack, even
  // during a grip change at full lock and an immediate countersteer.
  Object.assign(car,{sp:{id,wb:2.5,lock:39},wheelA:0,wheelV:0,steerA:0,ay:0,aS:15,asst:MODES.normal.asst})
- for(const v of [0,25]){
+ for(const v of [0,25,27]){
+  car.tr={kit:v===27?{id:'suhua'}:{id:'taipei',city:true}}
   car.spd=car.fwd=v
   for(let i=0;i<158;i++){
    const side=i<7?0:i<63?1:i<122?-1:0
@@ -227,6 +228,7 @@ for(const [ord,id] of ids.entries()){
    const smoke=id==='okami'
    sample({steer:steeringAngle(car),road:smoke?2.28:0},!i)
    near(interior.st,steeringAngle(car)+(car.posture.roadKick||0))
+   if(v===27&&i===30)assert.ok(interior.passHold&&ext.passHold,id+' mountain grip')
    near(interior.grab,ext.grab)
    near(interior.glide,ext.glide)
    for(const key of ['handL','handR']){

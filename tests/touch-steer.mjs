@@ -54,8 +54,48 @@ for(const sens of [.75,1,1.3])for(const sign of [-1,1]){
  send('pointerdown',160)
  send('pointermove',160+60*sign)
  assert.equal(input.poll(1/60,30).st,sign)
+ assert.equal(input.steeringHeld,true)
  send('pointerup',160+60*sign)
  input.o.steer='tilt'
  input.tilt.raw=24*sign
  assert.equal(input.poll(1/60,30).st,sign)
+ assert.equal(input.steeringHeld,true)
 }
+
+// A centred finger may be actively holding a sliding car straight.
+// A brake, a different pointer or the return spring do not own the rack.
+const held=()=>input.poll(1/60,30).steeringHeld
+input.tilt.raw=0
+input.o.sens=1
+assert.equal(held(),false)
+input.o.steer='slide'
+input.touch.thr=input.touch.hb=1
+send('pointerdown',170,11)
+assert.equal(held(),true)
+send('pointerdown',220,12)
+send('pointermove',110,11)
+assert.equal(held(),true)
+assert.equal(input.st,-1)
+send('pointermove',170,11)
+send('pointerup',220,12)
+assert.equal(held(),true)
+assert.equal(input.st,0)
+send('pointercancel',170,11)
+assert.equal(held(),false)
+input.o.steer='btn'
+send('pointerdown',90,33)
+assert.equal(held(),true)
+send('pointermove',330,33)
+assert.equal(held(),true)
+send('pointerup',330,33)
+assert.equal(held(),false)
+input.k.KeyD=1
+assert.equal(held(),true)
+input.k.KeyD=0
+assert.equal(held(),false)
+Object.defineProperty(globalThis,'navigator',{configurable:true,value:{getGamepads:()=>[pad]}})
+const pad={connected:true,axes:[.86,0],buttons:[]}
+input.noPad=false
+assert.equal(held(),true)
+pad.axes[0]=.05
+assert.equal(held(),false)

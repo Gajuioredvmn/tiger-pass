@@ -14,6 +14,7 @@ export {DRAW};
 import {BETEL,handoff,handsAtRim,popPickup} from './routine.js';
 import {separateDrink,showDrink,drinkPose,snackPose,urgentReturn} from './refreshments.js';
 import {parkingGrip,wheelMotion,transfer,handTurn,steeringAngle,softLimit} from './steering.js';
+import {passGrip} from './pass-grip.js';
 import {rimRoutine,parkedHold,wristRest} from './rim-style.js';
 import {atEase,toLap} from './at-ease.js';
 import {solveArm} from './posture.js';
@@ -85,7 +86,7 @@ export function pickupLean(t,exit=0){
 }
 // Two fixed bone lengths, in metres. Solve for the elbow in the plane
 // through shoulder, wrist and a pole below and outside the rib cage.
-function fitSleeve(joints,wrist,side,lean,body,layer=0,rest=0,lag=0,elbowAngle=-.79,glide=0){
+function fitSleeve(joints,wrist,side,lean,body,layer=0,rest=0,lag=0,elbowAngle=-.79,glide=0,seat=body?.anchors){
  // Rotate both shoulders around the spine. Transferring weight across
  // the console must not spread the two shoulder joints farther apart.
  // The sternum leads the pickup, the shoulder blade slides separately.
@@ -113,8 +114,8 @@ function fitSleeve(joints,wrist,side,lean,body,layer=0,rest=0,lag=0,elbowAngle=-
  shoulder.z+=.056*pass-.058*lead+.069*trail;
  // The outside seat has a real shoulder under the jacket. Work back
  // from that joint with the same elbow solver and the same bone lengths.
- if(body?.anchors){
-  shoulder.copy(body.anchors[side<0?0:1]);
+ if(seat){
+  shoulder.copy(seat[side<0?0:1]);
   shoulder.z-=.022*protract+.030*lead;
   shoulder.x-=side*.014*lead;
   shoulder.y+=.016*lead+.025*trail;
@@ -2604,6 +2605,7 @@ export class Cabin{
   transfer(this,s,dt,counter,shifting,catching,actor);
   s=handTurn(this);
   const routine=rimRoutine(this,o,dt,shifting||catching||this.reach>.01||this.oneHand>.03);
+  const passHands=passGrip(this,o,routine,prevSteer,dt,shifting||catching||this.reach>.01||this.oneHand>.03||!atRim&&!candyHeld);
   const stage=Math.abs(this.phase),dir=Math.sign(this.phase)||forward||1;
   // Never let the gear lever and the crossing hand take both grips away.
   // A second shift can arrive after the fingers have left the knob.
@@ -2641,6 +2643,11 @@ export class Cabin{
   // same two-bone solve keeps both arm lengths through the handoff.
   const sitGrip=parked?(boarding?.leaving?sm(.003,.116,boarding.exitTime):sm(.28,1,this.sitDown||0)):0;
   const hand=(side,mesh)=>{
+   if(passHands){
+    const pose=side<0?passHands.left:passHands.right;
+    mesh.material.uniforms.releaseGrip.value=pose.release;
+    return pose;
+   }
    const over=side===dir;
    const t=cl(stage-(over?0:1),0,1);
    // Broad crest for finger clearance, zero vertical speed at both grips.
@@ -2691,7 +2698,12 @@ export class Cabin{
   const right=hand(1,p.handR),left=hand(-1,p.handL);
   // Roll the wrists around the rim before the forearms meet. Separate the
   // elbow paths too, so the cuffs and the wider sleeves have clearance.
-  const stack=sm(.44,.82,stage)*(1-sm(1.23,1.68,stage));
+  // A shallow pass can land without crossing. Keying the shoulder
+  // height to the animation stage still stacked both elbows, then
+  // snapped them apart as soon as stage returned to zero. Use the
+  // separation of the actual grips to start and finish the roll.
+  const crossingArc=passHands?sm(1.86,3.44,left.phi+right.phi):1;
+  const stack=sm(.44,.82,stage)*(1-sm(1.23,1.68,stage))*crossingArc;
   // Relax individual digits as the rim slides. The middle fingers stay
   // hooked, and the support hand closes when its partner leaves to shift.
   const cuffTurn=o.activity==='cuff'?sm(.08,.44,o.actTime)*(1-sm(.54,1.05,o.actTime))*(1-o.actExit):0;
@@ -2758,7 +2770,7 @@ export class Cabin{
    e[2]-=(o.posture?.forward||0)*.67;
   }
   El.r[0]+=.085*picking;El.r[2]-=.055*picking;
-  const stagger=sm(.37,.96,stage)*(1-sm(1.12,1.74,stage));
+  const stagger=sm(.37,.96,stage)*(1-sm(1.12,1.74,stage))*crossingArc;
   const lag=dt&&!o.resetHands?Math.exp(-dt*25)*(1-.42*sm(.75,.97,stage)*(1-sm(1.06,1.27,stage)))*sm(.02,.18,stage)*(1-sm(1.78,2,stage)):0;
   const layerFor=ang=>(ang.over?1:-1)*stagger;
   // the forearm carries straight on from the hand; the wrist may only give a little (natural range, never a hinge)
@@ -2843,7 +2855,7 @@ export class Cabin{
    const yaw=softLimit(Math.atan2(e.x,e.z)-Math.asin(cl(this.rimWrist[0]/e2,0,.95)),-1.35,1.15,.19)+(ang.over?(.16+.215*pass):(-.16-.265*pass))*stack;
    // Seen from the side the shoulder sits lower than the virtual eye.
    // Rotate around the contact instead of hinging at the wrist seam.
-   const pitchLimit=o.posture?.anchors?.73:.21;
+   const pitchLimit=o.posture?.anchors&&!passHands?.73:.21;
    const pit=-pitchLimit*Math.tanh(Math.atan2(e.y,e2)/pitchLimit);
    // Filter only the wrist angles in grip space. Keep the palm pivot
    // fixed to the leather, and roll the knuckles out while airborne.
@@ -2874,10 +2886,18 @@ export class Cabin{
     if(side<0)wr.y=-wr.y;
     wr.applyMatrix4(f);
     const trial=joint.trial??=new T.Matrix3();
-    trial.copy((side>0?p.slR:p.slL).material.uniforms.pickupArm.value);
-    fitSleeve(trial,wr,side,picking,o.posture,layerFor(ang),side<0?rest:0,lag,-1.11);
+    // Plan the airborne palm in wheel space for both cameras. The
+    // separate shoulder anchors only shape the final sleeve. Sampling
+    // either camera's previous elbow moved this palm by up to 44 mm.
+    if(passHands){
+     fitSleeve(trial,wr,side,picking,o.posture,layerFor(ang),side<0?rest:0,joint.flying?lag:0,-1.11,0,null);
+    }else{
+     trial.copy((side>0?p.slR:p.slL).material.uniforms.pickupArm.value);
+     fitSleeve(trial,wr,side,picking,o.posture,layerFor(ang),side<0?rest:0,lag,-1.11);
+    }
     followForearm(f,wr,trial,.52*ang.lift);
    }
+   joint.flying=!!passHands&&ang.lift>0;
    return f;
   };
   {
