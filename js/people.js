@@ -1,6 +1,6 @@
 // 六個人：誰、做什麼的、開哪一台車、住在哪一個縣市（home：哪一條路、從起點算幾公尺、離路中間幾公尺，車就停在那裡，人站在車邊）。還有台灣一圈的路是怎麼接的
 export const PEOPLE=[
- {id:'ming',n:'包天亮',job:'送報',car:'tsubame',c:'#9fd0ff',home:{k:'tp',c:'台北市',s:3658,d:6.15,u:6.15}},
+ {id:'ming',n:'包天亮',job:'送報',car:'tsubame',c:'#9fd0ff',home:{k:'tp',c:'台北市',s:3652,d:5.4,u:5.4}},
  {id:'fen',n:'尤果香',job:'夜市地瓜球',car:'shihu',c:'#f5b324',home:{k:'moon',c:'高雄市',s:66,d:7}},
  {id:'xue',n:'白小夜',job:'急診護理師',car:'kitsune',c:'#ff5a3c',home:{k:'nfa',c:'宜蘭縣',s:2911,d:7,u:7}},
  {id:'lu',n:'尹良達',job:'電台主持人',car:'mikado',c:'#b48cff',home:{k:'hehuan',c:'南投縣',s:1150,d:-7}},
