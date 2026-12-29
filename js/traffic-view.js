@@ -4,7 +4,7 @@ import * as T from '../lib/three.module.min.js'
 import {VCOM,FCOM} from './glsl.js'
 import {FLAG} from './traffic.js'
 import {DOOR,cut} from './street-door.js'
-import {seatedBatch,busFrame,localBoard,driverSeat,driverStyle,driverBatches,driverTones} from './bus-crew.js'
+import {lookOutside,seatedBatch,busFrame,localBoard,driverSeat,driverStyle,driverBatches,driverTones} from './bus-crew.js'
 import {roadGrip,column} from './street-grip.js'
 import {scooterTrim} from './scooter-trim.js'
 import {TrafficMirror} from './traffic-mirror.js'
@@ -364,6 +364,7 @@ export class TrafficView{
    for(const m of this.occupants||[]){this.g.remove(m);m.geometry.dispose();m.material.dispose()}
    this.seats=seats;this.crew=this.motorists=this.occupants=null
    if(seats&&P.bus&&seats.at('sitman',0)){
+    this.onlookers=new WeakMap()
     this.crew=[0,1].map(j=>seatedBatch(seats,P.bus.body,this.mats,j,ROWS,this.U.uCar))
     driverTones(seats,this.U.uDriverTone.value)
     this.motorists=driverBatches(seats,this.U.uCar)
@@ -418,7 +419,7 @@ export class TrafficView{
    if(seated){
     f|=512
     const m=this.crew[d<(low?13:23)?0:1]
-    m.geometry.attributes.aRide.setXY(m.n++,i,b.kind==='coach'?.30:0)
+    lookOutside(this.onlookers,b,e?.boarder,c,s,time,m.geometry.attributes.aRide,m.n++,i)
    }
    const seat=driverSeat[b.kind]
    let tone=0

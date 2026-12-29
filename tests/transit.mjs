@@ -9,7 +9,7 @@ import {KIND} from '../js/traffic.js'
 import {buildCrowd} from '../js/crowd.js'
 import {sharedUniforms} from '../js/env.js'
 import {buildFolk} from '../js/folk.js'
-import {localBoard,driverSeat,driverStyle} from '../js/bus-crew.js'
+import {lookOutside,localBoard,driverSeat,driverStyle} from '../js/bus-crew.js'
 import {parkedScooters} from '../js/parked-scooters.js'
 import * as T from '../lib/three.module.min.js'
 const read=async f=>parsePack(await fetchBuf('data:image/png;base64,'+
@@ -149,6 +149,76 @@ draw(lane)
 assert.equal(heads(),8)
 assert.equal(tv.motorists.slice(0,4).reduce((n,m)=>n+m.n,0),2)
 world.qn='low'
+// An on-foot player can catch one window passenger's eye on the
+// correct side of a slow bus. Focus follows the person, not the camera.
+const seatPose=(b,side,d=2.85,u=.7)=>{
+ const c=Math.cos(b.psi),s=Math.sin(b.psi)
+ const along=(side>0?1.938:-1.122)-b.K.x0+u,across=side*d
+ return {x:b.x+along*c-across*s,z:b.z+along*s+across*c,y:b.y,man:1}
+}
+for(const [side,kind] of [[1,'bus'],[-1,'coach']]){
+ for(const rate of [20,30,60,120]){
+  const b=bus(5,kind)
+  b.v=.3;b.psi=side*2.6
+  const p=seatPose(b,side)
+  const w={body:p,people:{close:[],clear:()=>true}}
+  const hold=new WeakMap(),ride=new T.InstancedBufferAttribute(new Float32Array(8),4)
+  function sample(t){
+   lookOutside(hold,b,w,Math.cos(b.psi),Math.sin(b.psi),t,ride,1,17)
+   assert.equal(ride.getX(1),17)
+   assert.ok(Math.abs(ride.getY(1)-(side>0?0:.3))<.0001)
+   assert.ok(ride.getW(1)>=0&&ride.getW(1)<1.101)
+   return side*ride.getZ(1)||0
+  }
+  let prior=0,peak=0
+  for(let j=0;j<rate*3;j++){
+   const t=j/rate,k=sample(t)
+   assert.ok(k>=0&&k<=1&&Math.abs(k-prior)<4.4/rate)
+   if(t<.12||t>1.60)assert.ok(!k)
+   if(k)assert.ok(ride.getW(1)>.5)
+   prior=k;peak=Math.max(peak,k)
+  }
+  assert.equal(peak,1)
+  assert.equal(sample(5),0)
+  for(let j=0;j<=rate;j++)sample(12+j/rate)
+  assert.ok(ride.getW(1)>.95)
+  // The head eases back when another pedestrian walks between them.
+  w.people.close=[{...seatPose(b,side,2.13,.35),radius:.27}]
+  const lower=sample(13+.05)
+  assert.ok(lower>.2&&lower<.75)
+  assert.equal(sample(13+.8),0)
+  for(const blocked of ['away','speed','leaving','pillar','deck','person','behind']){
+   hold.delete(b)
+   w.leaving=blocked==='leaving'
+   w.body=seatPose(b,side,blocked==='away'?4.5:2.85,blocked==='behind'?-2:.7)
+   if(blocked==='deck')w.body.y+=1.35
+   b.v=blocked==='speed'?7:1
+   w.people.clear=()=>blocked!=='pillar'
+   if(blocked!=='person')w.people.close=[]
+   else w.people.close=[{...seatPose(b,side,2.13,.35),radius:.27}]
+   for(let j=0;j<rate*2;j++)
+    assert.equal(sample(j/rate),0,kind+' sightline '+blocked)
+  }
+ }
+}
+// Exercise the actual instance upload with rows re-sorted by distance.
+{
+ const target=bus(4)
+ target.v=0
+ const w={body:seatPose(target,1),people:{close:[],clear:()=>true}}
+ world.cars[0]={boarder:w,u:{uEnv:{value:null},uMip:{value:0}}}
+ const rear=bus(7,'coach')
+ for(let n=0;n<40;n++){
+  rear.x=n<20?7:3
+  tv.draw([target,rear],cam,1/60,.9,null,4+n/60)
+ }
+ const value=tv.crew[0].geometry.attributes.aRide
+ assert.equal(value.getZ(0),0)
+ assert.equal(value.getZ(1),1)
+ world.cars.length=0
+}
+console.log('Window glance follows the player with side, height, speed, occlusion and cooldown checks.')
+
 let disposed=0
 for(const m of tv.occupants)m.geometry.addEventListener('dispose',()=>disposed++)
 world.track.kit.id='nfa';world.folk=null

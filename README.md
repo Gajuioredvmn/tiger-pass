@@ -203,7 +203,7 @@ python3 -m http.server 8000   # 然後打開 http://localhost:8000/
 | `node tests/road-grip.mjs` | 在蘇花乾、濕路面甩尾，檢查滑盤和回抓時機，區分二次甩尾及多餘的回抓 |
 | `node tests/frame-budget.mjs`、`node tests/turn-log.mjs` | 檢查幀時間統計、轉向紀錄和不在方向盤上的手如何顯示 |
 | `node tests/static-spans.mjs --full`、`node tests/reflection-detail.mjs` | 九條路線逐三角形驗證主視角的可見範圍，確認後照鏡、車身反射與陰影使用的資料正確還原 |
-| `node tests/transit.mjs` | 比較公車和遊覽車的乘員與座位，檢查路邊機車的細節和不同距離的繪製量 |
+| `node tests/transit.mjs` | 檢查市區公車和遊覽車座位，讓靠窗乘客在慢車、視線沒被擋住時短暫回望行人，核對路邊機車的造型與遠近切換 |
 | `node tests/rider-contact.mjs` | 檢查路車司機握盤、騎士握把及乘客拿手機、扶包包和放在腿上的手 |
 | `node tests/arcade.mjs`、`node tests/street-encounter.mjs` | 檢查騎樓遮雨範圍與路人招呼玩家避雨的時機 |
 | `node tests/town-fit.mjs` | 以六位主角的頭寬、肩寬和身高為基準，檢查路人模型及各距離的版本 |

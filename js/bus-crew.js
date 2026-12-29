@@ -18,10 +18,77 @@ const seats=[
  ['situncle',-2.142,1.700, .80,2,2],
  ['sitlady', -4.182,1.675,-.80,3,2]
 ]
+// A single window seat can briefly notice a person walking by. The
+// reader, sleeping passenger and driver keep their own business. Measure
+// from the player, not from the camera orbiting several metres behind.
+function sightline(w,b,c,s,side,dx,dz,seatX){
+ const path=Math.hypot(dx,dz)
+ const steps=Math.ceil(path/.23),outer=side*1.41
+ const x0=b.x+c*(seatX-b.K.x0)-s*outer,z0=b.z+s*(seatX-b.K.x0)+c*outer
+ const vx=c*dx-s*dz,vz=s*dx+c*dz
+ for(let j=0;j<steps;j++){
+  const x=x0+vx*j/steps,z=z0+vz*j/steps
+  if(!w.people.clear(x,z,.04,w.body.y))return false
+ }
+ // A person standing in the way also hides the passer-by.
+ for(const p of w.people.close){
+  if(Math.abs(p.y-w.body.y)>.58)continue
+  const x=p.x-x0,z=p.z-z0
+  const a=vx*x+vz*z
+  if(a>0&&a<path*path&&Math.abs(x*vz-z*vx)<path*p.radius)return false
+ }
+ return true
+}
+
+// Share one short glance per visit, with a quiet interval even when
+// someone waits right at the glass. The bus and the pedestrian keep
+// moving independently. The last two instance values are head cues.
+export function lookOutside(mem,b,w,c,s,t,ride,index,row){
+ ride.setXYZW(index,row,b.kind==='coach'?.30:0,0,0)
+ const p=w?.body
+ const state=mem.get(b)
+ if(state&&state.weight===0&&t>=state.start+1.57&&t<state.until)return
+ let watch=0,angle=0
+ if(p?.man&&!w.enter&&!w.leaving&&!w.done&&w.people&&Math.abs(b.v)<2.4&&
+    Math.abs(p.y-b.y)<.72){
+  const dx=p.x-b.x,dz=p.z-b.z
+  const x=dx*c+dz*s+b.K.x0,z=dz*c-dx*s
+  const side=z>0?1:-1,seatX=seats[side>0?1:5][1]
+  const along=x-seatX,away=Math.abs(z)
+  // Beside the window or approaching it. Don't crank the neck
+  // backwards to follow somebody who is already behind the seat.
+  if(away>1.46&&away<4&&along>-.7&&along<2.4&&
+     (!state||state.until<=t||state.side===side&&t-state.start<1.57)&&
+     sightline(w,b,c,s,side,along,z-side*1.41,seatX)){
+   watch=side
+   angle=Math.min(1.10,Math.atan2(away-.8,Math.max(.18,along))*.82)
+  }
+ }
+ if(!watch&&!state)return
+ const q=state||{start:-20,until:-1,weight:0,last:t}
+ if(!state)mem.set(b,q)
+ if(watch&&t>=q.until){
+  q.side=watch;q.start=t;q.until=t+8+(b.no%11)*.32;q.angle=angle
+ }
+ const h=t-q.last
+ q.last=t
+ if(h<0||h>.24)q.weight=0
+ const age=t-q.start
+ if(watch&&watch===q.side&&age>=0&&age<1.57){
+  const f=smooth(.12,.51,age)*(1-smooth(.91,1.57,age))
+  q.weight=Math.min(f,q.weight+3.9*Math.max(0,h))
+  q.angle+=(angle-q.angle)*(1-Math.exp(-14*Math.max(0,h)))
+ }else{
+  q.weight*=Math.exp(-11*Math.max(0,h))
+  if(q.weight<.001)q.weight=0
+ }
+ if(q.weight>.001){ride.setZ(index,q.side*q.weight);ride.setW(index,q.angle)}
+}
+
 const VS=VCOM+`
 uniform highp sampler2D uCar;
 uniform float uTime,uFN;
-// Bus: instance row, deck height. Other vehicles: row, y, x, z of neck.
+// Bus: row, deck height, signed glance and angle. Cars: row, y, x, z of neck.
 in vec4 aRide;
 in vec3 position,aUV;
 in vec4 aN,aHair,aInk,aRig,aTile;
@@ -43,6 +110,8 @@ void main(){
  float blink=abs(fract(clock/(3.3+2.35*seed))-.5)*(3.3+2.35*seed);
  vLook=vec4(1.-smoothstep(.024,.102,blink),glance,0.,.1*max(.0,cos(.67*clock)));
  vec3 p=position,n=aN.xyz;
+ // Only the sprung part, with road pitch and bank subtracted.
+ vec2 load=clamp(tilt.xy-vec2(row(2).w,row(3).w),vec2(-.055),vec2(.055));
  if(aTile.w>.5){
   float pole=sign(aRig.z);
   float yaw=mix(.40*glance+pole*(.07+.12*sin(phase)),.105*glance+clamp(row(7).z,-.55,.55)*.46,driver);
@@ -61,7 +130,15 @@ void main(){
    nod-=doze*.17;vLook.x=max(doze,vLook.x);yaw*=.42;
   }else if(seat==1.||seat==5.){
    yaw+=pole*.39*smoothstep(.03,.7,cos(.56*clock));
+   float greeting=max(0.,pole*aRide.z);
+   yaw=mix(yaw,pole*aRide.w,greeting);
+   nod=mix(nod,-.135-.08*aRide.y,greeting);
+   vLook.y=mix(vLook.y,-pole*.72,greeting);
+   vLook.w+=.31*greeting;
   }
+  // With the nose down, heads pitch slightly forward. Drivers
+  // anticipate braking, passengers react more, especially the dozer.
+  nod+=load.x*(seat==6.?1.2:mix(.86,.36,driver));
   p-=aRig.xyz;
   mat2 a=turn(nod),c=turn(yaw);
   p.xy=a*p.xy;n.xy=a*n.xy;
@@ -82,10 +159,10 @@ void main(){
     p.xy=pivot+angle*(p.xy-pivot);
     n.xy=angle*n.xy;
    }
-   // Respond to the sprung body, ignoring a constant road grade or bank.
-   vec2 load=clamp(tilt.xy-vec2(row(2).w,row(3).w),vec2(-.055),vec2(.055));
+   // On braking the nose dips (negative X pitch). The passenger
+   // goes forward relative to the seat and to the outside of a bend.
    float upper=smoothstep(.98,1.68,mix(p.y,1.335,handset));
-   p.xz+=upper*load*(.47+.11*seed);
+   p.xz-=upper*load*(.47+.11*seed);
    p.y+=upper*(.003*sin(clock*1.55)-.15*length(load));
   }else if(aTile.w<-.5||p.x>3.62){
    // The driver rolls the wheel around its column. The palm stays on
@@ -319,8 +396,7 @@ export function seatedBatch(source,bus,mats,j,cap,carTexture,motorist=null){
  attr('aRig',rig,4);attr('aInk',ink,4);attr('aTile',tile,4)
  g.setAttribute('aHair',new T.Uint8BufferAttribute(hair,4,true))
  g.setIndex(tri);g.instanceCount=0
- const stride=motorist?4:2
- g.setAttribute('aRide',new T.InstancedBufferAttribute(new Float32Array(stride*cap),stride).setUsage(T.DynamicDrawUsage))
+ g.setAttribute('aRide',new T.InstancedBufferAttribute(new Float32Array(4*cap),4).setUsage(T.DynamicDrawUsage))
  const uniforms={...source.uniforms,uCar:carTexture,uFc,uFN,uFabric,uTime,uNear:{value:j?0:1},
   uHd:{value:new T.Vector3(0,1.2,.024)},uCut:{value:new T.Vector4(0,0,0,0)},
   uRange:{value:new T.Vector4(130,130,130,130)}}

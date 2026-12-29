@@ -222,7 +222,7 @@ console.log('Checked 13 steering angles on both bus and coach LODs and all 19 ne
 for(const [j,m] of tv.crew.entries()){
  const {attributes:A,index:{array:I}}=m.geometry
  const {position:P,aRig:R,aUV:U,aTile:L}=A
- for(const [angle,load] of [[0,0],[.174,.055],[-.024,-.055]]){
+ for(const [angle,load] of [[0,0],[.174,.055],[.174,-.055],[-.024,-.055],[-.024,.055]]){
   const pts=Array.from({length:P.count},(_,k)=>{
    const v=new V().fromBufferAttribute(P,k)
    const f=L.getW(k)<-1.5?T.MathUtils.smoothstep(U.getZ(k),.10,.19):0
@@ -231,7 +231,7 @@ for(const [j,m] of tv.crew.entries()){
     v.sub(pivot).applyAxisAngle(new V(0,0,1),angle*f).add(pivot)
    }
    const k0=T.MathUtils.smoothstep(T.MathUtils.lerp(v.y,1.335,f),.98,1.68)
-   v.addScaledVector(new V(load*.58,-.15*Math.SQRT2*Math.abs(load),-load*.58),k0)
+   v.addScaledVector(new V(-load*.58,-.15*Math.SQRT2*Math.abs(load),load*.58),k0)
    return v
   })
   for(const seat of [1,2,3,4,7]){
