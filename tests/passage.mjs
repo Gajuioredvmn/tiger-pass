@@ -264,11 +264,20 @@ for(const id of ids){
     }
    }
   }
-  // The harbour's new seating plan fits every diner. The Taipei
-  // route still has duplicate places and exercises the rejection path.
+  // The harbour's new seating plan fits every diner, and since V146
+  // so does Taipei. Two diners are put on one stool here, so that the
+  // rejection path is still walked.
   assert.ok(seated>=900&&empty.length<seated*.02)
   if(key==='nfa')assert.equal(empty.length,0)
-  else assert.ok(empty.length>0)
+  else if(!empty.length){
+   const g=buildFolk(data,sh,{U:sh,mat:{fragmentShader:''}},realWalkers)
+   const {a}=g.street.groups.find(q=>q.kind===4&&q.m>1),b=g.street.base
+   const was=b.slice(8*a+8,8*a+16)
+   b.copyWithin(8*a+8,8*a,8*a+8)
+   g.tidy(t)
+   assert.ok([a,a+1].some(j=>g.street.off[j]===2))
+   b.set(was,8*a+8)
+  }
   const links=partner.filter(j=>j>=0)
   assert.ok(links.length>40)
   for(const i of links)assert.equal(partner[partner[i]],i)
