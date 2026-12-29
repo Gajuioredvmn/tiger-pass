@@ -88,13 +88,17 @@ draw([bus(6)])
 // the driver's mesh. Check the actual indices on the two bus models.
 const hub=new V(3.95,1.385,-.74),axis=new V(.78801,-.61566,0).normalize()
 const item=(a,b,c)=>({tri:new Triangle(a,b,c),box:new Box3().setFromPoints([a,b,c])})
-for(let j=0;j<2;j++){
- const m=tv.parts.bus.body[j],scale=m.matrix.elements[0]
+for(const kind of ['bus','coach'])for(let j=0;j<2;j++){
+ const m=tv.parts[kind].body[j],scale=m.matrix.elements[0]
  const src=m.geometry.attributes.position,I=m.geometry.index.array
  const wheel=[]
  for(let i=0;i<m.frame;i+=3){
   if(data.h.mats[src.getW(I[i])]!=='black')continue
-  const p=k=>new V().fromBufferAttribute(src,I[i+k]).multiplyScalar(scale)
+  const p=k=>{
+   const p=new V().fromBufferAttribute(src,I[i+k]).multiplyScalar(scale)
+   if(kind==='coach')p.y-=.30
+   return p
+  }
   if(p(0).distanceTo(hub)<.24)wheel.push(item(p(0),p(1),p(2)))
  }
  const g=tv.crew[j].geometry,A=g.attributes,P=A.position
@@ -132,7 +136,7 @@ for(let j=0;j<2;j++){
     else wrists++
    }
   }
-  assert.equal(hits+wrists,0,'bus hand through rim at '+turn+' rad, LOD '+j)
+  assert.equal(hits+wrists,0,kind+' hand through rim at '+turn+' rad, LOD '+j)
  }
  assert.ok(count>=(j?300:900)&&wheel.length>=280)
  for(let side=0;side<=1;side++){
@@ -211,4 +215,57 @@ for(const [kind,rig] of Object.entries(column)){
  for(const d of radii)assert.ok(d>.014&&d<.019,kind+' hand separated from steering wheel')
 }
 tv.dispose();people.dispose()
-console.log('Checked 13 steering angles on both bus LODs and all 19 near road drivers.')
+console.log('Checked 13 steering angles on both bus and coach LODs and all 19 near road drivers.')
+// Test the deformed positions, including both extremes of the reading
+// movement and an oblique brake load. A fist that misses the case fails
+// even if the case passes the intersection test.
+for(const [j,m] of tv.crew.entries()){
+ const {attributes:A,index:{array:I}}=m.geometry
+ const {position:P,aRig:R,aUV:U,aTile:L}=A
+ for(const [angle,load] of [[0,0],[.174,.055],[-.024,-.055]]){
+  const pts=Array.from({length:P.count},(_,k)=>{
+   const v=new V().fromBufferAttribute(P,k)
+   const f=L.getW(k)<-1.5?T.MathUtils.smoothstep(U.getZ(k),.10,.19):0
+   if(f){
+    const pivot=new V(R.getX(k)+.046,1.185,0)
+    v.sub(pivot).applyAxisAngle(new V(0,0,1),angle*f).add(pivot)
+   }
+   const k0=T.MathUtils.smoothstep(T.MathUtils.lerp(v.y,1.335,f),.98,1.68)
+   v.addScaledVector(new V(load*.58,-.15*Math.SQRT2*Math.abs(load),-load*.58),k0)
+   return v
+  })
+  for(const seat of [1,2,3,4,7]){
+   const read=seat===3,prop=[],hands=[[],[]],legs=[]
+   for(let n=0;n<I.length;n+=3){
+    const k=I[n]
+    if(R.getW(k)!==seat)continue
+    const code=L.getX(k),tag=L.getW(k)
+    if(tag>0)continue
+    const t=item(pts[k],pts[I[n+1]],pts[I[n+2]])
+    if(read&&code===4)legs.push(t)
+    if((read&&(code===9||code===10))||(!read&&code===8))prop.push(t)
+    if(code===0&&tag<0)
+     hands[+(U.getX(k)>0)].push(t)
+   }
+   for(const side of [0,1]){
+    const label='passenger '+seat+' LOD '+j+' side '+side+' at '+angle
+    const targets=read&&!side?legs:prop
+    let closest=1
+    assert.ok(hands[side].length>25&&targets.length>=12,label)
+    for(const a of hands[side])for(const b of targets){
+     const pad=.008
+     if(a.box.max.x<b.box.min.x-pad||a.box.min.x>b.box.max.x+pad||
+        a.box.max.y<b.box.min.y-pad||a.box.min.y>b.box.max.y+pad||
+        a.box.max.z<b.box.min.z-pad||a.box.min.z>b.box.max.z+pad)continue
+     if(a.box.intersectsBox(b.box))
+      assert.ok(!crosses(a.tri,b.tri)&&!crosses(b.tri,a.tri),label+' intersects')
+     for(const [t,q] of [[a.tri,b.tri],[b.tri,a.tri]])
+      for(const p of [t.a,t.b,t.c])
+       closest=Math.min(closest,p.distanceTo(q.closestPointToPoint(p,v)))
+    }
+    assert.ok(closest<(read&&!side?.008:.003),label+' gap '+closest)
+   }
+  }
+ }
+}
+console.log('Fingers on the moving phone, lap and four satchels clear through brake and corner loads.')

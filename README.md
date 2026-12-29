@@ -199,6 +199,12 @@ python3 -m http.server 8000   # 然後打開 http://localhost:8000/
 
 | 指令 | 檢查內容 |
 |---|---|
+| `node tests/steering-sync.mjs` | 六人持續按住轉向，檢查原地打滿、左右反打及回正時的盤角、手位和身體側傾 |
+| `node tests/road-grip.mjs` | 在蘇花乾、濕路面甩尾，檢查滑盤和回抓時機，區分二次甩尾及多餘的回抓 |
+| `node tests/frame-budget.mjs`、`node tests/turn-log.mjs` | 檢查幀時間統計、轉向紀錄和不在方向盤上的手如何顯示 |
+| `node tests/transit.mjs` | 比較公車和遊覽車的乘員與座位，檢查路邊機車的細節和不同距離的繪製量 |
+| `node tests/rider-contact.mjs` | 檢查路車司機握盤、騎士握把及乘客拿手機、扶包包和放在腿上的手 |
+| `node tests/arcade.mjs`、`node tests/street-encounter.mjs` | 檢查騎樓遮雨範圍與路人招呼玩家避雨的時機 |
 | `node tests/town-fit.mjs` | 以六位主角的頭寬、肩寬和身高為基準，檢查路人模型及各距離的版本 |
 | `node tests/street-floor.mjs --walk` | 檢查地面與天橋，再讓六人分別在白天、晚上走過台北騎樓，檢查衣袖與手指是否穿過店面或其他人 |
 | `node tests/no-clipping.mjs` | 取樣待機、下車後起步、加速和收步，找手臂與身體交疊的姿勢 |

@@ -3,7 +3,9 @@
 // One draw per range for all buses, even when they have different liveries.
 import * as T from '../lib/three.module.min.js'
 import {wheelHands} from './street-grip.js'
+import {passengerGrip,satchel} from './passenger-grip.js'
 import {VCOM} from './glsl.js'
+const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)}
 
 // name, eye position (metres in the body frame), jacket palette, face offset
 const seats=[
@@ -48,8 +50,12 @@ void main(){
   // glance out at different times. The older man is dozing.
   float nod=mix(-.034+.048*cos(.92*clock+phase),.012*sin(2.2*clock),driver);
   if(seat==3.){
-   nod-=.43-.33*smoothstep(.67,.97,sin(clock*.56));yaw=.17+.08*glance;
-   vLook.y=.41;
+   float check=smoothstep(.67,.97,sin(clock*.56));
+   nod-=.43-.33*check;
+   // Look down and across the aisle at her left hand, then up at
+   // the next stop. Her left is -Z here, as it is for the driver.
+   yaw=mix(-.25+.032*sin(clock*1.4),pole*.31,check);
+   vLook.y=mix(.38,.55,check);
   }else if(seat==6.){
    float doze=smoothstep(-.55,.21,sin(clock*.56));
    nod-=doze*.17;vLook.x=max(doze,vLook.x);yaw*=.42;
@@ -67,9 +73,18 @@ void main(){
   p=.88*p+vec3(aRide.z,aRide.y,aRide.w);
  }else{
   if(driver<.5){
+   float handset=aTile.w< -1.5?smoothstep(.10,.19,aUV.z):0.;
+   if(handset>0.){
+    // A brief lift to read. Ease the rotation in from the elbow.
+    float focus=1.-smoothstep(.67,.97,sin(clock*.56));
+    mat2 angle=turn((.15*focus+.024*sin(1.64*clock))*handset);
+    vec2 pivot=vec2(aRig.x+.046,1.185);
+    p.xy=pivot+angle*(p.xy-pivot);
+    n.xy=angle*n.xy;
+   }
    // Respond to the sprung body, ignoring a constant road grade or bank.
    vec2 load=clamp(tilt.xy-vec2(row(2).w,row(3).w),vec2(-.055),vec2(.055));
-   float upper=smoothstep(.98,1.68,p.y);
+   float upper=smoothstep(.98,1.68,mix(p.y,1.335,handset));
    p.xz+=upper*load*(.47+.11*seed);
    p.y+=upper*(.003*sin(clock*1.55)-.15*length(load));
   }else if(aTile.w<-.5||p.x>3.62){
@@ -208,56 +223,6 @@ function uniform(mesh,mats,add,skin,level,coarse){
  patch(silk,[3.579,1.493,-.019],[3.579,1.493,.019],[3.588,1.443,0])
 }
 
-// Ease the raised conversational forearm down onto the strap. Rotate
-// around the elbow, leaving the sleeve attached to the shoulder.
-const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)}
-function fold(id,group,p,n){
- if(group!==3&&group!==4)return
- const [x,y,z]=p
- let lower=0,tuck=0
- if(id==='sitman'){
-  if(group===4){lower=.28;tuck=-.13}
-  else{lower=.055;tuck=-.034}
- }else if(id==='sitlady'||id==='sitclerk'){
-  if(group===4){lower=id==='sitclerk'?.57:.42;tuck=.44}
-  else{
-   // Let the lower hand wrap the front corner of the case. The
-   // original forearm rests underneath a much smaller table prop.
-   p[2]+=.047*smooth(.062,.248,z)
-   lower=-.21
-  }
- }else return
- const w=smooth(.016,.16,z)
- if(!w)return
- const rot=(p,i,j,a,u,v)=>{
-  const c=Math.cos(a),s=Math.sin(a),a0=p[i]-u,a1=p[j]-v
-  p[i]=u+c*a0-s*a1;p[j]=v+c*a1+s*a0
-  const b0=n[i],b1=n[j];n[i]=c*b0-s*b1;n[j]=c*b1+s*b0
- }
- rot(p,2,1,-lower*w,.043,.70)
- rot(p,2,0,-tuck*w,.043,.21)
-}
-
-// The seated-town pack includes a bowl with the lunch gesture.
-// Replace it with a fitted satchel. Each hand lands on the top fold.
-function satchel(id,emit){
- const man=id==='sitman',h=id==='sitclerk'?.742:man?.78:.784
- const m=man?[.072,.084,.12]:id==='sitlady'?[.29,.109,.06]:[.043,.067,.09]
- const leather=[.038,.026,.024],stitch=[.57,.38,.18]
- const part=(x,y,z,w,t,d,c)=>{
-  const corners=[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]]
-  for(const [i,j,k,l] of [[0,3,2,1],[4,5,6,7],[0,1,5,4],[3,7,6,2],[0,4,7,3],[1,2,6,5]]){
-   emit([i,j,k,l].map(index=>{
-    const [a,b,f]=corners[index]
-    return [x+w*a-.008*b*a,y+t*b,z+d*f-.024*b]
-   }),c)
-  }
- }
- part(0,(.593+h)/2,.223,.149,(h-.593)/2,.049,m)
- part(0,h-.038,.264,.152,.039,.016,m.map(k=>k*.72))
- part(0,h-.079,.29,.144,.003,.003,leather)
- part(-.012,h-.069,.297,.016,.009,.005,stitch)
-}
 export function seatedBatch(source,bus,mats,j,cap,carTexture,motorist=null){
  const xyz=[],norm=[],uv=[],ink=[],tile=[],rig=[],hair=[],tri=[]
  const {uTone,uFc,uFN,uFabric,uTime}=source.uniforms
@@ -285,16 +250,41 @@ export function seatedBatch(source,bus,mats,j,cap,carTexture,motorist=null){
   }
   const size=(y-.925)/.76
   const fit=([X,Y,Z])=>[x+Z-a.head[2],.925+(Y-.44)*(Y>.44?size:1.08),z-X]
-  if(!driver&&/^(sitman|sitlady|sitclerk)$/.test(id))satchel(id,(face,color)=>{
+  const bag=!driver&&/^(sitman|sitlady|sitclerk)$/.test(id)
+  const hands=!driver&&(bag||id==='sitgirl')
+  if(hands)passengerGrip(id,(p,n,m,light,moving)=>{
+   const point=[p.x*.001,p.y*.001,p.z*.001]
+   const color=(m===0?skin:m===9?[.014,.018,.033]:[.62,.915,1.]).map(t=>t*light)
+   return add(fit(point),[n.z,n.y,-n.x,.93],point,color,m,0,moving?-2:-.25)
+  },tri,j)
+  if(bag)satchel(id,(face,color)=>{
    const q=face.map(fit),v=new T.Vector3()
    v.fromArray(q[1]).sub(new T.Vector3().fromArray(q[0])).cross(new T.Vector3().fromArray(q[2]).sub(new T.Vector3().fromArray(q[0]))).normalize()
    const [a,b,c,d]=q.map((p,i)=>add(p,[v.x,v.y,v.z,.78],face[i],color,8,0,0,0))
    tri.push(a,b,c,a,c,d)
-  })
+  },j)
+  const portrait=!driver&&!j&&source.seatedFace(id)
+  if(portrait){
+   const start=xyz.length/3
+   for(const [X,Y,Z,nx,ny,nz,ao,shade] of portrait.face){
+    add([x+Z*shape[2],y+(Y-1.2)*shape[1]-shape[3],z-X*shape[0]],
+     [nz,ny,-nx,ao],[X,Y,Z+.024],skin.map(c=>c*shade),1,0,1,0)
+   }
+   for(const k of portrait.tri)tri.push(start+k)
+  }
   const map=new Int32Array(P.count).fill(-1)
   for(let i=0;i<I.length;i+=3){
    if(driver&&G.array[4*I[i]]!==5)continue
-   if(id==='sitman'&&G.array[4*I[i]]===0&&P.getW(I[i])===10)continue
+   const group=G.array[4*I[i]],material=P.getW(I[i])
+   // Discard ink drawn for the old food-prop silhouette as well.
+   if(portrait&&(group===5&&material===1||group!==5&&material===11))continue
+   if(id==='sitman'&&group===0&&(material===10||material===9))continue
+   if(hands&&(group===3||group===4)&&(material===0||material===9||material===10))continue
+   // Closed chassis. Trade hidden shoe detail for the fingers visible
+   // through the glass. Keep the entire front row and the lap under
+   // the reader's hand. Back rows are occluded by the rail and seats.
+   const threshold=row===3&&material===4?.51:.601
+   if(!driver&&row!==1&&Math.max(P.getY(I[i]),P.getY(I[i+1]),P.getY(I[i+2]))*sc<threshold)continue
    for(let u=0;u<3;u++){
     const k=I[i+u],v=k*4
     if(map[k]===-1){
@@ -302,7 +292,6 @@ export function seatedBatch(source,bus,mats,j,cap,carTexture,motorist=null){
      const X=P.getX(k)*sc,Y=P.getY(k)*sc,Z=P.getZ(k)*sc-a.head[2]
      // A fixed seat cushion, slightly different spine heights.
      const joint=[X,Y,Z+a.head[2]],normal=[N.getX(k),N.getY(k),N.getZ(k)]
-     if(!head)fold(id,G.array[v],joint,normal)
      const p=head?[x+Z*shape[2],y+(Y-1.2)*shape[1]-(driver?0:shape[3]),z-X*shape[0]]:fit(joint)
      const n=[normal[2],normal[1],-normal[0],N.getW(k)]
      const c=a.pal[palette][m]||[0,0,0,0],shade=G.array[v+3]/200
@@ -351,15 +340,15 @@ export function localBoard(id){
 }
 // The decimator joined opposite edges of the round grip at medium
 // distance. One 60-degree chord passed straight through a turning hand.
-// Only replace that decimated tube, leaving a chassis even with no driver.
-function restoreTube(g,scale,black,retained){
+// Fit the wheel directly to the chassis so even empty buses keep it.
+function restoreTube(g,scale,black,retained,lift){
  const xyz=[],norm=[],n=28,k=6,base=g.attributes.position.count
  for(let i=0;i<n;i++)for(let j=0;j<k;j++){
   const a=i*2*Math.PI/n,b=(j+.5)*2*Math.PI/k
   const c=Math.cos(a),s=Math.sin(a),u=Math.cos(b),v=Math.sin(b)
   const r=.22+.014*u,y=r*s,t=.014*v
   xyz.push(Math.round((3.95+.61566*y+.78801*t)/scale),
-   Math.round((1.385+.78801*y-.61566*t)/scale),Math.round((-.74+r*c)/scale),black)
+   Math.round((1.385+lift+.78801*y-.61566*t)/scale),Math.round((-.74+r*c)/scale),black)
   norm.push(Math.round(127*(.61566*u*s+.78801*v)),Math.round(127*(.78801*u*s-.61566*v)),
    Math.round(127*u*c),116)
   const x=base+i*k,z=base+(i+1)%n*k,h=(j+1)%k
@@ -373,22 +362,31 @@ function restoreTube(g,scale,black,retained){
  extend('position',xyz)
  extend('aN',norm)
 }
-export function busFrame(mesh,mats,l,mid){
+export function busFrame(mesh,mats,l,mid,coach=false){
  const geo=mesh.geometry,P=geo.attributes.position,I=geo.index.array
  if(!l.frame)return
  const cloth=mats.indexOf('cloth'),led=mats.indexOf('led')
  const retained=[],corners=[],black=mats.indexOf('black')
+ const shirt=mats.indexOf(coach?'paint':'white'),lift=coach?.30:0
+ // These six pieces (body, collar, both sleeves and forearms) were
+ // exported as white bodywork on the bus and livery on the coach.
+ // Bound all three vertices, preserving window pillars, rails and trim.
+ const inShirt=i=>Math.abs(P.getX(i)*l.sc+.05)<.22&&
+  Math.abs(P.getZ(i)*l.sc+.80)<.35&&Math.abs(P.getY(i)*l.sc-1.31)<.47
  let tube=false
  for(let k=0;k<l.frame;k+=3){
   const i=I[k],m=P.getW(i)
   // Two old dark torsos were exported with the chassis, even on empty
   // buses. Blue cushions and backs use a separate material (cloth2).
-  if(m===cloth)continue
-  if(mid&&m===black&&Math.hypot(P.getX(i)*l.sc-3.95,P.getY(i)*l.sc-1.385,P.getZ(i)*l.sc+.74)<.24){
+  if(m===cloth||m===shirt&&inShirt(i)&&inShirt(I[k+1])&&inShirt(I[k+2]))continue
+  // The coach conversion lifted the top of the rim by .30 m and
+  // stretched its lower arc. Restore its circle at both distances.
+  if((mid||coach)&&m===black&&Math.hypot(P.getX(i)*l.sc-3.95,
+    P.getY(i)*l.sc-1.385-lift,P.getZ(i)*l.sc+.74)<.30){
    tube=true
    continue
   }
-  if(m===led&&P.getX(i)*l.sc>5.21){
+  if(!coach&&m===led&&P.getX(i)*l.sc>5.21){
    if(corners.length<4)for(let j=k;j<k+3;j++)if(!corners.includes(I[j]))corners.push(I[j])
    continue
   }
@@ -405,7 +403,7 @@ export function busFrame(mesh,mats,l,mid){
   const [a,b,c,d]=corners
   retained.push(a,b,c,a,c,d)
  }
- if(tube)restoreTube(geo,l.sc,black,retained)
+ if(tube)restoreTube(geo,l.sc,black,retained,lift)
  mesh.frame=retained.length
  const result=new I.constructor(mesh.frame+I.length-l.frame)
  result.set(retained);result.set(I.subarray(l.frame),mesh.frame)

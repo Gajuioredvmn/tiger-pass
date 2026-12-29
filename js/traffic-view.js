@@ -309,7 +309,8 @@ export class TrafficView{
    const geo=(l,wheel)=>{const q=new T.InstancedBufferGeometry();q.setAttribute('position',new T.BufferAttribute(pk.get(l.p),4));q.setAttribute('aN',new T.BufferAttribute(pk.get(l.n),4,true));q.setIndex(new T.BufferAttribute(pk.get(l.i),1));q.boundingSphere=new T.Sphere(new T.Vector3(),1e6);const cap=wheel?ROWS*6:ROWS;const I=new T.InstancedBufferAttribute(new Float32Array(cap),1);I.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',I);if(wheel){const W=new T.InstancedBufferAttribute(new Float32Array(cap*4),4);W.setUsage(T.DynamicDrawUsage);q.setAttribute('aW',W)}q.instanceCount=0;return q}
    const mesh=(l,mat,wheel,ro=0)=>{const o=new T.Mesh(geo(l,wheel),mat);o.frustumCulled=false;o.matrixAutoUpdate=false;o.matrix.makeScale(l.sc,l.sc,l.sc);o.matrixWorld.copy(o.matrix);o.matrixWorldAutoUpdate=false;o.renderOrder=ro;o.visible=false;o.frame=l.frame;
     if(l===P.body[0]&&column[id])roadGrip(o,h.mats,l.sc,column[id])
-    if(id==='bus'&&l.frame)busFrame(o,h.mats,l,l===P.body[1])
+    if((id==='bus'||id==='coach')&&l.frame&&P.body.includes(l))
+     busFrame(o,h.mats,l,l===P.body[1],id==='coach')
     if((id==='moto'||id==='scoot')&&P.body.includes(l)&&l.frame)
      scooterTrim(o,h.mats,l,id==='scoot',l===P.body[0])
     this.g.add(o);return o

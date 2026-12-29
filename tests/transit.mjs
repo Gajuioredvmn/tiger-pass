@@ -28,16 +28,23 @@ const draw=list=>tv.draw(list,cam,1/60,.9,null,1)
 assert.ok(signs.includes(localBoard('tp')[0]))
 assert.ok(!signs.includes(localBoard('nfa')[0]))
 const q=tv.parts.bus
-for(const m of q.body.slice(0,2)){
- const p=m.geometry.attributes.position,a=m.geometry.index.array
- let count=0
+for(const kind of ['bus','coach'])for(const m of tv.parts[kind].body.slice(0,2)){
+ const p=m.geometry.attributes.position,a=m.geometry.index.array,scale=m.matrix.elements[0]
+ let count=0,cushions=0
  assert.ok(m.frame<a.length&&m.frame%3===0)
  for(let i=0;i<m.frame;i++){
   const name=data.h.mats[p.getW(a[i])]
+  const x=p.getX(a[i])*scale,y=p.getY(a[i])*scale,z=p.getZ(a[i])*scale
   assert.notEqual(name,'cloth')
-  if(name==='led'&&p.getX(a[i])*m.matrix.elements[0]>5.21)count++
+  if(name==='cloth2')cushions++
+  if(name==='led'&&x>5.21)count++
+  // An old passenger was baked into the body paint. Empty vehicles
+  // and the space between the glass and the new arm must be clear.
+  if((name==='white'||name==='paint')&&Math.abs(z+.8)<.36&&y>.83&&y<1.8)
+   assert.ok(x<-.28||x>.20,kind+' leftover arm in row three')
  }
- assert.equal(count,6)
+ if(kind==='bus')assert.equal(count,6)
+ assert.ok(cushions>1600,kind+' lost its seat cushions')
 }
 draw([bus(6),bus(10,'coach'),bus(24),bus(72)])
 const [a,b]=tv.crew

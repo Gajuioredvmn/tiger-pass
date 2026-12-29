@@ -572,7 +572,31 @@ export function buildCrowd(pk,faces,get,U,n){
  const by={};A.forEach((a,i)=>by[a.n]=i)
  // Seated riders borrow the fitted meshes, portrait atlas and the same
  // ink shader. They never take any of the pedestrian simulation slots.
- const seats={uniforms:S,fragment:FS,at(name,j){
+ // Window seats need the street portrait's nose, mouth and jaw in
+ // profile. Preserve those landmarks, omitting the extra smoothing
+ // pass and the unseen body from this copy. It never animates alone.
+ const facesByName=new Map()
+ function seatedFace(name){
+  if(facesByName.has(name))return facesByName.get(name)
+  const a=A[by[name]],l=a.l[0]
+  const {p,n,g,i,sc}=portrait(a,{...l,p:pk.get(l.p),g:pk.get(l.g),n:pk.get(l.n),i:pk.get(l.i)},false)
+  const face=[],tri=[],ids=new Map()
+  for(let k=0;k<i.length;k+=3){
+   if(g[i[k]*4]!==5||p[i[k]*4+3]!==1)continue
+   for(let j=k;j<k+3;j++){
+    const h=i[j]*4
+    if(!ids.has(h)){
+     ids.set(h,face.length)
+     face.push([p[h]*sc,p[h+1]*sc,p[h+2]*sc-a.head[2],n[h]/127,n[h+1]/127,n[h+2]/127,n[h+3]/127,g[h+3]/200])
+    }
+    tri.push(ids.get(h))
+   }
+  }
+  const view={face,tri}
+  facesByName.set(name,view)
+  return view
+ }
+ const seats={uniforms:S,fragment:FS,seatedFace,at(name,j){
   const i=by[name],a=A[i],q=K[i]?.[j]?.q
   return q?{a,q,shape:townCut(name),faces:streetFaces(a)}:null
  }}

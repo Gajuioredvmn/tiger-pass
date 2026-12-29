@@ -80,7 +80,7 @@ export function fitProfile(a,mesh){
  streetProfile(a,p,n,g,mesh.sc)
  return {...mesh,p,n,g}
 }
-export function portrait(a,mesh){
+export function portrait(a,mesh,refine=true){
  if(/^(dog|cat)/.test(a.n))return mesh
  const {p:P,n:N,g:G,i:I,sc}=mesh
  const school=/^(?:boy|girl|sitgirl|child)$/.test(a.n),child=a.n==='child'
@@ -94,6 +94,7 @@ export function portrait(a,mesh){
  }
  // Use packed typed storage throughout. Spreading every vertex of a
  // crowd into JS numbers caused a long collection at the lookout.
+ if(!refine)tris=0
  const size=P.length+12*tris
  const p=new Int16Array(size),g=new Uint8Array(size),n=new Int8Array(size)
  p.set(P);g.set(G);n.set(N)
@@ -150,7 +151,7 @@ export function portrait(a,mesh){
  }
  for(let k=0;k<end;k+=3){
   const i=I[k],j=I[k+1],h=I[k+2]
-  if(G[4*i]===5&&P[4*i+3]<=1&&P[4*j+3]===P[4*i+3]&&P[4*h+3]===P[4*i+3]){
+  if(refine&&G[4*i]===5&&P[4*i+3]<=1&&P[4*j+3]===P[4*i+3]&&P[4*h+3]===P[4*i+3]){
    const x=mid(i,j),y=mid(j,h),z=mid(h,i)
    idx.set([i,x,z,x,j,y,y,h,z,x,y,z],write);write+=12
   }else {idx[write++]=i;idx[write++]=j;idx[write++]=h}
