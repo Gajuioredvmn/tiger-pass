@@ -24,7 +24,7 @@ export class Night{
   this.veil=H('<div class="veil" aria-hidden="true"><i></i><i></i><i></i><i></i><div class="bore"><s></s><s></s><s></s><s></s><s></s><s></s></div><p></p></div>');this.ui.r.append(this.veil);
   this.card=H('<div class="place" aria-live="polite"><div><h3></h3><p></p></div></div>');this.ui.r.append(this.card);
   const q=s=>e.querySelector(s);this.q={fig:q('.fig'),n:q('.me h3'),j:q('.me p'),rd:q('.who .rd'),h:q('.who h2'),p:q('.who p'),f:q('.fact'),tod:q('.tod'),way:q('.way'),pins:[...e.querySelectorAll('.pin')],ring:[...e.querySelectorAll('.ring button')],crew:[...e.querySelectorAll('.crew button')]};
-  e.addEventListener('click',v=>{const b=v.target.closest('button');if(!b||this.busy)return;const D=b.dataset;this.unlock();if(D.k){if(this.mode==='home')this.open();this.place(D.k);}else if(D.i!==undefined){this.pick(+D.i);/* 每個人住在不同的縣市：點誰，就飛到誰那裡 */this.place(PEOPLE[+D.i].home.k,true);}else if(D.cycle){this.S.dayCycle=this.S.dayCycle===false;this.sfx('tick');this.facts();}else if(D.t){this.S.tod=D.t;this.S.dayCycle=false;this.sfx('tick');this.facts();}else if(D.w){setWx(this.S,D.w);this.sfx(D.w==='gale'?'stamp':'tick');this.facts();}else if(D.u!==undefined){this.up=+D.u;this.sfx('tick');this.facts();}else if(b.classList.contains('go'))this.dive();else if(b.classList.contains('nye')||b.classList.contains('see'))this.eve();else if(b.classList.contains('start')){this.sfx('stamp');this.open();}else if(D.a){this.sfx('tick');this.leave();this.menu(D.a);}});
+  e.addEventListener('click',v=>{const b=v.target.closest('button');if(!b||this.busy)return;const D=b.dataset;this.unlock();if(D.k){if(this.mode==='home')this.open();this.place(D.k);}else if(D.i!==undefined){this.pick(+D.i);/* 每個人住在不同的縣市：點誰，就飛到誰那裡 */this.place(PEOPLE[+D.i].home.k,true);}else if(D.cycle){this.S.dayCycle=this.S.dayCycle===false;this.sfx('tick');this.facts();}else if(D.t){this.S.tod=D.t;this.S.dayCycle=false;this.sfx('tick');this.facts();}else if(D.w){setWx(this.S,D.w);this.sfx(D.w==='gale'?'stamp':'tick');this.facts();}else if(D.u!==undefined){this.up=+D.u;this.sfx('tick');this.facts();}else if(b.classList.contains('go'))this.dive();else if(b.classList.contains('nye')||b.classList.contains('see'))this.eve();else if(b.classList.contains('start')){this.sfx('stamp');this.open();}else if(D.a)this.openMenu(D.a);});
   /* 手指在天空滑動：轉鏡頭；兩指或滾輪：遠近 */let D=null;const U=()=>this.ui.u||1,P=new Map();
   const pt=v=>{const r=this.rot&&this.rot();return r?[v.clientY,-v.clientX]:[v.clientX,v.clientY];},gap=()=>{const[a,b]=[...P.values()];return Math.hypot(a[0]-b[0],a[1]-b[1]);};
   e.addEventListener('pointerdown',v=>{if(v.target.closest('button')||this.mode!=='pick')return;P.set(v.pointerId,pt(v));const[x,y]=pt(v),W=this.I.want;D={x,y,az:W.az,el:W.el,d:W.d,g:P.size>1?gap():0};});
@@ -36,6 +36,14 @@ export class Night{
  /** 標題：站在南邊往北看，整座島在右邊，太陽落在左邊的海上 */
  home(){this.up_();this.mode='home';this.e.className='scr home';this.ui.show('night');this.I.run=.10;this.I.hour=16.9;this.I.sel=0;this.I.look({x:-58,z:-4,d:300,az:.22,el:.62,f:36},1.4,true);this.idle=0;}
  up_(){this.air=true;this.I.enter();}
+ // Settings and help are sheets over the island. Leaving it would build
+ // the whole road scene on the first tap, before sound or UI can update.
+ openMenu(action){
+  this.sfx('tick');
+  if(this.air&&(action==='set'||action==='how'))this.was=this.mode;
+  else this.leave();
+  this.menu(action);
+ }
  /** 從別頁回來：剛剛在地圖上就回地圖 */
  back(){if(this.was==='pick'){this.mode='home';this.up_();this.open();}else this.home();}
  leave(){if(this.air)this.was=this.mode;this.air=false;this.I.leave();}
