@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
-import {Input} from '../js/input.js'
+import {Input,thumbOffset} from '../js/input.js'
+
+import {NOTCH} from '../js/notch.js'
 
 globalThis.innerWidth=960
 const area=Object.assign(new EventTarget(),{
@@ -99,3 +101,67 @@ input.noPad=false
 assert.equal(held(),true)
 pad.axes[0]=.05
 assert.equal(held(),false)
+
+// Touches are measured in the landscape game coordinates. Check the
+// inverse guide at every notch, in both physical device orientations.
+input.noPad=true
+input.o.steer='slide'
+input.touch.thr=input.touch.hb=0
+input.ks=input.bs=0
+for(const rot of [false,true]){
+ input.o.rot=rot
+ const box={left:20,top:12,width:440,height:300,right:460}
+ area.getBoundingClientRect=()=>box
+ const move=(type,x)=>area.dispatchEvent(Object.assign(new Event(type),{
+  pointerType:'touch',pointerId:5,clientX:rot?290:x,clientY:rot?x:213}))
+ for(const radius of [42,60,98])for(const sens of [.75,.85,1,1.15,1.3]){
+  input.steerR=radius
+  input.o.sens=sens
+  move('pointerdown',200)
+  for(const side of [-1,1])for(const x of [0,...NOTCH,1]){
+   const dx=radius*thumbOffset(side*x,sens)
+   move('pointermove',200+dx)
+   assert.ok(Math.abs(input.poll(1/60,28).st-side*x)<.00002)
+   assert.ok(Math.abs(input.touch.x0+input.touch.bx+input.touch.st*radius-200-dx)<1e-6)
+  }
+  for(const x of [420,237,194,23,91,352]){
+   move('pointermove',x)
+   const u=input.poll(1/60,28)
+   assert.ok(u.steeringHeld)
+   assert.ok(Math.abs(u.touch.x0+u.touch.bx+radius*thumbOffset(u.st,sens)-x)<.002)
+  }
+  move('pointerup',300)
+  assert.equal(held(),false)
+ }
+}
+
+// Browser toolbars and orientation changes may resize an active touch.
+// Keep the axis on resize, rebase only the first sample on actual rotation.
+input.steerLayout(false,60)
+input.o.sens=1
+send('pointerdown',120)
+send('pointermove',150)
+const before=input.poll(1/60,21).st
+input.steerLayout(false,48)
+send('pointermove',150)
+assert.equal(input.poll(1/60,21).st,before)
+input.steerLayout(true,51)
+input.steerLayout(true,54)
+const turn=y=>area.dispatchEvent(Object.assign(new Event('pointermove'),{
+ pointerType:'touch',pointerId:1,clientX:180,clientY:y}))
+turn(380)
+assert.equal(input.poll(1/60,21).st,before)
+turn(353)
+assert.ok(input.poll(1/60,21).steeringHeld)
+assert.equal(input.st,0)
+turn(326)
+assert.equal(input.poll(1/60,21).st,-before)
+input.steerLayout(false,60)
+send('pointercancel',0)
+assert.equal(held(),false)
+send('pointerdown',94)
+send('pointermove',154)
+assert.equal(input.poll(1/60,21).st,1)
+send('pointerup',154)
+assert.equal(held(),false)
+console.log('Notch calibration, saturation, captured turns and rotation OK')

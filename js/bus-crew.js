@@ -118,7 +118,16 @@ void main(){
   // A passenger follows the phone screen. Two at the windows
   // glance out at different times. The older man is dozing.
   float nod=mix(-.034+.048*cos(.92*clock+phase),.012*sin(2.2*clock),driver);
-  if(seat==3.){
+  if(driver>.5&&aRide.y<.9){
+   // The bus seat is much higher than a rider's eye line. Aim the
+   // driver's gaze down the road, checking a side mirror only briefly.
+   float check=smoothstep(.89,.99,sin(.56*clock+.23*sin(phase+.3*clock)));
+   float side=sin(.21*clock)<0.?-1.:1.;
+   float steer=clamp(row(7).z*2.,-.68,.68);
+   yaw=.018*glance+.29*steer+side*.18*check;
+   nod-=.178+.026*check+.014*abs(steer);
+   vLook.y=clamp(.13*glance-.62*steer-side*.63*check,-.77,.77);
+  }else if(seat==3.){
    float check=smoothstep(.67,.97,sin(clock*.56));
    nod-=.43-.33*check;
    // Look down and across the aisle at her left hand, then up at
@@ -293,6 +302,31 @@ function uniform(mesh,mats,add,skin,level,coarse){
  }
  for(const i of [-1,1]){
   patch(cloth.white,[3.539,1.572,.010*i],[3.526,1.583,.069*i],[3.561,1.529,.046*i])
+ }
+ if(!coarse){
+  // A driver's work jacket: stitched lapels, shoulder tabs, and
+  // an enamel badge slipped over the breast pocket. Positions follow
+  // the curved shirt front. The diagonal belt passes on the other side.
+  const lapel=[.032,.067,.128],seam=[.068,.129,.218]
+  const brass=[.62,.43,.18],thread=[.21,.315,.45]
+  for(const i of [-1,1]){
+   patch(lapel,[3.529,1.581,.069*i],[3.511,1.55,.108*i],[3.541,1.538,.081*i],[3.574,1.441,.018*i])
+   patch(seam,[3.541,1.538,.081*i],[3.535,1.526,.100*i],[3.574,1.441,.018*i])
+   patch(thread,[3.541,1.538,.081*i],[3.541,1.538,.086*i],[3.575,1.441,.018*i])
+   patch(lapel,[3.511,1.567,.098*i],[3.482,1.561,.161*i],[3.505,1.553,.157*i],[3.530,1.56,.094*i])
+   patch(brass,[3.525,1.566,.106*i],[3.521,1.565,.117*i],[3.526,1.558,.117*i],[3.530,1.559,.105*i])
+  }
+  const id=(c,y1,y2,z1,z2,d)=>{
+   const v=(y,z)=>[3.548+.22*(1.5-y)+.21*(z+.09)+d,y,z]
+   patch(c,v(y1,z1),v(y1,z2),v(y2,z2),v(y2,z1))
+  }
+  id(lapel,1.47,1.446,-.126,-.048,.002)
+  id(thread,1.47,1.466,-.126,-.048,.004)
+  id(lapel,1.505,1.474,-.124,-.059,.004)
+  id(brass,1.502,1.478,-.121,-.062,.006)
+  id(lapel,1.499,1.481,-.118,-.065,.008)
+  id(cloth.white,1.494,1.487,-.090,-.071,.010)
+  id(brass,1.496,1.484,-.111,-.098,.010)
  }
  const silk=[.028,.056,.124]
  patch(silk,[3.539,1.57,-.018],[3.539,1.57,.018],[3.555,1.545,.010],[3.555,1.545,-.010])

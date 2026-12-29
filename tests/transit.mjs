@@ -233,13 +233,18 @@ draw([])
 tv.dispose();people.dispose()
 
 assert.equal(parkedScooters('rideA'),null)
-const models=new Set(),near=new Set()
-for(const id of ['scA','scB','scC']){
- const levels=parkedScooters(id)
- assert.equal(parkedScooters(id),levels)
+const models=new Map(),near=new Set()
+for(const id of ['scA','scB','scC'])for(const trim of id==='scC'?[0]:[0,1]){
+ const levels=parkedScooters(id,trim)
+ assert.equal(parkedScooters(id,trim),levels)
+ if(trim){
+  const base=parkedScooters(id)
+  assert.equal(base[2],levels[2])
+  for(const j of [0,1])assert.notDeepEqual(base[j].p,levels[j].p)
+ }
  assert.equal(levels.length,3)
  for(const [j,l] of levels.entries()){
-  models.add(l.p)
+  models.set(l.p,{level:j,trim,id})
   const m=new Set()
   let top=0,base=1
   assert.ok(l.i.length/3<=[3300,1180,300][j])
@@ -256,13 +261,13 @@ for(const id of ['scA','scB','scC']){
   }
  }
 }
-assert.equal(near.size,3)
+assert.equal(near.size,5)
 for(const city of ['tp','nfa']){
  const pk=await read(city+'/folk'),h=pk.h
  const W=buildFolk(pk,sh,{U:sh,mat:{fragmentShader:''}})
  const cam=new T.PerspectiveCamera(60,2.2,.1,500)
  const bikes=W.group.children.filter(m=>models.has(m.geometry.attributes.position.array))
- assert.equal(bikes.length,9)
+ assert.equal(bikes.length,13)
  for(const m of bikes){
   const q=m.geometry,a=q.attributes.aC.array
   const v=a.findIndex((n,i)=>i%4===3&&n===10)
@@ -296,7 +301,9 @@ for(const city of ['tp','nfa']){
     for(const k of q.attributes.aI.array.subarray(0,q.instanceCount)){
      assert.ok(!instances.has(k))
      instances.add(k)
-     if(k===a)assert.equal(bikes.indexOf(m)%3,level)
+     const shape=models.get(q.attributes.position.array)
+     if(k===a)assert.equal(shape.level,level)
+     if(shape.id!=='scC'&&shape.level<2)assert.equal(shape.trim,k&1)
     }
    }
    assert.ok(instances.has(a))

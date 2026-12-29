@@ -4,7 +4,7 @@ import {loadActor} from './driver-model.js';import {EveUI} from './eve-ui.js';
 import {project} from './space.js';
 import {steeringPulse} from './steering.js';import {Notches,NOTCH} from './notch.js';
 // Glue: boot, loop, menus, race presentation, saving
-import {Game,DEF} from './game.js';import {UI,fmt} from './ui.js';import {Input} from './input.js';import {Sound,Song} from './audio.js';import {Footsteps} from './footsteps.js';import {MODES} from './race.js';import {LEVELS} from './ai.js';import {RIVALS,TIPS,KEYTIPS,MODEN,VER} from './story.js';import {Box} from './box.js';import {TRACKS} from './tracks.js';import {note} from './gates.js';import {CARS,AR} from './cars.js';import {Select} from './select.js';import {Duel} from './duel.js';import {SITE,shut} from './radio.js';import {Garage} from './garage.js';import {Comic} from './comic.js';import {HuntUI} from './huntui.js';import {StreetSound} from './street-sound.js';import {Earshot} from './earshot.js';import {Siren} from './siren.js';import {CASES,WHO} from './cases.js';import {Saga} from './saga.js';import {Night} from './night.js';import {PEOPLE} from './people.js';
+import {Game,DEF} from './game.js';import {UI,fmt} from './ui.js';import {Input,thumbOffset} from './input.js';import {Sound,Song} from './audio.js';import {Footsteps} from './footsteps.js';import {MODES} from './race.js';import {LEVELS} from './ai.js';import {RIVALS,TIPS,KEYTIPS,MODEN,VER} from './story.js';import {Box} from './box.js';import {TRACKS} from './tracks.js';import {note} from './gates.js';import {CARS,AR} from './cars.js';import {Select} from './select.js';import {Duel} from './duel.js';import {SITE,shut} from './radio.js';import {Garage} from './garage.js';import {Comic} from './comic.js';import {HuntUI} from './huntui.js';import {StreetSound} from './street-sound.js';import {Earshot} from './earshot.js';import {Siren} from './siren.js';import {CASES,WHO} from './cases.js';import {Saga} from './saga.js';import {Night} from './night.js';import {PEOPLE} from './people.js';
 const KEY='ichizan-niko-1';const $=q=>document.querySelector(q);const cl=(v,a,b)=>v<a?a:v>b?b:v;const pick=a=>a[(Math.random()*a.length)|0];
 const OPT={station:'auto',vmus:.55,vcar:1,steer:'slide',sens:1,qual:'auto',rubber:1,mb:1,vib:1,comic:2,fps:0};
 const copy=o=>JSON.parse(JSON.stringify(o));let S=copy(DEF);try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&!(j.ver>=2)){j.mode='normal';j.asst=j.auto=null;}/* the first version drove itself in its default mode */if(j&&!(j.ver>=3)){j.cam='chase';j.seen=0;}/* new driving feel: start from behind the car, where the slide shows; the camera button goes back to the seat */if(j&&!(j.ver>=7))j.seen=0;/* the slide works differently now: show the hints again */if(j&&!(j.ver>=8)){const w=j.wins||[];j.wins=[w[0]||0,0,w[1]||0,0,0,w[2]||0];j.level=[0,2,5][j.level]??0;j.rival=RIVALS[j.level].car;}/* three rivals became six: the old ones keep their wins in their new places */if(j)S={...S,...j,look:{...S.look,...j.look},tune:{...j.tune}};}catch(e){}S.opt={...OPT,...(S.opt||{})};// Upgrade only the previous default. Keep explicit alternatives and engine-only mode.
@@ -18,7 +18,7 @@ const initialFps=requestedFps==='1'?2:requestedFps==='0'?0:S.opt.fps;
 const Q=qs.get('q')||(S.opt.qual==='auto'?(coarse?'mid':'high'):S.opt.qual);
 const SAGA_={s:null};const app=$('#app'),g=new Game($('#c'),{q:Q,keep:qs.has('dev'),save:S,mb:S.opt.mb,fast:qs.has('dev')}),snd=new Sound(),steps=new Footsteps(snd),song=new Song(snd),inp=new Input(app,()=>g.state==='board'||!!g.foot),ui=new UI($('#ui'),g);let busy_=0,desk=!coarse,paused=false,running=false,sinceSay=0,rec0=null,musT=0,tips=[],slow=1,wake=null;
 const eve=new EveUI({g,ui,snd,song,inp,buzz:p=>buzz(p),/* nobody touches the glass for six minutes: it has to stay lit */stay(on){lit_=on;if(stayOn){stayOn.release().catch(()=>{});stayOn=null}if(on)relight()}});let lit_=false,stayOn=null;function relight(){try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>{if(lit_)stayOn=w;else w.release()}).catch(()=>{})}catch(e){}}document.addEventListener('visibilitychange',()=>{if(!document.hidden&&lit_)relight()});S.rubber=S.opt.rubber;
-function layout(){const w=innerWidth,h=innerHeight,rot=h>w&&coarse;app.classList.toggle('rot',rot);inp.o.rot=rot;const W=rot?h:w,HH=rot?w:h;const u=cl(Math.min(W/844,HH/390)*(desk?.80:1),.62,2.3);app.style.setProperty('--u',u.toFixed(3));ui.u=u;ui.W=W;ui.H=HH;inp.steerR=60*u;if(g.v.world)g.v.resize(W,HH,Math.min(3,devicePixelRatio||1));if(ui.car)ui.startHud(ui.car,desk);if(paused)ui.logbook.resize();if(typeof SAGA_==='object'&&SAGA_.s)SAGA_.s.fresh();if(g.book)book.fresh();}
+function layout(){const w=innerWidth,h=innerHeight,rot=h>w&&coarse;app.classList.toggle('rot',rot);const W=rot?h:w,HH=rot?w:h;const u=cl(Math.min(W/844,HH/390)*(desk?.80:1),.62,2.3);app.style.setProperty('--u',u.toFixed(3));ui.u=u;ui.W=W;ui.H=HH;inp.steerLayout(rot,60*u);if(g.v.world)g.v.resize(W,HH,Math.min(3,devicePixelRatio||1));if(ui.car)ui.startHud(ui.car,desk);if(paused)ui.logbook.resize();if(typeof SAGA_==='object'&&SAGA_.s)SAGA_.s.fresh();if(g.book)book.fresh();}
 addEventListener('resize',()=>{layout();setTimeout(layout,250);});addEventListener('orientationchange',()=>setTimeout(layout,300));
 // ---- audio unlock on the first gesture ----
 const unlock=async()=>{if(paused||document.hidden)return;if(snd.busy||snd.ok)return snd.ctx&&snd.ctx.resume();snd.busy=true;
@@ -37,9 +37,27 @@ const sfx={sign:()=>snd.tick(.86),stamp:()=>{snd.play('thud',{v:.30,r:.95});snd.
  gun:()=>snd.wrench(),clunk:()=>{snd.play('metal',{v:.10,r:.72});snd.play('thud',{v:.22,r:.9,d:.05});snd.play('clink',{v:.07,r:.8,d:.22});},dot:()=>snd.printer(),ok:()=>snd.play('clink',{v:.09,r:1.25})};
 /** the notches of the wheel: a click for every one the thumb slides over, and a short scale that lights up under it */
 const notch=new Notches(),canBuzz=!!navigator.vibrate;let nt=null;
-function feelWheel(){const T=inp.touch,on=inp.kind==='touch'&&g.state==='race'&&(T.on||T.dir),a=on?inp.st:0;if(!nt){nt=document.createElement('div');nt.id='notch';nt.innerHTML=[...NOTCH.map((a,i)=>[-a,NOTCH.length-i]).reverse(),[0,0],...NOTCH.map((a,i)=>[a,i+1])].map(([a,n])=>`<i style="--a:${a}"></i>`).join('');$('#steer').appendChild(nt)}
+function feelWheel(){const T=inp.touch,on=inp.kind==='touch'&&g.state==='race'&&(T.on||T.dir),a=on?inp.st:0;if(!nt){nt=document.createElement('div');nt.id='notch';nt.innerHTML='<i></i>'.repeat(2*NOTCH.length+1);$('#steer').appendChild(nt)}
  if(!on){if(nt._on){nt._on=0;nt.classList.remove('on');notch.off();mark(0,0)}return}
- if(!nt._on){nt._on=1;nt.classList.add('on')}if(T.on){const R=(inp.steerR||52)/Math.max(1,inp.o.sens||1),x=T.x0,y=T.y0;if(nt._x!==x||nt._y!==y){nt._x=x;nt._y=y;nt.style.left=x+'px';nt.style.top=y+'px';nt.style.setProperty('--r',R+'px')}}
+ if(!nt._on){nt._on=1;nt.classList.add('on')}
+ const sens=T.on?inp.o.sens||1:0;
+ if(sens!==nt._sens){
+  nt._sens=sens;
+  for(let j=0;j<nt.children.length;j++){
+   const d=j-NOTCH.length;
+   const axis=d?Math.sign(d)*NOTCH[Math.abs(d)-1]:0;
+   nt.children[j].style.setProperty('--a',sens?thumbOffset(axis,sens):axis*1.35);
+  }
+ }
+ if(T.on){
+  const R=inp.steerR||52,x=T.x0,y=T.y0;
+  if(nt._x!==x||nt._y!==y){
+   nt._x=x;nt._y=y;nt.style.left=x+'px';nt.style.top=y+'px';
+  }
+  if(nt._r!==R){nt._r=R;nt.style.setProperty('--r',R+'px')}
+  const offset=Math.round(T.st*R*4)*.25;
+  if(nt._offset!==offset){nt._offset=offset;nt.style.setProperty('--thumb',offset+'px')}
+ }
  const e=notch.step(a);if(!e)return;mark(e.n,e.side);buzz(e.ms);if(!canBuzz||!S.opt.vib)snd.ctx&&snd.play('detent',{v:.10+.17*e.v,r:1.55-.45*e.v})}
 function mark(n,s){const L=nt.children,m=NOTCH.length;for(let i=0;i<L.length;i++){const k=i-m;L[i].className=n&&Math.sign(k)===s&&Math.abs(k)<=n?(Math.abs(k)===m?'hot end':'hot'):''}}
 /** what the feet feel: the brake chatters when the tyres are about to lock, the gas hums when the wheels spin. A phone that cannot buzz shows it on the pedal */

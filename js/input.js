@@ -5,6 +5,22 @@ function steeringAxis(raw,sens){
  const x=cl(raw,-1,1),end=cl((Math.abs(x)-.5)*2,0,1);
  return cl(x*(sens+Math.max(0,1-sens)*end*end*(3-2*end)),-1,1);
 }
+// Thumb travel and the notches on the glass use one response curve.
+// This is inverted only when the sensitivity or layout changes.
+function slideAxis(raw,sens){
+ const x=steeringAxis(raw,sens);
+ return Math.sign(x)*Math.pow(Math.abs(x),1.12);
+}
+export function thumbOffset(axis,sens){
+ if(!axis)return 0;
+ const amount=Math.min(1,Math.abs(axis));
+ let low=0,high=1/Math.max(1,sens);
+ for(let i=0;i<17;i++){
+  const x=(low+high)*.5;
+  if(slideAxis(x,sens)<amount)low=x;else high=x;
+ }
+ return Math.sign(axis)*high;
+}
 /** how far down a pedal is when the thumb has been drawn back by u (0..1): fine near the top, where a tyre is at its limit */
 export const travel=u=>u<=0?1:Math.max(.10,1-.90*Math.pow(Math.min(1,u),1.15))
 // A thumb can travel past the painted ring. Leave flat spots wide
@@ -124,19 +140,36 @@ export class Input{
   }
   return v
  }
- bindSteer(el){const T=this.touch;let x0=0;this.pad(el,(t,p)=>{const R=this.steerR||52;
+ steerLayout(rot,radius){
+  const T=this.touch;
+  if(T.on){
+   if(this.o.rot!==rot)T.rebase=true;
+   T.steerX+=T.st*((this.steerR||52)-radius);
+   T.x0=T.steerX-(T.bx||0);
+  }
+  this.o.rot=rot;
+  this.steerR=radius;
+ }
+ bindSteer(el){const T=this.touch;this.pad(el,(t,p)=>{const R=this.steerR||52;
   // Arrow mode uses the two halves of the same touch area.
   if(this.o.steer==='btn'){const b=this.box(el);T.on=false;T.st=0;T.dir=t==='up'?0:(p.x-b.x)<b.w*.5?-1:1;el.classList.toggle('l',T.dir<0);el.classList.toggle('r',T.dir>0);return;}T.dir=0;
-  if(t==='down'){T.on=true;x0=p.x;T.st=0;const b=el.getBoundingClientRect?this.box(el):{x:0,y:0};T.y0=p.y-b.y;T.bx=b.x;}
+  if(t==='down'){T.on=true;T.st=0;T.steerX=p.x;T.rebase=false;const b=el.getBoundingClientRect?this.box(el):{x:0,y:0};T.y0=p.y-b.y;T.bx=b.x;}
   else if(t==='move'){
-   let d=p.x-x0;
+   if(T.rebase){
+    // Keep the turn under a captured pointer across a 90° rotation,
+    // without reading travel from the other axis. Never make the
+    // player release a live pointer and start the turn over.
+    const b=this.box(el);
+    T.bx=b.x;T.y0=p.y-b.y;T.steerX=p.x-T.st*R;T.rebase=false;
+   }
+   let d=p.x-T.steerX;
    // Move the origin as soon as the *effective* axis saturates.
    // At high sensitivity full lock is reached before the pad edge.
    const limit=R/Math.max(1,this.o.sens||1);
    d=cl(d,-limit,limit);
-   x0=p.x-d;
+   T.steerX=p.x-d;
    T.st=d/R;
-  }else{T.on=false;T.st=0;}T.x0=x0-(T.bx||0);
+  }else{T.on=false;T.st=0;}T.x0=T.steerX-(T.bx||0);
  },true);}
  /** one thumb works both pedals: whichever of the two lies under it is down, no need to lift. A tap is a dab, holding it floors it.
   *  Only the expert's pedals have travel: keep the thumb there and draw it down, the foot comes off as far as the thumb went; push it up and the foot goes
@@ -161,7 +194,7 @@ export class Input{
   this.fullRun=this.trigger=this.walkX=this.walkY=this.lookX=this.lookY=0;
   let gs=[];if(!this.noPad&&navigator.getGamepads)try{gs=navigator.getGamepads();}catch(e){this.noPad=1;}let g=null;for(const q of gs)if(q&&q.connected&&q.axes.length>=2){g=q;break;}if(g){const dz=(v,d)=>Math.abs(v)<d?0:Math.sign(v)*(Math.abs(v)-d)/(1-d);const x=dz(g.axes[0],.10);this.walkX=x;this.walkY=-dz(g.axes[1],.10);this.lookX=g.axes.length>3?dz(g.axes[2],.14):0;this.lookY=g.axes.length>3?dz(g.axes[3],.14):0;const b=i=>g.buttons[i]?g.buttons[i].value||(g.buttons[i].pressed?1:0):0;const act=Math.abs(x)>.2||Math.abs(this.walkY)>.2||b(3)||b(7)>.2||b(6)>.2||b(0)||b(1);if(act)this.kind='pad';if(this.kind==='pad'){this.trigger=band(.16,.94,b(7));this.fullRun=b(10);st+=Math.sign(x)*Math.pow(Math.abs(x),1.35);thr=Math.max(thr,b(7));brk=Math.max(brk,b(6));hb=Math.max(hb,b(0)>.5?1:0);const e=(i,n)=>{const v=b(i)>.5,o=this.pb&&this.pb[i];if(v&&!o)this.act.push(n);else if(!v&&o&&n==='heel1')this.act.push('heel0');return v;};const pb={};for(const[i,n]of[[5,'up'],[4,'heel1'],[2,'heel1'],[1,'nos'],[3,'cam'],[9,'pause'],[8,'reset'],[0,'ok']])pb[i]=e(i,n);this.pb=pb;}}
   // touch
-  if(T.on||T.thr||T.brk||T.hb||this.kind==='touch'){const s=steeringAxis(T.st,this.o.sens);st+=Math.sign(s)*Math.pow(Math.min(1,Math.abs(s)),1.12);const bd=T.dir||0,br=bd?(bd*this.bs<0?14:5.2*this.o.sens):10;this.bs+=cl(bd-this.bs,-dt*br,dt*br);if(this.o.steer==='btn')st+=Math.sign(this.bs)*Math.pow(Math.abs(this.bs),1.2);thr=Math.max(thr,T.thr);brk=Math.max(brk,T.brk);hb=Math.max(hb,T.hb);}
+  if(T.on||T.thr||T.brk||T.hb||this.kind==='touch'){st+=slideAxis(T.st,this.o.sens);const bd=T.dir||0,br=bd?(bd*this.bs<0?14:5.2*this.o.sens):10;this.bs+=cl(bd-this.bs,-dt*br,dt*br);if(this.o.steer==='btn')st+=Math.sign(this.bs)*Math.pow(Math.abs(this.bs),1.2);thr=Math.max(thr,T.thr);brk=Math.max(brk,T.brk);hb=Math.max(hb,T.hb);}
   if(this.o.steer==='tilt'&&this.tilt.on&&!T.on&&this.kind==='touch'){const v=steeringAxis((this.tilt.raw-this.tilt.z)/24,this.o.sens);const q=Math.abs(v)<.05?0:v;st+=Math.sign(q)*Math.pow(Math.abs(q),1.4);}
   // A touch held at centre remains a command. Arrow controls can
   // also cross zero while the new direction is already held. Preserve

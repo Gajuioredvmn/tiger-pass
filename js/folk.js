@@ -50,7 +50,11 @@ export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n
  // the people themselves are drawn by crowd.js; here is only who stands where
  const C=cp?buildCrowd(cp,faces,GET(true),U,N):null,cast=new Uint8Array(N);if(C){H.k.forEach((k,j)=>{if(j>6)return;const[a,m]=H.r[j];for(let i=a;i<a+m;i++){const x=Math.sin((i+1)*91.7+j*17.3)*43758.5453,u=x-Math.floor(x),job=da[i*16+3]>>3,id=pick(j,job,u);cast[i]=C.by[id];if(id==='child')pa[i*8+7]*=.72;C.set(i,C.by[id],i)}});C.ready();g.add(C.group)}
  H.k.forEach((k,i)=>{const[a,m]=H.r[i];if(!m)return;const cr=C&&i<7
-  const scooters=parkedScooters(k.n),levels=scooters||k.l
+  const scooters=parkedScooters(k.n)
+  // Adjacent stalls in each family alternate at load time. Keep a single
+  // distant batch per family and a single shadow per parking space.
+  const other=scooters&&parkedScooters(k.n,1)
+  const levels=other&&other!==scooters?[...scooters,other[0],other[1]]:scooters||k.l
   const get=b=>scooters?b:pk.get(b)
   // Each town has its own atlas. Keep the artist's plate UVs and
   // instance variants, even though the scooter geometry is shared.
@@ -88,6 +92,7 @@ export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n
     r2=Math.max(r2,pts[j]*pts[j]+pts[j+1]*pts[j+1]+pts[j+2]*pts[j+2])
    }
    if(l===levels[0])k.top=y*s
+   else if(scooters)k.top=Math.max(k.top,y*s)
    radius=Math.max(radius,Math.sqrt(r2)*s)
   }
   if(k.sh?.[2])radius=Math.max(radius,Math.hypot(k.sh[0]+.34,k.sh[1]+.34))
@@ -170,12 +175,13 @@ export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n
    if(C){C.begin();life.near.length=0}
    stand_.length=0
    for(const c of D){
-    const cr=c.cr,[A,B,M]=c.L||NO,S=c.S,hi=c.hi
+    const cr=c.cr,[A,B,M,alt,mid]=c.L||NO,S=c.S,hi=c.hi
     const wd=Math.max(.5,c.k.sh?Math.hypot(c.k.sh[0],c.k.sh[1]):1)
     A.n=B.n=0
     if(M)M.n=0
+    if(alt)alt.n=mid.n=0
     if(S)S.n=0
-    if(away&&OUT(c)){up(A);up(B);if(M)up(M);if(S)up(S);continue}
+    if(away&&OUT(c)){up(A);up(B);if(M)up(M);if(alt){up(alt);up(mid)}if(S)up(S);continue}
     const cars=this.still&&CARK[c.k.n]
     for(let i=c.a,e=c.a+c.m;i<e;i++){
      if(off[i])continue
@@ -198,13 +204,15 @@ export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n
       }
      }
      if(cr)C.put(i,cast[i],q,kk)
-     else if(q<c.n2*kk)A.ar[A.n++]=i
-     else if(M&&q>=c.mid2*kk)M.ar[M.n++]=i
-     else B.ar[B.n++]=i
+     else{
+      const variant=alt&&(i&1)
+      const group=q<c.n2*kk?(variant?alt:A):M&&q>=c.mid2*kk?M:variant?mid:B
+      group.ar[group.n++]=i
+     }
      if(S&&q<5600)S.ar[S.n++]=i
     }
-    up(A);up(B);if(M)up(M);if(S)up(S)
-    this.st.near+=A.n;this.st.far+=B.n+(M?.n||0)
+    up(A);up(B);if(M)up(M);if(alt){up(alt);up(mid)}if(S)up(S)
+    this.st.near+=A.n+(alt?.n||0);this.st.far+=B.n+(M?.n||0)+(mid?.n||0)
    }
    if(!away)for(const i of zoo){
     const j=i*8,x=pa[j]-px,z=pa[j+2]-pz,q=x*x+z*z
