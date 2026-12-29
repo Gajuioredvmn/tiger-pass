@@ -9,6 +9,7 @@ import {walkLens,followFov} from './walk-lens.js'
 import {FootTraffic} from './foot-traffic.js'
 import {encounter} from './street-encounter.js'
 import {Mail} from './mail.js'
+import {WayBack} from './way-back.js'
 import {RunnerShadow} from './runner-shadow.js'
 import {Solids} from './solid.js'
 import {keepShoe,terraceLevel,stepLevel,predictStep,placeHeel} from './step-clearance.js'
@@ -189,7 +190,7 @@ export class OnFoot extends Boarding{
  }
  // ---- hooks of boarding.js -------------------------------------------------------------------------------------------------------------
  /** where to go next on the way to the door, round the car if need be */
- goal(){const p=this.pos,h=this.hull,s=this.start,w=h.w+.16,hit=(a,b)=>{for(let k=1;k<16;k++){const u=k/16,x=a.x+(b.x-a.x)*u,z=a.z+(b.z-a.z)*u;if(x>h.x0-.16&&x<h.x1+.16&&Math.abs(z)<w)return true}return false};if(!hit(p,s))return s
+ goal(){const way=(this.way??=new WayBack()).next(this,this.next_??=V());if(way)return way;const p=this.pos,h=this.hull,s=this.start,w=h.w+.16,hit=(a,b)=>{for(let k=1;k<16;k++){const u=k/16,x=a.x+(b.x-a.x)*u,z=a.z+(b.z-a.z)*u;if(x>h.x0-.16&&x<h.x1+.16&&Math.abs(z)<w)return true}return false};if(!hit(p,s))return s
   const C=[[h.x0-.55,-w-.42],[h.x1+.55,-w-.42],[h.x0-.55,w+.42],[h.x1+.55,w+.42]].map(c=>V(c[0],0,s.z>0?-c[1]:c[1]));let best=null,m=1e9;for(const[i,j]of[[0,-1],[1,-1],[2,0],[3,1]]){const c=C[i];if(hit(p,c))continue;const q=this.world(c.x,c.z,{}),l=p.distanceTo(c)+(j<0?c.distanceTo(s):c.distanceTo(C[j])+C[j].distanceTo(s))+(this.land&&this.land.sd(q.x,q.z)<.3?30:0);if(l<m&&p.distanceTo(c)>.12){m=l;best=c}}return best||s}
  // Read the changes of level ahead, including the near edge of a
  // kerb or steps. Shorten the stride before the next foot is airborne.

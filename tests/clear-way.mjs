@@ -20,10 +20,10 @@ for(const id of['tp']){
  const drag=(b,o)=>{const k=b.K,dx=o.x-b.rx,dz=o.z-b.rz,l=Math.hypot(dx,dz)||1;b.rx=o.x-dx/l*k.wb;b.rz=o.z-dz/l*k.wb;b.psi=Math.atan2(dz,dx);b.x=o.x-dx/l*k.f;b.z=o.z-dz/l*k.f}
  let metres=0,turns=0
  // ---- along every street, both ways
- N.P.forEach((q,j)=>{for(const dir of[1,-1]){const k=KIND[q.hw>=4.3?'bus':'van'],b={K:k},a=dir>0?q.a+9:q.b-9,e=dir>0?q.b-9:q.a+9;if((e-a)*dir<4)return;const o=N.lane(j,a,dir,{},N.off(j,a,k));b.rx=o.x-Math.cos(o.psi)*k.wb;b.rz=o.z-Math.sin(o.psi)*k.wb
-  for(let s=a;(e-s)*dir>0;s+=dir){if(j===0&&(s<112||s>t.finish-20))continue;b.at=s;drag(b,N.lane(j,s,dir,o,N.off(j,s,k)));if(Math.abs(s-a)<k.wb+2||j===0&&(s<126||s>t.finish-34))continue;look(b,'street '+j);metres++}}})
+ N.P.forEach((q,j)=>{for(const dir of[1,-1]){const k=KIND[q.hw>=4.3?'bus':q.thin?'sedan':'van'],off=s=>q.thin?.4:N.off(j,s,k)/* in an alley one drives in the middle */,b={K:k},a=dir>0?q.a+9:q.b-9,e=dir>0?q.b-9:q.a+9;if((e-a)*dir<4)return;const o=N.lane(j,a,dir,{},off(a));b.rx=o.x-Math.cos(o.psi)*k.wb;b.rz=o.z-Math.sin(o.psi)*k.wb
+  for(let s=a;(e-s)*dir>0;s+=dir){if(j===0&&(s<112||s>t.finish-20))continue;b.at=s;drag(b,N.lane(j,s,dir,o,off(s)));if(Math.abs(s-a)<k.wb+2||j===0&&(s<126||s>t.finish-34))continue;look(b,'street '+j);metres++}}})
  // ---- round every corner that traffic may take, out of the side street and into it
- for(const m of t.P?N.M:[]){const q=N.P[m.of],big=q.hw>=4.3,k=KIND[big?'bus':'van']
+ for(const m of t.P?N.M:[]){const q=N.P[m.of],big=q.hw>=4.3,k=KIND[big?'bus':q.thin?'scoot':'van']
   for(const way of['in','out'])for(const dir of[1,-1]){const b={K:k},own=way==='out',from=own?{own:1,j:m.of,s:m.p,dir:m.end?1:-1}:{j:m.on,s:m.s,dir,hw:m.h},to=own?{j:m.on,s:m.s,dir}:{own:1,j:m.of,s:m.p,dir:m.end?-1:1},c=T.curve(b,m,from,to),name=way+' '+(m.s|0)+(dir>0?'+':'-')
    const a=N.lane(from.j,c.s0,from.dir,{},N.off(from.j,c.s0,k));b.rx=a.x-Math.cos(a.psi)*k.wb;b.rz=a.z-Math.sin(a.psi)*k.wb;b.at=c.s0;const road=t.land.y(a.x,a.z);let lift=0
    for(let u=0;u<=c.len;u+=.4){let i=1;while(i<c.n-1&&c.U[i]<u)i++;const f=(u-c.U[i-1])/(c.U[i]-c.U[i-1]);drag(b,{x:c.X[i-1]+(c.X[i]-c.X[i-1])*f,z:c.Z[i-1]+(c.Z[i]-c.Z[i-1])*f});lift=Math.max(lift,look(b,name,null))}turns++}}
