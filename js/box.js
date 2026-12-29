@@ -4,7 +4,23 @@ export class Box{
  constructor(){this.a=new Float32Array(N*F);this.n=0;this.t=0;this.ms=0;}
  clear(){this.n=0;this.t=0;this.ms=0;}
  /** c = the player's car, I = what the hands and feet do, ms = how long the last picture took */
- push(dt,c,I,ms,show){this.ms=Math.max(this.ms,ms);this.t+=dt;if(this.t<1/HZ)return;this.t%=1/HZ;const o=(this.n++%N)*F,a=this.a;a[o]=c.spd*3.6*show;a[o+1]=I.st;a[o+2]=I.brk;a[o+3]=I.thr;a[o+4]=-c.beta*57.3;a[o+5]=c.lamp||0;a[o+6]=this.ms;this.ms=0;}
+ push(dt,c,I,ms,show){
+  if(!(dt>0&&Number.isFinite(dt)))return;
+  this.ms=Math.max(this.ms,ms);
+  // Retain the time scale even when a mobile frame crosses two
+  // sample boundaries. Hold the last measured state in both slots,
+  // including the long-frame marker. The detail tab records it once.
+  this.t+=Math.min(LEN,dt);
+  if(this.t+1e-10<1/HZ)return;
+  const a=this.a;
+  do{
+   this.t=Math.max(0,this.t-1/HZ);
+   const o=(this.n++%N)*F;
+   a[o]=c.spd*3.6*show;a[o+1]=I.st;a[o+2]=I.brk;a[o+3]=I.thr;
+   a[o+4]=-c.beta*57.3;a[o+5]=c.lamp||0;a[o+6]=this.ms;
+  }while(this.t+1e-10>=1/HZ);
+  this.ms=0;
+ }
  get secs(){return Math.min(this.n,N)/HZ;}
  draw(cv,W,H,k){cv.width=W*k;cv.height=H*k;const x=cv.getContext('2d');x.scale(k,k);x.clearRect(0,0,W,H);const n=Math.min(this.n,N),L=W*.13,R=W-2,w=R-L,X=i=>L+w*(N-n+i)/(N-1),g=(i,j)=>this.a[((this.n-n+i)%N)*F+j];const fs=H*.052;x.textBaseline='middle';x.lineJoin='round';
   // lanes: speed, wheel and slide, the two pedals, the picture

@@ -6,6 +6,9 @@ const N=fields.length,capacity=12*240;
 const deg=180/Math.PI;
 function angle(u){
  const p=u?.wheelAt?.value;
+ // Discard an old contact if the prop hand, gear lever or door now
+ // owns the wrist. Angles are in the fixed wheel plane (+Y is up).
+ if(u?.hiddenHand?.value>.5||p?.w>.055)return NaN;
  return p?Math.atan2(p.y,p.x)*deg:NaN;
 }
 export class FrameLog{
@@ -38,7 +41,7 @@ export class FrameLog{
   a[i+2]=car.steerA*deg;
   a[i+3]=car.wheelA*deg;
   a[i+4]=cab?cab.st*deg:NaN;
-  a[i+5]=angle(l);a[i+6]=angle(r);
+  a[i+5]=angle(l);a[i+6]=cab?.reach>.48?NaN:angle(r);
   a[i+7]=l?.fingers?.value.x??NaN;
   a[i+8]=r?.fingers?.value.x??NaN;
   a[i+9]=cab?.glide??NaN;

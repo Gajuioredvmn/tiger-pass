@@ -656,3 +656,18 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
 
 /* 環狀賽：第幾圈，放在小地圖右邊 */
 .lap{position:absolute;left:calc(var(--sl) + 12.6em);top:calc(var(--st) + 1em);display:grid;grid-template-columns:auto auto;column-gap:.55em;align-items:baseline;text-shadow:0 .1em .35em rgba(0,0,0,.8);line-height:1}.lap[hidden]{display:none}.lap b{font:2.7em/1 Num;color:#ffe14a}.lap b small{font:800 .42em/1 Got,sans-serif;color:#fff;margin-left:.1em}.lap span{font:1.7em/1 Num;font-variant-numeric:tabular-nums}.lap em{grid-column:1/3;font:700 .95em/1.5 Got,sans-serif;opacity:.86}.fp .lap{left:calc(var(--sl) + var(--side-map) + 1.5em);top:calc(var(--st) + .6em)}.comic .lap{opacity:0}
+
+/* Detailed frame timing is opt-in. The ordinary pause sheet stays compact. */
+#pause .turn-tabs:not([hidden]){display:flex;gap:.45em}
+#pause .turn-tabs button{font:800 1.4em/1.1 Got,GB;padding:.48em .8em;border:.1em solid #23424b;border-radius:.18em;color:#23424b}
+#pause .turn-tabs button[aria-pressed="true"]{color:var(--paper);background:#23424b}
+#pause.pal .turn-tabs{display:none}
+#pause.free.with-turns:not(.pal) .paper{width:66em}
+#pause.free.with-turns:not(.pal) .lst{width:18em}
+#pause.free.with-turns:not(.pal) .box{display:flex}
+#pause .box h3{display:flex;align-items:baseline;white-space:pre}
+#pause .box h3 small{margin-left:auto;font:800 .84em/1 Got,GB;font-variant-numeric:tabular-nums;color:#23424b}
+#pause .box canvas[role="slider"]{touch-action:none;cursor:ew-resize;outline-offset:.16em}
+#pause .box canvas:focus-visible{outline:2px solid var(--amber)}
+#pause .box p.turn-note{display:flex;justify-content:space-between;white-space:nowrap;color:#23424b}
+#pause .box p.turn-note b{color:#9b281d;font-weight:800}
