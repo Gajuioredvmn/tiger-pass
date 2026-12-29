@@ -62,7 +62,7 @@ export class Plate{
  constructor(el){this.e=el;el.innerHTML='<i class="nm"></i><div><b></b><small></small></div><u></u><s><i></i></s><em></em>';this.$=q=>el.querySelector(q);this.no=this.$('.nm');this.n=this.$('b');this.t=this.$('small');this.c=this.$('u');this.br=this.$('s i');this.q=this.$('em');this.clear();}
  clear(){this.st='';this.hold=0;this.i=-1;this.e.className='bend';}
  set(st){if(this.st===st)return;this.st=st;this.e.className='bend'+(st?' on '+st:'');}
- head(g,i,t){if(this.i!==i){this.i=i;this.no.textContent=i+1;this.n.textContent=g.n;}this.t.textContent=t;}
+ head(g,i,t){if(this.i!==i){this.i=i;this.no.textContent=(g.i??i)+1;this.n.textContent=g.n;}this.t.textContent=t;}
  /** T: the player's clock for the bends, p his car, time of the race, rain */
  step(dt,T,p,time,rain){const g=T.L[T.i];if(this.hold>0){this.hold-=dt;if(this.hold<=0||g&&T.in&&this.hold<1.5||g&&!T.in&&p.s>g.a-45&&this.hold<1.7)this.hold=0;else return;this.set('');this.i=-1;}
   if(T.in){const n=time-T.in.t,k=n/g.t[rain?1:0];if(this.st!=='run'){this.head(g,T.i,'攻克 '+g.t[rain?1:0].toFixed(2)+' 秒');this.set('run');}const s=n.toFixed(1);if(s!==this.ls){this.ls=s;this.c.textContent=s;this.br.style.transform=`scaleX(${cl(k,0,1).toFixed(3)})`;this.e.classList.toggle('late',k>1);this.e.classList.toggle('spoilt',!!T.in.bad);}return;}

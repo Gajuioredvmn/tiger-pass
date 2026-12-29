@@ -1,4 +1,4 @@
-import {doorOccupied} from './foot-traffic.js'
+import {circuit} from './loop.js';import {doorOccupied} from './foot-traffic.js'
 import {doorCamera} from './door-camera.js'
 import {Traffic} from './traffic.js';import {Errands} from './errands.js';import {Mood,streetly} from './mood.js';import {StreetSense} from './street-sense.js';import {Boarding} from './boarding.js';import {OnFoot,placeOf} from './onfoot.js';import {Evening,PLACE} from './newyear.js';import {Lots,LOTS} from './lots.js';import {loadActor} from './driver-model.js';
 import {driversStep} from './driver-response.js';
@@ -205,7 +205,7 @@ export class Game{
  constructor(cv,o={}){this.o=o;this.S=o.save||JSON.parse(JSON.stringify(DEF));this.v=new View(cv,o);this.state='load';this.ts=1;this.acc=0;this.time=0;this.rec=new Recorder();this.lev=[{a:0,b:0,h:0},{a:0,b:0,h:0}];this.I={st:0,thr:0,brk:0,hb:0};this.hooks={};this.pass=new Passage(this);this.post={lb:0,fade:0,flash:0,zone:0,rad:0,ca:0};this.pev=[];}
  async load(prog){const grips=loadGrips();if(!TRACKS[this.S.track])this.S.track='tiger';this.v.first=this.S.car;this.v.second=this.S.rival;await this.v.load(prog,this.S.track);await grips;await this.settle();prog&&prog(.99);this.setup(this.S.tod);prog&&prog(1);}
  /** hand the loaded road to the physics, the rival's line, the cameras */
- async settle(){const K=this.v.kit;this.t=this.v.track;const L=await(await fetch(K.dir+'line.json')).json();this.line=this.t.line=new Line(this.t,L);const m=this.cam&&this.cam.mode;this.cam=new Cams(this.t);if(m)this.cam.mode=m;this.dir=new Director(this.t,this.v.world);}
+ async settle(){const K=this.v.kit;this.t=this.v.track;const L=await(await fetch(K.dir+'line.json')).json();this.line=this.t.line=new Line(this.t,L);if(K.loop){const T=this.t.ringed=circuit(this.t,await(await fetch(K.loop)).json(),K);T.line=new Line(T,T.line_);this.t=T;this.line=T.line;}this.chequer();const m=this.cam&&this.cam.mode;this.cam=new Cams(this.t);if(m)this.cam.mode=m;this.dir=new Director(this.t,this.v.world);}
  /** change to another road */
  async road(id,prog){this.S.track=id;await this.v.road(id,prog);await this.settle();this.setup(this.S.tod);}
  emit(k,...a){const h=this.hooks[k];return h&&h(...a);}
@@ -223,12 +223,14 @@ export class Game{
   this.offFoot();
   if(this.v.panels&&state!=='finish'&&state!=='coast')this.v.panels.clear();this.prev=this.state;this.state=state;this.stT=0;this.rivalCut?.hide();this.sc=o;this.emit('state',state,this.prev);this.v.cut=true;}
  title(){this.quiet();this.go('title');}
+ /** the line where it starts, painted across the street */
+ chequer(){const u=this.v.sh.uTs.value,t=this.v.track,T=t.ringed;if(T)u.x=u.y=t.raw(T.src[T.start]);}
  /** 路上沒有人在跑：車子擺好，回到原來的方向 */
  quiet(){this.dr=this.hu=this.ro=null;this.hv?.clear();this.pass.reset();this.way(false);this.setup(this.S.tod);}
  /** 這條路上只有你一個人（單練、自由開） */
  get only(){return !!(this.dr||this.ro);}
  /** 這條路往哪個方向開。up：從山下往山上。同一塊地、同一道護欄，只是里程反過來算（track.js 的 flip） */
- way(up){const B=this.base||this.v.track;if(!B)return;const T=up?B.flip():B;if(B.land)lie(T,B.land);if(this.t===T)return;if(!T.line)T.line=new Line(T,{h:1,d:Array.from(B.turn(B.line.d,-1))});this.t=T;this.line=T.line;this.cam.t=T;this.dir.t=T;}
+ way(up){const B=this.base||this.v.track;if(!B)return;const T=up?B.flip():B.ringed||B;if(B.land&&!T.loop)lie(T,B.land);if(this.t===T)return;if(!T.line)T.line=new Line(T,{h:1,d:Array.from(B.turn(B.line.d,-1))});this.t=T;this.line=T.line;this.cam.t=T;this.dir.t=T;}
  /** 自由開。o.s 從哪裡（照開的方向算）、o.v 多快、o.up 往山上 */
  roam(o={}){this.dr=this.hu=null;this.hv?.clear();this.pass.reset();this.way(false);this.toRoam=true;this.setup(this.S.tod);this.toRoam=false;this.ro={fly:o.fly===0?0:1,lift:0,end:0,t:0,back:0,holes:o.holes||[0,0],fog:this.v.sh.uFog.value.x};this.cam.mode=o.fly===0?this.S.cam||'chase':'chase';const R=this.race,p=R.p;R.solo=true;R.phase='race';R.time=14;R.r.reset(26,-2,0);if(o.up)this.about(false);const T=this.t;if(T.land)p.tr=hand(T,p);const s=cl(o.s<0?T.L+o.s:o.s??60,34,T.L-70);p.reset(s,o.d??Math.max(0,Math.min(1.7,T.at(T.hr,s)-1.15)),o.v??15);
   if(o.v===0)emptyGrip(p);
@@ -525,7 +527,7 @@ export class Game{
   // Same simulation seconds for the lever, shoulders, eye and fingers
   // when either the replay controls or a comic inset slows the race.
   const handDt=this.handDt=st==='replay'||st==='race'?d*(this.bt??1):d;
-  const poses=C.map((c,i)=>{const L=this.shiftLever(i,c,handDt);const pose=poseOf(c,this.ex||0,this.lamps(i,c));pose.steerIn=steeringAngle(c);return pose;});if(this.only)poses[1]={...poses[1],vis:false};/* 往回開的時候，畫面還是用原來那個方向的里程 */if(this.t.up)for(const q of poses){q.s=this.t.mir(q.s);q.d=-q.d;q.th-=Math.PI;}if(this.t.land){const B=v.track;for(const q of poses){q.lth=B.th_(q.s);q.ls=B.raw(q.s);}}else if(this.pass.on){const B=this.base;for(const q of poses){q.lth=B.th_(q.s);q.ls=this.pass.metre(q.s);}}if(this.hu&&this.race.hunt){const H=this.race.hunt;if(H.sway)poses[1].rol+=H.sway;if(H.lay)poses[1].flip=H.lay;}const third=this.hu&&!this.dr&&v.cars[2]&&this.race.extra[0];if(v.cars[2])poses[2]=third&&!(third.heavy&&third.heavy.gone)?{...poseOf(third,this.ex||0),headOn:true,head:0,pos:1,tail:.5,brake:third.brk?1:0,turnL:0,turnR:0,rev:0,fog:0,glow:0,shiftB:0,hand:0}:{...poses[1],vis:false};
+  const poses=C.map((c,i)=>{const L=this.shiftLever(i,c,handDt);const pose=poseOf(c,this.ex||0,this.lamps(i,c));pose.steerIn=steeringAngle(c);return pose;});if(this.only)poses[1]={...poses[1],vis:false};/* 往回開的時候，畫面還是用原來那個方向的里程 */if(this.t.up)for(const q of poses){q.s=this.t.mir(q.s);q.d=-q.d;q.th-=Math.PI;}if(this.t.loop){/* what is drawn lies along the streets of the town */const B=v.track;for(const q of poses){this.t.home(q.s,q.d,q);q.lth=B.th_(q.s);q.ls=B.raw(q.s);}}else if(this.t.land){const B=v.track;for(const q of poses){q.lth=B.th_(q.s);q.ls=B.raw(q.s);}}else if(this.pass.on){const B=this.base;for(const q of poses){q.lth=B.th_(q.s);q.ls=this.pass.metre(q.s);}}if(this.hu&&this.race.hunt){const H=this.race.hunt;if(H.sway)poses[1].rol+=H.sway;if(H.lay)poses[1].flip=H.lay;}const third=this.hu&&!this.dr&&v.cars[2]&&this.race.extra[0];if(v.cars[2])poses[2]=third&&!(third.heavy&&third.heavy.gone)?{...poseOf(third,this.ex||0),headOn:true,head:0,pos:1,tail:.5,brake:third.brk?1:0,turnL:0,turnR:0,rev:0,fog:0,glow:0,shiftB:0,hand:0}:{...poses[1],vis:false};
   if(st==='race'||st==='grid'||st==='replay'||st==='finish'||st==='coast'){
    const clock=st==='replay'?this.pl.t-this.rec.start:st==='grid'?this.stT-3.6:this.race.time;
    C.forEach((c,i)=>seatMotion(c,clock,handDt,this.lev[i].h||0,C[1-i]));

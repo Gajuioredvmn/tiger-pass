@@ -10,7 +10,7 @@ import {CARS} from '../js/cars.js'
 
 // ---- the list ----
 const hard=Object.keys(TRACKS).map(HARD).sort((a,b)=>a-b);assert.deepEqual(hard,[1,2,3,4,5,6,10],'每條路的關卡彎數量要拉得開');assert.equal(HARD('beiheng'),10)
-assert.equal(new Set(Object.values(GATES).flat().map(g=>g.n)).size,hard.reduce((a,b)=>a+b),'兩個彎叫同一個名字')
+assert.equal(new Set(Object.keys(TRACKS).flatMap(k=>GATES[k]).map(g=>g.n)).size,hard.reduce((a,b)=>a+b),'兩個彎叫同一個名字')
 const ks=Object.values(SURFACE).map(q=>q.k);assert.equal(new Set(ks).size,ks.length);for(const k in KICK)assert(ks.includes(+k))
 const roads={};for(const id in TRACKS){const R=roads[id]=await load(id),{t,K}=R;assert.deepEqual(faults(id,t.L),[],id);assert.equal(MAPS[id].g.length,K.gates.length,id+' 的路書少畫了彎')
  for(const g of K.gates){assert(g.how.length<=44,g.n+' 的過法太長，路書放不下');assert(g.tip.startsWith(g.n)&&g.tip.length<=26,g.n+' 的提醒太長，牌子放不下');assert(g.b<t.finish-30&&g.a>t.start+60,g.n)

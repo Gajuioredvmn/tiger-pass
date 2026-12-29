@@ -246,17 +246,18 @@ g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.cla
  ign(i){return snd.ignite(i,i?g.rv:S.car);},
  ev(e){const st=g.state;const view=st==='race'||st==='grid'?g.cam.mode:st==='replay'&&g.rin?'cockpit':'cine';if(st!=='title')snd.event(e,g.src,g.cam,view);if(e.t==='hunt'){hunt.ev(e);return;}if(st!=='race')return;const R=g.race;
   // the bends that have to be conquered: written down, stamped on the plate, felt in the hand
-  if(e.t==='gate'&&!e.w&&e.st==='out'){const up=note(S,S.track,e.i,e.q,e.sec,R.o.rain);save();ui.plate.done(e,up);if(e.q>1){sfx.stamp();if(e.q>2)setTimeout(()=>snd.play('clink',{v:.2,r:1.5}),120);buzz(e.q>2?[24,40,60]:34);}else snd.play('tok',{v:.16,r:e.q?1:.7});return;}
+  if(e.t==='gate'&&!e.w&&e.st==='out'){const up=note(S,S.track,e.g.i??e.i,e.q,e.sec,R.o.rain);save();ui.plate.done(e,up);if(e.q>1){sfx.stamp();if(e.q>2)setTimeout(()=>snd.play('clink',{v:.2,r:1.5}),120);buzz(e.q>2?[24,40,60]:34);}else snd.play('tok',{v:.16,r:e.q?1:.7});return;}
   if(e.t==='rogue'){/* 海先退下去，低低地響 */ui.tip('瘋狗浪來了！快靠內側',3400);buzz([30,60,30]);snd.play('wave',{v:.42,r:.45,pan:.6*e.sd});return;}
   if(e.t==='surf'&&!e.w&&e.v>.35){buzz(e.big?[70,30,50]:30);if(e.big)ui.pop('被浪掃到！','bad');}
   if(e.t==='gatevs'){ui.plate.versus(e);return;}
   if(!e.w){if(e.t==='shift'&&e.manual){if(e.dir>0&&e.q===2)ui.pop('完美換檔','hot');buzz(e.q===2?18:10);}else if(e.t==='wall'){buzz(cl(e.v*14,15,120)|0);if(e.v>3.4)ui.pop(pick(['撞上去了','貼太近！']),'bad');}else if(e.t==='gutin'&&g.v.panels.on<1)ui.pop('溝跑！','hot');}
   if(e.t==='kick'&&!e.w){buzz(e.sw?22:30);rum_=.12;}else if(e.t==='out'&&!e.w){if(e.g){buzz(26);snd.whoosh&&snd.whoosh(.24);}}else if(e.t==='hit'){buzz(e.kind?cl(e.v*11,25,130)|0:35);if(e.kind&&e.v>4.5&&performance.now()-hitAt>2600){hitAt=performance.now();ui.pop('撞到'+({taxi:'計程車',truck:'小發財',bus:'公車',garbage:'垃圾車',dumper:'砂石車',van:'廂型車'}[e.kind]||'人家的車')+'了','bad');}}else if(e.t==='drift'&&e.v>420)ui.pop('甩尾 '+e.v.toLocaleString('en-US'),'hot');
+  else if(e.t==='lap'){if(!e.w){const b=e.best?'　最快':'';if(e.left===1)ui.pop('最後一圈','hot');ui.tip(`第 ${e.lap} 圈 ${fmt(e.time)}${b}`);if(e.left>0)climax(e.left===1?2:1);}}
   else if(e.t==='pass'){if(g.v.panels.on<1)ui.pop('超車！','big hot');say('passed');climax(1);}else if(e.t==='passed'){ui.pop('被超了','bad');say('pass');}
   else if(e.t==='crack'){say('crack');}else if(e.t==='slip'&&sinceSay>5&&Math.abs(R.gap)<60)say('slip');else if(e.t==='reset'&&!e.w)ui.tip('已經幫你拉回路上');}
 };
 let hitAt=-9e3,lastJump=-99;function climax(k){const R=g.race;if(!song.on||S.opt.station!=='koguchi')return;const n=song.cur&&song.cur.n;if(n==='sabi'||n==='sabi2')return;if(R.time-lastJump<18&&R.time>lastJump)return;lastJump=R.time;song.jump(R.p.s>(g.t.kit?.rise||2700)?'sabi2':'sabi');}
-function say(k){if(g.pal||g.hu||g.ro)return;/* a friend says what he has to say himself */const L=RIVALS[S.level],t=Array.isArray(L[k])?pick(L[k]):L[k];ui.say(t);sinceSay=0;}
+function say(k){if(g.pal||g.hu||g.ro)return;/* a friend says what he has to say himself *//* in a town nobody talks of rockfall and deer */const town=!!g.t.loop,L=RIVALS[S.level],w=town&&k==='start'?L.town:town&&k==='crack'?['人孔蓋，沒事。','斑馬線滑了一下。']:L[k],t=Array.isArray(w)?pick(w):w;ui.say(t);sinceSay=0;}
 // ---- per-frame race presentation ----
 let still_=0,mus_=null;/** 在街上音樂小聲一點，像車上開著的收音機；他認真起來就全開，漫畫格也才出來 */
 function ease(p){const c=g.ro?p.calm||0:0,w=S.opt.vmus*(1-.42*c);if(mus_===null?c>0:Math.abs(w-mus_)>.008){mus_=w;snd.ctx&&snd.level('music',w);if(!c)mus_=null;}if(g.ro)g.v.panels.on=c>.35?0:Math.min(1,S.opt.comic??2);}

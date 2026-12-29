@@ -20,5 +20,12 @@ export const PLACES={
    day:{az:118,el:52,air:.6,haze:16,sun:[1.0,.91,.76],sunI:10.4,shK:2.5,skyK:1.22,exp:1.08,fog:[.00020,150,60,.000045],fA:[.60,.72,.86],fB:[.36,.54,.80],fS:[.44,.38,.28],sea:[-900,60,0,.03]},
    /* the sun is behind the mountains: no shadows any more, the sky still bright in the west, every lamp on */eve:{base:'dusk',az:206,el:4,air:.55,haze:7,sun:[1.0,.42,.30],sunI:.10,shK:.62,shT:[.80,.86,1.34],skyK:.46,skyC:[.94,.84,1.12],lm:[0,0,0,0],lamp:.27,night:.80,emis:1,exp:1.30,fog:[.00012,120,150,.000024],fA:[.215,.165,.215],fB:[.115,.130,.215],fS:[.42,.20,.13],sea:[-900,60,0,.03],shift:9.5,shaft:0,bloom:.09,grade:{sat:1.12,con:1.06,lift:[.0,.001,.006],tint:[1.0,.99,1.02]}},
    night:{az:150,el:40,air:.7,sunI:.18,shK:1.4,skyK:.85,lamp:.25,exp:1.30,fog:[.00012,120,160,.000022],fA:[.060,.050,.056],fB:[.024,.027,.044],fS:[.05,.04,.05],sea:[-900,60,0,.03],bloom:.10}}}};
-/** put them where every other part of the game looks for a road, but out of every list */
-export function settle(TRACKS){for(const k in PLACES)Object.defineProperty(TRACKS,k,{value:PLACES[k],enumerable:false});return TRACKS;}
+/** 環狀賽道：同一座城市，圍起來的一圈，跑好幾圈（loop.js；一圈長什麼樣子在 loop.json） */
+export const CIRCUITS={
+ lantern:{...PLACES.tp,id:'lantern',n:'天燈環',ac:'#ff5a8a',tag:'繞著天燈大樓跑四圈，封街一個晚上',turns:6,route:'台北 天燈環狀賽道',km:3.8,drop:0,laps:4,loop:'data/tp/loop.json',
+  say:'封街的環狀賽。大馬路衝到天燈大樓腳下左轉，西門町全油門，北門圓環繞半圈，到大廟前煞進窄窄的廟口街，一圈九百四十公尺，跑四圈。',
+  lines:['封街一個晚上，明天早上還要給公車走。','圓環不讓人，讓的是快的那台。','攤子都收進去了，廟口借你過。'],hp:'四圈',ln:'交管還在擺護欄，先熱車',pace:[127,120.5,114,113,111,108.5]}}
+/** put them where every other part of the game looks for a road, but out of every list; the page where one chooses a duel lists the circuits after the mountain roads (duels) */
+export function settle(TRACKS){for(const k in PLACES)Object.defineProperty(TRACKS,k,{value:PLACES[k],enumerable:false});for(const k in CIRCUITS)Object.defineProperty(TRACKS,k,{value:CIRCUITS[k],enumerable:false});return TRACKS;}
+/** where one can race: the mountain roads, then the circuits in the towns. pal: with a friend on another phone */
+export const duels=(TRACKS,pal)=>[...Object.keys(TRACKS),...pal?[]:Object.keys(CIRCUITS)];

@@ -23,7 +23,7 @@ const editions={
  "data/mn/props.png": "63b89916",
  "data/nfa/folk.png": "d6929346",
  "data/sh/props.png": "463c4628",
- "data/sizes.json": "636a6154",
+ "data/sizes.json": "ff798c50",
  "data/tp/folk.png": "f88800c9",
  "data/cars/street2.png": "30494fed",
  "data/snd/breath.png": "c738a8c0",
@@ -111,7 +111,18 @@ const editions={
  "data/hh/land.png": "1ed6400a",
  "data/mn/veg.png": "cce34caa",
  "data/bh/land.png": "06bdc18d",
- "data/al/land.png": "cb201ddf"
+ "data/al/land.png": "cb201ddf",
+ "data/sel/lantern_eve.webp": "dd43140c",
+ "data/sel/lantern_t.webp": "68358288",
+ "data/sel/lantern_day_r.webp": "700a48ca",
+ "data/tp/ring.png": "fd45a9e9",
+ "data/sel/lantern_eve_r.webp": "f953d8ed",
+ "data/sel/lantern_night.webp": "9a1ac6ec",
+ "data/sel/lantern_dusk.webp": "164aa443",
+ "data/sel/lantern_dusk_r.webp": "c2a51b3a",
+ "data/tp/ring.webp": "8e3952a0",
+ "data/sel/lantern_day.webp": "2372677f",
+ "data/sel/lantern_night_r.webp": "547b4bed"
 }
 export function assetURL(key){const v=editions[key];return v?key+'?v='+v:key}
 export async function fetchBuf(u,prog){const r=await fetch(assetURL(u));if(!r.ok)throw new Error(u+' '+r.status);if(!r.body||!prog)return gunz(await r.arrayBuffer());const rd=r.body.getReader(),p=[];let n=0;for(;;){const{done,value}=await rd.read();if(done)break;p.push(value);n+=value.length;prog(value.length);}const o=new Uint8Array(n);let k=0;for(const a of p){o.set(a,k);k+=a.length;}return gunz(o.buffer);}

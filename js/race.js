@@ -1,5 +1,5 @@
 // One-on-one mountain battle: start, positions, gap, overtakes, pressure, contact, finish. Pure logic, runs headless too.
-import {Car,collide,wrap} from './sim.js';import {Driver,Auto,LEVELS} from './ai.js';import {buildSpec} from './cars.js';import {Penalty,PULL,blame,push} from './penalty.js';import {Trial,mark,PRICE} from './gates.js';import {Hunt,THUG} from './hunt.js';import {Climate,Surge,coast} from './climate.js';
+import {Car,collide,wrap} from './sim.js';import {Driver,Auto,LEVELS} from './ai.js';import {buildSpec} from './cars.js';import {Penalty,PULL,blame,push} from './penalty.js';import {Trial,mark,PRICE} from './gates.js';import {Hunt,THUG} from './hunt.js';import {Climate,Surge,coast} from './climate.js';import {Laps} from './loop.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v;export const DT=1/240;const STILL={st:0,thr:0,brk:1,hb:0,hold:true};
 export const MODES={ // nobody drives for you: these only keep the tyres and the tail in check. Steering, throttle and brake are always the player's own
  easy:{n:'新手',asst:{loose:.55,line:0,steer:.95,spin:.9,tc:0,abs:1,brk:0,al:1,arc:1,mag:.85,lim:1,ga:1.65,nm:.14,wl:.75,fl:.68,bt:2.4,bh:1.1,kn:.80},auto:true,autoThr:false,cue:1},
@@ -19,7 +19,7 @@ export class Race{
   /* the hidden ledger: what either driver has done wrong. Never shown; it only makes the other car run better (penalty.js) */this.pen=[new Penalty(),new Penalty()];this.pen[0].hand=!this.autoGear;this.aM=this.r.sp.aM;
   /* the bends that have to be conquered: a clock for each car (gates.js) */const G=track.kit?.gates;this.trial=[new Trial(G),new Trial(G)];
   /* against a friend: his car comes over the line (duel.js, ghost.js), no computer drives it */this.net=o.net||null;if(this.net)this.net.bind(this);
-  /* somebody to be caught instead of a race (hunt.js). second: another lorry of his, further cars that belong to nobody's race */this.extra=o.hunt&&o.hunt.second?[new Car(raceSpec(o.hunt.second,null,o.rain),track)]:[];this.hunt=o.hunt?new Hunt(this,o.hunt):null;
+  /* somebody to be caught instead of a race (hunt.js). second: another lorry of his, further cars that belong to nobody's race */this.laps=track.loop?new Laps(track):null;this.extra=o.hunt&&o.hunt.second?[new Car(raceSpec(o.hunt.second,null,o.rain),track)]:[];this.hunt=o.hunt?new Hunt(this,o.hunt):null;
   /* 天氣：o.wx {mode 哪一種, seed, o 時鐘差幾秒, c 現成的一張天氣表}。會變的時候路慢慢濕、慢慢乾；颱風有風、有積水，海邊有浪 */const X=o.wx;this.wx=X&&(X.mode==='auto'||X.mode==='gale')?{mode:X.mode,c:X.c||new Climate(X.mode,X.seed),o:X.o||0,n:0,q:null,t:0}:null;
   this.surge=this.wx&&X.mode==='gale'&&!o.hunt?new Surge(track):null;this.r.steady=.6;this.p.steady={easy:.72,normal:.88}[o.mode||'normal']??1;if(this.wx&&X.mode==='auto')this.pairs();}
  /** does the road count as wet? */
@@ -186,6 +186,8 @@ this.hT=(this.hT||0)-dt;if(h&&h.v>.30&&(this.hT<=0||h.v>1.5+(this.hV||0))){this.
   if(p.hook>0)S.hook+=dt;if(p.over>.3)S.over+=dt;if(this.gap<0&&this.gap>-14)S.near+=dt;
   // lead changes
   const L=p.s>r.s+.6?0:r.s>p.s+.6?1:this.lead;if(this.phase==='race'&&this.time>2){if(L!==this.lead){this.leadT+=dt;if(this.leadT>.18){this.lead=L;this.leadT=0;if(this.time-this.lastPass>1.2){if(L===0)S.pass++;else S.passed++;this.lastPass=this.time;this.emit(L===0?'pass':'passed',{s:p.s});}}}else this.leadT=0;}else if(this.time<=2)this.lead=p.s>=r.s?0:1;
+  // round and round
+  if(this.laps)for(let i=0;i<2;i++){const e=this.laps.step(i,this.cars[i].s+this.cars[i].sp.L/2,this.time);if(e)this.emit('lap',e);}
   // sector splits
   const sp=t.kit?.sec||[1000,1800,2700,3480];const n=this.sec.length;if(n<sp.length&&p.s>=sp[n]&&ps<sp[n]){this.sec.push(this.time);this.emit('split',{i:n,gap:this.gapT});}
   // finish
