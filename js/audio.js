@@ -300,9 +300,12 @@ export class Sound{
    this.play('detent',{v:top?.29:.37,r:top?1.53:1.27,at:position(top?-.51:.77,-.15,-.64),pan:top?-.21:.12,bus:this.car});
   }
   this.lastStroke=moving?stroke:null;
-  const levels=[wet*(inside?.88+.22*wall+.16*speed:.16),wet*(inside?.43:.24),
+  // A roof high above the walker mutes the direct spray. Let the
+  // softer patter overhead take its place as the player comes inside.
+  const awning=inside?0:U.underRoof||0
+  const levels=[wet*(inside?.88+.22*wall+.16*speed:.16-.137*awning),wet*(inside?.43:.24+.071*awning),
     (rolling+1.25*this.splash)*(inside?.96:1.27),moving?1.18+2.75*travel:0,
-    wet*(inside?.60:.08),moving?.77+.39*(1-travel):0];
+    wet*(inside?.60:.08-.071*awning),moving?.77+.39*(1-travel):0];
   this.rainMix.forEach((layer,i)=>{
    const sweep=i===3||i===5;
    if(layer.p){

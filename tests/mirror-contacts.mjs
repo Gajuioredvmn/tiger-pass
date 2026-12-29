@@ -15,8 +15,10 @@ const rig=bytes('grips77.bin')
 decodeGrips(rig.buffer.slice(rig.byteOffset,rig.byteOffset+rig.byteLength))
 const d=new DriverReflection(),dt=1/60
 // Use the shipping camera, model matrices and uniforms without a GPU.
+let renders=0
 const r={getRenderTarget(){},getClearAlpha(){return 1},getClearColor(){},
  setRenderTarget(){},setClearColor(){},clear(){},render(scene,camera){
+  renders++
   scene.updateMatrixWorld(true)
   camera.updateMatrixWorld(true)
  }}
@@ -45,6 +47,27 @@ try{
  d.draw(r,cab,opts)
  assert.notEqual(d.cam.top,height)
  assert.ok(d.head.geometry.userData.lip)
+ assert.equal(renders,2)
+ for(let i=0;i<40;i++)d.draw(r,cab,opts)
+ assert.equal(renders,2)
+ assert.equal(d.active,ids[0])
+ const glass=cab.p.mir.material.uniforms
+ assert.equal(glass.uHasDriver.value,1)
+ assert.equal(glass.uPortrait.value,d.target.texture)
+ for(let i=1;i<=6;i++)d.draw(r,cab,{...opts,posture:{eyeRight:i*.00013}})
+ // Six subpixel changes add up, even without a large single step.
+ assert.equal(renders,3)
+ d.draw(r,cab,{...opts,car:{...opts.car,response:{blink:1}}})
+ assert.equal(renders,4)
+ d.draw(r,cab,opts)
+ assert.equal(renders,5)
+ cab.U.uWindow.value=.9
+ d.draw(r,cab,opts)
+ d.draw(r,cab,opts)
+ assert.equal(renders,7)
+ cab.U.uWindow.value=0
+ d.draw(r,cab,opts)
+ assert.equal(renders,8)
  d.draw(r,cab,{...opts,habit:ids[1]})
  assert.equal(cab.p.mir.material.uniforms.uHasDriver.value,0)
  assert.equal(d.active,null)
@@ -188,6 +211,21 @@ for(const id of ids){
   draw({...o,resetHands:true},'stick')
   assert.ok(d.item.visible)
   assert.ok(d.item.position.distanceTo(root)<.012)
+ }
+ if(id==='okami'){
+  const yaw=[]
+  for(const sign of [-1,1]){
+   Object.assign(car,{wheelA:sign*.66,spd:0})
+   for(let i=0;i<64;i++){
+    seatMotion(car,4+i*dt,dt)
+    draw({driveTime:4+i*dt,steer:sign*5.8,gesture:2.2,road:2.2},'smoke',false)
+    assert.ok(d.item.visible&&d.item.position.distanceTo(root)<.012)
+   }
+   yaw.push(d.item.rotation.y)
+  }
+  assert.ok(yaw[0]-yaw[1]>.075,'reflection stem did not follow the lean')
+  delete car.wheelA
+  car.spd=31
  }
  draw({resetHands:true},'reset')
  assert.ok(!d.utensil.visible&&!d.item.visible)

@@ -208,6 +208,11 @@ const ringAt=d=>{
  return ring
 }
 const near=ringAt(.011),middle=ringAt(.0614),full=ringAt(.1053)
+const {handProfile}=await import('../js/hand-style.js')
+// Sample in metres along the arm. The baked z of this ring is .1053
+// but its distance down the deformed sleeve is .1464 (sleeveDistance).
+// A rolled cuff on the host or ranger exposes this section too.
+const z=.1053,u=(z-.06)/(.24-.06),span=z+.26*u*u*(3-2*u)
 function diameter(ring){
  const mean=[0,0,0]
  for(const i of ring)for(let j=0;j<3;j++)mean[j]+=points[i+j]/ring.length
@@ -228,7 +233,7 @@ for(const habit of ['tsubame','shihu','kitsune','mikado','rusa','okami']){
      throw Error('wrist taper '+[habit,steer,i,wrist,forearm])
     // Keep the cuff close to the wrist, then allow the cloth to flare.
     // The short-sleeved driver has exposed skin here.
-    const width=diameter(full),bare=habit==='shihu'
+    const width=diameter(full),bare=handProfile(habit).shape[3]>span
     if(!(width>(bare?.076:.09)&&width<(bare?.087:.108)))
      throw Error('forearm width '+[habit,steer,i,width])
     const joints=h.material.uniforms.pickupArm.value.elements
@@ -379,4 +384,82 @@ function capture(h,count,data){
   gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER,0,data)
 }
 return {attrs,bind,count,data,capture}
+}
+
+// Use the live steering path and the six loaded meshes. Unlike checkGrip,
+// this also drives the actual rack through the contacts in both directions.
+export async function drivingGrip(){
+ const [{Cabin,loadGrips},{fetchBuf,parsePack},{seatMotion},{rack,reach,steeringAngle,parkingGrip},{MODES,DT},{buildSpec}]=await Promise.all(
+  ['cabin','pack','posture','steering','race','cars'].map(n=>import('../js/'+n+'.js')))
+ const pack=async name=>parsePack(await fetchBuf(new URL('../data/'+name+'.png',import.meta.url).href))
+ const k=new Cabin({},await pack('cabin'),{})
+ await loadGrips()
+ const gl=document.createElement('canvas').getContext('webgl2')
+ const {bind,capture}=feedback(gl,k.p.handL)
+ let closest=1,furthest=0,poses=0,vertices=0,markers=0,maxGap=0,maxRadial=0,worst
+ const drivers=['tsubame','shihu','kitsune','mikado','rusa','okami']
+ for(const habit of drivers){
+  const pk=await pack('cab/'+habit)
+  k.dress({pk,h:pk.h,id:habit,face:{id:habit}})
+  let attr,count,out
+  for(const parked of [true,false]){
+   const speed=parked?0:25
+   const car={sp:buildSpec(habit,{}),spd:speed,fwd:speed,asst:MODES.normal.asst,wheelA:0,steerA:0,brk:0,ax:0,ay:0,aS:15}
+   for(let i=0;i<=118;i++){
+    const axis=i<6?0:i<46?1:i<92?-1:0
+    car.beta=!parked&&i>15&&i<59?-.24:0
+    car.kd=car.beta?.96:0
+    for(let j=0;j<4;j++){
+     car.steerA+=Math.max(-7.5*DT,Math.min(7.5*DT,axis*reach(car)-car.steerA))
+     rack(car,DT,axis)
+    }
+    const t=i/60,road=habit==='okami'?2.28:0
+    k.pose({habit,dt:1/60,driveTime:t,car,steer:steeringAngle(car),road,gesture:road||null,
+      resetHands:i===0,ax:0,ay:0,a:0,b:0,posture:seatMotion(car,t,1/60)})
+    // Include every exchange, even at the fastest angular velocity.
+    const g=k.p.handL.geometry
+    if(g.userData.driverStyle!==drivers.indexOf(habit)+1)throw Error('missing mesh '+habit)
+    if(attr!==g.attributes){
+     attr=g.attributes
+     for(let j=0;j<gl.getParameter(gl.MAX_VERTEX_ATTRIBS);j++)gl.disableVertexAttribArray(j)
+     bind(attr)
+     count=attr.position.count
+     out=new Float32Array(count*3)
+     gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER,out.byteLength,gl.STREAM_READ)
+    }
+    const m=k.U.rimInv.value.elements
+    for(const hand of [k.p.handL,k.p.handR]){
+     capture(hand,count,out)
+     let min=1,gap=1,radial=1
+     const side=hand===k.p.handL?-1:1
+     const q=hand.material.uniforms.wheelAt.value
+     const grip=parkingGrip(k.st,side,!k.shuffling)
+     const check=!k.slipContact&&!grip.release
+     const target=Math.atan2(q.y,q.x)-grip.roll,ux=Math.cos(target),uy=Math.sin(target)
+     for(let j=0;j<out.length;j+=3){
+      const x=out[j],y=out[j+1],z=out[j+2]
+      const a=m[0]*x+m[4]*y+m[8]*z+m[12],b=m[1]*x+m[5]*y+m[9]*z+m[13],d=m[2]*x+m[6]*y+m[10]*z+m[14]
+      const dist=Math.hypot(Math.hypot(a,b)-k.h.RR,d)
+      min=Math.min(min,dist)
+      if(check&&dist<.0205&&a*ux+b*uy>0)gap=Math.min(gap,Math.abs(a*uy-b*ux))
+      if(check&&a*ux+b*uy>0&&Math.abs(a*uy-b*ux)<.005)radial=Math.min(radial,dist)
+     }
+     if(check){
+      // There must be skin within 5 mm of the loaded leather marker,
+      // including when that marker is off the centre of the palm.
+      if(!(gap<.005&&radial<.0205))throw Error('missed marker '+[habit,parked,i,side,grip.roll,gap,radial])
+      markers++
+      if(gap>maxGap){maxGap=gap;worst=[habit,parked,i,side,grip.roll]}
+      maxRadial=Math.max(maxRadial,radial)
+     }
+     closest=Math.min(closest,min);furthest=Math.max(furthest,min)
+     if(!(min>.01749&&min<.0205))throw Error('live leather '+[habit,parked,i,min])
+     poses++;vertices+=count
+    }
+   }
+  }
+ }
+ const error=gl.getError()
+ if(error)throw Error('driver shader '+error)
+ return {poses,vertices,closest,furthest,markers,maxGap,maxRadial,worst,error}
 }

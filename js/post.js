@@ -22,11 +22,23 @@ export class Post{
   this.down=Q(`uniform sampler2D t;uniform vec2 px;uniform float th;vec3 S(vec2 u){vec3 c=min(max(texture(t,u).rgb,0.),vec3(40.));return c;}void main(){vec3 a=S(vU+px*vec2(-1,-1)),b=S(vU+px*vec2(1,-1)),c=S(vU+px*vec2(-1,1)),d=S(vU+px*vec2(1,1)),e=S(vU);
    if(th>0.){vec4 w=1./(1.+vec4(max(a.r,max(a.g,a.b)),max(b.r,max(b.g,b.b)),max(c.r,max(c.g,c.b)),max(d.r,max(d.g,d.b))));vec3 s=(a*w.x+b*w.y+c*w.z+d*w.w)/dot(w,vec4(1.));float l=max(s.r,max(s.g,s.b));s*=smoothstep(th*.35,th*1.6,l);o=vec4(s,1.);}else o=vec4((a+b+c+d)*.2+e*.2,1.);}`,{t:{value:null},px:{value:new T.Vector2()},th:{value:0}});
   this.up=Q(`uniform sampler2D t,b;uniform vec2 px;uniform float k;void main(){vec3 s=texture(t,vU+px*vec2(-1,0)).rgb*2.+texture(t,vU+px*vec2(1,0)).rgb*2.+texture(t,vU+px*vec2(0,1)).rgb*2.+texture(t,vU+px*vec2(0,-1)).rgb*2.+texture(t,vU+px*vec2(-1,-1)).rgb+texture(t,vU+px*vec2(1,-1)).rgb+texture(t,vU+px*vec2(-1,1)).rgb+texture(t,vU+px*vec2(1,1)).rgb;o=vec4(texture(b,vU).rgb+s/12.*k,1.);}`,{t:{value:null},b:{value:null},px:{value:new T.Vector2()},k:{value:1}});
-  this.U={lens:{value:new T.Vector4(1,0,0,0)},bow:{value:0},tA:{value:null},aoK:{value:0},peripheral:{value:0},roadSpan:{value:1},fall:{value:new T.Vector4(0,-1,0,8.6)},fell:{value:new T.Vector3()},rainAhead:{value:0},brine:{value:new T.Vector2()},surge:{value:new T.Vector4()},roadWet:{value:0},exposure:{value:0},sprayHit:{value:new T.Vector3()},runoffCars:{value:new T.Vector4()},sideFlow:{value:0},beadMap:{value:null},caps:{value:null},motor:{value:new T.Vector4()},waterMap:{value:null},lightning:{value:0},plume:{value:0},wiper:{value:new T.Vector3()},shell0:{value:new T.Matrix4()},shell1:{value:new T.Matrix4()},windowDrop:{value:0},runoff:{value:0},weather:{value:new T.Vector4()},cabInv:{value:new T.Matrix4()},inside:{value:0},printPass:{value:0},tN:{value:null},ttl:{value:new T.Vector4(0,0,0,0)},tS:{value:null},tB:{value:null},tP:{value:null},px:{value:new T.Vector2()},ink:{value:0},shp:{value:.66},expo:{value:1},bl:{value:.06},iPV:{value:new T.Matrix4()},pPV:{value:new T.Matrix4()},cam:{value:new T.Vector3()},camF:{value:new T.Vector3()},mb:{value:0},dof:{value:new T.Vector4(0,10,.0,0)},tm:{value:0},sat:{value:1},con:{value:1},lift:{value:new T.Vector3()},tint:{value:new T.Vector3(1,1,1)},vig:{value:.18},ca:{value:0},grain:{value:.03},fade:{value:1},lb:{value:0},asp:{value:1.8},zone:{value:0},sunS:{value:new T.Vector4()},sunC:{value:new T.Vector3()},pnl:{value:new T.Vector4(0,0,0,0)},pnlS:{value:0},flash:{value:0}};
-  this.fin=Q(`uniform sampler2D tA;uniform float aoK;uniform sampler2D tS,tB,tP;uniform vec2 px;uniform float roadSpan,peripheral,ink,shp,expo,bl,mb,tm,sat,con,vig,ca,grain,fade,lb,asp,zone,pnlS,flash;uniform mat4 iPV,pPV;uniform vec3 cam,camF,lift,tint,sunC;uniform mat4 cabInv,shell0,shell1;uniform vec4 motor;uniform sampler2D waterMap,caps,beadMap;uniform float sideFlow;uniform vec4 runoffCars;uniform float roadWet,exposure;uniform vec3 sprayHit;uniform vec4 surge;uniform vec2 brine;uniform float rainAhead;uniform float lightning;uniform vec3 wiper;uniform float plume,windowDrop;uniform float runoff,inside,printPass;uniform vec4 weather;uniform vec4 dof,sunS,pnl,ttl;uniform sampler2D tN;uniform vec4 fall;uniform vec3 fell;/* what falls, as the lens meets it: direction, speed; how far it has come, how thick, snow */
+  this.U={eaves:{value:null},roof:{value:new T.Vector4(0,0,0,0)},lens:{value:new T.Vector4(1,0,0,0)},bow:{value:0},tA:{value:null},aoK:{value:0},peripheral:{value:0},roadSpan:{value:1},fall:{value:new T.Vector4(0,-1,0,8.6)},fell:{value:new T.Vector3()},rainAhead:{value:0},brine:{value:new T.Vector2()},surge:{value:new T.Vector4()},roadWet:{value:0},exposure:{value:0},sprayHit:{value:new T.Vector3()},runoffCars:{value:new T.Vector4()},sideFlow:{value:0},beadMap:{value:null},caps:{value:null},motor:{value:new T.Vector4()},waterMap:{value:null},lightning:{value:0},plume:{value:0},wiper:{value:new T.Vector3()},shell0:{value:new T.Matrix4()},shell1:{value:new T.Matrix4()},windowDrop:{value:0},runoff:{value:0},weather:{value:new T.Vector4()},cabInv:{value:new T.Matrix4()},inside:{value:0},printPass:{value:0},tN:{value:null},ttl:{value:new T.Vector4(0,0,0,0)},tS:{value:null},tB:{value:null},tP:{value:null},px:{value:new T.Vector2()},ink:{value:0},shp:{value:.66},expo:{value:1},bl:{value:.06},iPV:{value:new T.Matrix4()},pPV:{value:new T.Matrix4()},cam:{value:new T.Vector3()},camF:{value:new T.Vector3()},mb:{value:0},dof:{value:new T.Vector4(0,10,.0,0)},tm:{value:0},sat:{value:1},con:{value:1},lift:{value:new T.Vector3()},tint:{value:new T.Vector3(1,1,1)},vig:{value:.18},ca:{value:0},grain:{value:.03},fade:{value:1},lb:{value:0},asp:{value:1.8},zone:{value:0},sunS:{value:new T.Vector4()},sunC:{value:new T.Vector3()},pnl:{value:new T.Vector4(0,0,0,0)},pnlS:{value:0},flash:{value:0}};
+  this.fin=Q(`uniform sampler2D tA;uniform float aoK;uniform sampler2D tS,tB,tP;uniform vec2 px;uniform float roadSpan,peripheral,ink,shp,expo,bl,mb,tm,sat,con,vig,ca,grain,fade,lb,asp,zone,pnlS,flash;uniform mat4 iPV,pPV;uniform vec3 cam,camF,lift,tint,sunC;uniform mat4 cabInv,shell0,shell1;uniform vec4 motor;uniform sampler2D waterMap,caps,beadMap;uniform float sideFlow;uniform vec4 runoffCars;uniform float roadWet,exposure;uniform vec3 sprayHit;uniform vec4 surge;uniform vec2 brine;uniform sampler2D eaves;uniform vec4 roof;uniform float rainAhead;uniform float lightning;uniform vec3 wiper;uniform float plume,windowDrop;uniform float runoff,inside,printPass;uniform vec4 weather;uniform vec4 dof,sunS,pnl,ttl;uniform sampler2D tN;uniform vec4 fall;uniform vec3 fell;/* what falls, as the lens meets it: direction, speed; how far it has come, how thick, snow */
    float h2(vec2 p){p=fract(p*vec2(.1031,.1030)+.137);p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
    // Every drop runs down a straight line past the lens. Three sheets of them lie on cylinders round that direction: they hang upright
    // while you stand, and come out of the vanishing point when you drive. Lengths in metres; pa: the angle of one pixel.
+   // The camera may be under a roof while looking out at the rain.
+   // Reject covered samples, including a dry sleeve, in street space.
+   float openSky(vec3 p){
+    if(roof.w<=0.)return 1.;
+    vec3 a=p-roof.xyz;
+    vec2 uv=a.xz*roof.w;
+    float edge=max(abs(uv.x-.5),abs(uv.y-.5));
+    if(edge>.5)return 1.;
+    float height=textureLod(eaves,uv,0.).r*(255./24.);
+    float under=smoothstep(.01,.30,height)*smoothstep(-.02,.11,height-a.y);
+    return 1.-under*(1.-smoothstep(.455,.5,edge));
+   }
    float drops(vec3 r,float z,float pa){
     vec3 A=fall.xyz,e1=normalize(cross(A,abs(A.y)<.94?vec3(0.,1.,0.):vec3(1.,0.,0.))),e2=cross(A,e1);
     float ca=dot(r,A),sa=sqrt(max(1.-ca*ca,1e-5)),ph=atan(dot(r,e2),dot(r,e1))/6.2831853+.5,sum=0.;
@@ -42,7 +54,8 @@ export class Post{
      float d=length(vec2(side,along*mix(.02,1.,fell.z)))/rad;
      // the longer the streak, the thinner its light is spread
      float thin=mix(pow(.11/max(st,.11),.42),pow(2.*rad/(st+2.*rad),.36),fell.z);
-     sum+=thin*(1.-smoothstep(mix(.35,.0,fell.z),mix(1.25,1.35,fell.z),d))*mix(1.-.80*abs((fract(y)-.5)*len)/(st*.5+.001),1.,fell.z)*(1.-.26*f)*(1.-smoothstep(3.,mix(11.,17.,fell.z),D))*step(abs(fract(y)-.5)*len,st*.5+rad);
+     if(d>1.35||abs(fract(y)-.5)*len>st*.5+rad)continue;
+     sum+=openSky(cam+r*D)*thin*(1.-smoothstep(mix(.35,.0,fell.z),mix(1.25,1.35,fell.z),d))*mix(1.-.80*abs((fract(y)-.5)*len)/(st*.5+.001),1.,fell.z)*(1.-.26*f)*(1.-smoothstep(3.,mix(11.,17.,fell.z),D))*step(abs(fract(y)-.5)*len,st*.5+rad);
     }
     return clamp(sum,0.,1.);
    }
@@ -496,7 +509,7 @@ export class Post{
      vec2 film=(local.xz-offset)*vec2(23.,43.);
      float density=hs(floor(film));
      float spot=1.-smoothstep(.04,.23,length(fract(film)-.5));
-     float coat=weather.x*smoothstep(.52,.92,up)*(1.-smoothstep(6.,15.,z));
+     float coat=weather.x*openSky(wp)*smoothstep(.52,.92,up)*(1.-smoothstep(6.,15.,z));
      c+=coat*(vec3(.012,.019,.026)+spot*smoothstep(.57,.94,density)*vec3(.23,.28,.31));
     }
     if(max(roadWet,weather.x)>0.&&z>.72){

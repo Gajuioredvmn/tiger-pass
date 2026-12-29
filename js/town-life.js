@@ -2,7 +2,7 @@
 // decide what the nearby ones are doing; gait and between-key motion
 // remain on the GPU. No random rolls while walking or changing camera.
 import {beats} from './street-scenes.js'
-import {routePhase} from './street-people.js'
+import {routePhase,lanePosition} from './street-people.js'
 import {hostPose} from './street-encounter.js'
 import {streetGap} from './feet.js'
 
@@ -239,6 +239,27 @@ function look(p,key,direction){
  if(key==='serve'||key==='count'||key==='taste')return .44*direction
  return direction*(.62+.32*seed(p.i,7))
 }
+// Pick the rain variation at a natural rest, once per gesture. A hand
+// already shielding the face finishes the same arc on entering cover.
+// Compress only its remaining time, never jump to a different key.
+function weatherCue(p,key,wet,time,start,span,side){
+ let a=p.weatherBeat
+ if(!a||a.key!==key||Math.abs(start-a.start)>.04||time<a.time){
+  a=p.weatherBeat={key,start,time,span,shield:wet&&p.outdoor}
+ }
+ a.time=time
+ if(a.shield){
+  key='shelter'
+  if(!wet&&a.end==null){
+   const u=Math.min(1,Math.max(0,(time-start)/span))
+   // Move into the release over the remaining part of this beat.
+   a.span=Math.min(span,.52/Math.max(.001,1-u))
+   a.end=time+(1-u)*a.span
+  }
+  if(a.end!=null){span=a.span;start=a.end-span}
+ }
+ cue(p,key,start,span,look(p,key,side))
+}
 function nextTask(p,time,wet){
  const {steps}=p.duty
  const t=time-p.delay+p.offset
@@ -248,14 +269,26 @@ function nextTask(p,time,wet){
   const span=p.durations[j]
   if(elapsed>=span){elapsed-=span;continue}
   const flip=(lap+j)%2?1:-1
-  let key=steps[j]
-  if(wet&&p.outdoor&&(key==='wait'||key==='breathe'))key='shelter'
-  cue(p,key,time-elapsed,span,look(p,key,p.side*flip))
+  const key=steps[j],side=p.side*flip
+  if(key==='wait'||key==='breathe')weatherCue(p,key,wet,time,time-elapsed,span,side)
+  else cue(p,key,time-elapsed,span,look(p,key,side))
   return
  }
 }
+function outside(s,p,phase){
+ const roof=s.arcade
+ if(!roof?.active)return true
+ const j=p.i*8,b=s.base
+ // Match the vertex shader's eased position, including a turn. At the
+ // edge, finish bringing a hand down before the next shelter gesture.
+ const z=p.lane?lanePosition(b[j+4],s.da[p.i*16+4],phase):0
+ const cover=roof.at(b[j]+z*sin(b[j+3]),b[j+1],b[j+2]+z*cos(b[j+3]))
+ p.dry=cover>(p.dry?.32:.67)
+ return !p.dry
+}
 function atStop(s,p,time,wet){
- routePhase(s.base,s.da,p.i,time,p)
+ const phase=routePhase(s.base,s.da,p.i,time,p)
+ wet=wet&&outside(s,p,phase)
  const end=p.returning?0:1,d=p.stops[end]
  const elapsed=p.spent-p.travel
  if(elapsed>=0){
@@ -266,7 +299,7 @@ function atStop(s,p,time,wet){
    return
   }
   let key=end?p.duty.to:p.duty.from
-  if(wet&&p.outdoor&&key==='break')key='shelter'
+  if(key==='break')return weatherCue(p,key,wet,time,time-elapsed,p.pause,p.side*(end?-1:1))
   if(p.lap%3===2&&key==='find')key='checkTraffic'
   cue(p,key,time-elapsed,p.pause,look(p,key,p.side*(end?-1:1)))
  }else{
@@ -274,8 +307,7 @@ function atStop(s,p,time,wet){
   // anticipates the stop, and other times checks behind on a return.
   const span=min(p.travel*.63,3.1)
   const when=.14+.04*(p.index%3)
-  const key=wet&&p.outdoor?'shelter':p.duty.travel
-  cue(p,key,time-p.spent+when*p.travel,span,look(p,key,(end?1:-1)*p.side))
+  weatherCue(p,p.duty.travel,wet,time,time-p.spent+when*p.travel,span,(end?1:-1)*p.side)
  }
 }
 function busy(s,p){
@@ -372,7 +404,8 @@ export class TownLife{
  live(i,o,person){
   if(!person)return
   const u=this.street.U
-  const activity=travel(person,o,u.uTime?.value||0,u.uRain?.value>.28)
+  const sheltered=(this.street.arcade?.at(o.x,o.y,o.z)||0)>.58
+  const activity=travel(person,o,u.uTime?.value||0,u.uRain?.value>.28&&!sheltered)
   if(this.write(i,activity.key,activity.start,activity.span,activity.aim))u.uTask.value.needsUpdate=true
  }
  visit(i){
@@ -403,7 +436,7 @@ export class TownLife{
    if(d&&d.script!==quick){
     const elapsed=mod((time-d.delay)/d.tempo+d.offset,times.get(d.script))
     together(p,d,time,elapsed*d.tempo,d.tempo)
-   }else nextTask(p,time,wet)
+   }else nextTask(p,time,wet&&p.outdoor&&outside(s,p,0))
    greet(s,p,time,dt)
    if(p.taxi){
     const b=p.taxi,q=p.i*8

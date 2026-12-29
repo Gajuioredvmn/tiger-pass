@@ -60,5 +60,36 @@ export class Rig{
  // one face per frame keeps reflections moving for a sixth of the cost
  // plain sky cube for the other car while the live cube is being drawn
  skyCube(sky,p){this.cc.position.copy(p);this.cc.updateMatrixWorld(true);const s=new T.Scene();s.matrixWorldAutoUpdate=false;s.children=[sky.mesh];const par=sky.mesh.parent;for(let f=0;f<6;f++){const c=this.cc.children[f];this.r.setRenderTarget(this.base,f);this.r.setClearColor(0,1);this.r.clear(true,true,false);c.matrixWorldInverse.copy(c.matrixWorld).invert();this.r.render(s,c);}s.children=[];sky.mesh.parent=par;}
- reflect(scene,cv,other,all,more){if(other){other.u.uEnv.value=this.base.texture;}if(more)more.u.uEnv.value=this.base.texture;const p=cv.g.position;this.cc.position.set(p.x,p.y+1.0,p.z);this.cc.updateMatrixWorld(true);const v=cv.g.visible;cv.g.visible=false;const n=all||this.first?6:1;this.first=false;for(let k=0;k<n;k++){const f=this.face;this.face=(f+1)%6;const c=this.cc.children[f];this.r.setRenderTarget(this.cube,f);this.r.setClearColor(0,1);this.r.clear(true,true,false);c.matrixWorldInverse.copy(c.matrixWorld).invert();this.r.render(scene,c);}cv.g.visible=v;if(other)other.u.uEnv.value=this.cube.texture;if(more)more.u.uEnv.value=this.cube.texture;}
+ reflect(scene,cv,other,all,more,detail,chunks,low){
+  if(other)other.u.uEnv.value=this.base.texture
+  if(more)more.u.uEnv.value=this.base.texture
+  const p=cv.g.position
+  this.cc.position.set(p.x,p.y+1.0,p.z)
+  this.cc.updateMatrixWorld(true)
+  const v=cv.g.visible
+  cv.g.visible=false
+  const n=all||this.first?6:1
+  this.first=false
+  try{
+   for(let k=0;k<n;k++){
+    const f=this.face
+    this.face=(f+1)%6
+    const c=this.cc.children[f]
+    this.r.setRenderTarget(this.cube,f)
+    this.r.setClearColor(0,1)
+    this.r.clear(true,true,false)
+    c.matrixWorldInverse.copy(c.matrixWorld).invert()
+    try{
+     detail?.begin(chunks,c,true,low,this.cc.position)
+     this.r.render(scene,c)
+    }finally{
+     detail?.end()
+    }
+   }
+  }finally{
+   cv.g.visible=v
+   if(other)other.u.uEnv.value=this.cube.texture
+   if(more)more.u.uEnv.value=this.cube.texture
+  }
+ }
 }

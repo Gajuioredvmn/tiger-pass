@@ -5,6 +5,7 @@ import {VCOM,FCOM} from './glsl.js'
 import {habitOf,streetMotion,shoeContacts} from './street-motion.js'
 import {PARTY,armsOf} from './party-pose.js'
 import {audienceMesh} from './crowd-arms.js'
+import {riderGrip} from './rider-grip.js'
 import {streetHands} from './street-hands.js'
 import {portrait,fitProfile,streetFaces,faceColumns} from './town-head.js'
 import {fitMask} from './street-mask.js'
@@ -78,9 +79,9 @@ void scooter(inout vec3 p,inout vec3 n,int m,int g,float t){
    vec2 axis=vec2(.280*sign(p.x),1.043);
    p.xy=mix(p.xy,axis,.27*smoothstep(.405,.457,p.z));
   }
-  float grip=smoothstep(.17,.50,p.z);
+  float grip=m==0?1.:smoothstep(.17,.50,p.z);
   p+=grip*vec3(.007*sign(p.x),.020,.022);
-  float a=fW.w*smoothstep(.016,.504,p.z);
+  float a=fW.w*(m==0?1.:smoothstep(.016,.504,p.z));
   mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a));
   p.z-=.655;p.xz=R*p.xz;p.z+=.655;n.xz=R*n.xz;
  }else if(g==5){
@@ -98,7 +99,9 @@ void scooter(inout vec3 p,inout vec3 n,int m,int g,float t){
   bend(p,n,uHd.yz-vec2(.11,.018),waiting*(-.043*check+.022*sin(12.56*beat_)));
   mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a));
   p.xz=R*p.xz;n.xz=R*n.xz;
- }else if(m==4||g==1||g==2){
+ }else if(m==4||g==1||g==2||(m==11&&p.y<.897&&g==0)){
+  // The trouser ink shares the same shin and thigh transforms.
+
   float side=p.x<0.?-1.:1.;
   t+=.30*side*t*(1.-t); // offset the steps, same path and endpoints
   float f=t*t*(3.-2.*t);
@@ -108,7 +111,8 @@ void scooter(inout vec3 p,inout vec3 n,int m,int g,float t){
   float lift=sin(PI*t),outward=sin(1.570796*min(1.,t/.73));
   vec3 hip=vec3(.108,.805,-.003),knee=vec3(.152,.790,.395),ankle=vec3(.155,.386,.389);
   vec3 H=hip+vec3(0.,-.015,.022)*t*t;
-  vec3 A=vec3(.131+.174*outward,.397-.326*f+.068*lift,.366-.093*t+.080*lift);
+  // Rest the whole sole on the board and then on the road.
+  vec3 A=vec3(.108+.197*outward,.414-.344*f+.068*lift,.357-.087*t+.080*lift);
   vec3 d=A-H,dir=normalize(d),pole=vec3(.067+.055*t,0.,.397);
   float along=.5*(length(d)+.005621/length(d));
   vec3 K=H+dir*along+normalize(pole-dir*dot(pole,dir))*sqrt(max(0.,.164025-along*along));
@@ -125,13 +129,16 @@ void scooter(inout vec3 p,inout vec3 n,int m,int g,float t){
   }
   p.x*=side;n.x*=side;
  }
- // Rest into the shoulders while stopped. Hands, shoes and the
- // contact at the saddle remain bound to the scooter.
- if(t>.01&&g!=1&&g!=2&&m!=4){
+ // Weight shifts into the fork and settles back with braking.
+ // Isolate the planted hands, saddle and legs from chest motion.
+ if(g!=1&&g!=2&&m!=4&&p.y>.86){
+  float upper=smoothstep(.86,1.10,p.y);
+  if(g==3||g==4)upper*=1.-smoothstep(.043,.352,vP.z);
+  float tuck=(.062+.044*fB.g)*fB.r+.048*fB.b;
+  bend(p,n,vec2(.868,.014),-upper*tuck);
+  if(g==5)bend(p,n,uHd.yz-vec2(.11,-.033),.63*tuck);
   float air=sin(uTime*1.74+fB.g*29.);
-  float ribs=smoothstep(.90,1.18,p.y);
-  if(g==3||g==4)ribs*=1.-smoothstep(.043,.352,vP.z);
-  p.yz+=ribs*t*vec2(.005*air,.004-.009*air);
+  p.yz+=upper*t*vec2(.005*air,.004-.009*air);
  }
  // A scooter's rotation centre is the road, not the rider's hip.
  p.z-=.26;
@@ -262,12 +269,14 @@ void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;vP=p;vM=int(position.w+.5
   float phase=(sector+.8*aHair.z)*.523599;
   float a=cos(fA_),b=sin(fA_);
   vec2 breeze=vec2(a*uWind.x-b*uWind.y,b*uWind.x+a*uWind.y);
-  float tick=uTime*(4.3+2.5*strength)+6.*sd;
+  float slip=rider?fB.r:0.;
+  float tick=uTime*(4.3+2.5*strength+6.8*slip)+6.*sd;
   float sweep=sin(tick-2.2*w1-.65*phase);
   float curl=sin(2.15*tick+phase*1.34-5.2*w1);
   float walk=rider?0.:clamp(k,0.,1.);
   float strideWave=sin(fU-2.1*w1-.3*phase);
   vec2 wave=breeze*(.03+.006*sweep)*strength;
+  wave+=slip*vec2(.006*sweep,-.042-.008*curl);
   wave+=vec2((.003+.004*strength)*sweep+.0026*walk*strideWave,
     .003*curl-walk*(.009+.004*strideWave));
   // Do not blow a forelock through the forehead or a bob through a cheek.
@@ -284,7 +293,7 @@ void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;vP=p;vM=int(position.w+.5
   }
   float inward=min(0.,dot(wave,outward))/max(.004,dot(outward,outward));
   wave-=outward*inward*(1.-smoothstep(.115,.192,uHd.y-vP.y));
-  float lift=.0017*sweep+strength*(.012+.006*curl)+walk*.004*strideWave;
+  float lift=.0017*sweep+strength*(.012+.006*curl)+walk*.004*strideWave+slip*(.014+.007*curl);
   p+=vec3(wave.x,lift,wave.y)*w1*(1.-smoothstep(7.,12.,range));
  }
  if(!rider)p*=fW.w;n=normalize(n);float c=cos(fA_),s=sin(fA_);p=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);n=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);vN=vec4(n,aN.w);
@@ -422,6 +431,26 @@ void main(){if(beyondRange(vW,uRange.x))discard;vec3 N=normalize(vN.xyz),V=norma
  if(vM==11){vec3 c=vec3(.020,.015,.018)*(.55+.45*vS.y)*(1.-.5*uNight);if(vS.x>=0.)c=vec3(.03,.02,.02);fin(c,vW);return;}
  /* the tooth of the paper: colour lies a little uneven, as on the sheet of the six */
  if(px<.004){vec2 g=vP.xy*vec2(1.,.93)+vP.zx*.7;float q=vns(g*420.)*.6+vns(g*190.+7.)*.4;a*=1.+(q-.5)*(sk>.5?.10:.24)*(1.-smoothstep(.0016,.004,px));}
+ // Cuff ribbing, sole, tongue and laces on close riders.
+ if(vF.w>.5&&px<.012){
+  float detail=1.-smoothstep(.0018,.011,px);
+  if(vM==6){
+   vec2 band=vec2(abs(vP.x)-.28,vP.y-1.043);
+   float x=atan(band.y,band.x)*4.78;
+   float knit=smoothstep(.42,.49,abs(fract(x)-.5));
+   a*=1.-detail*(.27*knit+.33*smoothstep(.494,.53,vP.z));
+  }else if(vM==5){
+   float dx=abs(vP.x)-.16;
+   float lace=(1.-smoothstep(.024,.034,abs(dx)))*smoothstep(.415,.435,vP.z)*
+    (1.-smoothstep(.475,.495,vP.z))*smoothstep(.38,.403,vP.y);
+   a*=1.-detail*(.27*lace+.31*(1.-smoothstep(.338,.353,vP.y)));
+   float cord=abs(fract(55.*(vP.z+.17*abs(dx)))-.5);
+   a=mix(a,vec3(.75,.70,.62),detail*lace*(1.-smoothstep(.072,.20,cord)));
+  }else if(vM==10&&vP.y<.35){
+   float sole=1.-smoothstep(.323,.336,vP.y);
+   a=mix(a,vec3(.059,.053,.048),detail*(.46+.43*sole));
+  }
+ }
  // Straps run past the ears and under the jaw. A raised visor
  // catches the sky along its rim. Fade these lines long before aliasing.
  if(vF.w>.5&&vP.y>1.305&&px<.024){
@@ -498,6 +527,7 @@ export function buildCrowd(pk,faces,get,U,n){
    const dressed=!/^(dog|cat)/.test(a.n)
    if(dressed){
     if(!show)l=(!j&&streetHands(pk,a,arms[i]))||{...l,p:pk.get(l.p),g:pk.get(l.g),n:pk.get(l.n),i:pk.get(l.i)}
+    if(!j&&a.n.startsWith('ride'))l=riderGrip(l)
     l=j?fitProfile(a,l):portrait(a,l)
     l=fitMask(a,combTown(a,l,j),j)
    }
@@ -540,7 +570,13 @@ export function buildCrowd(pk,faces,get,U,n){
  const SN=700,sq=new T.InstancedBufferGeometry(),sa=new Float32Array(SN),sh_=new Float32Array(SN);sq.setAttribute('position',new T.BufferAttribute(new Float32Array([-1,-1,1,-1,-1,1,1,1]),2));sq.setIndex([0,2,1,1,2,3]);sq.boundingSphere=new T.Sphere(new T.Vector3(),1e5);const sA=new T.InstancedBufferAttribute(sa,1),sH=new T.InstancedBufferAttribute(sh_,1);sA.setUsage(T.DynamicDrawUsage);sH.setUsage(T.DynamicDrawUsage);sq.setAttribute('aI',sA);sq.setAttribute('aH',sH);sq.instanceCount=0;
  const sm_=new T.Mesh(sq,new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:S,vertexShader:SHV(get),fragmentShader:SHF,side:T.DoubleSide,transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.ZeroFactor,blendDst:T.SrcColorFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-5}));sm_.frustumCulled=false;sm_.matrixAutoUpdate=false;sm_.renderOrder=1;g.add(sm_);let sn=0,s0=0;const HGT=A.map(a=>/^dog|^cat/.test(a.n)?.30:/^sit/.test(a.n)?.0:/^ride/.test(a.n)?-1:1.70*(a.n==='child'?.72:1)),shade=(i,a,d2)=>{if(d2<6400&&HGT[a]>=0&&sn<SN){sa[sn]=i;sh_[sn++]=HGT[a]}},sup=()=>{sq.instanceCount=sn;sm_.visible=sn>0;if(sn)for(const t of[sA,sH]){t.clearUpdateRanges();t.addUpdateRange(0,sn);t.needsUpdate=true}};
  const by={};A.forEach((a,i)=>by[a.n]=i)
- return{group:g,by,A,arms,party,perform,st:{t:0,n:0},
+ // Seated riders borrow the fitted meshes, portrait atlas and the same
+ // ink shader. They never take any of the pedestrian simulation slots.
+ const seats={uniforms:S,fragment:FS,at(name,j){
+  const i=by[name],a=A[i],q=K[i]?.[j]?.q
+  return q?{a,q,shape:townCut(name),faces:streetFaces(a)}:null
+ }}
+ return{group:g,by,A,arms,party,perform,seats,st:{t:0,n:0},
   /** A stable seed for each resident. An event may request a particular expression. */
   set(i,a,r,free=0,face=-1){
    const c=A[a],options=streetFaces(c)
@@ -554,6 +590,7 @@ export function buildCrowd(pk,faces,get,U,n){
    who[o+3]=free
   },
   ready(){S.uWho.value.needsUpdate=true},
+  shade,
   begin(){sn=0;for(const k of K)for(const l of k)l.n=0},
   /** those who move about, counted anew for every picture. d2: how far off */more(i,a,d2){shade(i,a,d2);const l=bucket(i,a,d2);if(l.n<256){l.ar[l.n++]=i;l.late=true}},
   fresh(){sn=s0;for(const k of K)for(const l of k)if(l.late){l.n=l.n0||0;l.late=false;l.was=true}},

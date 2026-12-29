@@ -9,3 +9,13 @@ ok(NOTCH.at(-1)<1&&NOTCH[0]>.08,'the first is not felt by a thumb at rest, the l
 {const N=new Notches();N.step(.27);let c=0;for(let i=0;i<200;i++)if(N.step(.26+.008*Math.sin(i)))c++;ok(c===0,'a trembling thumb makes no noise')}
 {const N=new Notches();N.step(.6);const e=N.step(-.3);ok(e&&e.side===-1&&e.n===2,'straight over to the other side')}
 ok(travel(-1)===1&&travel(0)===1&&travel(1)<.12&&travel(.5)<.65&&travel(.1)>.9,'the expert’s pedal');console.log('ok notches',NOTCH.length)
+
+for(const dir of [-1,1]){
+ const N=new Notches()
+ ok(N.step(.56*dir)?.n===4,'four lit')
+ const zero=N.step(-.05*dir)
+ ok(zero?.n===0&&!zero.out&&zero.side===-dir,'clear stale notches on reversal')
+ ok(!N.step(.03*dir),'no chatter at centre')
+ const e=N.step(-.56*dir),back=N.step(.56*dir)
+ ok(e?.n===4&&back?.n===4&&back.side===dir&&back.out,'mirror detents on a direct reversal')
+}

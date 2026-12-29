@@ -1,3 +1,4 @@
+import {roofAt} from './arcade.js'
 import {sundial,daylight} from './daylight.js'
 import {circuit} from './loop.js';import {doorOccupied} from './foot-traffic.js'
 import {doorCamera} from './door-camera.js'
@@ -13,7 +14,7 @@ import {actor,mood,RivalCut} from './rival-cut.js';
 import {shower,waterLevel,Splash,crosswind} from './weather.js';
 import {Climate,wxOf} from './climate.js';
 import {lie,hand,depth} from './open.js';
-import {Windshield,tyreWake,tunnelCover} from './fx.js';
+import {Windshield,tyreWake,tunnelCover,boreAt} from './fx.js';
 // Game flow: title -> garage -> intro film -> battle -> finish -> result -> replay
 import {Passage,joined} from './passage.js';import {View,poseOf} from './view.js';import {Race,MODES,DT} from './race.js';import {Line,LEVELS} from './ai.js';import {Cams,cabinLens,seated,roadSpan,Director,SHOTS,trackside,local,lerp3,FP,SEAT,EYE} from './cam.js';import {CARS,PAINTS,WHEELS,TUNE,TUNE_DEF,buildSpec,stats,AR} from './cars.js';import {Car,wrap} from './sim.js';import {Recorder,Player} from './replay.js';import {HuntView} from './huntview.js';import {TRACKS} from './tracks.js';import {Trial} from './gates.js';
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,t)=>a+(b-a)*t,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};const ease=t=>t*t*(3-2*t);
@@ -688,9 +689,30 @@ export class Game{
   const squall=.32+.48*sm(0,6,storm)*(1-sm(22,34,storm))
     +.20*sm(6,10,storm)*(1-sm(16,21,storm))+.62*sm(30,32,storm)*(1-sm(33,37,storm)),wet=!free?now.r*squall:wx.mode==='gale'?now.r*(.80+.20*squall):now.r*(.30+.70*squall);
   const snows=!!(wet&&v.P?.snow);// up on the pass it does not rain, it snows
-  const tunnel=this.t.kit?.tun;
   const lead=C[1-focus],driver=C[focus]||a;
-  const cover=tunnelCover(tunnel,driver.s);
+  // A walker may be at a different portal from the parked car. Pick the
+  // lighting bore before sampling the weather, even on the first frame.
+  const pedestrian=st==='board'?this.board:st==='race'?this.foot:null
+  const walking=!!(pedestrian?.body&&pedestrian.up>.5&&Number.isFinite(pedestrian.roadS))
+  const here=walking?pedestrian.roadS:driver.s
+  if(this.t.kit?.tuns)this.bore(here)
+  const tunnel=this.t.kit?.tun
+  const cover=walking&&Math.abs(pedestrian.stand?.value.y)>10?0:tunnelCover(tunnel,here)
+  const arcade=walking?roofAt(pedestrian,d,cut):0
+  U.roof.value.w=0
+  U.eaves.value=null
+  U.underRoof=arcade
+  if(wet){
+   const roof=walking?pedestrian.people?.street?.arcade:v.folk?.street?.arcade
+   // At a light, a person under the shops across the road still has
+   // cover. No extra grid work on a fast drive through town.
+   if(roof&&(walking||driver.spd<12)){
+    if(!walking)roof.refresh(driver.x,driver.y-(driver.zcg||0),driver.z)
+    roof.bind(U)
+   }
+  }
+  const carTunnel=walking?boreAt(this.t,driver.s,this.parkPortal??=[0,0]):tunnel
+  const carCover=walking?tunnelCover(carTunnel,driver.s):cover
   const seconds=Math.max(0,clock);
   v.sh.uWeather.value.set(damp?now.w:0,seconds);
   // Two short histories in road coordinates follow curves and lane changes.
@@ -711,18 +733,20 @@ export class Game{
    const carry=Math.max((tracks[base].w-1)*Math.exp(-d*1.7),v.cars[i]?.water||0,...c.w.map(w=>w.pool||0));
    tracks[base].set(c.s-1.22,c.d-1.22*Math.sin(c.beta||0),seconds,contact?1+cl(carry,0,1):0);
   }
-  v.sh.uRain.value=wet*Math.max(wx.mode==='gale'?.62:.20,shower(driver.s,seconds));// between the showers it still drizzles
-  U.rainAhead.value=wet*shower(driver.s+140,seconds)*(1-cover);
-  U.roadWet.value=damp?now.w*waterLevel(driver.s,seconds)*(1-cover):0;
+  v.sh.uRain.value=wet*Math.max(wx.mode==='gale'?.62:.20,shower(here,seconds));// between the showers it still drizzles
+  U.rainAhead.value=wet*shower(here+140,seconds)*(1-cover);
+  U.roadWet.value=damp?now.w*waterLevel(here,seconds)*(1-cover):0;
   // Accumulate travel, not elapsed time times current speed. Braking late
   // in a race must not teleport the beads up the windshield.
   const speed=C[focus]?.spd||0;
   const braking=cl(Math.max(driver.brk||0,-(driver.ax||0)/11),0,1);
   // Mist hits the windshield only when following in the other car's wake.
-  const rain=v.sh.uRain.value*(1-cover);
+  const rain=v.sh.uRain.value*(1-cover)
+  const onGlass=walking?wet*Math.max(wx.mode==='gale'?.62:.20,shower(driver.s,seconds))*(1-carCover):rain
   const rival=v.cars[1-focus];
-  const plume=U.roadWet.value&&rival?.g.visible?tyreWake(driver,lead,tunnel,rival.water,crosswind(lead?.s??driver.s,seconds)):0;
-  U.plume.value+=(plume-U.plume.value)*(cut||!U.roadWet.value?1:1-Math.exp(-d*(plume>U.plume.value?14:8)));
+  const carWet=walking?(damp?now.w*waterLevel(driver.s,seconds)*(1-carCover):0):U.roadWet.value
+  const plume=carWet&&rival?.g.visible?tyreWake(driver,lead,carTunnel,rival.water,crosswind(lead?.s??driver.s,seconds)):0;
+  U.plume.value+=(plume-U.plume.value)*(cut||!carWet?1:1-Math.exp(-d*(plume>U.plume.value?14:8)));
   U.weather.value.set(rain,v.time,speed,v.sh.uNight.value);
   // Track the struck car, even when both axles enter the ford on
   // the same frame or the replay camera switches to the other car.
@@ -744,12 +768,12 @@ export class Game{
   if(wet||damp||wash||glass.stopAt){
    if(wash&&glass.impact!==wash)glass.drench(wash);
    const yaw=driver.r||0;
-   const exit=tunnel?driver.s-tunnel[1]:-1;
+   const exit=carTunnel?driver.s-carTunnel[1]:-1;
    const gust=sm(0,3,exit)*(1-sm(4,28,exit))*sm(9,30,speed);
-   glass.update(d,wet||damp?snows?rain*.28:rain:0,speed,U.plume.value,-((driver.ay||yaw*speed)/11+(driver.beta||0)*1.3),braking,eye===2,lead?cl((lead.d-driver.d)*.66,-1,1):0,U.roadWet.value,gust);
+   glass.update(d,wet||damp?snows?onGlass*.28:onGlass:0,speed,U.plume.value,-((driver.ay||yaw*speed)/11+(driver.beta||0)*1.3),braking,eye===2,lead?cl((lead.d-driver.d)*.66,-1,1):0,carWet,gust);
   }else if(glass.rate||glass.load[255]||glass.impact)glass.reset();
   const splash=this.splash??=new Splash();
-  splash.step(d,seconds,driver,lead,damp&&cover<.01&&rival?.g.visible&&(drive||st==='replay'),tunnel);
+  splash.step(d,seconds,driver,lead,damp&&carCover<.01&&rival?.g.visible&&(drive||st==='replay'),carTunnel);
   // The side window is outside the wiper arc. Track the sea impact
   // separately so a fresh tyre plume cannot restart or erase it.
   U.brine.value.set(wash?.age??0,wash?.sea?wash.power:0);
@@ -767,7 +791,7 @@ export class Game{
   U.beadMap.value=glass.beads.map;
   // Positive local Z is toward the rear of the car.
   U.sideFlow.value=wet||damp?U.sideFlow.value+d*cl(speed/36,0,1)*.22:0;
-  U.motor.value.set(glass.cycle,glass.rate,glass.flow,wet||wash?Math.min(1,glass.load[255]+rain):0);
+  U.motor.value.set(glass.cycle,glass.rate,glass.flow,wet||wash?Math.min(1,glass.load[255]+onGlass):0);
   const strike=storm-12;
   const stormId=Math.floor((seconds+3)/37);
   if(!wet||this.flashId!==stormId||strike<0)this.flashId=null;
@@ -780,8 +804,8 @@ export class Game{
   U.ink.value=st==='race'&&v.panels?.on>0?sm(0,.285,v.panels.burst||0):0;
   U.ca.value=.0015+P.ca+dr*spk*.0012;P.flash*=Math.exp(-dt*9);U.flash.value=P.flash;U.zone.value=P.zone;P.fade=Math.min(1,P.fade+dt*1.8);U.fade.value=P.fade*(this.fadeK??1);
   // eyes adapt inside the tunnel
-  /* 兩頭都有山洞的路：認近的那一個 */if(this.t&&this.t.kit&&this.t.kit.tuns)this.bore(driver.s);const cs=this.t?cam.p:0;const tn=this.t&&this.t.kit&&this.t.kit.tun,tin=tn?sm(tn[0],tn[0]+14,driver.s)*(1-sm(tn[1]-10,tn[1]+2,driver.s)):0;this.ad=(this.ad||0)+((st==='race'||st==='replay'?tin:0)-(this.ad||0))*(1-Math.exp(-dt*(tin>this.ad?1.8:4.9)));// Adapt slowly to grouped patches of sun and shade along the route.
-  const shade=sm(.28,1.24,Math.sin(driver.s*.08)+.52*Math.sin(driver.s*.173))*(1-tin)*(1-v.sh.uNight.value)*(1-rain);
+  const cs=this.t?cam.p:0,tn=tunnel,tin=tn&&cover>0?sm(tn[0],tn[0]+14,here)*(1-sm(tn[1]-10,tn[1]+2,here)):0;this.ad=(this.ad||0)+((st==='race'||st==='replay'?tin:0)-(this.ad||0))*(1-Math.exp(-dt*(tin>this.ad?1.8:4.9)));// Adapt slowly to grouped patches of sun and shade along the route.
+  const shade=sm(.28,1.24,Math.sin(here*.08)+.52*Math.sin(here*.173))*(1-tin)*(1-v.sh.uNight.value)*(1-rain);
   this.shadeEye=cut?shade:(this.shadeEye||0)+(shade-(this.shadeEye||0))*(1-Math.exp(-dt*3));
   this.eyeK=1+((this.eyeK||1)-1)*Math.exp(-dt*.9);U.expo.value=v.tl.expo*this.eyeK*v.belt.ex*(1+.105*this.shadeEye)*(1-.18*v.sh.uRain.value)*(1-.13*now.g*(v.sh.uNight.value<.5?1:.3))*(1+this.ad*(v.todN==='day'?1.1:v.todN==='dusk'?.45:.0));v.sh.uEmis.value=Math.max(v.P.emis,this.ad*.95);
   if(d>0&&st!=='title')C.forEach((c,i)=>{if(v.cars[i]&&v.cars[i].g.visible)v.fx.car(i,c,v.cars[i],d,{seat:eye>0&&i===focus,trail:!wet&&!damp&&v.sh.uNight.value>.2?(c.spd>9?sm(9,24,c.spd):0)*(v.todN==='night'?.75:.2)*(drive&&i===0?0:1):0});});
@@ -800,10 +824,13 @@ export class Game{
   if(st==='intro'&&cab)cab={...drivers[0],...cab};
   const inside=(drive?cam.inside:cam.mode==='cockpit')&&(drive||st==='replay'&&this.rin);
   if(v.train){const c=C[focus]||a;v.train.step(d,{st,t:this.sinceGo(),s:this.t.up?this.t.L-c.s:c.s,v:c.spd||0});}
-  const pedestrian=st==='board'?this.board:this.foot;
   if(pedestrian){
-   pedestrian.street(now,rain,U.roadWet.value,v.P?.snow,v.sh.uNight.value,
-    v.sh.uSunDir.value.y,U.thunder>=0,!!v.train?.blow?.length,cover,this.nowT);
+   // Crosswinds still reach part way into an open arcade. Rain beads
+   // and shoe sounds follow the actual height and cover of the walk.
+   const exposure=1-sm(.24,.83,arcade)
+   pedestrian.conditions.underRoof=arcade>.62
+   pedestrian.street(now,rain*exposure,U.roadWet.value*exposure,v.P?.snow,v.sh.uNight.value,
+    v.sh.uSunDir.value.y,U.thunder>=0,!!v.train?.blow?.length,Math.max(cover,.78*arcade),this.nowT)
   }
   if(this.hv)this.hv.update(st==='title'||st==='garage'?0:d,this.hu?this.race.hunt:null,C,{seat:eye===2&&drive});
   v.frame(book?book.hide(poses):poses,Math.max(d,1e-4),{ink:book,hands:!si,hideDrv,cut,mb:this.o.mb===0?0:mb,focus,lod:st==='title'||st==='board'||this.foot?0:undefined,shLod:st==='board'||this.foot?0:undefined,fullReflect:cut&&!this.o.fast,cabin:cab||(inside?drivers[seatIndex]:null),drivers,game:!book&&!(this.hu&&st!=='race')&&(st==='race'||st==='finish'||st==='coast'||st==='replay'||st==='intro')?this:null});

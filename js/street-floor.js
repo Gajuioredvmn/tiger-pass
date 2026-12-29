@@ -2,6 +2,7 @@
 // height, the collision field, and the sole can be on three different
 // planes. Measure the top *walkable* face at each mark after spacing.
 // Only on loading a surveyed town. No raycasts or uploads per frame.
+import {Arcade} from './arcade.js'
 const {floor,min,max,abs,sin,cos}=Math
 const width=128,cell=4
 const middle=7,steps=2*middle+1,unit=.003
@@ -45,6 +46,7 @@ function shopFronts(street,meshes){
   if(over.length)soffits.push({o,sc,r,P,I,over:Uint32Array.from(over)})
  }
  street.headroom=canopy(soffits)
+ if(soffits.length)street.arcade=new Arcade(soffits)
  let cx=Infinity,cz=Infinity
  const walls=[]
  function nearby(x,z){

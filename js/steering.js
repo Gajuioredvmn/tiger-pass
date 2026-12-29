@@ -21,17 +21,89 @@ function damp(p,name,target,w,h){
  p[name]=target+(x+k*h)*e;
  p[velocity]=(p[velocity]-w*k*h)*e;
 }
-function advance(p,goal,slip,canFeed,h){
+// During a genuine breakaway let the leather slide through the hands.
+// Save the contact when the load first comes off. Both palms relax
+// towards their own side of the rim while it unwinds. The steering
+// angle and the wheel geometry are never delayed by this response.
+function freeGrip(p,goal,h,loose,parking){
+ if(!p.sliding&&!loose)return;
+ if(loose&&!p.loose){
+  if(!p.sliding){
+   p.left=parkingGrip(p.angle,-1,!parking).offset;
+   p.right=parkingGrip(p.angle,1,!parking).offset;
+  }
+  p.sliding=p.loose=true;
+  p.leftV=p.rightV=0;
+ }
+ // Close on *this* piece of leather, not the one the driver held at
+ // the beginning of the turn. A short squeeze must not send either
+ // hand backwards along a rim which has already stopped turning.
+ const latch=p.loose&&!loose&&p.catchAge>=.046;
+ if(latch)p.loose=false;
+ let settled=true;
+ for(const side of [-1,1]){
+  const key=side<0?'left':'right',v=key+'V',bias=key+'Bias',unhook=key+'Feed';
+  if(p.loose){
+   const aim=side*(side===p.guide?.08:.14);
+   const speed=Math.min(25,Math.sqrt(128/Math.max(.001,Math.abs(aim-p[key]))));
+   const prior=p[key];
+   damp(p,key,aim,speed,h);
+   p[key]=clamp(p[key],prior-5*h,prior+5*h);
+   p[v]=clamp(p[v],-5,5);
+   p[unhook]=0;
+   continue;
+  }
+  const last=parkingGrip(p.angle,side,!parking).offset;
+  const now=parkingGrip(goal,side,!parking);
+  if(latch)p[bias]=p[key]-last;
+  // Work off the new grip offset while *that* palm is feeding, never
+  // during a hold. The other hand still moves with its rim marker.
+  const shift=Math.abs(now.offset+goal-last-p.angle);
+  const retreat=goal-p.angle;
+  const near=Math.abs(goal)<.24&&Math.abs(p.speed)<.5&&p.grab<.025;
+  const rest=near&&(side===p.guide||Math.abs(p[side<0?'rightBias':'leftBias'])<.002);
+  // Do not add the entire make-up stroke to the motion of the wrist.
+  // Carry any excess over to the next feed on that same side.
+  const travel=Math.abs(retreat);
+  const step=Math.min(Math.abs(p[bias]),shift*.50+(rest?h*.78:0));
+  p[bias]-=Math.sign(p[bias])*step;
+  const limit=travel*1.265+(rest?h*.78:0);
+  const natural=softLimit(now.offset+p[bias],-1.04,1.04,.065);
+  const edge=now.offset;
+  const stop=clamp(natural,Math.min(-.99,edge),Math.max(.99,edge));
+  const desired=stop+(edge-stop)*(1-smooth(0,.06,Math.abs(p[bias])));
+  const offset=clamp(desired,p[key]-limit,p[key]+limit);
+  p[bias]=offset-now.offset;
+  p[unhook]=Math.max(now.release*smooth(.08,1.8,Math.abs(retreat)/h),
+   smooth(.06,1.15,Math.abs(offset-p[key]+retreat)/h));
+  p[key]=offset;
+  if(Math.abs(p[bias])>.00001||Math.abs(offset-now.offset)>.0001)settled=false;
+ }
+ if(!p.loose&&settled)p.sliding=false;
+}
+function advance(p,goal,slip,canFeed,h,direct,parking){
  const sign=Math.sign(p.angle),turn=Math.abs(p.angle);
  // Store corner load through the instant the rear tyres straighten.
  // A dead band avoids opening again as the rack settles on centre.
  p.memory=Math.max(slip,p.memory*Math.exp(-h*5.4));
  const left=(p.angle-goal)*sign;
- /* far round, a few degrees back are still the same grip */const unloading=canFeed&&p.memory>.14&&turn>.135&&left>(goal*sign>1.15&&sign*p.speed>-1.1?.30:.026)&&sign*p.speed<.62;
+ const feedSpeed=left/h;
+ // Distinguish one continuous return from the little rebound as the
+ // tyres reattach. A fresh, opposite slide or a settled grip re-arms it.
+ if(direct&&p.unwind){
+  if(p.hold>0||p.catchAge<.19){
+   if(slip>.65&&sign!==p.unwind&&turn>.42&&p.catchAge>.13)p.unwind=0;
+  }else if(turn<.13||slip>.38||p.memory<.095||p.catchAge>.30)p.unwind=0;
+ }
+ const backing=direct?feedSpeed>(p.hold>0?1.20:2.48)&&
+  (p.hold>0||!p.unwind)&&sign*p.speed<.62:
+  left>(goal*sign>1.15&&sign*p.speed>-1.1?.30:.026)&&sign*p.speed<.62;
+ const unloading=canFeed&&p.memory>.14&&turn>.135&&backing;
  if(unloading){
   if(!p.guide||p.glide<.08)p.guide=sign;
   p.open=Math.max(.46,p.memory,p.glide*.98);
-  p.hold=.024;
+  if(direct)p.unwind=sign;
+  p.hold=direct?.039:.024;
  }else p.hold=Math.max(0,p.hold-h);
  const loose=canFeed&&p.hold>0?p.open:0;
  // The guiding palm follows the free one by about 30 ms. Only catch
@@ -46,11 +118,20 @@ function advance(p,goal,slip,canFeed,h){
  const pressure=p.charge*smooth(.005,.083,age)*(1-smooth(.085,.275,age));
  if(age>.28)p.charge=0;
  damp(p,'grab',pressure,57,h);
- const omega=54-22*p.glide,delta=p.angle-goal,k=p.speed+omega*delta;
- const decay=Math.exp(-omega*h);
- const angle=goal+(delta+k*h)*decay;
- p.speed=clamp((p.speed-omega*k*h)*decay,-20,20);
- p.angle+=clamp(angle-p.angle,-20*h,20*h);
+ // With a live or recorded rack we already have the joint position.
+ // Still integrate slip, pressure and the speed of the leather. Only
+ // staged shots without a rack need an independent spring.
+ if(direct){
+  freeGrip(p,goal,h,loose,parking);
+  p.speed=clamp((goal-p.angle)/h,-20,20);
+  p.angle=goal;
+ }else{
+  const omega=54-22*p.glide,delta=p.angle-goal,k=p.speed+omega*delta;
+  const decay=Math.exp(-omega*h);
+  const angle=goal+(delta+k*h)*decay;
+  p.speed=clamp((p.speed-omega*k*h)*decay,-20,20);
+  p.angle+=clamp(angle-p.angle,-20*h,20*h);
+ }
 }
 
 // Carry a fixed-step history per driver. Interpolate the scalar joint
@@ -60,27 +141,62 @@ export function wheelMotion(cab,o,dt,canFeed){
  const car=o.car,body=o.posture;
  const target=o.steer+(body?.roadKick||0);
  const slip=smooth(.056,.205,Math.abs(car?.beta||0))*smooth(5,15,car?.spd||0);
- if(!cab.column||cab.cutHands||dt===0){
-  const pose={angle:cab.st,speed:0,glide:0,sweep:0,hold:0,memory:0,guide:0,grab:0,open:0,sweepV:0,glideV:0,grabV:0,charge:0,catchAge:0};
+ if(!cab.column||cab.cutHands||(!dt&&Math.abs(target-cab.column.goal)>.0001)){
+  const pose={angle:cab.st,speed:0,unwind:0,glide:0,sweep:0,hold:0,memory:0,guide:0,sliding:false,left:0,right:0,leftV:0,rightV:0,leftFeed:0,rightFeed:0,loose:false,leftBias:0,rightBias:0,grab:0,open:0,sweepV:0,glideV:0,grabV:0,charge:0,catchAge:0};
   cab.column={pose,before:{...pose},acc:0,goal:target};
   cab.spreadGrip=cab.feedAge=cab.travelSpeed=cab.feedVelocity=cab.phaseSpeed=0;
   cab.slidingTurn=cab.finishCross=cab.feeding=false;
-  cab.rebase=null;cab.commitTime=0;cab.turns=0;
+  cab.rebase=null;cab.commitTime=0;cab.turns=0;cab.shuffling=false;
  }
  const state=cab.column,{pose,before}=state;
+ // Enter and leave a parking grip near straight ahead. A car passing
+ // the speed threshold in mid-turn finishes its current stroke.
+ const live=Number.isFinite(car?.wheelA)&&Number.isFinite(car.spd);
+ const v=car?.spd||0;
+ cab.onRack=live;
+ if(!live||cab.cutHands)cab.shuffling=false;
+ // A frame at 20 Hz can straddle the entire central grip. Include the
+ // swept interval rather than waiting for a sample right on centre.
+ const straight=Math.abs(cab.st)<.22||Math.abs(target)<.22||target*cab.st<=0;
+ if(live&&!cab.phase&&!cab.turns&&!cab.feeding&&(cab.cutHands||straight)){
+  if(v<5&&slip<.04)cab.shuffling=true;
+  else if((v>7||slip>.1)&&cab.shuffling){
+   cab.shuffling=false;
+   cab.travel=clamp(cab.st,-.22,.22);
+  }
+ }
  const span=Math.min(dt,.1);
- state.acc+=span;
- while(state.acc>=tick-1e-10){
-  state.acc=Math.max(0,state.acc-tick);
-
-  const goal=mix(target,state.goal,state.acc/span);
-  advance(pose,goal,slip,canFeed,tick);
+ // The input has a newer sample at every presentation. Consume its
+ // entire interval, including a fractional final step at e.g. 90 Hz.
+ // No speculative contact change can be repeated on the next picture.
+ let u=0;
+ if(live){
+  for(let left=span;left>1e-9;){
+   const h=Math.min(tick,left);
+   left-=h;
+   advance(pose,mix(target,state.goal,left/span),slip,canFeed,h,true,cab.shuffling);
+  }
+  state.acc=0;
+  cab.st=target;
+ }else{
+  state.acc+=span;
+  while(state.acc>=tick-1e-10){
+   state.acc=Math.max(0,state.acc-tick);
+   advance(pose,mix(target,state.goal,state.acc/span),slip,canFeed,tick,false,false);
+  }
+  u=state.acc/tick;
+  Object.assign(before,pose);
+  if(u>0)advance(before,target,slip,canFeed,tick,false,false);
+  cab.st=mix(pose.angle,before.angle,u);
  }
  state.goal=target;
- const u=state.acc/tick;
- Object.assign(before,pose);
- if(u>0)advance(before,target,slip,canFeed,tick);
- cab.st=mix(pose.angle,before.angle,u);
+ cab.slipContact=live&&pose.sliding;
+ if(cab.slipContact){
+  cab.leftOffset=pose.left;
+  cab.rightOffset=pose.right;
+  cab.leftFeed=pose.leftFeed;
+  cab.rightFeed=pose.rightFeed;
+ }
  cab.stVelocity=mix(pose.speed,before.speed,u);
  cab.glide=mix(pose.glide,before.glide,u);
  cab.grab=mix(pose.grab,before.grab,u);
@@ -94,7 +210,56 @@ export const handTurn=cab=>cab.st-(cab.turns||0)*Math.PI;
 /** the unwinding rim runs through both palms: they stay near their own places however far it still has to go */
 const loosely=s=>.68*Math.sin(2*s);
 
+// Continuous push/pull. The loaded palm follows one point on the
+// leather. The other loosely feeds the rim back. Near a change of
+// hands the contact rolls between the pads of the palm, with the
+// middle fingers still hooked. The whole motion is a function of this frame's
+// shaft angle, including when reversing part way into a stroke.
+// Rows are [start, end, leather passed], all in radians. Use a
+// matched two-hand hold for the first .22 radians for both speeds.
+// The last feed runs past full lock so a reversal starts in a grip.
+const leadStrokes=[[1.26,2.88,3.32],[4.58,6.55,3.57]];
+const followStrokes=[[.38,1.26,1.67],[2.88,4.58,3.6]];
+const driveFollow=[[.49,1.26,1.62],[2.88,4.58,3.65]];
+// Integral of smoothstep on [-w,w]. The wrist has continuous
+// velocity and acceleration as the next hand receives the load.
+function corner(x,w){
+ if(x<=-w)return 0;
+ if(x>=w)return x;
+ const t=(x+w)/(2*w);
+ return w*t*t*t*(2-t);
+}
+export function parkingGrip(angle,side,driving=false){
+ const x=Math.abs(angle),sign=Math.sign(angle);
+ const lead=side*sign<0;
+ const strokes=lead?leadStrokes:driving?driveFollow:followStrokes;
+ let offset=-x,release=0,roll=0;
+ for(const [from,to,arc] of strokes){
+  const w=from<.7?from-.22:.36,h=.36;
+  if(x<=from-w)break;
+  if(x>=to+h)offset+=arc;
+  else{
+   const k=arc/(to-from);
+   const feed=k*(corner(x-from,w)-corner(x-to,h));
+   // Release only the returning palm. The other keeps control while
+   // its contact moves from the heel of the hand towards the fingers.
+   const load=smooth(from,from+.26,x)*(1-smooth(to-.26,to,x));
+   release=Math.max(release,load);
+   roll=feed-k*clamp(x-from,0,to-from);
+   offset+=feed;
+  }
+ }
+ return {offset:sign*offset,release,roll:sign*roll};
+}
+
 export function transfer(cab,s,dt,counter,shifting,catching,actor){
+ if(cab.onRack){
+  cab.travel=clamp(cab.st,-1.12,1.12);
+  cab.feeding=cab.glide>.13;
+  cab.turns=cab.phase=0;
+  cab.target=cab.crossed=cab.commitTime=cab.phaseSpeed=0;
+  return;
+ }
  const forward=Math.sign(s),last=cab.target*forward;
  // A shallow correction still fits the starting grip. Don't ask for a
  // crossover just as the same hand needs to release the wheel.
@@ -294,11 +459,22 @@ export function rack(car,dt,st=0){
   const chase=.20*slide*(1-held)*(1+smooth(0,.6,-into));
   goal+=(path+loose*chase-goal)*smooth(2,6,V);
  }
- // An arm turns it, not a switch: critically damped, exact for any step. A small correction is unhurried, a long way round is quick.
- const x=(car.wheelA||0)-goal,w=15+15*smooth(.03,.16,Math.abs(x)),k=(car.wheelV||0)+w*x,e=Math.exp(-w*dt);
+ // Limit speed at the *rim* in parking manoeuvres. The variable ratio
+ // gives a much slower wheel at the ends of the rack with a fixed tyre
+ // velocity cap. Bound both the step and the stored spring velocity.
+ const a=car.wheelA||0,x=a-goal,parking=1-smooth(1.5,8,car.spd||0);
+ const w=mix(15+15*smooth(.03,.16,Math.abs(x)),64,parking);
+ const k=(car.wheelV||0)+w*x,e=Math.exp(-w*dt);
  const next=goal+(x+k*dt)*e;
- car.wheelV=((car.wheelV||0)-w*k*dt)*e;
- car.wheelA=(car.wheelA||0)+clamp(next-(car.wheelA||0),-1.5*dt,1.5*dt);
+ let cap=1.5;
+ {
+  const b=Math.abs(a),y=b*b/.0049,q=b-.2;
+  const ratio=RATIO*(1+.55*(2*y-1)*Math.exp(-y))-3.6*(1+q/Math.sqrt(q*q+.004));
+  cap=Math.min(mix(1.5,3.8,parking),mix(17.6,18.8,parking)/ratio);
+ }
+ const velocity=((car.wheelV||0)-w*k*dt)*e;
+ car.wheelV=clamp(velocity,-cap,cap);
+ car.wheelA=a+clamp(next-a,-cap*dt,cap*dt);
 }
 
 // Voluntary weight shift follows the actual direction of the rack,
@@ -306,8 +482,13 @@ export function rack(car,dt,st=0){
 // motorway speed. Normalise by the most the tyres would allow at this
 // speed and ignore small corrections entirely.
 export function turnEffort(car,column=steeringAngle(car)){
- const travel=Math.min(LOCK,gear(reach(car)));
- return Math.sign(column)*smooth(.48,.96,Math.abs(column)/travel);
+ const assisted=car.asst?.lim>0&&car.asst.arc>0&&car.fwd>=-.4;
+ // At speed the assisted rack shares its travel with the yaw of the car.
+ // Normalise effort to the lock the player can actually reach.
+ const own=assisted?1-.28*smooth(2,6,car.spd||0):1;
+ const travel=Math.min(LOCK,gear(own*reach(car)));
+ const start=.30+.18*smooth(1.5,9,car.spd||0);
+ return Math.sign(column)*smooth(start,.96,Math.abs(column)/travel);
 }
 
 // Resistance is a short tactile cue. Do not slow the input or inject a

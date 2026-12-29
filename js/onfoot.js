@@ -493,7 +493,7 @@ export class OnFoot extends Boarding{
    }
   }else this.waiting=0
   if(this.enter&&!this.told){this.told=1;this.entryTime=0;this.event('in')}this.quiet+=dt;this.track(dt)}
- track(dt){const b=this.body,w=this.world(this.pos.x,this.pos.z);if(dt>0&&!this.enter){const v=this.velocity,c=Math.cos(this.psi),s=Math.sin(this.psi);b.vx=c*v.x-s*v.z;b.vz=s*v.x+c*v.z}else b.vx=b.vz=0;b.x=w.x;b.z=w.z;b.y=b.yb=this.high(w.x,w.z);b.spd=Math.hypot(b.vx,b.vz);b.psi=this.psi-this.yaw;const t=this.view.track,o=t.locateFull(w.x,w.z,this.lo||(this.lo={}));this.stand.value.set(t.raw?t.raw(o.s):o.s,o.d,this.up,0)}
+ track(dt){const b=this.body,w=this.world(this.pos.x,this.pos.z);if(dt>0&&!this.enter){const v=this.velocity,c=Math.cos(this.psi),s=Math.sin(this.psi);b.vx=c*v.x-s*v.z;b.vz=s*v.x+c*v.z}else b.vx=b.vz=0;b.x=w.x;b.z=w.z;b.y=b.yb=this.high(w.x,w.z);b.spd=Math.hypot(b.vx,b.vz);b.psi=this.psi-this.yaw;const t=this.view.track,o=t.locateFull(w.x,w.z,this.lo||(this.lo={}));this.roadS=o.s;this.stand.value.set(t.raw?t.raw(o.s):o.s,o.d,this.up,0)}
  // ---- the lens -------------------------------------------------------------------------------------------------------------------------
  // Both lenses orbit the same person. Sliding between their positions
  // instead would push the lens through the driver on a head-on return.

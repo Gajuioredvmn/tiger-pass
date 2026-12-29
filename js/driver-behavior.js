@@ -11,6 +11,9 @@ const familiar={tsubame:[0,3],shihu:[0,1],kitsune:[0,2],mikado:[1,1],rusa:[0,2],
 // Push the fringe aside, greet the camera, tuck the hair back, smile,
 // give a short signal, or look over the moustache.
 const photoReply={tsubame:2,shihu:2,kitsune:1,mikado:2,rusa:2,okami:1}
+// People react differently to an invitation to get out of the rain.
+// Use each driver's own authored reply and let the eyes find the host.
+const rainyReply={tsubame:3,shihu:1,kitsune:0,mikado:3,rusa:0,okami:3}
 const force={run:10,door:9,walk:6,top:8,pants:8,shoes:8,sound:7,turn:5,pass:6,recover:5,rain:6,cold:5,lens:5,friend:4,near:3,sign:4,wet:4,breeze:4,sun:3,late:3,ready:3,fireworks:5}
 export class Behavior{
  constructor(id){
@@ -143,7 +146,8 @@ export class Behavior{
    this.queue=this.queue.filter(q=>!q.partner)
    if(o.exchange&&!block){
     const photo=o.exchange.key==='photo'
-    this.queue.unshift({kind:photo?'lens':'friend',preferred:photo?photoReply[this.r.id]:0,
+    const offer=o.exchange.key==='comeIn'
+    this.queue.unshift({kind:photo?'lens':'friend',preferred:photo?photoReply[this.r.id]:offer?rainyReply[this.r.id]:0,
      priority:8,until:this.age+1.36,partner:o.exchange})
    }
   }
@@ -224,7 +228,8 @@ export class Behavior{
    const priority=force[this.active.cue.kind]||1
    // Keep the artwork view readable before reacting to the camera.
    const left=this.active.partner&&this.active.partner.end!=null
-   if(block||left||o.compact||o.framing||this.interrupt||urgent&&urgent.priority>=priority+2){
+   const covered=this.active.cue.kind==='rain'&&!o.rain&&o.underRoof
+   if(block||left||covered||o.compact||o.framing||this.interrupt||urgent&&urgent.priority>=priority+2){
     const soft=this.active.close?.494:.432
     this.interrupt=Math.min(1,this.interrupt+dt/(block?soft:.41))
    }

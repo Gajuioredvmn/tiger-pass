@@ -161,6 +161,15 @@ action('photo',4.38,(a,e,s,h,l,f,b,t)=>{
  return [e,.22*(s+b)+.115*frame+.027*tap,-.047*frame,.51*l,
  .038*h,.09*f,raise*.55-.012*tap,-.177*raise+.038*frame,.018*f,0,.48*frame+.25*b,.056*f]
 })
+// From a dry shopfront, check the rain, turn to the visitor and
+// beckon under the eaves. Keep the prop-carrying arm at the waist.
+action('comeIn',3.24,(a,e,s,h,l,f,b,t)=>{
+ const offer=a(.24,.40,.654,.832),nod=a(.38,.462,.51,.60)
+ const back=a(.594,.692,.742,.833)
+ return [e,-.151*s+.133*nod+.081*back,-.06*offer,.246*l,
+  .192*offer,.615*offer+.193*t+.187*back,.042*f,.083*l,.063*offer,
+  .63*t+.29*back,.71*h+.17*nod,-.052*f]
+})
 action('recognise',2.94,(a,e,s,h,l,f,b,t)=>{
  const bow=a(.224,.336,.374,.575),answer=a(.567,.665,.71,.839)
  return [e,.19*bow-.043*s+.074*answer,.05*s-.121*bow,.29*l,

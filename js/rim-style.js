@@ -58,7 +58,7 @@ export function rimRoutine(cab,o,dt,busy){
   Math.abs(anticipation)/4.7,side/4.8,slip/.071,steering/.47,
   Math.min(steering/.117,v/2.65),cab.glide*2,(o.posture?.shock||0)*2.25)
  const urgent=load>=1||!!cab.phase
- if(!cab.styleMove||cab.styleMove.id!==id||cab.cutHands||!dt){
+ if(!cab.styleMove||cab.styleMove.id!==id||cab.cutHands){
   const held=urgent||Math.abs(o.steer||0)>.62
   cab.styleMove={id,from:lead[id],commit:held,release:0,t:held?2:0,
    left:{},right:{}}
@@ -78,7 +78,10 @@ export function rimRoutine(cab,o,dt,busy){
   g.release+=h
   if(g.release>1.04)g.commit=false
  }else g.release=0
- if(!busy&&!cab.phase&&!cab.feeding){
+ // When shuffling the hands, their height belongs to the contact
+ // on the rim. Wait until the column is centred to change styles.
+ const parked=cab.shuffling||cab.onRack&&(steering>.40||cab.slipContact)
+ if(!busy&&!cab.phase&&!cab.feeding&&!parked){
   // A low hold traverses nearly a radian. Slow that return stroke
   // down so it settles with the same ease as a small grip adjustment.
   const distance=Math.max(Math.abs(style[2]-style[0]-low[0]),Math.abs(style[3]-style[1]-low[1]))
@@ -94,7 +97,7 @@ export function rimRoutine(cab,o,dt,busy){
   const t=clamp01(g.t-(g.from===j?0:1))
   const from=style[j]+low[j],span=style[2+j]-from
   hand.angle=from+span*ease(t)
-  hand.slide=busy||cab.phase?0:16*t*t*(1-t)*(1-t)*Math.min(1,Math.abs(span)*2.5)+(h>0&&!busy?Math.min(.55,Math.abs(low[j]-was[j])/h*.9)*(1-t):0)
+  hand.slide=busy||cab.phase||parked?0:16*t*t*(1-t)*(1-t)*Math.min(1,Math.abs(span)*2.5)+(h>0&&!busy?Math.min(.55,Math.abs(low[j]-was[j])/h*.9)*(1-t):0)
   was[j]=low[j]
  }
  return g

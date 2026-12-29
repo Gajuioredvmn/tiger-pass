@@ -1,4 +1,4 @@
-import {turnEffort} from './steering.js';
+import {turnEffort,frontAngle} from './steering.js';
 
 // Driver coordinates in metres: positive right and forward. Ax and ay
 // are accelerations in the car's frame, irrespective of camera yaw.
@@ -79,7 +79,10 @@ export function seatMotion(car,clock,dt,shift=0,other,column){
  // of the outward inertial load. Keep the pelvis against the bolster,
  // then move the ribs, shoulders and eyes in that order. The signed
  // spring carries its velocity through a release or a rapid reversal.
- follow(p,'bank',turnEffort(car,column),21,step);
+ // At parking speed the driver leans into the work at the rim.
+ // Do not stack three leisurely filters on a near-instant reversal.
+ const parking=1-ramp(spd,1.5,9);
+ follow(p,'bank',turnEffort(car,column),28+12*parking,step);
  const bank=p.bank,effort=Math.abs(bank);
  const edge=(response.passBehind||0)*(.008+(id==='tsubame'?.009:id==='kitsune'?.006:0))-
    (response.passAhead||0)*(id==='shihu'||id==='mikado'?.012:.005);
@@ -91,15 +94,15 @@ export function seatMotion(car,clock,dt,shift=0,other,column){
  // sooner, carrying some of the previous turn through a change of side.
  follow(p,'hips',limit(-ay*.0016,.015),8,step);
  const carried=limit(-ay*.0046,.048)+p.hips;
- follow(p,'right',carried*(1-.82*effort)+.071*bank,15,step);
+ follow(p,'right',carried*(1-.82*effort)+.071*bank,21+9*parking,step);
  follow(p,'twist',limit((car.r||0)*.074-ay*.006,.105),10,step);
  // Belt and bolsters carry the trunk first. The shoulder line rolls
  // a little later. Return through level with the velocity from entry.
  const give=id==='kitsune'?1.13:id==='rusa'?.81:id==='okami'?.9:1;
  const passive=limit((p.right-p.hips)*1.62+.002*p.rightV,.081);
- follow(p,'roll',give*passive*(1-.83*effort)+.137*bank,15,step);
+ follow(p,'roll',give*passive*(1-.83*effort)+.137*bank,20+8*parking,step);
  follow(p,'pitch',limit(1.46*p.forward+.019*p.forwardV+.84*p.belt,.106),18,step);
- follow(p,'shoulderTurn',limit((car.steerA||0)*.34-.002*ay,.078)+.071*bank,13,step);
+ follow(p,'shoulderTurn',limit(frontAngle(car)*.34-.002*ay,.078)+.071*bank,18+10*parking,step);
  // A little head lead in a slide, using the road ahead, even when
  // the front wheels are already pointing the other way.
  const tr=car.tr;
@@ -124,7 +127,7 @@ export function seatMotion(car,clock,dt,shift=0,other,column){
  follow(p,'brace',limit((response.recoil||0)*.6+spray*.83+p.shock*1.3+p.load*.98+Math.abs(ay)*.035+slip*.26,1),22,step);
  // The neck compensates for lateral load so the horizon remains stable.
  follow(p,'eyeForward',p.forward*.77+.083*p.pitch+.013*p.reach-.009*p.release+.71*p.belt+.014*p.pressure-.008*p.flinch,24,step);
- follow(p,'eyeRight',p.right*(.62-.21*slip)+.078*p.roll+.009*p.reach+.008*bank,21,step);
+ follow(p,'eyeRight',p.right*(.62-.21*slip)+.078*p.roll+.009*p.reach+.008*bank,25+7*parking,step);
  // Free surface slope. Liquid rises opposite the acceleration.
  follow(p,'sloshX',limit(-ay/9.81,.39),14,step);
  follow(p,'sloshZ',limit(ax/9.81,.39),14,step);

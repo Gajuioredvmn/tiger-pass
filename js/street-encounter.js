@@ -33,8 +33,14 @@ function match(people,current){
   if(!host||host.lane||host.chat||host.service||host.taxi||host.job>=4||
     host.name==='child'||s.life.party?.has(p.key)||s.off[p.key]||s.moved.has(p.key))continue
   const dx=p.x-b.x,dz=p.z-b.z,d=hypot(dx,dz)
-  const photo=camera(host.name)&&!w.conditions.rain
-  const lo=max(p.room+.43,photo?1.86:1.29),hi=photo?2.94:2.12
+  const covered=(s.arcade?.at(p.x,p.y,p.z)||0)>.66
+  const shelter=!!w.conditions.rain&&covered
+  const photo=camera(host.name)&&!w.conditions.rain&&(covered||!(s.U.uRain?.value>.08))
+  const key=shelter?'comeIn':photo?'photo':'recognise'
+  // Finish the invitation if the visitor reaches shelter. A new shower
+  // cancels a photo instead of playing the old clip over a new greeting.
+  if(current&&current.key!==key&&current.key!=='comeIn')continue
+  const lo=max(p.room+.43,photo?1.86:1.29),hi=photo?2.94:shelter?2.44:2.12
   const slack=current?.18:0
   if(d<lo-slack||d>hi+slack)continue
   const ahead=dx*c+dz*sn,faces=-dx*sin(p.yaw)-dz*cos(p.yaw)
@@ -42,7 +48,7 @@ function match(people,current){
   const cost=2*d-ahead-faces+.24*d
   if(cost>=score||blocked(people,p,b,d))continue
   score=cost
-  best={i:p.key,host,photo,name:host.name,yaw:atan2(dx*sn-dz*c,ahead),
+  best={i:p.key,host,photo,key,name:host.name,yaw:atan2(dx*sn-dz*c,ahead),
    aim:atan2(-dx*cos(p.yaw)+dz*sin(p.yaw),faces)}
  }
  return best
@@ -80,8 +86,8 @@ export function encounter(people,dt){
  people.scanIn=.092
  const target=match(people)
  if(!target){people.meeting=null;return}
- if(people.meeting?.i!==target.i){
-  people.meeting={i:target.i,since:w.age}
+ if(people.meeting?.i!==target.i||people.meeting.key!==target.key){
+  people.meeting={i:target.i,key:target.key,since:w.age}
   return
  }
  if(w.age-people.meeting.since<(target.photo?.89:.54))return
@@ -89,9 +95,9 @@ export function encounter(people,dt){
  // A return to the same spot should not retrigger the entire street.
  if(p.metAt!=null&&time>=p.metAt&&time-p.metAt<63)return
  p.metAt=time
- const key=target.photo?'photo':'recognise'
+ const key=target.key
  s.encounter={i:target.i,key,start:time+.32,span:beats[key].seconds,
-  aim:target.aim,yaw:target.yaw,reply:target.photo?.51:.25}
+  aim:target.aim,yaw:target.yaw,reply:target.photo?.51:key==='comeIn'?.81:.25}
  people.nextMeeting=w.age+14+3*w.behavior.r.beat
 }
 

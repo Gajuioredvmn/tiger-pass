@@ -1,3 +1,5 @@
+import {ReflectionDetail} from './reflection-detail.js'
+import {seatTrim} from './cabin-visibility.js'
 import {prepareCrowdHair} from './town-hair.js'
 import {skyChange,trackSky} from './daylight.js'
 import {DayShadow} from './day-shadow.js'
@@ -81,6 +83,7 @@ export class View{
   if(K.folk){this.folk=buildFolk(pk(d+'folk.png'),sh,props,pk('data/crowd.png'),await t2('data/crowd_faces.webp',0,1,0,4));scene.add(this.folk.group);}else if(K.guests){this.folk=buildFolk(guests(this.track,this.cafe,K,this.ground_),sh,props,pk('data/crowd.png'),await t2('data/crowd_faces.webp',0,1,0,4));scene.add(this.folk.group);}
   await rest();
   if(vp){const V=this.vista=new Vista(vp,sh,{sg:{value:await t2(d+'vista_sg.webp',1,1,0,4)},g:await t2(d+'vista_g.webp',0,1,0,8),s:await t2(d+'vista_s.webp',0,1,0,4),l:await t2(d+'vista_l.webp',0,1),arrA:vt.arrA,arrN:vt.arrN,sky:sky.U});scene.add(V.group);}
+  this.tv?.town();
   if(this.folk)this.folk.tidy(this.track,placeOf(this.track),K.folk?world:null,props);this.airL=null;if(K.air){this.airL=[JSON.parse(new TextDecoder().decode(this.fl.get(d+'air.json'))),await tx('data/air/flags.webp',1,1,0,4)];this.fl.delete(d+'air.json');if(this.folk)this.folk.beasts(this.airL[0],this.track);}
   this.train=this.wood=null;if(K.train){const lp=pk(d+'train.png');this.train=new Train(lp,sh,{sg:this.sg,arrA:vt.arrA,arrN:vt.arrN,sky:sky.U});this.wood=new Wood(lp,sh,this.lampsAt);scene.add(this.train.g,this.wood.g);}this.gx=gx;if(this.fx)this.rouse(K);this.gorge=null;if(K.gorge){this.gorge=new Gorge(pk(d+'river.png'),sh,{sky:sky.U});scene.add(this.gorge.g);this.gorge.g.children.forEach(m=>{m.layers.enable(1);m.layers.enable(3);});}if(this.fx)this.fx.litter(K);
   await rest();
@@ -140,13 +143,14 @@ export class View{
    o.id=b.no%5<2?'rideW':'rideM'
    o.seed=b.no;o.x=rows[r];o.y=rows[r+1];o.z=rows[r+2]
    o.yaw=Math.PI/2-rows[r+3];o.pitch=-rows[r+4];o.roll=rows[r+5]
+   o.speed=b.v;o.load=b.rideLoad
    o.foot=b.footPose;o.steer=rows[r+30];o.s=b.ls;o.d=b.ld;o.q=(b.x-p.x)**2+(b.z-p.z)**2
    W.free(j++,o,b)
   }
   const T_=F&&F.walk;if(T_&&!W.away_)for(const g of T_.G){if(g.far>130)continue;for(const q of g.P){if(j>=40)break;const o=q.rd||(q.rd={id:q.who,seed:q.seed,step:1});o.x=q.x;o.y=q.y;o.z=q.z;o.yaw=q.yaw;o.roll=2*Math.round(q.stride*1000)+q.k;o.pitch=q.u%(Math.PI*2)+8*Math.round(1024*q.turn);o.k=q.k_;o.s=this.track.raw(g.s+q.off);o.d=q.d;o.q=(q.x-p.x)**2+(q.z-p.z)**2;o.passing=0;people?.draw(q,o);W.free(j++,o,q)}}
   if(F&&F.err)for(const q of F.err.P){if(j>=40)break;const o=q.rd||(q.rd={id:q.id,seed:q.seed,step:1});o.x=q.x;o.y=q.y+(q.up||0);o.z=q.z;o.yaw=q.yaw;o.c=q.c;o.lean=q.lean;o.roll=q.c>.002?q.lift:q.k;o.pitch=q.u%(Math.PI*2);o.k=q.k_;const a=this.track.locateFull(q.x,q.z,this.lq||(this.lq={}));o.s=this.track.raw?this.track.raw(a.s):a.s;o.d=a.d;o.q=(q.x-p.x)**2+(q.z-p.z)**2;o.passing=0;people?.draw(q,o);W.free(j++,o,q)}
   C.late();if(j){W.U.uPos.value.needsUpdate=true;W.U.uDat.value.needsUpdate=true}}
- street(){return this.tvp||(this.tvp=(async()=>{const[b,b2]=await Promise.all(['street','street2'].map(f=>fetchBuf(`data/cars/${f}.png`)));const q=new TrafficView(join(parsePack(b),parsePack(b2)),this.sh,this);q.ready=0;while(q.carve())await new Promise(k=>setTimeout(k,0));try{await this.r.compileAsync(q.g,this.cam,this.scene);}catch(e){}return this.tv=q;})().catch(e=>{console.warn('traffic',e);this.tvp=null;return null;}));}
+ street(){return this.tvp||(this.tvp=(async()=>{const[b,b2]=await Promise.all(['street','street2'].map(f=>fetchBuf(`data/cars/${f}.png`)));const q=new TrafficView(join(parsePack(b),parsePack(b2)),this.sh,this);q.ready=0;while(q.carve())await new Promise(k=>setTimeout(k,0));q.town();try{await this.r.compileAsync(q.g,this.cam,this.scene);}catch(e){}return this.tv=q;})().catch(e=>{console.warn('traffic',e);this.tvp=null;return null;}));}
  async rest(ids){for(const id of ids)try{await this.body(id);}catch(e){return;}}
  /** the eyes that look at you in the cuts are those of the one you race. null: a friend, whom nobody has drawn */
  async faceOf(id){const P=this.panels;if(!P||this.eyed===id)return;this.eyed=id;P.face(null);if(!id)return;const u=`tex/eyes_${id}.webp`;try{await this.fetchAll([u]);const t=await this.io().tx(u,0,1);if(this.eyed!==id){t.dispose();return;}this.r.initTexture(t);P.face(t,id);}catch(e){if(this.eyed===id)this.eyed=undefined;console.warn('eyes',id,e);}}
@@ -201,9 +205,51 @@ export class View{
  }
  shut(){return this._sh||(this._sh=(async()=>{const u='tex/sky_rain.webp';try{await this.fetchAll([u]);const t=await this.io().tx(u,1,1,T.RepeatWrapping);this.r.initTexture(t);this.texs.rain=t;if(this.cast>0&&!(this.shop&&this.shop.on))this.tod(this.todN,this.cast,this.sun);}catch(e){this._sh=null;console.warn('sky',e);}})());}
  /** css size + device pixel ratio; the drawing buffer follows the pixel budget */
- resize(w,h,dpr){this.cw=w;this.ch=h;this.dpr=dpr;const want=w*h*dpr*dpr;const k=Math.min(1,Math.sqrt(this.q.px*this.scale/want));const pw=Math.max(320,Math.round(w*dpr*k/2)*2),ph=Math.max(180,Math.round(h*dpr*k/2)*2);if(pw===this.pw&&ph===this.ph)return;this.pw=pw;this.ph=ph;this.r.setSize(pw,ph,false);this.post.size(...this.points());this.cam.aspect=w/h;this.cam.updateProjectionMatrix();}
- adapt(ms,busy){// keep the frame rate by trading resolution, slowly and in steps, and never in the middle of braking or a slide: the change itself takes a moment
-  if(ms>200)return;this.ft+=(ms-this.ft)*.04;this.at=(this.at||0)+ms;if(this.at<1500||busy&&this.at<6000)return;const T1=1000/57;let s=this.scale;if(this.ft>T1*1.13)s*=this.ft>T1*1.5?.80:.90;else if(this.ft<T1*1.02&&this.okT>4)s*=1.07;else{this.okT=(this.okT||0)+1;this.at=0;return;}s=cl(s,.32,1);this.okT=0;this.at=0;if(Math.abs(s-this.scale)>.01){this.scale=s;this.resize(this.cw,this.ch,this.dpr);}}
+ resize(w,h,dpr){
+  this.cw=w;this.ch=h;this.dpr=dpr;
+  const want=w*h*dpr*dpr;
+  // Work from the buffer actually in use. On a compact display the
+  // preset budget can exceed the native pixel count by a factor of two.
+  // Reducing that unused surplus buys no time at all.
+  const full=Math.min(this.q.px,want);
+  const budget=Math.max(Math.min(full,192000),full*this.scale);
+  const k=Math.sqrt(budget/want);
+  const pw=Math.max(320,Math.round(w*dpr*k/2)*2),ph=Math.max(180,Math.round(h*dpr*k/2)*2);
+  const aspect=w/h;
+  if(this.cam.aspect!==aspect){this.cam.aspect=aspect;this.cam.updateProjectionMatrix();}
+  if(pw===this.pw&&ph===this.ph){
+   if(this.drawScale===this.scale||!this.bowed)return;
+  }else{
+   this.pw=pw;this.ph=ph;
+   this.r.setSize(pw,ph,false);
+  }
+  this.drawScale=this.scale;
+  this.post.size(...this.points());
+ }
+ adapt(ms,busy){
+  // Integrate time, not frames. An isolated asset upload, returning
+  // from another app, and repeated long frames must behave differently.
+  if(!(ms>0&&ms<=200))return;
+  const elapsed=Math.min(ms,65);
+  this.ft+=(Math.min(ms,70)-this.ft)*(1-Math.exp(-elapsed/315));
+  this.at=(this.at||0)+elapsed;
+  this.over=this.ft>20?(this.over||0)+elapsed:0;
+  this.spare=this.ft<17.8&&!busy?(this.spare||0)+elapsed:0;
+  const heavy=this.ft>28;
+  if(this.at<(heavy?850:1500))return;
+  let next=this.scale;
+  // Avoid a buffer change during braking or a slide when near budget.
+  // A sustained 30 Hz, though, is when the driver needs recovery most.
+  if(this.over>550&&(!busy||heavy||this.over>3200)){
+   next=Math.max(.32,next*(this.ft>37?.67:heavy?.77:this.ft>23?.84:.91));
+  }else if(this.spare>7200){
+   next=Math.min(1,next*1.08);
+   if(next>.985)next=1;
+  }else return;
+  if(Math.abs(next-this.scale)<.001)return;
+  this.scale=next;this.at=this.over=this.spare=0;
+  this.resize(this.cw,this.ch,this.dpr);
+ }
  cull(){const hd=this.hide&&this.hide.on?this.hide:null;if(hd)hd.at(this.cam.position);const p=this.cam.position,G=this.world.g,a=this._cl||(this._cl=[...G.road.children.map(m=>[m,m.userData.o,m.userData.r,this.kit.rf||950,215]),...G.strip.children.map(m=>[m,m.userData.o,m.userData.r,this.kit.sf||950,150]),...G.terrain.children.map(m=>[m,m.userData.o,m.userData.r,9e3,95]),...this.props.group.children.filter(m=>m.userData.r).map(m=>[m,m.userData.o,m.userData.r,m.userData.f||this.q.prop,0])]);for(const[m,o,r,f,l]of a){const x=o[0]-p.x,y=o[1]-p.y,z=o[2]-p.z,q=f+r,d=x*x+y*y+z*z;m.visible=d<q*q;if(hd&&m.visible&&hd.box(m.userData.bx||(m.userData.bx=around(m))))m.visible=false;if(l){const levels=m.userData.g;
    const threshold=l+r+(m.geometry===levels[0]?12:0);
    m.geometry=levels[d>threshold*threshold?1:0];}}}
@@ -211,7 +257,7 @@ export class View{
  bow(on,fov){const U=this.post.U,o=this.bend_||(this.bend_={});if(on!==this.bowed){this.bowed=on;this.post.size(...this.points());}U.bow.value=on?1:0;if(!on)return fov;bend(o,fov);U.lens.value.set(o.a,o.y,o.g,o.c);return o.fov;}
  /** where a projected point is really seen */
  onScreen(p){const q=seen(this.bend_,p.x,p.y);p.x=q.x;p.y=q.y;return p;}
- points(){const k=this.bowed?1.15:1;return[Math.round(this.pw*k/2)*2,Math.round(this.ph*k/2)*2];}
+ points(){const k=this.bowed?1.03+.12*cl((this.scale-.32)/.68,0,1):1;return[Math.round(this.pw*k/2)*2,Math.round(this.ph*k/2)*2];}
  look(p,t,fov,roll=0,span=1,up=null){
   const c=this.cam;
   c.position.set(p.x,p.y,p.z);if(up)c.up.set(up.x,up.y,up.z);else c.up.set(0,1,0);c.lookAt(t.x,t.y,t.z);
@@ -271,10 +317,13 @@ export class View{
   }
  }
  renderRear(cam){
+  const detail=this.qn==='high'?null:(this.reflectionDetail??=new ReflectionDetail())
   try{
+   detail?.begin(this._cl,cam,false,this.qn==='low')
    this.tv?.rear(cam)
    this.r.render(this.scene,cam)
   }finally{
+   detail?.end()
    this.tv?.front()
   }
  }
@@ -363,7 +412,10 @@ sh.uTime.value=this.time;if(this.fw)this.fw.step(dt,cam,this.ph);const night=sh.
    const reuseParked=parked?.hold&&!rig.first&&!o.fullReflect;
    const reuseCabin=o.cabin&&this.mt%(this.qn==='low'?4:2)!==0;
    if(o.noReflect||(!o.cut&&(reuseParked||reuseCabin)))C.forEach(c=>c&&(c.u.uEnv.value=rig.cube.texture));
-   else rig.reflect(this.scene,C[main],C[1-main],o.fullReflect,C[2]);
+   else{
+    const detail=this.qn==='high'||o.fullReflect?null:(this.reflectionDetail??=new ReflectionDetail())
+    rig.reflect(this.scene,C[main],C[1-main],o.fullReflect,C[2],detail,this._cl,this.qn==='low')
+   }
   }
   for(let i=0;i<C.length;i++){
    const cv=C[i],seat=this.seats?.[i];
@@ -389,8 +441,12 @@ sh.uTime.value=this.time;if(this.fw)this.fw.step(dt,cam,this.ph);const night=sh.
     }
     const behind=parked?.behind&&C[0].g.visible
     if(behind)C[0].g.visible=false
+    const trim=ck&&seatTrim(ck,this.seatCam)
     try{this.drawScene(ck,C[cab])}
-    finally{if(behind)C[0].g.visible=true}
+    finally{
+     if(trim)trim.setDrawRange(0,Infinity)
+     if(behind)C[0].g.visible=true
+    }
    }
    finally{if(open)open.hide();if(ck){ck.g.visible=false;C[cab].nose(false);}}
   }

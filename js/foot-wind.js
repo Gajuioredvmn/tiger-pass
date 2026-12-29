@@ -50,7 +50,7 @@ export class FootWind{
   const t=w.view.track,kit=t?.kit||w.view.kit||{},g=sky.g||0
   const sea=!!(kit.sea||kit.coast?.length||kit.id==='suhua')
   const open=t?.n&&t.tl&&t.tr&&t.types?
-   openness(t)[clamp((w.lo?.s??w.car.s??0)|0,0,t.n-1)]:1
+   openness(t)[clamp((w.roadS??w.lo?.s??w.car.s??0)|0,0,t.n-1)]:1
   const outside=(1-clamp(shelter,0,1))*Math.min(1,open)
   const d=this.dir
   if(t?.th_&&(g||sea))windDir(t,sky,time,d)

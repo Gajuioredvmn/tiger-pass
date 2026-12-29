@@ -78,6 +78,30 @@ for(const id of ids){
   assert.equal(t.s.encounter,null)
   t.w.dispose()
  }
+ // An exposed driver is waved in by the person under an awning.
+ // Only three conversations are available and none moves the player.
+ const invite=scene(driver,'tourist')
+ invite.w.conditions.rain=true
+ invite.s.arcade={at:()=>.91}
+ invite.run(70)
+ assert.equal(invite.s.encounter?.key,'comeIn',id)
+ assert.equal(Math.floor(invite.task.image.data[0]),beats.comeIn.id)
+ assert.ok(invite.w.behavior.active?.partner)
+ assert.ok(Math.hypot(invite.start.x-invite.w.body.x,invite.start.z-invite.w.body.z)<.002)
+ invite.w.move(.83,0)
+ invite.run(28)
+ assert.equal(invite.s.encounter,null)
+ invite.w.dispose()
+ const shower=scene(driver,'tourist',{distance:2.07})
+ shower.run(67)
+ assert.equal(shower.s.encounter?.key,'photo')
+ shower.w.conditions.rain=true
+ shower.run(2)
+ assert.ok(shower.s.encounter?.end!=null)
+ shower.run(25)
+ assert.equal(shower.s.encounter,null)
+ assert.ok(!shower.w.behavior.active?.partner)
+ shower.w.dispose()
  const option={}
  const leave=scene(driver,'tourist',option)
  leave.run(87)

@@ -9,6 +9,8 @@ import {fetchBuf,parsePack} from '../js/pack.js'
 import {decodeActor,loadActor} from '../js/driver-model.js'
 import {Cabin,decodeGrips} from '../js/cabin.js'
 import {decodeHands} from '../js/hand-mesh.js'
+import {rack,reach,steeringAngle} from '../js/steering.js'
+import {MODES,DT} from '../js/race.js'
 import {seatMotion} from '../js/posture.js'
 import {RoadSeat} from '../js/seated-driver.js'
 import {expression,loadHead} from '../js/mirror-driver.js'
@@ -209,6 +211,44 @@ for(const [ord,id] of ids.entries()){
   }
  }
  assert.ok(opened>.8&&caught>.5,id)
+ // The driving and external rigs use the same live rack, even
+ // during a grip change at full lock and an immediate countersteer.
+ Object.assign(car,{sp:{id,wb:2.5,lock:39},wheelA:0,wheelV:0,steerA:0,ay:0,aS:15,asst:MODES.normal.asst})
+ for(const v of [0,25]){
+  car.spd=car.fwd=v
+  for(let i=0;i<158;i++){
+   const side=i<7?0:i<63?1:i<122?-1:0
+   car.beta=v&&i>=27&&i<77?-.24:0
+   car.kd=car.beta?.96:0
+   for(let j=0;j<4;j++){
+    car.steerA+=T.MathUtils.clamp(side*reach(car)-car.steerA,-7.5*DT,7.5*DT)
+    rack(car,DT,side)
+   }
+   const smoke=id==='okami'
+   sample({steer:steeringAngle(car),road:smoke?2.28:0},!i)
+   near(interior.st,steeringAngle(car)+(car.posture.roadKick||0))
+   near(interior.grab,ext.grab)
+   near(interior.glide,ext.glide)
+   for(const key of ['handL','handR']){
+    const at=k=>k.p[key].material.uniforms.wheelAt.value
+    near(V().copy(at(ext)).distanceTo(V().copy(at(interior))),0)
+   }
+   if(i===60||i===119){
+    const head=actor.centre.clone().applyMatrix4(man.m[4])
+    const hip=actor.joints[0][0].clone().applyMatrix4(man.m[0])
+    assert.ok((head.z-seat.fit.z)*side>.038&&Math.abs(hip.z-seat.fit.z)<.035,id+' live lean '+[v,side,head.z-seat.fit.z,hip.z-seat.fit.z])
+    assert.ok(car.posture.eyeRight*side>.035,id+' eye bank')
+   }
+   if(smoke)for(const cab of [interior,ext]){
+    assert.ok(cab.props.stick.visible)
+    const lip=V(-.024,0,0).applyMatrix4(cab.props.stick.matrix)
+    near(lip.distanceTo(cab.mouth.at),0)
+   }
+  }
+ }
+ delete car.wheelA
+ delete car.asst
+ car.steerA=car.ay=car.beta=car.kd=0
  for(const params of [{reach:1},{activity:'drink',actTime:1.37},setups[id],{}]){
   for(let j=0;j<45;j++)sample(params,!j)
   seat.attach(ext,rig,{})

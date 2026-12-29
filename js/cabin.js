@@ -1,3 +1,4 @@
+import {prepareSeatTrim} from './cabin-visibility.js'
 import {guideGrip,gripUniforms,seatFingers} from './wheel-contact.js';
 import {fitMat} from './dash-mat.js';
 import {studioHand,loadHands} from './hand-mesh.js';
@@ -12,7 +13,7 @@ import {DRAW,rightTake,cigaretteTilt,makeBreath,poseBreath} from './smoke.js';
 export {DRAW};
 import {BETEL,handoff,handsAtRim,popPickup} from './routine.js';
 import {separateDrink,showDrink,drinkPose,snackPose,urgentReturn} from './refreshments.js';
-import {wheelMotion,transfer,handTurn,steeringAngle,softLimit} from './steering.js';
+import {parkingGrip,wheelMotion,transfer,handTurn,steeringAngle,softLimit} from './steering.js';
 import {rimRoutine,parkedHold,wristRest} from './rim-style.js';
 import {atEase,toLap} from './at-ease.js';
 import {solveArm} from './posture.js';
@@ -2421,6 +2422,7 @@ export class Cabin{
     uniforms:{...p.shell.material.uniforms,sc:{value:1},us:{value:1},windowKey:{value:new T.Vector2()}}
    }));q.frustumCulled=false;q.matrixAutoUpdate=q.matrixWorldAutoUpdate=false;q.renderOrder=-5;q.layers.mask=p.shell.layers.mask;this.g.add(q);}
    const g=new T.BufferGeometry(),b=(a,n,z)=>new T.BufferAttribute(k.pk.get(a),n,z);g.setAttribute('position',b(d.p,4));g.setAttribute('aN',b(d.n,4,true));g.setAttribute('aU',b(d.u,2));g.setAttribute('aC',b(d.c,4,true));g.setIndex(b(d.i,1));if(q.geometry)q.geometry.dispose();q.geometry=g;q.visible=true;q.material.uniforms.sc.value=d.sc;q.material.uniforms.us.value=d.us;q.userData.k=0;}
+  for(const key of ['soft','race'])if(H.parts[key])prepareSeatTrim(p[key])
   separateDrink(this,k.id);
   fitMat(this,k);
   this.h={...this.h,mc:H.mc};U.uFace.value=k.face;for(const q of Object.values(p))if(q.material&&q.material.uniforms.uFace&&q!==p.lever)q.material.uniforms.uFace.value=k.face;
@@ -2630,6 +2632,20 @@ export class Cabin{
      side<0?sm(0,.68,this.sitDown):sm(.32,1,this.sitDown);
     height=mix(height,parked[+(side>0)],upper);
    }
+   if(this.onRack){
+    const grip=parkingGrip(column,side,!this.shuffling);
+    const offset=this.slipContact?(side<0?this.leftOffset:this.rightOffset):grip.offset;
+    const release=this.slipContact?(side<0?this.leftFeed:this.rightFeed):
+     grip.release*sm(.08,1.8,Math.abs(this.stVelocity));
+    const angle=(side<0?Math.PI-height:height)+offset+(side>0?.41*rest+.06*picking:0);
+    // The sliding palm keeps a hook. There is no ballistic transfer
+    // over the spokes here, and a stationary rim has two closed hands.
+    const feed=release*(1-sm(.08,.6,side<0?rest:rc));
+    // Positive roll loads the index side of the palm. A sliding
+    // hand, or one reaching for a prop, is not holding a marker.
+    const roll=this.slipContact?0:-side*grip.roll*(1-sm(.03,.48,side<0?rest:rc));
+    return {angle,lift:0,over:false,x:H.RR*Math.cos(angle),y:H.RR*Math.sin(angle),z:0,feed,roll};
+   }
    const home=(over?height:Math.PI-height)-homeLock;
    const crossed=(over?3.74:Math.PI-.255)-crossedLock;
    const caught=(over?3.74:5.70)-finalLock;
@@ -2662,7 +2678,7 @@ export class Cabin{
    const slide=sm(.28,1.18,Math.abs(s))*sm(.2,5,Math.abs(velocity));
    const guide=side===this.guide;
    const styleSlide=(side<0?routine?.left:routine?.right)?.slide||0;
-   const slideOpen=Math.max(styleSlide*.69,(guide?this.sweep*.69:this.glide)*(1-sm(.02,.43,stage)));
+   const slideOpen=Math.max((side<0?left:right).feed||0,styleSlide*.69,(guide?this.sweep*.69:this.glide)*(1-sm(.02,.43,stage)));
    const loose=side>0?this.oneHand:0;
    // Keep the smoking pinch stationary. Only the free digits soften.
    const smoke=style===6&&side<0&&!o.activity&&!o.road&&!stage&&!shifting&&!rest?
@@ -2692,7 +2708,10 @@ export class Cabin{
    const flex=adjust*(1-.7*brace)+ready*(side>0?1:.46)+(side>0?.53*cuffTurn:0);
    // Outer digits lock first, then middle, index, and finally thumb.
    // Retain a middle-finger hook even at maximum column speed.
-   const grip=(base,open,delay)=>base+open*sm(delay,.95,slideOpen);
+   // The marker under the hand rolls between the two pads on
+   // departure and return. Yield with the unloaded pair of digits.
+   const pad=cl(((side<0?left:right).roll||0)/.15,-1,1)*(1-slideOpen);
+   const grip=(base,open,delay)=>base+open*sm(delay,.95,slideOpen)+pad*(delay-.16);
    f.x=approach(f.x,grip((.06+loosen)*settle+.32*release+.17*flex+.39*loose,.57,.03),23);
    f.y=approach(f.y,grip(.025*settle+.095*release+.11*flex+.26*loose,.25,.12),27);
    f.z=approach(f.z,grip(.045*settle+.16*release+.32*flex+.32*floating,.43,.22),35);
@@ -2812,11 +2831,11 @@ export class Cabin{
    const ease=actor&&o.quiet&&!shifting&&!stage&&!rest?1-sm(.03,.25,Math.abs(s)):0;
    const time=o.driveTime??o.clock??0;
    const adjust=style===5?.044*Math.sin(time*1.35):style===4&&side<0?.09*Math.sin(time*3.2):0;
-   const free=side===this.guide?this.sweep*.69:this.glide;
+   const free=Math.max(ang.feed||0,side===this.guide?this.sweep*.69:this.glide);
    const strike=side<0?o.posture?.wristL||0:o.posture?.wristR||0;
    const elevation=sitGrip?parked[slot]:0;
    const y=yaw-.36*sitGrip+.018*strike+.10*(side>0?this.oneHand:0)+side*(.14*free-.052*this.grab)+side*.095*ang.adjust+.06*joint.load+.12*flex+ease*adjust;
-   const x=pit+side*(.34+.24*elevation)*sitGrip-.047*strike+(side>0?.11*cuffTurn:0)+(o.posture?.roadKick||0)*1.6-.088*free+.048*this.grab-.034*ang.adjust+.045*joint.load-.09*flex;
+   const x=pit+.47*(ang.roll||0)+side*(.34+.24*elevation)*sitGrip-.047*strike+(side>0?.11*cuffTurn:0)+(o.posture?.roadKick||0)*1.6-.088*free+.048*this.grab-.034*ang.adjust+.045*joint.load-.09*flex;
    const follow=dt>0?1-Math.exp(-dt*(26+22*stack+39*Math.min(1,Math.abs(strike)))):1;
    const hold=(d,m)=>m*Math.tanh(d*(1-follow)/m);
    joint.yaw=y+hold(joint.yaw-y,.15);

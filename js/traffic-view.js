@@ -4,6 +4,8 @@ import * as T from '../lib/three.module.min.js'
 import {VCOM,FCOM} from './glsl.js'
 import {FLAG} from './traffic.js'
 import {DOOR,cut} from './street-door.js'
+import {seatedBatch,busFrame,localBoard,driverSeat,driverStyle,driverBatches} from './bus-crew.js'
+import {scooterTrim} from './scooter-trim.js'
 import {TrafficMirror} from './traffic-mirror.js'
 import {contactPlane,spring,sprayBudget,roadSpray} from './street-contact.js'
 const ROWS=120,GLARES=10*ROWS,COLS=8,T3=T.CanvasTexture,T_LIN=T.LinearMipmapLinearFilter
@@ -14,9 +16,9 @@ const TEXT={taxi:[[-.64,.655,.62,.155],[.42,.012,.010],[.02,.02,.02],[0,1]],truc
 /** stripes along the side, painted on the metal: [from, to] in height for each of two, their colours */
 const BAND={amb:[[.80,.925,.955,.985],[.46,.016,.014],[.46,.016,.014]],police:[[.565,.690,.520,.550],[.016,.070,.27],[.46,.016,.014]]}
 /** two sheets of writing in one picture: 64 number plates, eight texts for doors and sides. red = first colour, green = second */
-function writing(){const c=document.createElement('canvas');c.width=1024;c.height=1536;const x=c.getContext('2d'),A='ABCDEFGHJKLMNPQRSTUVWXYZ',D='01235678 9'.replace(' ','');let s=7;const R=n=>{s=(s*16807)%2147483647;return s%n};x.fillStyle='#000';x.fillRect(0,0,1024,1536);x.textAlign='center';x.textBaseline='middle';
+function writing(route){const c=document.createElement('canvas');c.width=1024;c.height=1536;const x=c.getContext('2d'),A='ABCDEFGHJKLMNPQRSTUVWXYZ',D='01235678 9'.replace(' ','');let s=7;const R=n=>{s=(s*16807)%2147483647;return s%n};x.fillStyle='#000';x.fillRect(0,0,1024,1536);x.textAlign='center';x.textBaseline='middle';
  for(let i=0;i<64;i++){const k=i>>4,L=k===0?A[R(24)]+A[R(24)]:k===1?'D'+A[R(24)]:k===2?(i&8?'L':'K')+A[R(24)]:'E'+A[R(24)],a=(k===0?'ABRKN'[R(5)]:k===1?'T':'K')+L,n=D[R(9)]+D[R(9)]+D[R(9)]+D[R(9)],X=(i%8)*128,Y=(i>>3)*64;x.fillStyle='#f00';x.save();x.translate(X+64,Y+34);x.scale(.80,1);x.font='800 41px Got,GB,sans-serif';x.fillText(a+'-'+n,0,1,146);x.restore();for(const q of[-1,1])x.fillRect(X+64+q*38-3,Y+5,6,4)}
- const T=[['海口計程車行','無線電叫車'],['大漁計程車','合作社　168 隊'],['阿海鮮魚','南方澳　現撈直送'],['水旺水電行','冷氣　馬達　抽水肥'],['阿財水電','通水管　抓漏　換燈'],['明月海產','批發　宅配'],['福氣瓦斯行','二十四小時　送到家'],['紅2　南方澳','蘇澳火車站 → 漁港'],['大鯨海運','貨櫃　拖運　蘇澳港'],['坤在交通','砂石　土方　鋼材'],['山城預拌','混凝土　壓送'],['島嶼貨運','全省　回頭車'],['南方澳冷凍','低溫　全程不斷'],['高山蔬菜','梨山　武陵　直送'],['阿水搬家','大小搬家　精緻搬運'],['春生農產','合作社　自產自銷']];
+ const T=[['海口計程車行','無線電叫車'],['大漁計程車','合作社　168 隊'],['阿海鮮魚','南方澳　現撈直送'],['水旺水電行','冷氣　馬達　抽水肥'],['阿財水電','通水管　抓漏　換燈'],['明月海產','批發　宅配'],['福氣瓦斯行','二十四小時　送到家'],localBoard(route),['大鯨海運','貨櫃　拖運　蘇澳港'],['坤在交通','砂石　土方　鋼材'],['山城預拌','混凝土　壓送'],['島嶼貨運','全省　回頭車'],['南方澳冷凍','低溫　全程不斷'],['高山蔬菜','梨山　武陵　直送'],['阿水搬家','大小搬家　精緻搬運'],['春生農產','合作社　自產自銷']];
  T.forEach(([a,b],i)=>{const X=(i%2)*512,Y=512+(i>>1)*128;x.fillStyle='#f00';x.font='800 70px Got,GB,sans-serif';x.fillText(a,X+256,Y+44,490);x.fillStyle='#0f0';x.font='800 34px Got,GB,sans-serif';x.fillText(b,X+256,Y+102,480)});
  const t=new T3(c);t.flipY=false;t.anisotropy=4;t.generateMipmaps=true;t.minFilter=T_LIN;t.needsUpdate=true;return t}
 /** what things are made of: colour, how rough, how much metal, coat of varnish, what lights it up (0 nothing 1 head 2 tail and brake 3 turn 4 reverse 5 roof lamp 6 board of light 7 beacon) */
@@ -49,6 +51,7 @@ const LIGHTV=`out highp vec2 vSD;`
 const BODYV=VCOM+GET+CRUMP+`in vec4 position;in vec4 aN;out vec4 vN;out vec3 vP;flat out int vM;
 uniform vec4 uScreen,uSpindles,uSweep;
 uniform bool uTrafficMirror;
+uniform vec3 uHead;
 uniform float uTime,uRain;
 // The near mesh holds each arm and blade in spindle space. Convert
 // travelled distance up the pane back to height and follow its crown.
@@ -70,12 +73,18 @@ void sweep(inout vec3 p,inout vec3 n,bool left){
 void main(){load();vec3 p=position.xyz*modelMatrix[0].x,n=normalize(aN.xyz);vM=int(position.w+.5);
  // A signed AO tags all occupants, including shoes and accessories.
  // A parked and a moving vehicle may share a single instanced draw.
- if(aN.w<0.&&(vPk.w>.5||(vLb&16)!=0||((vFl&128)!=0&&!uTrafficMirror))){gl_Position=vec4(2.,2.,2.,1.);return;}
+ if(aN.w<0.&&(vPk.w>.5||(vLb&16)!=0||((vFl&(128|512))!=0&&!uTrafficMirror))){gl_Position=vec4(2.,2.,2.,1.);return;}
+ // Remove just the old head. Gloves, jacket and lap belt still fit
+ // their own cockpit. AO is signed only on the original occupants.
+ if(aN.w<0.&&(vFl&1024)!=0&&!uTrafficMirror&&p.x>uHead.x-.29&&p.x<uHead.x+.24&&
+    (p.y>uHead.y-.072||vM==uSkin||vM==uGlove||vM==uHair)){
+  gl_Position=vec4(2.,2.,2.,1.);return;
+ }
  if(vM==uWipeA||vM==uWipeB)sweep(p,n,vM==uWipeA);
  vP=p;
  // The two-wheelers turn the bars, brake levers, cowl and mirrors
  // about the top of the fork. Keep lamp UVs in the original frame.
- if((vFl&256)!=0&&p.y>.917&&p.x>.055){
+ if((vFl&256)!=0&&(p.y>.944||vM==uFilm||vM==uChrome&&p.y>.92)&&p.x>.055){
   float a=fork*(aN.w<0.?smoothstep(.055,.264,p.x):1.);
   float u=cos(a),v=sin(a);
   p.x-=.395;p.xz=mat2(u,v,-v,u)*p.xz;p.x+=.395;
@@ -128,6 +137,14 @@ in vec4 vN;in vec3 vP;flat in int vM;in float vCr;uniform vec3 uBox;
 void main(){${''}float thr=h21(gl_FragCoord.xy*.731);if(vO2.w<.995&&vO2.w<thr)discard;vec3 N=normalize(vN.xyz),V=normalize(cameraPosition-vW);if(!gl_FrontFacing)N=-N;float ao=clamp(vN.w,0.,1.);
  vec4 A=texelFetch(uMt,ivec2(vM,0),0),B=texelFetch(uMt,ivec2(vM,1),0);vec3 a=A.x<0.?vPt.rgb:A.rgb;float ro=A.w,met=B.x,cc=B.y;int kind=int(B.z+.5);bool paint=A.x<0.&&A.x>-1.5;if(A.x<-1.5){int r=int(vSg.z+.5);a=A.x>-2.5?CT[r%8]:A.x>-3.5?PT[(r/8)%4]:CT[(r/32)%8]*1.15;}
  float px=length(fwidth(vP))*.75;
+ if(kind==6&&vP.x>5.21){
+  vec2 q=vec2(.5-vP.z/1.70,(2.591-vP.y)/.224);
+  vec2 uv=vec2(.5+.5*q.x,(7.+q.y*.672)/12.);
+  float mark=textureLod(uSg,uv,clamp(log2(max(1.,px*290.)),0.,4.)).r;
+  vec3 panel=vec3(.008,.009,.012);
+  if(vPk.w<.5)panel+=vec3(1.,.386,.034)*mark*mix(2.18,1.36,uNight);
+  oC=vec4(fogC(panel,vW),-1./vZ);return;
+ }
  if(vM==uPlate){float f=sign(vP.x);vec2 q=vec2(-f*vP.z/uPw+.5,(vP.y-(f>0.?uPl.x:uPl.y))/uPw*2.+.5);int k=int(vSg.x+.5)/16;a=mix(PB[k],PF[k],number(q,px/uPw));if(!gl_FrontFacing)a=vec3(.02);}
  if(vSg.y>-.5&&kind==0&&abs(vP.z)>uBox.z*.78){vec2 q=vec2((vP.x-uDc.x)/uDc.z*sign(vP.z),(vP.y-uDc.y)/uDc.w)+.5;if(q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.){int d=int(vSg.y+.5);vec2 t=textureLod(uSg,vec2((float(d%2)+q.x)/2.,(4.+float(d/2)+1.-q.y)/12.),log2(max(px/uDc.z*512.,1.))).rg;a=mix(mix(a,uCa,t.x),uCb,t.y);ro=mix(ro,.45,max(t.x,t.y));}}
  if(paint&&uBn.x>0.&&abs(vP.z)>uBox.z*.72){float w=max(px,.0015);a=mix(a,uBa,smoothstep(uBn.x-w,uBn.x+w,vP.y)*smoothstep(uBn.y+w,uBn.y-w,vP.y));a=mix(a,uBb,smoothstep(uBn.z-w,uBn.z+w,vP.y)*smoothstep(uBn.w+w,uBn.w-w,vP.y));}
@@ -172,8 +189,15 @@ void main(){${''}float thr=h21(gl_FragCoord.xy*.731);if(vO2.w<.995&&vO2.w<thr)di
    float detail=1.-smoothstep(.002,.013,px);
    float prism=mix(.78,.58+.42*fresnel,detail);
    if(ok){
-    vec3 reflector=front?vec3(.19,.22,.24):vec3(.34,.008,.012);
+    vec3 reflector=front?vec3(.41,.45,.49):vec3(.34,.008,.012);
     a=mix(reflector*(.30+.7*prism),vec3(.017,.022,.029),backing);
+    // The inner shield reflects the road. The lower part catches sky.
+    // Fade the prismatic grooves at a distance to avoid aliasing.
+    if(front){
+     float bright=1.-smoothstep(.18,.46,length((uv-vec2(.19,-.32))*vec2(.51,1.36)));
+     a*=.98-.31*clamp(uv.y,-1.,1.);
+     a+=detail*(1.-backing)*(.16*focus+.32*bright)*vec3(.94,.97,1.);
+    }
     cc=.86;ro=.22;met=.53;
     float power=front?.095+.73*focus:.44+.46*focus;
     em*=mix(front?.31:.60,power,detail)*prism*(1.-backing*.96);
@@ -225,26 +249,38 @@ void main(){if(vO2.w<.3)discard;float u=bx(vQ,vS.xy-.10),under=exp(-max(u+.12,0.
 // light on the road in front of the lamps, red behind
 const POOLV=VCOM+GET+`in vec2 position;in vec4 aS;out vec2 vQ;flat out vec4 vS;void main(){load();vS=aS;vQ=position;vec3 g=vec3(aS.x+9.5+position.x*11.,0.,position.y*6.5);if(position.x<-2.)g.x=0.;place(org+turnY(road(g))+vec3(0.,.038,0.));}`
 const POOLF=FCOM+LIGHTF+`in vec2 vQ;flat in vec4 vS;void main(){if((vFl&${FLAG.head})==0||uNight<.02)discard;float x=(vQ.x+1.)*11.,z=vQ.y*6.5;float w=.9+x*.17,a=0.;for(int i=0;i<2;i++){if((vLb&(i==0?1:2))==0)continue;float q=(z-(i==0?.62:-.62))/w;if(vS.y>.5){q=z/w;if(i==1)continue;}a+=exp(-q*q*1.6)*smoothstep(0.,3.2,x)*exp(-x*.13);}a*=smoothstep(22.,15.,x);oC=vec4(vec3(1.,.90,.72)*a*.15*uNight*fogT(vW),0.);}`
-const GLOWV=VCOM+GET+`in vec2 position;in vec4 aG;in vec4 aC;out vec2 vQ;flat out vec4 vC;void main(){load();vec3 p=lean(aG.xyz),w=org+turnY(p);vec3 d=normalize(cameraPosition-w),f=turnY(vec3(sign(aG.x),0.,0.));float k=pow(max(dot(d,f),0.),1.6);vC=vec4(aC.rgb,aC.a*k*vO2.w);vQ=position;vec4 v=viewMatrix*vec4(w+d*.25,1.);float s=aG.w*(1.+.012*min(-v.z,160.));vW=w;vZ=-v.z;v.xy+=position*s;gl_Position=projectionMatrix*v;if(vC.a<.004)gl_Position=vec4(2.,2.,2.,1.);}`
+const GLOWV=VCOM+GET+`in vec2 position;in vec4 aG;in vec4 aC;out vec2 vQ;flat out vec4 vC;void main(){load();vec3 p=aG.xyz,f=vec3(sign(aG.x),0.,0.);
+ // A round headlight is on the fork. Twin lamps in the apron stay put.
+ if((vFl&256)!=0&&p.y>.92&&p.x>.1){
+  mat2 forkR=mat2(cos(fork),sin(fork),-sin(fork),cos(fork));
+  p.xz=forkR*(p.xz-vec2(.395,0.))+vec2(.395,0.);
+  f.xz=forkR*f.xz;
+ }
+ vec3 w=org+turnY(lean(p)),d=normalize(cameraPosition-w);f=turnY(f);float k=pow(max(dot(d,f),0.),1.6);vC=vec4(aC.rgb,aC.a*k*vO2.w);vQ=position;vec4 v=viewMatrix*vec4(w+d*.25,1.);float s=aG.w*(1.+.012*min(-v.z,160.));vW=w;vZ=-v.z;v.xy+=position*s;gl_Position=projectionMatrix*v;if(vC.a<.004)gl_Position=vec4(2.,2.,2.,1.);}`
 const GLOWF=FCOM+`in vec2 vQ;flat in vec4 vC;void main(){float r=length(vQ);if(r>1.)discard;float a=exp(-r*r*70.)+.20*exp(-r*r*14.)+.07*exp(-r*2.6)*(1.-r);oC=vec4(vC.rgb*a*vC.a*fogT(vW),0.);}`
 const FOGT=`float fogT(vec3 P){vec3 a=fogC(vec3(1.),P)-fogC(vec3(0.),P);return clamp(dot(a,vec3(.333)),0.,1.);}\n`
 const put=(s,f)=>s.replace('void main(){',f+'void main(){')
 /** two files, one street: what the second brings is put beside the first. Its list of materials begins with the first one's */
 export function join(a,b){for(const k in b.h.cars)a.h.cars[k]=Object.assign(b.h.cars[k],{pk:b});if(a.h.mats.some((m,i)=>m!==b.h.mats[i]))throw Error('street packs disagree');a.h.mats=b.h.mats;return a}
 export class TrafficView{
- constructor(pk,sh,view){const h=pk.h;this.v=view;this.K=h.cars;this.plane={};
+ constructor(pk,sh,view){const h=pk.h;this.v=view;this.route=view.track?.kit?.id;this.mats=h.mats;this.K=h.cars;this.plane={};
   this.clip=new T.Frustum()
   this.clipView=new T.Matrix4()
   this.bounds=new T.Sphere()
   this.drop={aP:[0,0,0,0],aV:[0,0,0,0],aT:[0,0,0,0]};this.g=new T.Group();this.g.matrixAutoUpdate=false
   this.data=new Float32Array(ROWS*COLS*4);this.tex=new T.DataTexture(this.data,COLS,ROWS,T.RGBAFormat,T.FloatType)
   const n=h.mats.length,m=new Float32Array(n*2*4);h.mats.forEach((k,i)=>{const s=STUFF[k]||STUFF.black;m.set(s.slice(0,4),i*4);m.set([s[4],s[5],s[6],0],(n+i)*4)});const mt=new T.DataTexture(m,n,2,T.RGBAFormat,T.FloatType);mt.needsUpdate=true
-  const U=this.U=Object.assign({},sh,{uCar:{value:this.tex},uTrafficMirror:{value:false},uMt:{value:mt},uEnv:{value:null},uMip:{value:1},uSg:{value:writing()}}),def=`const int uTurnF=${h.mats.indexOf('turnf')},uPos1=${h.mats.indexOf('posl')},uLower=${h.mats.indexOf('fogw')},uPlate=${h.mats.indexOf('plate')},uCover=${h.mats.indexOf('cover')},uFilm=${h.mats.indexOf('film')};\n`
-  const mk=(vs,fs,o={})=>new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:vs,fragmentShader:fs,side:T.DoubleSide,...o}),bodyF=put(BODYF,def).replace('CABIN',['int','cloth','cloth2','leather','metal','gauge','suit'].map(k=>'vM=='+h.mats.indexOf(k)).join('||')),bodyV=put(BODYV,`const int uWipeA=${h.mats.indexOf('wipeA')},uWipeB=${h.mats.indexOf('wipeB')};\n`)
+  const U=this.U=Object.assign({},sh,{uCar:{value:this.tex},uTrafficMirror:{value:false},uMt:{value:mt},uEnv:{value:null},uMip:{value:1},uSg:{value:writing(this.route)}}),def=`const int uTurnF=${h.mats.indexOf('turnf')},uPos1=${h.mats.indexOf('posl')},uLower=${h.mats.indexOf('fogw')},uPlate=${h.mats.indexOf('plate')},uCover=${h.mats.indexOf('cover')},uFilm=${h.mats.indexOf('film')};\n`
+  const mk=(vs,fs,o={})=>new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:vs,fragmentShader:fs,side:T.DoubleSide,...o}),bodyF=put(BODYF,def).replace('CABIN',['int','cloth','cloth2','leather','metal','gauge','suit'].map(k=>'vM=='+h.mats.indexOf(k)).join('||')),bodyV=put(BODYV,`const int uChrome=${h.mats.indexOf('chrome')},uFilm=${h.mats.indexOf('film')},uSkin=${h.mats.indexOf('skin')},uGlove=${h.mats.indexOf('glove')},uHair=${h.mats.indexOf('hair')},uWipeA=${h.mats.indexOf('wipeA')},uWipeB=${h.mats.indexOf('wipeB')};\n`)
   const blend={transparent:true,depthWrite:false,blending:T.CustomBlending,blendEquation:T.AddEquation}
-  this.parts={};const pk0=pk;for(const id in h.cars){const c=h.cars[id],pk=c.pk||pk0,P=c.parts,box=new T.Vector3(c.L/2,c.H,c.W/2),X=TEXT[id],Y=BAND[id],v4=(a)=>({value:new T.Vector4(...a)}),v3=a=>({value:new T.Vector3(...a)}),pane=c.pane||[],u=Object.assign({},U,{uScreen:v4(pane[0]||[]),uSpindles:v4(pane[1]||[]),uSweep:v4(pane[2]||[]),uBox:{value:box},uPw:{value:id==='moto'||id==='scoot'?.26:.33},uDc:v4(X?X[0]:[0,-9,1,1]),uInsert:v3(FRONT_LENS[id]||[0,0,0]),uCa:v3(X?X[1]:[1,1,1]),uCb:v3(X?X[2]:[1,1,1]),uBn:v4(Y?Y[0]:[0,0,0,0]),uBa:v3(Y?Y[1]:[1,1,1]),uBb:v3(Y?Y[2]:[1,1,1]),uPl:v4([...this.plates(pk,P.body[0],h.mats.indexOf('plate')),X&&X[4]?X[4][0]:0,X&&X[4]?X[4][1]:0])}),bm=mk(bodyV,bodyF,{uniforms:u}),gm=mk(bodyV,put(GLASSF,def),{uniforms:u,...blend,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor}),wm=mk(WHEELV,bodyF,{uniforms:u})
+  this.parts={};const pk0=pk;for(const id in h.cars){const c=h.cars[id],pk=c.pk||pk0,P=c.parts,box=new T.Vector3(c.L/2,c.H,c.W/2),X=TEXT[id],Y=BAND[id],v4=(a)=>({value:new T.Vector4(...a)}),v3=a=>({value:new T.Vector3(...a)}),pane=c.pane||[],u=Object.assign({},U,{uScreen:v4(pane[0]||[]),uSpindles:v4(pane[1]||[]),uSweep:v4(pane[2]||[]),uBox:{value:box},uHead:v3(driverSeat[id]||[]),uPw:{value:id==='moto'||id==='scoot'?.26:.33},uDc:v4(X?X[0]:[0,-9,1,1]),uInsert:v3(FRONT_LENS[id]||[0,0,0]),uCa:v3(X?X[1]:[1,1,1]),uCb:v3(X?X[2]:[1,1,1]),uBn:v4(Y?Y[0]:[0,0,0,0]),uBa:v3(Y?Y[1]:[1,1,1]),uBb:v3(Y?Y[2]:[1,1,1]),uPl:v4([...this.plates(pk,P.body[0],h.mats.indexOf('plate')),X&&X[4]?X[4][0]:0,X&&X[4]?X[4][1]:0])}),bm=mk(bodyV,bodyF,{uniforms:u}),gm=mk(bodyV,put(GLASSF,def),{uniforms:u,...blend,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor}),wm=mk(WHEELV,bodyF,{uniforms:u})
    const geo=(l,wheel)=>{const q=new T.InstancedBufferGeometry();q.setAttribute('position',new T.BufferAttribute(pk.get(l.p),4));q.setAttribute('aN',new T.BufferAttribute(pk.get(l.n),4,true));q.setIndex(new T.BufferAttribute(pk.get(l.i),1));q.boundingSphere=new T.Sphere(new T.Vector3(),1e6);const cap=wheel?ROWS*6:ROWS;const I=new T.InstancedBufferAttribute(new Float32Array(cap),1);I.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',I);if(wheel){const W=new T.InstancedBufferAttribute(new Float32Array(cap*4),4);W.setUsage(T.DynamicDrawUsage);q.setAttribute('aW',W)}q.instanceCount=0;return q}
-   const mesh=(l,mat,wheel,ro=0)=>{const o=new T.Mesh(geo(l,wheel),mat);o.frustumCulled=false;o.matrixAutoUpdate=false;o.matrix.makeScale(l.sc,l.sc,l.sc);o.matrixWorld.copy(o.matrix);o.matrixWorldAutoUpdate=false;o.renderOrder=ro;o.visible=false;o.frame=l.frame;this.g.add(o);return o}
+   const mesh=(l,mat,wheel,ro=0)=>{const o=new T.Mesh(geo(l,wheel),mat);o.frustumCulled=false;o.matrixAutoUpdate=false;o.matrix.makeScale(l.sc,l.sc,l.sc);o.matrixWorld.copy(o.matrix);o.matrixWorldAutoUpdate=false;o.renderOrder=ro;o.visible=false;o.frame=l.frame;
+    if(id==='bus'&&l.frame)busFrame(o,h.mats,l,l===P.body[1])
+    if((id==='moto'||id==='scoot')&&P.body.includes(l)&&l.frame)
+     scooterTrim(o,h.mats,l,id==='scoot',l===P.body[0])
+    this.g.add(o);return o
+   }
    let legs=null
    if(P.legs_up){
     const cloth=mk(LEGV,bodyF,{uniforms:u})
@@ -279,13 +315,34 @@ export class TrafficView{
  }
  /** how high its number plates hang, front and back */
  plates(pk,l,m){const p=pk.get(l.p),e=[[-9,0],[9,0]];for(const f of[0,1]){for(let i=0;i<p.length;i+=4)if(p[i+3]===m&&(f?p[i]<0:p[i]>0))e[f][0]=f?Math.min(e[f][0],p[i]):Math.max(e[f][0],p[i]);let a=1e9,b=-1e9;for(let i=0;i<p.length;i+=4)if(p[i+3]===m&&Math.abs(p[i]-e[f][0])*l.sc<.03){a=Math.min(a,p[i+1]);b=Math.max(b,p[i+1])}e[f][1]=(a+b)/2*l.sc||0}return[e[0][1],e[1][1]]}
- dispose(){this.v.scene.remove(this.g);this.g.traverse(m=>{m.geometry&&m.geometry.dispose();m.material&&m.material.dispose()});this.tex.dispose();this.U.uMt.value.dispose()}
+ dispose(){this.v.scene.remove(this.g);this.g.traverse(m=>{m.geometry&&m.geometry.dispose();m.material&&m.material.dispose()});this.tex.dispose();this.U.uMt.value.dispose();this.U.uSg.value.dispose()}
  /** the number and the text this one goes about with */
  no(b){if(b.say_===undefined){const X=TEXT[b.kind];b.say_=X?X[3][b.no%X[3].length]:-1;b.pl_=(b.kind==='taxi'?16:b.kind==='bus'||b.kind==='coach'?32+b.no%8:b.kind==='garbage'?48:b.K.m>5000?40+b.no%8:0)+(b.K.m>5000&&b.kind!=='garbage'?0:b.no%16)}return b.pl_}
+ town(){
+  const P=this.parts
+  const route=this.v.track?.kit?.id,seats=this.v.folk?.C?.seats
+  if(route!==this.route){
+   this.route=route;this.U.uSg.value.dispose();this.U.uSg.value=writing(route)
+  }
+  if(this.seats!==seats){
+   // The town owns the ink and face textures. Drop our geometry on
+   // track changes so no disposed portrait can be left on the next bus.
+   for(const m of this.occupants||[]){this.g.remove(m);m.geometry.dispose();m.material.dispose()}
+   this.seats=seats;this.crew=this.motorists=this.occupants=null
+   if(seats&&P.bus&&seats.at('sitman',0)){
+    this.crew=[0,1].map(j=>seatedBatch(seats,P.bus.body,this.mats,j,ROWS,this.U.uCar))
+    this.motorists=driverBatches(seats,this.U.uCar)
+    this.occupants=this.crew.concat(this.motorists.filter(Boolean))
+    this.g.add(...this.occupants)
+   }
+  }
+ }
  /** the doors are cut while the place is still being loaded: one kind at a time */
  carve(){for(const k in this.parts){const q=this.parts[k];if(q.hang&&!q.open){q.open=q.hang();return true}}return false}
  /** L: the cars (traffic.js). night: 0..1 lamps on. cam: the eye. hide: what stands behind houses */
  draw(L,cam,dt,night,hide,time,still=null){const D=this.data,P=this.parts,p=cam.position;for(const k in P){const q=P[k];for(const m of q.body){m.n=0;m.occupied=false}for(const m of q.glass)m.n=0;for(const w of q.wheel)for(const m of w){m.n=0;m.rearCount=0}if(q.legs)for(const m of q.legs)m.n=0;if(q.open)for(const m of q.open)m.n=0}let ns=0,np=0,ng=0;const zoom=Math.tan(cam.fov*.00873)/.55,low=this.v.qn==='low';this.st={near:0,mid:0,far:0}
+  this.town()
+  if(this.occupants)for(const m of this.occupants)m.n=0
   const e=this.v.cars[0];if(e){this.U.uEnv.value=e.u.uEnv.value;this.U.uMip.value=e.u.uMip.value}
   // the nearest first: only two or three are worth every screw
   const O=this.O||(this.O=[]);O.length=0;for(const b of L){const d=Math.hypot(b.x-p.x,b.z-p.z)*zoom;b.fade=Math.min(1,(b.fade??0)+dt*1.4);if(d>430)continue;if(hide&&hide.on&&hide.spot(b.x,b.y+b.K.H,b.z,b.K.L/2))continue;b.far_=d;O.push(b)}if(still)for(const b of still){b.far_=Math.hypot(b.x-p.x,b.z-p.z)*zoom;O.push(b)}O.sort((a,b)=>a.far_-b.far_);this.O=O;if(O.length>ROWS)O.length=ROWS
@@ -303,7 +360,7 @@ export class TrafficView{
    this.clipView.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
   const wet=this.U.uRain?.value||0
   const fx=this.v.fx,weather=this.U.uWeather?.value
-  let riders=0,plumes=this.v.P?.snow?0:sprayBudget(fx,weather,dt,low)
+  let riders=0,drivers=0,close=0,plumes=this.v.P?.snow?0:sprayBudget(fx,weather,dt,low)
   const before=fx?.mist?.i
   O.forEach((b,i)=>{
    const K=b.K,c=Math.cos(b.psi),s=Math.sin(b.psi),o=i*COLS*4,d=b.far_-K.L*.3
@@ -317,10 +374,29 @@ export class TrafficView{
    let f=P_?0:b.flags
    // Beyond the crowd range or budget the scooter keeps its built-in
    // rider. Never remove the passenger while waiting for crowd.png.
-   const replace=visible&&K.two&&!P_&&this.men&&!b.gone&&riders<26&&
+   const replace=visible&&K.two&&!P_&&this.men&&!b.gone&&!b.empty&&riders<26&&
     (b.x-p.x)**2+(b.z-p.z)**2<115*115
    if(replace){riders++;f|=128}
    if(K.two)f|=256
+   const seated=visible&&this.crew&&l<2&&!P_&&!b.empty&&!b.gone&&
+    (b.kind==='bus'||b.kind==='coach')&&d<(low?38:57)
+   if(seated){
+    f|=512
+    const m=this.crew[d<(low?13:23)?0:1]
+    m.geometry.attributes.aRide.setXY(m.n++,i,b.kind==='coach'?.30:0)
+   }
+   const seat=driverSeat[b.kind]
+   if(visible&&seat&&this.motorists&&l<2&&!P_&&!b.empty&&!b.gone&&
+      d<(low?15:23)&&drivers<(low?4:8)){
+    const near=d<(low?6:10)&&close<(low?1:2)
+    const m=this.motorists[driverStyle(b.kind,b.no)+(near?0:4)]
+    if(m){
+     m.geometry.attributes.aRide.setXYZW(m.n++,i,seat[1]+.014,seat[0],seat[2])
+     drivers++
+     if(near)close++
+     f|=1024
+    }
+   }
    if(!P_&&(dark||wet>.38))f|=FLAG.head
    if(!P_&&b.kind==='taxi')f|=FLAG.roof
    if(!P_&&(b.kind==='garbage'||b.kind==='police'||(b.kind==='amb'&&b.no%3===0)))f|=FLAG.beacon
@@ -337,7 +413,7 @@ export class TrafficView{
    }
    if(visible&&!wide){
     const m=q.body[l]
-    if(!P_&&!replace&&!b.empty)m.occupied=true
+    if(!P_&&!replace&&!seated&&!b.empty)m.occupied=true
     m.geometry.attributes.aI.array[m.n++]=i
     if(l<2&&q.glass[l]){const g=q.glass[l];g.geometry.attributes.aI.array[g.n++]=i}
    }
@@ -345,6 +421,11 @@ export class TrafficView{
     // Swing the boots out under braking, settle the soles only as
     // the scooter stops, then lift as soon as it rolls away.
     const speed=Math.abs(b.v),slowing=(b.lastSpeed??speed)-speed>dt*.25
+    // Smooth the visible weight transfer, including the release when
+    // the fork rises at rest. Stay tied to road speed when off-screen.
+    const decel=dt>0?((b.lastSpeed??speed)-speed)/dt:0
+    const load=Math.min(1,Math.max(0,(decel-.35)/3.75))*Math.min(1,speed/1.8)
+    b.rideLoad=(b.rideLoad||0)+(load-(b.rideLoad||0))*(1-Math.exp(-dt*(load>b.rideLoad?10:5)))
     b.lastSpeed=speed
     if(speed<.085||(slowing&&speed<.94))b.foot=1
     else if(speed>.23&&!slowing||speed>=.94)b.foot=0
@@ -420,5 +501,5 @@ export class TrafficView{
    // All parked or all crowd riders: stop at the last chassis triangle.
    m.geometry.setDrawRange(0,m.occupied?Infinity:(m.frame??Infinity))
    up(m,m.n)
-  }for(const m of q.glass)up(m,m.n);for(const w of q.wheel)for(const m of w)up(m,m.n);if(q.legs)for(const m of q.legs)up(m,m.n);if(q.open)for(const m of q.open)up(m,m.n)}up(this.sh,ns);up(this.pool,np);up(this.glow,ng);if(O.length)this.tex.needsUpdate=true}
+  }for(const m of q.glass)up(m,m.n);for(const w of q.wheel)for(const m of w)up(m,m.n);if(q.legs)for(const m of q.legs)up(m,m.n);if(q.open)for(const m of q.open)up(m,m.n)}if(this.occupants)for(const m of this.occupants)up(m,m.n);up(this.sh,ns);up(this.pool,np);up(this.glow,ng);if(O.length)this.tex.needsUpdate=true}
 }

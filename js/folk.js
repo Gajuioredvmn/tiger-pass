@@ -1,6 +1,7 @@
-// Street life: scooters, parked cars, people, folding tables. Every kind is one mesh in two sizes, drawn wherever one of them stands; those who walk are moved and swung by the graphics chip alone, so a full street costs the phone next to nothing
+// Street life: scooters, parked cars, people, folding tables. Every kind is one mesh per distance band, drawn wherever one of them stands; those who walk are moved and swung by the graphics chip alone, so a full street costs the phone next to nothing
 import {conversations,leaveConversation} from './street-talk.js'
 import {TownLife} from './town-life.js'
+import {parkedScooters,numberScooters} from './parked-scooters.js'
 import {actingStrip} from './street-scenes.js'
 import {arrangeStreet} from './street-space.js'
 import {streetFloor} from './street-floor.js'
@@ -27,12 +28,13 @@ const MAIN=`in vec4 position;in vec4 aN;in vec4 aC;in vec2 aU;in vec4 aG;uniform
    if(g==3||g==7||g==4||g==8)bend(p,n,1.34,0.,k*.42*sin(f)+(1.-k)*.03*sin(t*.7));
    p.y+=k*.022*cos(fU*2.);if(k<.5&&g<1)p.x+=.006*sin(t*.6)*p.y;}
   p*=fW.w;float c=cos(fA_),s=sin(fA_);p=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);n=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);vN=vec4(n,aN.w);
-  vC=aC.rgb;int k4=int(fA.a*255.+.5),k5=int(fB.a*255.+.5);if(sl==1)vC*=fA.rgb;else if(sl==2)vC*=fB.rgb;else if(sl==3)vC*=k4==0?vec3(.847,.659,.533):k4==1?vec3(.784,.596,.470):k4==2?vec3(.878,.706,.580):vec3(.722,.533,.408);else if(sl==4)vC*=k5==0?vec3(.078,.063,.055):k5==1?vec3(.110,.082,.070):k5==2?vec3(.165,.110,.078):k5==3?vec3(.29,.19,.125):vec3(.46,.45,.44);else if(sl==9)vU+=uPl*vec2(float(fI&3),float((fI>>2)&1));
+  vC=aC.rgb;int k4=int(fA.a*255.+.5),k5=int(fB.a*255.+.5);if(sl==1)vC*=fA.rgb;else if(sl==2)vC*=fB.rgb;else if(sl==3)vC*=k4==0?vec3(.847,.659,.533):k4==1?vec3(.784,.596,.470):k4==2?vec3(.878,.706,.580):vec3(.722,.533,.408);else if(sl==4)vC*=k5==0?vec3(.078,.063,.055):k5==1?vec3(.110,.082,.070):k5==2?vec3(.165,.110,.078):k5==3?vec3(.29,.19,.125):vec3(.46,.45,.44);else if(sl==9||sl==10){int tag=sl==10?int(fW.z+.5):fI;vU+=uPl*vec2(float(tag&3),float((tag>>2)&1));}
   if(vM==36)vC.b=float((fI*73+int(vC.b*255.))&255)/255.;
   vL=fL;vE=fE.rgb;vH=vec2(0.);vP=0.;if(fE.a<.998){vC*=fE.r;vP=fE.a*255.;vM=29;if(vU.x<=0.)vU=vec2(-1.);}
   place(o+p);}`;
 const SHADE=`in vec2 position;uniform vec3 uSh;out vec2 vQ;flat out float vK;void main(){vec3 o=stand();vec2 q=position*(uSh.xy+.34);float c=cos(fA_),s=sin(fA_);vQ=q;vK=uSh.z;place(o+vec3(q.x*c+q.y*s,.022,q.y*c-q.x*s));}`;
 export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n+FREE+BEAST,h=Math.ceil(N/W),f=pk.get(H.f),d=pk.get(H.d),pa=new Float32Array(W*2*h*4),da=new Uint8Array(W*4*h*4);pa.set(f);da.set(d);
+ numberScooters(H.r.filter((_,i)=>/^sc[ABC]$/.test(H.k[i]?.n)),pa);
  const tx=(a,w,t)=>{const x=new T.DataTexture(a,w,h,T.RGBAFormat,t);x.needsUpdate=true;return x;},U=Object.assign({},props.U,{uPos:{value:tx(pa,W*2,T.FloatType)},uDat:{value:tx(da,W*4,T.UnsignedByteType)}});
  if(cp){
   const {data,width,height}=actingStrip()
@@ -47,11 +49,49 @@ export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n
  const g=new T.Group(),D=[],quad=new T.BufferAttribute(new Float32Array([-1,-1,1,-1,-1,1,1,1]),2);
  // the people themselves are drawn by crowd.js; here is only who stands where
  const C=cp?buildCrowd(cp,faces,GET(true),U,N):null,cast=new Uint8Array(N);if(C){H.k.forEach((k,j)=>{if(j>6)return;const[a,m]=H.r[j];for(let i=a;i<a+m;i++){const x=Math.sin((i+1)*91.7+j*17.3)*43758.5453,u=x-Math.floor(x),job=da[i*16+3]>>3,id=pick(j,job,u);cast[i]=C.by[id];if(id==='child')pa[i*8+7]*=.72;C.set(i,C.by[id],i)}});C.ready();g.add(C.group)}
- H.k.forEach((k,i)=>{const[a,m]=H.r[i];if(!m)return;const cr=C&&i<7,L=cr?null:k.l.map((l,j)=>{const q=new T.InstancedBufferGeometry(),at=(n,b,c,z)=>q.setAttribute(n,new T.BufferAttribute(pk.get(b),c,z));at('position',l.p,4,false);at('aN',l.n,4,true);at('aC',l.c,4,true);at('aU',l.u,2,false);at('aG',l.g,4,true);q.setIndex(new T.BufferAttribute(pk.get(l.i),1));const ar=new Float32Array(m),ia=new T.InstancedBufferAttribute(ar,1);ia.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',ia);q.instanceCount=0;
+ H.k.forEach((k,i)=>{const[a,m]=H.r[i];if(!m)return;const cr=C&&i<7
+  const scooters=parkedScooters(k.n),levels=scooters||k.l
+  const get=b=>scooters?b:pk.get(b)
+  // Each town has its own atlas. Keep the artist's plate UVs and
+  // instance variants, even though the scooter geometry is shared.
+  let tag
+  if(scooters){
+   const orig=k.l[0],paint=pk.get(orig.c),uv=pk.get(orig.u)
+   for(let i=3;i<paint.length;i+=4)if(paint[i]===9){
+    const a=(i-3)/2
+    tag=uv.subarray(a,a+8)
+    break
+   }
+  }
+  const L=cr?null:levels.map((l,j)=>{
+   const q=new T.InstancedBufferGeometry(),at=(n,b,c,z)=>q.setAttribute(n,new T.BufferAttribute(get(b),c,z));
+   at('position',l.p,4,false);at('aN',l.n,4,true);at('aC',l.c,4,true);at('aU',l.u,2,false);at('aG',l.g,4,true);
+   if(scooters&&tag){
+    const uv=l.u.slice()
+    const i=l.c.findIndex((a,i)=>(i&3)===3&&a===10)
+    if(i>=0)uv.set(tag,(i-3)/2)
+    q.setAttribute('aU',new T.BufferAttribute(uv,2))
+   }
+   q.setIndex(new T.BufferAttribute(get(l.i),1));const ar=new Float32Array(m),ia=new T.InstancedBufferAttribute(ar,1);ia.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',ia);q.instanceCount=0;
    const u=Object.assign({},U,{uSc:{value:l.sc},uWalk:{value:i<4?1:k.sea?2:0},uPl:{value:new T.Vector2(...H.pl)},uRange:{value:new T.Vector4(k.far,k.far,k.far,k.far)}}),t=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:u,side:T.DoubleSide,vertexShader:VS(MAIN),fragmentShader:props.mat.fragmentShader}),o=new T.Mesh(q,t);q.boundingSphere=new T.Sphere(new T.Vector3(),1e5);o.frustumCulled=false;o.matrixAutoUpdate=false;g.add(o);return{q,ar,ia,n:0};});
   let S=null;if(k.sh[2]>0&&!cr){const q=new T.InstancedBufferGeometry();q.setAttribute('position',quad);q.setIndex([0,2,1,1,2,3]);q.boundingSphere=new T.Sphere(new T.Vector3(),1e5);const ar=new Float32Array(m),ia=new T.InstancedBufferAttribute(ar,1);ia.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',ia);q.instanceCount=0;
    const t=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:Object.assign({},U,{uSh:{value:new T.Vector3(...k.sh)}}),transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.ZeroFactor,blendDst:T.SrcColorFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,vertexShader:VS(SHADE),fragmentShader:`precision highp float;in vec2 vQ;flat in float vK;in highp float vZ;uniform vec3 uSh;layout(location=0) out highp vec4 oC;void main(){vec2 d=max(abs(vQ)-uSh.xy+vec2(.10),0.);oC=vec4(vec3(1.-vK*exp(-dot(d,d)*22.)*smoothstep(75.,45.,vZ)),1.);}`}),o=new T.Mesh(q,t);o.frustumCulled=false;o.matrixAutoUpdate=false;o.renderOrder=1;g.add(o);S={q,ar,ia,n:0};}
-  {const p=pk.get(k.l[0].p),s=k.l[0].sc;let y=0;for(let i=1;i<p.length;i+=4)if(p[i]>y)y=p[i];k.top=y*s;}D.push({k,a,m,L,S,cr,hi:k.top*1.08+.15,n2:k.near*k.near,f2:(cr?1.35:1)*k.far*k.far});});
+  // Keep a bound for the entire kit, the shadow pad and both ends
+  // of a walking lane. The seated and standing crowd share the full
+  // range of arm motion. Boats follow the swell outside this bound.
+  let radius=cr?2.8:0
+  for(const l of levels){
+   const pts=get(l.p),s=l.sc
+   let y=0,r2=0
+   for(let j=0;j<pts.length;j+=4){
+    y=Math.max(y,pts[j+1])
+    r2=Math.max(r2,pts[j]*pts[j]+pts[j+1]*pts[j+1]+pts[j+2]*pts[j+2])
+   }
+   if(l===levels[0])k.top=y*s
+   radius=Math.max(radius,Math.sqrt(r2)*s)
+  }
+  if(k.sh?.[2])radius=Math.max(radius,Math.hypot(k.sh[0]+.34,k.sh[1]+.34))
+  D.push({k,a,m,L,S,cr,radius,hi:k.top*1.08+.15,n2:scooters?12*12:k.near*k.near,mid2:scooters?34*34:0,f2:(cr?1.35:1)*k.far*k.far});});
  const NO=[{n:0},{n:0}],up=e=>{if(!e.q)return;e.q.instanceCount=e.n;if(e.n){e.ia.clearUpdateRanges();e.ia.addUpdateRange(0,e.n);e.ia.needsUpdate=true;}},last=new T.Vector3(1e9,0,0),ld=new T.Vector3(),dir=new T.Vector3();
  // 人會閃車：車子衝過來就往旁邊跳開，走了再慢慢走回去。only the few in front of the car are looked at closely
  const walk=D.filter((c,i)=>H.k.indexOf(c.k)<4),base=pa.slice(),moved=new Map();
@@ -75,6 +115,8 @@ export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n
  const street=C?new StreetPeople(walkers,base,pa,da,off,moved,U,()=>!away,cast,C.A):null
  if(street)street.tables=D.find(c=>c.k.n==='table')
  const life=street?(street.life=new TownLife(street)):null
+ const clip=new T.Frustum(),view=new T.Matrix4(),volume=new T.Sphere(),lastQ=new T.Quaternion()
+ let bounds=false,px0=0,py0=0
  const api={/* for eve-crowd.js: the rows themselves */rows:{pa,da,off,base,moved},again(){again=true},street,group:g,U,n,shy,beside,jumped:null,st:{near:0,far:0},/** nothing that was put down for show may stand where somebody drives: a parked car in a lane is taken away. t: the road */
   tidy(t,land=t.land,world,props){if(street){street.land=land;arrangeStreet(street,land);streetFloor(street,world,props)}let n=0;H.k.forEach((k,j)=>{if(!CARK[k.n])return;const[a,m]=H.r[j];for(let i=a;i<a+m;i++){const p=i*8,q=t.locateFull(pa[p],pa[p+2],{});if(Math.abs(pa[p+1]-t.pos(q.s,0).y)<1.6&&Math.abs(q.d)-.9<(q.d>0?t.at(t.hr,q.s):t.at(t.hl,q.s))-.25){off[i]=2;n++}}});if(street)conversations(street,land);return n},
   /** dogs and cats, out of data/<road>/air.json: [an, x, y, z, yaw, which, how far it walks, how fast, phase, size] */
@@ -104,8 +146,72 @@ export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n
    again=true
   },
   /** 颱風天街上沒有人 */calm(on){if(!!on!==away){away=!!on;again=true;}},/** who is close enough to be seen; asked again after every two metres */
-  update(cam,force,k=1,hide=null){const p=cam.position;cam.getWorldDirection(dir);if(!force&&!again&&p.distanceToSquared(last)<(hide?.8:4)&&dir.dot(ld)>.995){life?.tick(U.uTime.value);return}again=false;last.copy(p);ld.copy(dir);this.st.near=this.st.far=0;const px=p.x,py=p.y,pz=p.z,ux=dir.x,uz=dir.z,kk=k*k;
-   if(C){C.begin();life.near.length=0}stand_.length=0;for(const c of D){const cr=c.cr,[A,B]=c.L||NO,S=c.S,hi=c.hi,wd=Math.max(.5,c.k.sh?Math.hypot(c.k.sh[0],c.k.sh[1]):1);A.n=B.n=0;if(S)S.n=0;if(away&&OUT(c)){up(A);up(B);if(S)up(S);continue;}for(let i=c.a,e=c.a+c.m;i<e;i++){if(off[i])continue;const j=i*8,x=pa[j]-px,y=pa[j+1]-py,z=pa[j+2]-pz,r=pa[j+4],q=x*x+y*y+z*z;if(cr&&q<(r+29)**2)life.visit(i);if(q>c.f2||x*ux+z*uz<-5-r)continue;if(hide&&q>200&&hide.spot(pa[j],pa[j+1]+hi,pa[j+2],wd+r))continue;if(cr)C.put(i,cast[i],q,kk);else if(this.still&&CARK[c.k.n]&&q<14400){stand_.push(cars_[i]||(cars_[i]=this.car(i,CARK[c.k.n])));continue}else if(q<c.n2*kk)A.ar[A.n++]=i;else B.ar[B.n++]=i;if(S&&q<5600)S.ar[S.n++]=i;}up(A);up(B);if(S)up(S);this.st.near+=A.n;this.st.far+=B.n;}if(!away)for(const i of zoo){const j=i*8,x=pa[j]-px,z=pa[j+2]-pz,q=x*x+z*z;if(q<4900&&x*ux+z*uz>-5-pa[j+4])C.put(i,cast[i],q*1.6,kk)}if(C){C.end();life.tick(U.uTime.value,true)}},C,cast,get away_(){return away},n0:n,still:null,stand:stand_,
+  update(cam,force,k=1,hide=null){
+   const p=cam.position
+   cam.getWorldDirection(dir)
+   const proj=cam.isPerspectiveCamera?cam.projectionMatrix.elements:null
+   const bounded=proj&&proj[0]>0&&proj[5]>0&&Math.abs(proj[8])+Math.abs(proj[9])<.001
+   // Reuse the selection while the camera stays within the margin
+   // used below. Account for roll and a widening field of view too.
+   const reuse=bounded?bounds&&Math.abs(lastQ.dot(cam.quaternion))>.99875&&
+    proj[0]>=px0*.99&&proj[5]>=py0*.99:!bounds&&dir.dot(ld)>.995
+   if(!force&&!again&&reuse&&p.distanceToSquared(last)<(hide?.8:4)){
+    life?.tick(U.uTime.value)
+    return
+   }
+   bounds=!!bounded
+   if(bounds){
+    clip.setFromProjectionMatrix(view.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
+    lastQ.copy(cam.quaternion);px0=proj[0];py0=proj[5]
+   }
+   again=false;last.copy(p);ld.copy(dir)
+   this.st.near=this.st.far=0
+   const px=p.x,py=p.y,pz=p.z,ux=dir.x,uz=dir.z,kk=k*k
+   if(C){C.begin();life.near.length=0}
+   stand_.length=0
+   for(const c of D){
+    const cr=c.cr,[A,B,M]=c.L||NO,S=c.S,hi=c.hi
+    const wd=Math.max(.5,c.k.sh?Math.hypot(c.k.sh[0],c.k.sh[1]):1)
+    A.n=B.n=0
+    if(M)M.n=0
+    if(S)S.n=0
+    if(away&&OUT(c)){up(A);up(B);if(M)up(M);if(S)up(S);continue}
+    const cars=this.still&&CARK[c.k.n]
+    for(let i=c.a,e=c.a+c.m;i<e;i++){
+     if(off[i])continue
+     const j=i*8,x=pa[j]-px,y=pa[j+1]-py,z=pa[j+2]-pz,r=pa[j+4],q=x*x+y*y+z*z
+     if(cr&&q<(r+29)**2)life.visit(i)
+     if(q>c.f2||x*ux+z*uz<-5-r)continue
+     if(hide&&q>200&&hide.spot(pa[j],pa[j+1]+hi,pa[j+2],wd+r))continue
+     // Live and parked traffic use both main and mirror cameras.
+     if(cars&&q<14400){
+      stand_.push(cars_[i]||(cars_[i]=this.car(i,cars)))
+      continue
+     }
+     if(bounds&&!c.k.sea&&q>25){
+      volume.center.set(pa[j],pa[j+1],pa[j+2])
+      volume.radius=c.radius*Math.max(1,pa[j+7])+Math.max(0,r)+2.25+.11*Math.sqrt(q)
+      if(!clip.intersectsSphere(volume)){
+       // A shadow reaching in from the side stays on the pavement.
+       if(cr)C.shade(i,cast[i],q)
+       continue
+      }
+     }
+     if(cr)C.put(i,cast[i],q,kk)
+     else if(q<c.n2*kk)A.ar[A.n++]=i
+     else if(M&&q>=c.mid2*kk)M.ar[M.n++]=i
+     else B.ar[B.n++]=i
+     if(S&&q<5600)S.ar[S.n++]=i
+    }
+    up(A);up(B);if(M)up(M);if(S)up(S)
+    this.st.near+=A.n;this.st.far+=B.n+(M?.n||0)
+   }
+   if(!away)for(const i of zoo){
+    const j=i*8,x=pa[j]-px,z=pa[j+2]-pz,q=x*x+z*z
+    if(q<4900&&x*ux+z*uz>-5-pa[j+4])C.put(i,cast[i],q*1.6,kk)
+   }
+   if(C){C.end();life.tick(U.uTime.value,true)}
+  },C,cast,get away_(){return away},n0:n,still:null,stand:stand_,
   /** for errands.js: somebody who stands about within r metres of a place, not one who works there */
   idle(x,z,r){if(!C)return-1;let k=-1,m=r*r;for(const c of D){if(!c.cr||H.k.indexOf(c.k)>3)continue;for(let i=c.a,e=c.a+c.m;i<e;i++){if(off[i]||moved.has(i)||street.base[i*8+4]>.1||life?.plans?.[i]?.stops?.[0]||life?.plans?.[i]?.chat||away||street.family?.[i]>=0&&!off[street.family[i]])continue;const j=i*8,dx=pa[j]-x,dz=pa[j+2]-z,q=dx*dx+dz*dz;if(q>=m||!GOES[C.A[cast[i]].n]||da[i*16+3]>>3===1||da[i*16+3]>>3===8||da[i*16+3]>>3===6)continue;m=q;k=i}}return k},
   /** nobody walks through anybody. x,z: a place; r: how near; o: takes the way out. Those within a few metres are looked up twice a second */
@@ -132,7 +238,11 @@ export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n
     C.set(i,cast[i],o.seed??j,o.step?3:o.look?2:1);C.ready()
    }
    pa[p]=o.x;pa[p+1]=o.y;pa[p+2]=o.z;pa[p+3]=o.yaw
+   // A rider never uses the pedestrian's path fields. Reset them on a
+   // slot change so a zebra crossing never picks up the last bike's data.
+   da[q+4]=o.foot==null?0:Math.round(Math.min(1,Math.abs(o.speed||0)/21)*255)
+   da[q+6]=o.foot==null?0:Math.round((o.load||0)*255)
    // Positive distance is reserved for walks. Negative marks a seated
    // rider and encodes a continuous 0..1 stop in the same float.
    /* somebody who sits down into a car: how far, and how he bends forward; roll is then how far the shins reach out */pa[p+4]=o.foot!=null?-1-o.foot:o.c>.002||o.lean>.002?-(Math.floor((o.lean||0)*64)+Math.min(.985,(o.c||0)/1.3)):(o.passing||0);pa[p+5]=o.roll||0;pa[p+6]=o.pitch||0;pa[p+7]=o.foot==null?(o.k||1):o.steer;const s=Math.max(0,Math.round(o.s||0));da[q]=s>>8;da[q+1]=s&255;da[q+2]=Math.max(0,Math.min(255,Math.round((o.d||0)*8+127)));da[q+15]=255;C.more(i,cast[i],o.q??1e9)},
-  dispose(){U.uPos.value.dispose();U.uDat.value.dispose();U.uActs?.value.dispose();U.uLaneY?.value.dispose();U.uTask?.value.dispose();C&&C.dispose();g.traverse(m=>{if(m.geometry)m.geometry.dispose();if(m.material)m.material.dispose();});}};return api;}
+  dispose(){street?.arcade?.dispose();U.uPos.value.dispose();U.uDat.value.dispose();U.uActs?.value.dispose();U.uLaneY?.value.dispose();U.uTask?.value.dispose();C&&C.dispose();g.traverse(m=>{if(m.geometry)m.geometry.dispose();if(m.material)m.material.dispose();});}};return api;}

@@ -4,6 +4,7 @@ import * as T from '../lib/three.module.min.js'
 import {fetchBuf,parsePack} from './pack.js'
 import {loadActor,portraitVS,lipShape} from './driver-model.js'
 import {windowDraft} from './driver-response.js'
+import {cigaretteTilt} from './smoke.js'
 import {HEAD} from './glsl.js'
 
 const roles=['tsubame','shihu','kitsune','mikado','rusa','okami']
@@ -240,6 +241,20 @@ function utensilMaterial(light,packed=false){
    }`
  })
 }
+// A 40 px mirror resolves about 2.5 mm at the face. Accumulate even
+// slow motion against the last *rendered* portrait, never the last tick.
+// Glass, cabin and controls are still evaluated on every display frame.
+function samePortrait(last,r,mesh,f,y,nod,scale,u){
+ return last&&last.renderer===r&&last.mesh===mesh&&
+  Math.abs(f.x-last.x)<.00032&&Math.abs(y-last.y)<.00032&&
+  Math.abs(nod-last.nod)<.003&&Math.abs(f.yaw-last.yaw)<.003&&
+  Math.abs(f.roll-last.roll)<.003&&Math.abs(scale-last.scale)<.0028&&
+  Math.abs(f.blink-last.blink)<.012&&Math.abs(f.brow-last.brow)<.024&&
+  Math.abs(f.gaze-last.gaze)<.022&&Math.abs(f.jaw-last.jaw)<.012&&
+  Math.abs(f.down-last.down)<.018&&Math.abs(f.attention-last.attention)<.018&&
+  Math.abs(u.pose.value.y-last.lips)<.012&&
+  Math.abs(u.light.value.x-last.sky)<.005&&Math.abs(u.light.value.y-last.sun)<.002
+}
 export class DriverReflection{
  constructor(){
   this.target=new T.WebGLRenderTarget(384,144,{generateMipmaps:false})
@@ -353,7 +368,13 @@ export class DriverReflection{
     item.material.uniforms.hot.value=glow
     const lip=mesh.userData.lip
     item.position.set(-.006,(lip?.y??(candy?-.049:-.037))-.004*f.jaw,lip?.z??.09)
-    item.rotation.set(0,-.99,candy?-.245:-.115)
+    // The glass sees +Z forward and -X to the driver's right.
+    // Pivot at the mouth. Only the free end lags behind a reversal.
+    if(candy)item.rotation.set(0,-.99,-.245)
+    else {
+     const {yaw,pitch}=cigaretteTilt(o.posture||o.car.posture)
+     item.rotation.set(0,-.99-yaw,-.115+pitch)
+    }
     item.scale.set(candy?.86:1-(o.car.burn||0)/.078,candy?.54:1,candy?.54:1)
     if(!candy)u.light.value.z=glow*.42
    }
@@ -374,6 +395,21 @@ export class DriverReflection{
    y+=Math.max((cab.beverage?.straw?.003:.0005)*sip,.004*f.jaw)
   }
   head.position.set(f.x,y,0)
+  glass.uPortrait.value=this.target.texture
+  glass.uHasDriver.value=1
+  this.active=id
+  if(item.visible||this.utensil?.visible||f.draft>0){
+   // Smoke, wind-blown strands and moving props have their own clocks.
+   this.portrait=null
+  }else{
+   if(samePortrait(this.portrait,r,mesh,f,y,nod,scale,u)){
+    head.updateMatrixWorld(true)
+    return
+   }
+   this.portrait=f
+   f.renderer=r;f.mesh=mesh;f.nod=nod;f.y=y;f.scale=scale
+   f.lips=u.pose.value.y;f.sky=u.light.value.x;f.sun=u.light.value.y
+  }
   const old=r.getRenderTarget(),alpha=r.getClearAlpha()
   r.getClearColor(this.clear)
   r.setRenderTarget(this.target)
@@ -382,8 +418,5 @@ export class DriverReflection{
   r.render(this.scene,this.cam)
   r.setRenderTarget(old)
   r.setClearColor(this.clear,alpha)
-  glass.uPortrait.value=this.target.texture
-  glass.uHasDriver.value=1
-  this.active=id
  }
 }

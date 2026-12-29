@@ -494,6 +494,22 @@ export class RainDrops{
 
 // Travel under the roof cannot count as rain exposure. Start at the
 // portal, with a short spatial ramp for the nose-to-glass distance.
+// Multiple bores are stored as distances in the original direction.
+// The tunnel selected for the light rig can be kilometres from a car
+// that a pedestrian left parked. Use the car's own portal for glass.
+export function boreAt(t,s,out){
+ const ranges=t.kit?.tuns
+ if(!ranges?.length)return t.kit?.tun
+ const x=t.up?t.L-s:s
+ let nearest,gap=Infinity
+ for(let i=0;i<ranges.length;i++){
+  const r=ranges[i],d=Math.max(0,r[0]-x,x-r[1])
+  if(d<gap){nearest=r;gap=d}
+ }
+ if(!t.up)return nearest
+ out[0]=t.L-nearest[1];out[1]=t.L-nearest[0]
+ return out
+}
 export function tunnelCover(tunnel,s){
  if(!tunnel||s<=tunnel[0]||s>=tunnel[1]+3)return 0;
  const t=Math.min(1,(s-tunnel[0])/7,(tunnel[1]+3-s)/3);

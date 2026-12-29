@@ -177,6 +177,11 @@ for(const key of ['tp','nfa']){
   near(roof(20.335,23.419),23.089,.014)
   near(roof(20.335,22.53),22.53)
   near(roof(23.5,24.8),24.8)
+  const map=s.arcade
+  assert.ok(map.shoulder(2278.567,20.366,973.492)>.96,'sleeves under shop roof')
+  assert.ok(map.shoulder(2281.504,20.333,976.19)>.96,'inside drip line')
+  assert.ok(map.shoulder(2280.948,20.192,978.11)<.05,'open kerb')
+  assert.ok(map.shoulder(2278.567,20.366,973.492)>.96,'walk back inside')
   if(process.argv.includes('--walk'))await market(t,f,sh,props)
  }
  f.dispose()
