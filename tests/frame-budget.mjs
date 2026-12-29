@@ -68,3 +68,12 @@ assert.equal(log.tag.hidden,true)
 assert.equal(frameLog(null,new URLSearchParams()),null)
 assert.ok(frameLog(null,new URLSearchParams('dev')) instanceof FrameLog)
 console.log('Six pixel budgets, isolated stutter, sustained braking, recovery and per-frame diagnostics passed')
+
+// The in-game switch must work with and without the development flag.
+const plain=new FrameLog({},false)
+for(let i=0;i<65;i++)plain.push(1000/60,.5,car,cab)
+assert.equal(plain.tag.textContent,'60 fps')
+assert.equal(frameLog(null,new URLSearchParams('fps=1'),0),null)
+assert.equal(frameLog(null,new URLSearchParams(),-1),null)
+assert.equal(frameLog(null,new URLSearchParams(),null),null)
+assert.equal(frameLog(null,new URLSearchParams('fps=0')),null)

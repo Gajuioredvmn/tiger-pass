@@ -9,7 +9,8 @@ function angle(u){
  return p?Math.atan2(p.y,p.x)*deg:NaN;
 }
 export class FrameLog{
- constructor(tag=null){
+ constructor(tag=null,detail=true){
+  this.detail=detail;
   this.data=new Float32Array(N*capacity);
   this.tag=tag;
   this.reset();
@@ -48,7 +49,7 @@ export class FrameLog{
    const q=this.stats(2000);
    this.redraw=this.elapsed;
    this.tag.hidden=false;
-   this.tag.textContent=Math.round(q.fps)+' fps · P95 '+q.p95.toFixed(1)+' ms';
+   this.tag.textContent=Math.round(q.fps)+' fps'+(this.detail?' · P95 '+q.p95.toFixed(1)+' ms':'');
   }
  }
  window(ms=12000){
@@ -80,11 +81,13 @@ export class FrameLog{
   return out;
  }
 }
-export function frameLog(app,qs){
- if(qs.get('fps')!=='1')return qs.has('dev')?new FrameLog():null;
+// 0 is fully off for players. Developer links can still sample a run
+// without a visible label, even if the player hides the counter.
+export function frameLog(app,qs,mode=qs.get('fps')==='1'?2:0){
+ if(mode!==1&&mode!==2)return qs.has('dev')?new FrameLog():null;
  const tag=document.createElement('span');
  tag.setAttribute('aria-hidden','true');
  tag.style.cssText='position:absolute;top:2%;left:20%;z-index:15;color:white;background:#0c101abf;border-radius:.28em;padding:.25em .5em;white-space:nowrap;font:600 clamp(9px,2.3vmin,15px) monospace;pointer-events:none';
  app.append(tag);
- return new FrameLog(tag);
+ return new FrameLog(tag,mode===2);
 }

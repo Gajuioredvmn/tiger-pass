@@ -6,13 +6,16 @@ import {steeringPulse} from './steering.js';import {Notches,NOTCH} from './notch
 // Glue: boot, loop, menus, race presentation, saving
 import {Game,DEF} from './game.js';import {UI,fmt} from './ui.js';import {Input} from './input.js';import {Sound,Song} from './audio.js';import {Footsteps} from './footsteps.js';import {MODES} from './race.js';import {LEVELS} from './ai.js';import {RIVALS,TIPS,KEYTIPS,MODEN,VER} from './story.js';import {Box} from './box.js';import {TRACKS} from './tracks.js';import {note} from './gates.js';import {CARS,AR} from './cars.js';import {Select} from './select.js';import {Duel} from './duel.js';import {SITE,shut} from './radio.js';import {Garage} from './garage.js';import {Comic} from './comic.js';import {HuntUI} from './huntui.js';import {StreetSound} from './street-sound.js';import {Earshot} from './earshot.js';import {Siren} from './siren.js';import {CASES,WHO} from './cases.js';import {Saga} from './saga.js';import {Night} from './night.js';import {PEOPLE} from './people.js';
 const KEY='ichizan-niko-1';const $=q=>document.querySelector(q);const cl=(v,a,b)=>v<a?a:v>b?b:v;const pick=a=>a[(Math.random()*a.length)|0];
-const OPT={station:'auto',vmus:.55,vcar:1,steer:'slide',sens:1,qual:'auto',rubber:1,mb:1,vib:1,comic:2};
+const OPT={station:'auto',vmus:.55,vcar:1,steer:'slide',sens:1,qual:'auto',rubber:1,mb:1,vib:1,comic:2,fps:0};
 const copy=o=>JSON.parse(JSON.stringify(o));let S=copy(DEF);try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&!(j.ver>=2)){j.mode='normal';j.asst=j.auto=null;}/* the first version drove itself in its default mode */if(j&&!(j.ver>=3)){j.cam='chase';j.seen=0;}/* new driving feel: start from behind the car, where the slide shows; the camera button goes back to the seat */if(j&&!(j.ver>=7))j.seen=0;/* the slide works differently now: show the hints again */if(j&&!(j.ver>=8)){const w=j.wins||[];j.wins=[w[0]||0,0,w[1]||0,0,0,w[2]||0];j.level=[0,2,5][j.level]??0;j.rival=RIVALS[j.level].car;}/* three rivals became six: the old ones keep their wins in their new places */if(j)S={...S,...j,look:{...S.look,...j.look},tune:{...j.tune}};}catch(e){}S.opt={...OPT,...(S.opt||{})};// Upgrade only the previous default. Keep explicit alternatives and engine-only mode.
 if(!S.opt.sceneMusic&&(S.opt.station==='apex'||!S.opt.musicV10&&S.opt.station==='koguchi'))S.opt.station='auto';
 S.opt.sceneMusic=true;
 S.opt.musicV10=true;S.ver=8;if(!RIVALS[S.level])S.level=0;while(S.wins.length<RIVALS.length)S.wins.push(0);
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
-const coarse=matchMedia('(pointer:coarse)').matches;const qs=new URLSearchParams(location.search);const Q=qs.get('q')||(S.opt.qual==='auto'?(coarse?'mid':'high'):S.opt.qual);
+const coarse=matchMedia('(pointer:coarse)').matches;const qs=new URLSearchParams(location.search);
+const requestedFps=qs.get('fps');
+const initialFps=requestedFps==='1'?2:requestedFps==='0'?0:S.opt.fps;
+const Q=qs.get('q')||(S.opt.qual==='auto'?(coarse?'mid':'high'):S.opt.qual);
 const SAGA_={s:null};const app=$('#app'),g=new Game($('#c'),{q:Q,keep:qs.has('dev'),save:S,mb:S.opt.mb,fast:qs.has('dev')}),snd=new Sound(),steps=new Footsteps(snd),song=new Song(snd),inp=new Input(app,()=>g.state==='board'||!!g.foot),ui=new UI($('#ui'),g);let busy_=0,desk=!coarse,paused=false,running=false,sinceSay=0,rec0=null,musT=0,tips=[],slow=1,wake=null;
 const eve=new EveUI({g,ui,snd,song,inp,buzz:p=>buzz(p),/* nobody touches the glass for six minutes: it has to stay lit */stay(on){lit_=on;if(stayOn){stayOn.release().catch(()=>{});stayOn=null}if(on)relight()}});let lit_=false,stayOn=null;function relight(){try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>{if(lit_)stayOn=w;else w.release()}).catch(()=>{})}catch(e){}}document.addEventListener('visibilitychange',()=>{if(!document.hidden&&lit_)relight()});S.rubber=S.opt.rubber;
 function layout(){const w=innerWidth,h=innerHeight,rot=h>w&&coarse;app.classList.toggle('rot',rot);inp.o.rot=rot;const W=rot?h:w,HH=rot?w:h;const u=cl(Math.min(W/844,HH/390)*(desk?.80:1),.62,2.3);app.style.setProperty('--u',u.toFixed(3));ui.u=u;ui.W=W;ui.H=HH;inp.steerR=60*u;if(g.v.world)g.v.resize(W,HH,Math.min(3,devicePixelRatio||1));if(ui.car)ui.startHud(ui.car,desk);if(typeof SAGA_==='object'&&SAGA_.s)SAGA_.s.fresh();if(g.book)book.fresh();}
@@ -50,7 +53,12 @@ Object.assign(ui.cb,{sfx:k=>sfx[k]&&sfx[k](),
  change(k,key){save();if(k==='mode'||k==='rubber'||k==='cam'){pal.mine();return;}const st=g.state;g.setup(k==='tod'?S.tod:null);if(k==='tod')g.v.rig.first=true;g.state=st;g.stT=99;pal.mine();snd.bank(0,S.car);snd.bank(1,g.rv);if(k==='tod')shop.relight();},
  /** another road: draw the curtain, fetch it, open on the same sheet */
  async road(id){if(busy_)return;busy_=1;running=false;ui.prog(0,TRACKS[id].n+'，路上');ui.l.classList.add('on');try{await g.road(id,p=>ui.prog(p));layout();shop.relight();for(let i=0;i<2;i++)tick(.016);save();}catch(e){console.error(e);ui.prog(0,'路不通：'+(e.message||e)+'。重新整理再試一次');busy_=0;return;}ui.l.classList.remove('on');busy_=0;last=performance.now();if(!running){running=true;}return true;},
- opt(k){const O=S.opt;if(k==='vmus'){if(snd.ctx)snd.level('music',O.vmus);ui.musicLabel()}else if(k==='vcar')snd.ctx&&snd.level('car',O.vcar);else if(k==='station'){
+ opt(k){const O=S.opt;if(k==='fps'){
+   framesLog?.tag?.remove();
+   ui.frameMode=O.fps;
+   framesLog=frameLog(app,qs,O.fps);
+   if(qs.has('dev'))window.FRAMES=framesLog;
+  }else if(k==='vmus'){if(snd.ctx)snd.level('music',O.vmus);ui.musicLabel()}else if(k==='vcar')snd.ctx&&snd.level('car',O.vcar);else if(k==='station'){
    const id=O.station
    if(id===song.station)return
    if(mus_!==null){mus_=null;snd.level('music',O.vmus)}
@@ -301,7 +309,10 @@ function present(dt){const R=g.race,p=R.p;ease(p);{const b=$('#bout'),on=g.canAl
  {const h=p.hs,w=!!(h&&h.go&&!h.auto&&h.tg&&Math.abs(p.rpm/h.tg-1)<.05);if(w&&!hot_){snd.play('clink',{v:.09,r:2.1});buzz(14);}hot_=w;}
  ui.tickSpeech(dt);
 }
-const box=new Box(),framesLog=frameLog(app,qs);window.G_BUSY=()=>!!g.duel||['board','grid','race','finish','coast','bust','lost'].includes(g.state);let last=0,odd=0,errs=0,hot_=false,need_=false,rum_=0,lamp_=0;const cvx={x:0,z:0,px:0,pz:0};
+const box=new Box();
+ui.frameMode=initialFps;
+let framesLog=frameLog(app,qs,ui.frameMode);
+window.G_BUSY=()=>!!g.duel||['board','grid','race','finish','coast','bust','lost'].includes(g.state);let last=0,odd=0,errs=0,hot_=false,need_=false,rum_=0,lamp_=0;const cvx={x:0,z:0,px:0,pz:0};
 function frame(t){requestAnimationFrame(frame);if(!running)return;const ms=t-last;last=t;if(paused||document.hidden){if(framesLog?.car)framesLog.reset();return;}if(sel.cover){if(framesLog?.car)framesLog.reset();inp.poll(.03,0);inp.take();return;}const st=g.state;const calm=st==='title'&&!sel.on&&!(night.air&&night.mode!=='home')||st==='garage'&&!shop.busy||st==='result';if(calm&&coarse){odd^=1;if(odd)return void(last=t-ms);}
  // The race already substeps at 240 Hz. Dropping elapsed time after
  // 50 ms turned e.g. a 15 Hz wet race into 75% speed on a slow phone.
