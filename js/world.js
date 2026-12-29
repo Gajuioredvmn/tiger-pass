@@ -89,12 +89,13 @@ uniform sampler2D uSg;in vec3 vN;in vec3 vSD;flat in int vM;
   float ed=smoothstep(aa,-aa,abs(ad-(hw-.27))-.075);
   float yl=step(.5,fx.g);// no overtaking: two yellow lines 10 cm wide, 10 cm apart. Where the road is straight: one yellow line, 4 m on, 6 m off
   float ce=mix(smoothstep(aa,-aa,abs(d)-.06)*smoothstep(0.,.12,.4-abs(fract(s/10.)-.5)-.2),smoothstep(aa,-aa,abs(abs(d)-.105)-.055),yl);
-  ${J?'/* no line along the edge where a street opens */{vec4 f0=texture(uFx,vec2(s*uTk.z,.25));ed*=1.-step(.5,d<0.?f0.g:f0.b);}ce*=1.-jn;':''}vec3 pc=vec3(.60,.60,.57);float pw=ed;// rumble bars: six white stripes of 10 cm, 20 cm between them, in groups
+  float ow=0.;/* everybody goes the same way there: the line in the middle is white */
+  ${J?'/* no line along the edge where a street opens */{vec4 f0=texture(uFx,vec2(s*uTk.z,.25));ed*=1.-step(.5,d<0.?f0.g:f0.b);ow=step(.5,f0.a);}ce*=1.-jn;':''}vec3 pc=vec3(.60,.60,.57);float pw=ed;// rumble bars: six white stripes of 10 cm, 20 cm between them, in groups
   float gz=mod(s,12.),bz=fract(gz/.30)*.30,bw=max(dv.y,.004);float zb=fx.b*step(gz,1.72)*mix(smoothstep(-bw,bw,.10-bz)*smoothstep(-bw,bw,bz),.36,smoothstep(.05,.28,dv.y))*smoothstep(hw-.55,hw-.6,ad)*smoothstep(.32,.37,ad);pw=max(pw,zb);
   ${lm.wide>1?'/* two lanes each way: the broken line between them */pw=max(pw,step(6.45,hw)*smoothstep(aa,-aa,abs(ad-(hw-.27)*.5)-.05)*smoothstep(0.,.12,.4-abs(fract(s/10.+.35)-.5)-.2));':''}
   // words on the tarmac, for both directions: r carries how far along the word we are
   float yk=0.;int i2=int(s*.5);float r0=texelFetch(uFx,ivec2(i2,1),0).r,r1=texelFetch(uFx,ivec2(i2+1,1),0).r;if(r0>.03&&r1>.03&&abs(r0-r1)<.12){float wr=mix(r0,r1,fract(s*.5));float ty=step(.5,wr),q0=(wr-(ty>.5?.54:.04))/.42*12.-4.;if(q0>0.&&q0<4.){vec2 wq=vec2((ad-1.86)/1.62+.5,1.-q0/4.);if(d<0.)wq.y=1.-wq.y;if(wq.x>0.&&wq.x<1.){vec2 a0=(ty>.5?vec2(790.,518.):vec2(716.,518.))+wq*vec2(72.,144.);float k=textureGrad(uSg,a0/vec2(${1280*(lm.wide||1)}.,1280.),vec2(dFdx(d)/1.62*72.,dFdx(s)/4.*144.)/vec2(${1280*(lm.wide||1)}.,1280.),vec2(dFdy(d)/1.62*72.,dFdy(s)/4.*144.)/vec2(${1280*(lm.wide||1)}.,1280.)).r;k=smoothstep(.35,.62,k);if(k>pw){pw=k;yk=ty;}}}}
-  ${SF?'pw*=paint;ce*=paint;':''}pw=max(pw,step(abs(s-uTs.x),.22)*smoothstep(hw-.3,hw-.35,ad));pw=max(pw,step(abs(s-uTs.y),.6)*smoothstep(hw-.3,hw-.35,ad)*step(.5,fract((floor(d/.6)+floor(s/.6))*.5)));vec3 cc=vec3(.62,.38,.035);vec3 pt=pw>ce?mix(pc,cc,yk):cc;pw=max(pw,ce)*wear*(1.-.35*wt)*(1.-.5*sk);a=mix(a,pt*(.75+.35*n3),pw*.92);ro=mix(ro,.55,pw*.6);
+  ${SF?'pw*=paint;ce*=paint;':''}pw=max(pw,step(abs(s-uTs.x),.22)*smoothstep(hw-.3,hw-.35,ad));pw=max(pw,step(abs(s-uTs.y),.6)*smoothstep(hw-.3,hw-.35,ad)*step(.5,fract((floor(d/.6)+floor(s/.6))*.5)));vec3 cc=mix(vec3(.62,.38,.035),pc,ow);vec3 pt=pw>ce?mix(pc,cc,yk):cc;pw=max(pw,ce)*wear*(1.-.35*wt)*(1.-.5*sk);a=mix(a,pt*(.75+.35*n3),pw*.92);ro=mix(ro,.55,pw*.6);
   // Match the contact shapes in weather.fitting, antialiased at distance.
   float deck=-1.;
   ${spans}

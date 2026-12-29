@@ -1,6 +1,7 @@
 // 街上的分寸：主角自己知道什麼時候該快、什麼時候該慢。方向和煞車永遠是玩家的，他只管自己那隻右腳踩多深、手腕給多少——玩家只會覺得今天開得特別順
 // What a good driver does without thinking, in a street. The foot: held down, the speed climbs step by step, slower the faster it gets; it waits behind a slow car and
-// before a bend, and comes back as the way opens. The wrist: quiet on a straight, generous where the road turns. It never brakes and never steers by itself. On the pass none of this exists
+// before a bend, eases for a red light, and comes back as the way opens. The wrist: quiet on a straight, generous where the road turns. It never brakes and never steers by itself. On the pass none of this exists
+import{lightAt,stopAt}from'./traffic.js'
 const cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x)},mix=(a,b,t)=>a+(b-a)*t,wrap=a=>{a=(a+Math.PI)%(2*Math.PI);return a<0?a+Math.PI:a-Math.PI}
 /** foot 腳多急　wrist 直線上手多穩（越大越不敏感）　gap 跟車留幾秒　bend 進彎前留幾成 */
 export const TOUCH={
@@ -14,12 +15,15 @@ export const TOUCH={
 /** how fast the speed may climb while the foot stays down: [m/s, m/s2] */
 const CLIMB=[[0,4.3],[8,4.0],[12,2.9],[17,1.95],[22,1.35],[28,1.0],[36,.8],[50,.7]]
 export const climb=v=>{let i=1;while(i<CLIMB.length-1&&v>CLIMB[i][0])i++;const a=CLIMB[i-1],b=CLIMB[i];return mix(a[1],b[1],cl((v-a[0])/(b[0]-a[0]),0,1))}
+/** how fast he still rolls when he gets to a red light with the foot down, m/s */const RED=7.6,CAR={two:0}
 export class StreetSense{
- constructor(id){this.k=TOUCH[id]||TOUCH.tsubame;this.J={st:0,thr:0,brk:0,hb:0};this.va=0;this.thr=0;this.st=0;this.full=0;this.look=0;this.cap=99;this.near=0;this.turn=0;this.exit=0;this.was=0}
+ constructor(id){this.k=TOUCH[id]||TOUCH.tsubame;this.J={st:0,thr:0,brk:0,hb:0};this.va=0;this.thr=0;this.st=0;this.full=0;this.look=0;this.cap=99;this.near=0;this.turn=0;this.exit=0;this.was=0;this.red=this.skip=null}
  /** what lies ahead, thirty times a second: how fast that lets him go, and how much the road turns */
  see(p,R,tf){const t=R.t,v=p.spd,s=p.s,k=this.k;let cap=99,turn=0,near=0
   const along=t&&!p.offR&&Math.abs(wrap(p.psi-t.th_(s)))<.75
   if(along){const far=Math.min(70,10+v*2.8);for(let d=3;d<far;d+=4){const q=t.at(R.vSafe,s+d)*k.bend,w=Math.sqrt(q*q+2*2.4*Math.max(0,d-4));if(w<cap)cap=w;if(d<9+v*1.3)turn=Math.max(turn,Math.abs(t.at(t.k,s+d)))}}
+  /* a red light: the foot comes up in good time, so that a touch of the brake is enough. It never stops for him; and who takes his foot off and puts it down again means it */
+  this.red=null;if(tf&&tf.net&&t&&!p.offR){const S=s|0,j=t.pi?t.pi[S]:0,P=tf.net.P[j],h=Math.cos(p.psi-t.th_(s)),dir=h>0?1:-1;if(P&&Math.abs(h)>.8)for(const m of P.out){const l=m.light;if(!l||m.own&&(m.end?1:-1)!==dir)continue;const d=dir*((m.own?m.p:m.s)-s)-stopAt(m,dir,CAR)-p.sp.L/2;if(d<0||d>24+v*5.2)continue;const[c]=lightAt(tf.time,l.off,m.own);if(c===0||c===1&&d<v*v/6.4)continue;this.red=l;if(this.skip===l)continue;const w=Math.sqrt(RED*RED+1.75*d);if(w<cap)cap=w}if(!this.red)this.skip=null}
   if(tf){const c=Math.cos(p.psi),n=Math.sin(p.psi),bend=cl((p.r||0)/Math.max(v,4),-.08,.08),reach=14+v*2.8
    for(const b of tf.L){if(b.gone||Math.abs(b.y-p.y)>2.6)continue;const dx=b.x-p.x,dz=b.z-p.z,x=dx*c+dz*n;if(x<1||x>reach)continue;const z=-dx*n+dz*c-.5*bend*x*x,L=(b.K&&b.K.L||4.4)/2+p.sp.L/2,W=(b.K&&b.K.W||1.8)/2+p.sp.W/2
     const u=b.vx*c+b.vz*n,g=x-L;if(Math.abs(z)<W+1.1&&g<16)near=Math.max(near,1-sm(5,16,g));if(Math.abs(z)>W+.25||u<-3)continue;const q=Math.max(0,u),w=Math.sqrt(q*q+2*2.6*Math.max(0,g-2.2-k.gap*q));if(w<cap)cap=w}}
@@ -34,7 +38,7 @@ export class StreetSense{
   // ---- the foot
   if(!feet){J.thr=this.thr=I.thr;return J}
   const on=I.thr>.04;if(!on){this.va=v;this.was=0;this.thr=0;J.thr=0;return J}
-  if(!this.was){this.was=1;this.va=Math.max(v,1.5);this.thr=Math.min(I.thr,.16+.006*v)}
+  if(!this.was){this.was=1;if(this.red&&v>5)this.skip=this.red;this.va=Math.max(v,1.5);this.thr=Math.min(I.thr,.16+.006*v)}
   this.exit=this.turn>.02?1:Math.max(0,this.exit-dt/1.6)
   const cap=this.cap;let r=climb(v)*k.foot*(1+2.4*(1-place))*(1+.30*this.exit*(this.turn<.012?1:0))*(1-.45*sm(.45,.95,Math.abs(this.st))*sm(8,14,v))*Math.min(1,I.thr/.9)
   if(cap<this.va)this.va=Math.max(cap,this.va-dt*7);else this.va=Math.min(this.va+r*dt,cap)

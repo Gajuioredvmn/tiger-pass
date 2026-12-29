@@ -88,7 +88,7 @@ for(const k of [.69,1,1.1]){
 const rows=(n,m,fn)=>Array.from({length:n*m},(_,j)=>fn(j%n,Math.floor(j/n)))
 const wall=(x,z)=>({x,z,fixed:true})
 const realWalkers=await packed('data/crowd.png')
-const routes=await Promise.all([['tp',523,3749.07,-3.67,-2.17,-1.89498],
+const routes=await Promise.all([['tp',[1901.8,1329.1],3749.07,-3.67,-2.17,-.8],
  ['nfa',357,926.2,-3.67,.36,.55205]].map(async ([key,ref,s,dx,dz,angle])=>{
  const K=TRACKS[key],t=trackFromPack(await packed(K.dir+'world.png'))
  const ground=await packed(K.dir+'ground.png')
@@ -234,7 +234,7 @@ for(const id of ids){
  }
  assert.ok(nudges>50&&nods>4,id+' did not yield')
  const gaps=[]
- for(const {key,t,s,ref,dx,dz,angle,data} of routes){
+ for(const {key,t,s,ref:who,dx,dz,angle:turn,data} of routes){
   const o=t.pos(s,0),psi=t.th_(s)
   const player={...car,x:o.x,y:o.y+.5,z:o.z,psi,vx:0,vz:0,spd:0,r:0}
   view.track=t
@@ -244,6 +244,17 @@ for(const id of ids){
   const f=buildFolk(data,sh,{U:sh,mat:{fragmentShader:''}},realWalkers)
   f.tidy(t);f.hour('day')
   const {pa,base,partner,family,da}=f.street
+  // A town that is still being built: the person is named by where he
+  // stands, and the way there is counted from where he looks.
+  let ref=who,angle=turn
+  if(Array.isArray(who)){
+   let near=9
+   for(const {kind,a,m} of f.street.groups)if(kind<4)for(let j=a;j<a+m;j++){
+    const d=Math.hypot(base[8*j]-who[0],base[8*j+2]-who[1])
+    if(f.street.off[j]!==2&&!base[8*j+4]&&d<near){near=d;ref=j}
+   }
+   angle=turn-base[8*ref+3]
+  }
   const relatives=family.filter(j=>j>=0)
   assert.ok(relatives.length>=10)
   for(const i of relatives){
