@@ -1,6 +1,6 @@
 import {doorOccupied} from './foot-traffic.js'
 import {doorCamera} from './door-camera.js'
-import {Traffic} from './traffic.js';import {Errands} from './errands.js';import {Mood,streetly} from './mood.js';import {Boarding} from './boarding.js';import {OnFoot,placeOf} from './onfoot.js';import {Evening,PLACE} from './newyear.js';import {Lots,LOTS} from './lots.js';import {loadActor} from './driver-model.js';
+import {Traffic} from './traffic.js';import {Errands} from './errands.js';import {Mood,streetly} from './mood.js';import {StreetSense} from './street-sense.js';import {Boarding} from './boarding.js';import {OnFoot,placeOf} from './onfoot.js';import {Evening,PLACE} from './newyear.js';import {Lots,LOTS} from './lots.js';import {loadActor} from './driver-model.js';
 import {driversStep} from './driver-response.js';
 import {steeringAngle} from './steering.js';
 import {LIGHT_EXHALE,FADE,exchangeAtLips,emptyGrip,parkedLight} from './smoke.js';
@@ -447,7 +447,7 @@ export class Game{
    return;
   }
   if(st==='intro'&&this.ig)this.ignition(dt);const N=R.net,live=N&&(st==='grid'||st==='race');/* two phones, one clock: nothing here may stretch time */const pn=this.v.panels,tk=pn&&!live?pn.time(this):1;this.bt=this.bt===undefined?1:this.bt+(tk-this.bt)*Math.min(1,dt*(tk<this.bt?26:8));if(pn&&(st==='race'||st==='finish'||st==='replay'||st==='intro'))pn.step(dt,this);if(live){this.ts=this.bt=1;if(N.watch())this.alone();}const d=live&&R.net&&st==='race'?N.pace(dt,R.time,this.acc):dt*this.ts*this.bt;this.time+=d;
-  if(st==='grid'||st==='race'||st==='finish'||st==='coast'||st==='bust'||st==='lost'){if(live&&R.net&&st==='grid')R.time=N.T();this.acc=Math.min(this.acc+d,live?.2:.10+DT);this.manners(d);while(this.acc>=DT){this.acc-=DT;R.step(DT,this.ro&&st==='race'?this.steady(I):I);if(this.tf&&st==='race')this.tf.touch(R.p,DT);
+  if(st==='grid'||st==='race'||st==='finish'||st==='coast'||st==='bust'||st==='lost'){if(live&&R.net&&st==='grid')R.time=N.T();this.acc=Math.min(this.acc+d,live?.2:.10+DT);this.manners(d);while(this.acc>=DT){this.acc-=DT;R.step(DT,this.sensed(this.ro&&st==='race'?this.steady(I):I,st));if(this.tf&&st==='race')this.tf.touch(R.p,DT);
    if(!N)for(const car of R.cars){
     if(this.foot&&car===R.p)continue;
     if((st==='race'||st==='finish'||st==='coast')&&!this.hu)roadHands(car,R.time,DT,!this.damp);
@@ -487,6 +487,8 @@ export class Game{
   if(main&&!j1&&!O.end&&!O.lift&&O.t>2.5&&p.s>L-(O.holes[e1]?64:78)){O.end=1;this.emit('edge',e1);}}
  /** 市區一種開法、山路一種開法，他自己看著辦（mood.js） */
  manners(d){const p=this.race.p,on=this.ro&&this.state==='race';if(!on){if(p.calm)p.calm=0;this.mood=null;return}const T=this.t;let M=this.mood;if(!M||M.c!==p){M=this.mood=new Mood(p.sp.id);M.c=p}const k=M.step(d,p,streetly(T.kit,T.up?T.mir(p.s):p.s));if(k)this.emit('mood',k,p.sp.id)}
+ /** 街上的分寸：腳慢慢加、手穩穩轉（street-sense.js）；山路上原封不動 */
+ sensed(I,st){const p=this.race.p,T=this.t;if(st!=='race'||this.foot||this.book)return I;const q=streetly(T.kit,T.up?T.mir(p.s):p.s);if(!q&&!this.sn)return I;let N=this.sn;if(!N||N.c!==p){N=this.sn=new StreetSense(p.sp.id);N.c=p;N.va=p.spd}return N.step(DT,I,p,q,this.race,this.tf,!!this.ro)}
  /** 剛落地、要離開的那幾秒，方向和油門由車子自己來 */
  steady(I){if(this.foot)return this.sH||(this.sH={st:0,thr:0,brk:0,hb:1});const O=this.ro,p=this.race.p,T=this.t,k=Math.max(O.fly>.22?1:0,O.lift>0?1:0);if(!k)return I;const v=Math.max(p.spd,4),cap=Math.min(p.sp.aM*9.81/v,v/4.6),s=p.s+v*.3,want=Math.min(this.race.t.at(this.race.vSafe,p.s+v*.6)*.8,O.end?19:16),lane=Math.max(0,Math.min(1.7,T.at(T.hr,s)-1.15)),J=this.sI||(this.sI={st:0,thr:0,brk:0,hb:0});J.st=cl((v*T.at(T.k,s)-wrap(p.psi-T.th_(s))*2.4-cl(p.d-lane,-2,2)*.25)/cap,-.7,.7);J.thr=cl((want-v)*.35+.12,0,.75);J.brk=cl((v-want-1.5)*.12,0,.5);J.hb=0;return J;}
  bore(s){const t=this.t,k=t.kit,L=t.L;if(s>L+1)return;const f=t.up?L-s:s,q=k.tuns.reduce((a,b)=>Math.abs((a[0]+a[1])/2-f)<=Math.abs((b[0]+b[1])/2-f)?a:b);if(k.bored===q)return;k.bored=q;k.tun=t.up?[L-q[1],L-q[0]]:q;this.v.sh.uTk.value.x=q[0];this.v.sh.uTk.value.y=q[1];}

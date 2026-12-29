@@ -17,7 +17,7 @@ export class Mood{
  /** c: his car; place: streetly(); I: the pedals, his own if left out. Sets c.calm; returns 1 when he gets serious, -1 when he lets it go */
  step(dt,c,place,I){const m=this.m,v=c.spd||0,thr=I?I.thr:c.thr,hb=I?I.hb:c.hb||0,brisk=place>.85?12.5:23;let was=this.wild
   if(place<=0){this.wild=false;this.heat=0;this.slow=0}
-  else if(!this.wild){this.heat=cl(this.heat+dt*(thr>.88&&v>brisk||v>brisk*1.9?1/m.fuse:thr>.88&&v>brisk*.7?0:-.6),0,1);if(this.heat>=1||hb>.3&&v>6){this.wild=true;this.heat=1;this.slow=0}}
+  else if(!this.wild){this.heat=cl(this.heat+dt*(thr>.88&&v>brisk||v>(place>.85?31:brisk*1.9)?1/m.fuse:thr>.88&&v>brisk*.7?0:-.6),0,1);if(this.heat>=1||hb>.3&&v>6){this.wild=true;this.heat=1;this.slow=0}}
   else{/* slow for a while, or simply rolling along again */const at=thr>.88||hb>.3||c.kd>.2?-2:v<brisk*.92?1:v<brisk*1.55&&thr<.7?.4:-1;this.slow=Math.max(0,this.slow+dt*at);if(this.slow>m.cool){this.wild=false;this.heat=0;this.slow=0}}
   const to=this.wild?0:place*m.ease;if(this.k===null)this.k=to;/* waking up takes a moment, settling down takes longer */const d=to-this.k;this.k+=cl(d,-dt*2.6,dt*.8);c.calm=this.k<.004?0:this.k;c.easeUp=m.up;c.easeBack=m.back;this.turned=place<=0||was===this.wild?0:this.wild?1:-1;return this.turned}
 }
