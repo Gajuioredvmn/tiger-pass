@@ -90,7 +90,7 @@ for(const key of ['tp','nfa']){
   if(kind===4||kind===5){
    assert.ok(rise>=0&&rise<=.341)
    if(rise)matchSetting(i,x,z,rise)
-   if(key==='tp'&&Math.hypot(x-2286.31,z-977.49)<.1){
+   if(key==='tp'&&Math.hypot(x-2286.31,z-977.49)<.8){
     near(rise,.15,.02);shared++
    }
    continue

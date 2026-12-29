@@ -303,6 +303,8 @@ export class Sound{
   const levels=[wet*(inside?.88+.22*wall+.16*speed:.16),wet*(inside?.43:.24),
     (rolling+1.25*this.splash)*(inside?.96:1.27),moving?1.18+2.75*travel:0,
     wet*(inside?.60:.08),moving?.77+.39*(1-travel):0];
+  // under an arcade: the hiss of the street moves away, the drumming on the roof comes nearer
+  if(!inside&&game.v.shelter>0){const k=game.v.shelter;levels[0]*=1-.62*k;levels[1]*=1-.28*k;levels[4]*=1-.55*k}
   this.rainMix.forEach((layer,i)=>{
    const sweep=i===3||i===5;
    if(layer.p){

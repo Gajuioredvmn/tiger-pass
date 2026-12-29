@@ -1,7 +1,7 @@
 import {prepareCrowdHair} from './town-hair.js'
 import {skyChange,trackSky} from './daylight.js'
 import {DayShadow} from './day-shadow.js'
-import{TrafficView,join}from'./traffic-view.js';import {Cafe} from './cafe.js';import {guests} from './guests.js';import {placeOf} from './onfoot.js';import {Feet} from './feet.js';import {Signals} from './signals.js';import {Hide,around} from './hide.js';import {prepareSeat,showSeat} from './seated-driver.js';
+import{TrafficView,join}from'./traffic-view.js';import {Cafe} from './cafe.js';import {guests} from './guests.js';import {placeOf} from './onfoot.js';import {Feet} from './feet.js';import {Signals} from './signals.js';import {Roof} from './roof.js';import {Hide,around} from './hide.js';import {prepareSeat,showSeat} from './seated-driver.js';
 import {DriverReflection,loadHead} from './mirror-driver.js';
 // Everything on screen: asset loading, the shared scene, lighting rig, effects, post, and quality scaling
 import * as T from '../lib/three.module.min.js';
@@ -60,7 +60,7 @@ export class View{
   const tx=async(u,srgb,mip=true,wrap,an=1)=>{const b=await bm(u);const t=new T.Texture(b);t.flipY=false;t.colorSpace=srgb?T.SRGBColorSpace:T.NoColorSpace;t.generateMipmaps=mip;t.minFilter=mip?T.LinearMipmapLinearFilter:T.LinearFilter;t.wrapS=wrap||T.ClampToEdgeWrapping;t.anisotropy=an;t.needsUpdate=true;t.onUpdate=()=>{b.close();t.onUpdate=null;};return t;};return{bm,tx,pk:u=>parsePack(take(u))};}
  /** lay one road into the scene; its files must be here already */
  async lay(K){const{tx,pk,bm}=this.io(),ren=this.r,sh=this.sh,scene=this.scene,d=K.dir,vt=this.vt,sky=this.sky;const own=this.own=[],t2=async(...a)=>{const t=await tx(...a);own.push(t);return t;};this.kit=K;/* no leaves over a street: shade has hard edges there */sh.uDap.value=K.city?(this.flat_||(this.flat_=Object.assign(new T.DataTexture(new Uint8Array([128,128,128,255]),1,1),{needsUpdate:true}))):this.rig.dap;
-  const wp=this.pack=pk(d+'world.png');this.track=trackFromPack(wp).dress(K);this.lots=null;this.hide=null;if(K.open){const gp=pk(d+'ground.png');lie(this.track,new Ground(gp));if(gp.h.B)this.track.land.feet=new Feet(gp,this.track.land);if(gp.h.V)this.hide=new Hide(gp);}if(this.signals){this.signals.dispose();this.signals=null;}if(this.track.info.sig)this.signals=new Signals(this.track.info,sh,this.scene);sh.uTk.value.set(K.tun?K.tun[0]:1e6,K.tun?K.tun[1]:1e6+99,1/K.fxL,1/K.lmH);sh.uTs.value.set(this.track.start,this.track.finish,K.files.includes('data/tea.png')?1:0,sh.uTs.value.w);
+  const wp=this.pack=pk(d+'world.png');this.track=trackFromPack(wp).dress(K);this.lots=null;this.hide=null;this.roof?.map.dispose();this.roof=null;if(K.open){const gp=pk(d+'ground.png');lie(this.track,new Ground(gp));if(gp.h.B)this.track.land.feet=new Feet(gp,this.track.land);if(gp.h.V)this.hide=new Hide(gp);if(gp.h.Ri)this.roof=new Roof(gp,this.track.land);}if(this.signals){this.signals.dispose();this.signals=null;}if(this.track.info.sig)this.signals=new Signals(this.track.info,sh,this.scene);sh.uTk.value.set(K.tun?K.tun[0]:1e6,K.tun?K.tun[1]:1e6+99,1/K.fxL,1/K.lmH);sh.uTs.value.set(this.track.start,this.track.finish,K.files.includes('data/tea.png')?1:0,sh.uTs.value.w);
   const lm=this.texs.lm={day:await t2(d+'lm_day.webp',0,1,0,4),dusk:await t2(d+'lm_dusk.webp',0,1,0,4),night:await t2(d+'lm_night.webp',0,1,0,4)};sh.uLMa.value=await t2(d+'lm_ao.webp',0,1,0,4);sh.uLM2.value=await t2(d+'lm2.webp',0,1);sh.uLMs.value=lm.day;const fx=await t2(d+'fx.png',0,false),tea=K.files.includes('data/tea.png')?await t2('data/tea.png',0,false):null;this.sg.value=await t2(K.signs,1,1,0,4);if(K.shops){/* what one sees through the panes: the pictures, and how deep they are */const S=this.goods||(this.goods={tex:{value:null},z:{value:null},deep:{value:0}});S.tex.value=await t2('tex/shops.webp',1,1,0,4);S.z.value=await t2('tex/shopz.webp',0,true);S.deep.value=this.qn==='low'?0:1;}
   const pt=K.plain?{map:await t2(d+'plain.webp',1,1,0,8),glow:await t2(d+'glow.webp',0,1),sky:sky.U,arrA:vt.arrA,arrN:vt.arrN}:null,pp=K.plain?pk(d+'plain.png'):null;if(pt)pt.f0=pp.h.f0;
   // open land: pictures of the terrain, three ground textures of its own, skies of its own
@@ -413,7 +413,9 @@ sh.uTime.value=this.time;if(this.fw)this.fw.step(dt,cam,this.ph);const night=sh.
    const w=this._w||(this._w={p:cam.position.clone(),v:new T.Vector3(),q:new T.Vector3()}),snow=this.wet&&this.P.snow?1:0;
    if(cutNow||w.p.distanceToSquared(cam.position)>25)w.v.set(0,0,0);else if(dt>.002)w.v.lerp(w.q.copy(cam.position).sub(w.p).divideScalar(dt),.3);w.p.copy(cam.position);
    const g=Math.sin(this.time*.7)+.5*Math.sin(this.time*1.9),W=sh.uWind.value,h=Math.max(0,W.z-.10)*19,q=w.q.set(1.3+.8*g+W.x*h,snow?-1.7:-8.8,.7-.5*g+W.y*h).sub(w.v),n=q.length();U.fall.value.set(q.x/n,q.y/n,q.z/n,n);
-   U.fell.value.set((U.fell.value.x+n*dt)%4096,U.weather.value.x*(snow?.62:.56)+(U.weather.value.x>0?.09:0),snow);}
+   U.fell.value.set((U.fell.value.x+n*dt)%4096,U.weather.value.x*(snow?.62:.56)+(U.weather.value.x>0?.09:0),snow);
+   // under an arcade, an awning, the high road it stays dry; what one hears of it there is the rain on the roof
+   const R=U.weather.value.x>0?this.roof:null,at=U.roofAt.value;U.roofMap.value=this.roof?this.roof.map:null;if(R)R.window(cam.position,at);else at.z=0;const dry=R&&R.dry(cam.position.x,cam.position.y,cam.position.z)?1:0;this.shelter=cutNow?dry:(this.shelter||0)+(dry-(this.shelter||0))*(1-Math.exp(-dt*5));}
   if(o.ink){o.ink.drawn(this);this.pPV.copy(PV);return;}
   const pn=this.panels;if(pn&&o.game)pn.tiles(o.game);U.tm.value=(this.time*60)%997;post.render(null);if(pn&&o.game)pn.draw(o.game,this.pw,this.ph);if(this.mirR&&!ck)this.pane(this.mirR);this.pPV.copy(PV);}
 }
