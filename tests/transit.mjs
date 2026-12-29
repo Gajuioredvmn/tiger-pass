@@ -74,7 +74,8 @@ draw([{...bus(7),empty:true},{...bus(8),parked:true}])
 assert.ok(tv.crew.every(m=>!m.visible&&!m.n))
 assert.ok(tv.parts.bus.body.every(m=>!m.occupied))
 assert.equal(tv.data[10]&512,0)
-// The torso, seat belt and wheel grip stay in the original frames.
+// The torso and seat belt stay in the original frames. Hands and the
+// rotating wheel use bit 7, leaving the low seven bits for paint.
 // The vertex mask must remove complete triangles only on all 38 meshes.
 // Mixed vertices would yield a stretched triangle at the clip boundary.
 const heads=()=>tv.motorists.reduce((n,m)=>n+m.n,0)
@@ -91,6 +92,10 @@ for(const [kind,[X,Y,Z]] of Object.entries(driverSeat)){
  const style=driverStyle(kind,car.no)
  styles.add(style)
  const near=tv.motorists[style],ride=near.geometry.attributes.aRide
+ assert.equal((tv.data[28]>>6)&3,style)
+ assert.equal(tv.data[28]&15,car.lamp)
+ const a=people.seats.at(['sitman','sitlady','sitclerk','situncle'][style],0).a
+ assert.deepEqual(tv.U.uDriverTone.value[style].toArray(),people.seats.uniforms.uTone.value[a.skin[0]].toArray())
  assert.equal(near.n,1)
  assert.ok(Math.abs(ride.getY(0)-Y-.014)<1e-6)
  assert.ok(Math.abs(ride.getZ(0)-X)<1e-6)
@@ -105,7 +110,7 @@ for(const [kind,[X,Y,Z]] of Object.entries(driverSeat)){
    let head=0
    for(let j=i;j<i+3;j++){
     const k=I[j],x=P.getX(k)*sc-X,y=P.getY(k)*sc-Y
-    const mat=data.h.mats[P.getW(k)]
+    const mat=data.h.mats[P.getW(k)&127]
     if(N.getW(k)<0&&x>-.29&&x<.24&&(y>-.072||['skin','glove','hair'].includes(mat)))head++
    }
    assert.ok(head===0||head===3,kind+' shared mask vertex')

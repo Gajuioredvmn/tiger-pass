@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {fetchBuf,parsePack} from '../js/pack.js'
+import {column} from '../js/street-grip.js'
 import {KIND} from '../js/traffic.js'
 import {TrafficView,join} from '../js/traffic-view.js'
 import {buildCrowd} from '../js/crowd.js'
@@ -139,5 +140,75 @@ for(let j=0;j<2;j++){
   assert.ok(max[side]<.108)
  }
 }
+// Every close non-bus driver has a different world-space steering column.
+// Check triangles in the packed chassis coordinates, including the spokes
+// and the portion of the sleeve connecting a rotating cuff to an elbow.
+for(const [kind,rig] of Object.entries(column)){
+ const car=tv.parts[kind].body[0],g=car.geometry
+ const sc=car.matrix.elements[0],P=g.attributes.position,N=g.attributes.aN,I=g.index.array
+ const center=new V().fromArray(rig.hub),axis=new V(rig.nx,-rig.ny,0)
+ const points=new Map(),rim=[],hold=[],arm=[],radii=[1,1]
+ let loose=0
+ function point(id){
+  if(!points.has(id))points.set(id,new V().fromBufferAttribute(P,id).multiplyScalar(sc).sub(center))
+  return points.get(id)
+ }
+ for(let i=0;i<I.length;i+=3){
+  const a=I[i],b=I[i+1],c=I[i+2]
+  const flags=+(P.getW(a)>=128)+ +(P.getW(b)>=128)+ +(P.getW(c)>=128)
+  if(!flags){
+   // Old wheel segments must not remain under the new one, and the
+   // connector should still be under the steering wheel's centre.
+   if(i>=car.frame)continue
+   if(Math.abs(P.getX(a)*sc-center.x)>.25||Math.abs(P.getY(a)*sc-center.y)>.25)continue
+   if(!['black','leather','metal','steel'].includes(data.h.mats[P.getW(a)]))continue
+   if([a,b,c].every(k=>{
+    const p=point(k),d=p.dot(axis),r=Math.sqrt(Math.max(0,p.lengthSq()-d*d))
+    return Math.abs(d)<.034&&Math.abs(r-rig.radius)<.029
+   }))loose++
+   continue
+  }
+  const tri=item(point(a),point(b),point(c))
+  if(i<car.frame){
+   assert.equal(flags,3)
+   assert.ok(N.getW(a)>0)
+   rim.push(tri)
+  }else{
+   assert.ok(N.getW(a)<0)
+   if(data.h.mats[P.getW(a)-128]==='skin'){
+    assert.equal(flags,3)
+    hold.push(tri)
+   }else arm.push([a,b,c])
+  }
+ }
+ assert.equal(loose,0,kind+' retains part of the old steering wheel')
+ assert.ok(hold.length>=900&&rim.length>=460&&arm.length>=120,kind+' lost the near grip')
+ assert.ok(P.count<65536&&data.h.mats.length<128,kind+' packed attributes out of range')
+ const hits=(a,b)=>a.box.intersectsBox(b.box)&&(crosses(a.tri,b.tri)||crosses(b.tri,a.tri))
+ let through=0,cuff=0
+ // Every finger and the rim turn by exactly the same angle, so their
+ // relative contact is invariant. Measure in the rest system once.
+ for(const h of hold){
+  for(const r of rim)if(hits(h,r))through++
+  const side=h.tri.a.z>0?1:0
+  for(let a=0;a<=6;a++)for(let b=0;b<=6-a;b++){
+   const u=v.copy(h.tri.a).multiplyScalar(a/6).addScaledVector(h.tri.b,b/6)
+     .addScaledVector(h.tri.c,1-(a+b)/6)
+   const d=u.dot(axis),r=u.addScaledVector(axis,-d).length()
+   radii[side]=Math.min(radii[side],Math.hypot(r-rig.radius,d))
+  }
+ }
+ for(let step=-6;step<=6;step++){
+  const a=step*.37/6
+  const local=id=>P.getW(id)>=128?point(id):point(id).clone().applyAxisAngle(axis,-a)
+  for(const ring of arm){
+   const sleeve=item(...ring.map(local))
+   for(const r of rim)if(hits(sleeve,r))cuff++
+  }
+ }
+ assert.equal(through,0,kind+' finger through steering wheel')
+ assert.equal(cuff,0,kind+' sleeve through steering wheel')
+ for(const d of radii)assert.ok(d>.014&&d<.019,kind+' hand separated from steering wheel')
+}
 tv.dispose();people.dispose()
-console.log('Bus wheel contact checked at 13 turn angles on both levels of detail.')
+console.log('Checked 13 steering angles on both bus LODs and all 19 near road drivers.')

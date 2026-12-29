@@ -2,6 +2,7 @@
 // daylight. The coach has a higher floor but uses the same rows of seats.
 // One draw per range for all buses, even when they have different liveries.
 import * as T from '../lib/three.module.min.js'
+import {wheelHands} from './street-grip.js'
 import {VCOM} from './glsl.js'
 
 // name, eye position (metres in the body frame), jacket palette, face offset
@@ -161,67 +162,6 @@ function spokes(add,level){
  }
 }
 
-// Same local frame as the spokes. Measure along the rim in metres,
-// maintaining a small hollow for the steering tube. The fingertips
-// curl over the outside. The thumb returns on the driver's side.
-function busHands(add,skin,level,coarse){
- const cos=Math.cos,sin=Math.sin
- for(const side of [-1,1]){
-  function point(u,r,t,a,b,c,light){
-   const angle=.43+u/.22,ca=cos(angle),sa=sin(angle)
-   const x=side*ca*(.22+r),y=sa*(.22+r)
-   const nx=side*(b*ca-a*sa),ny=b*sa+a*ca
-   const p=[3.95+.61566*y+.78801*t,1.385+.78801*y-.61566*t,-.74+x]
-   const n=[.61566*ny+.78801*c,.78801*ny-.61566*c,nx,light]
-   return add(p,n,[u,r,t],skin,0,0,-1,0)
-  }
-  function strip(rows,count){
-   let prev
-   for(const [u,r,t,w,d,angle,light] of rows){
-    const A=cos(angle),B=sin(angle),ring=[]
-    for(let j=0;j<count;j++){
-     const a=j*2*Math.PI/count,c=cos(a),s=sin(a)
-     const k=1/Math.hypot(d*c,w*s)
-     ring.push(point(u+w*c,r+d*s*A,t+d*s*B,d*c*k,w*s*A*k,w*s*B*k,light))
-    }
-    if(prev)for(let j=0;j<count;j++){
-     const i=(j+1)%count
-     level.push(prev[j],prev[i],ring[i],prev[j],ring[i],ring[j])
-    }
-    prev=ring
-   }
-  }
-  strip([
-   [-.026,.010,-.080,.030,.026,-.2,.64],
-   [-.011,.012,-.057,.038,.024,-.51,.77],
-   [-.003,.020,-.036,.043,.017,-.79,.87],
-   [.000,.029,-.017,.041,.012,-.45,.94],
-   [.000,.029,-.005,.038,.008,-.19,.92],
-  ],coarse?6:10)
-  // The second LOD keeps a separate thumb and a single curved grip.
-  for(let j=0;j<(coarse?1:4);j++){
-   const root=coarse?0:[.030,.0096,-.0106,-.0294][j]
-   const size=coarse?.009:[.0095,.0099,.0093,.0083][j]
-   const rows=[]
-   for(const [arc,k,shade] of [
-    [-.48,.97,.84],[.03,1,.98],[.62,1,.96],[1.18,.96,.91],
-    [1.78,.89,.81],[2.32,.86,.75],[2.73,.75,.67],[2.91,.29,.6]
-   ]){
-    const a=arc*[.97,1.03,.96,.81][j],r=.0271
-    rows.push([root-.002*a,r*cos(a),r*sin(a),coarse?.037*k:size*k,size*k,a,shade])
-   }
-   strip(rows,coarse?5:6)
-  }
-  strip([
-   [.014,-.002,-.047,.015,.014,-1.21,.8],
-   [.026,-.016,-.034,.014,.013,-1.75,.88],
-   [.032,-.026,-.019,.012,.011,-2.47,.94],
-   [.034,-.031,-.005,.011,.011,-2.95,.91],
-   [.034,-.032,.002,.007,.005,-3.22,.74]
-  ],coarse?4:7)
- }
-}
-
 // Keep the original driver's jacket, lapels and belt. Omit the two
 // mitten shapes and rebuild the cuffs just shy of the rim.
 function uniform(mesh,mats,add,skin,level,coarse){
@@ -253,7 +193,7 @@ function uniform(mesh,mats,add,skin,level,coarse){
   }
  }
  spokes(add,level)
- busHands(add,skin,level,coarse)
+ wheelHands(add,skin,level,coarse)
  const patch=(c,...pts)=>{
   const [a,b,d,e]=pts.map(([x,y,z])=>add([x,y,z-.74],[.92,.39,0,.80],[-z,y-.55,x-3.47],c,8,0,0,0))
   level.push(a,b,d)
@@ -484,6 +424,12 @@ export const driverSeat={
  farm:[-.024,1.437,0]
 }
 const cast=['sitman','sitlady','sitclerk','situncle']
+export function driverTones(seats,tones){
+ for(let i=0;i<cast.length;i++){
+  const actor=seats.at(cast[i],0)?.a
+  if(actor)tones[i].copy(seats.uniforms.uTone.value[actor.skin[0]])
+ }
+}
 export function driverStyle(kind,number){
  // A driver doesn't change when cars swap draw order on the road.
  const pick=Math.imul(number^0xb519,0x9e3779b1)>>>30

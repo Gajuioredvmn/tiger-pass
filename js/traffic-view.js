@@ -4,7 +4,8 @@ import * as T from '../lib/three.module.min.js'
 import {VCOM,FCOM} from './glsl.js'
 import {FLAG} from './traffic.js'
 import {DOOR,cut} from './street-door.js'
-import {seatedBatch,busFrame,localBoard,driverSeat,driverStyle,driverBatches} from './bus-crew.js'
+import {seatedBatch,busFrame,localBoard,driverSeat,driverStyle,driverBatches,driverTones} from './bus-crew.js'
+import {roadGrip,column} from './street-grip.js'
 import {scooterTrim} from './scooter-trim.js'
 import {TrafficMirror} from './traffic-mirror.js'
 import {contactPlane,spring,sprayBudget,roadSpray} from './street-contact.js'
@@ -52,6 +53,7 @@ const BODYV=VCOM+GET+CRUMP+`in vec4 position;in vec4 aN;out vec4 vN;out vec3 vP;
 uniform vec4 uScreen,uSpindles,uSweep;
 uniform bool uTrafficMirror;
 uniform vec3 uHead;
+uniform vec4 uColumn;
 uniform float uTime,uRain;
 // The near mesh holds each arm and blade in spindle space. Convert
 // travelled distance up the pane back to height and follow its crown.
@@ -74,6 +76,16 @@ void main(){load();vec3 p=position.xyz*modelMatrix[0].x,n=normalize(aN.xyz);vM=i
  // A signed AO tags all occupants, including shoes and accessories.
  // A parked and a moving vehicle may share a single instanced draw.
  if(aN.w<0.&&(vPk.w>.5||(vLb&16)!=0||((vFl&(128|512))!=0&&!uTrafficMirror))){gl_Position=vec4(2.,2.,2.,1.);return;}
+ // The steering assembly stays on its own wheel column. Cloth extends
+ // from the stationary elbow to the moving cuff without changing hands.
+ if(vM>=128){
+  vM-=128;
+  vec3 axis=vec3(uColumn.w,-sqrt(max(0.,1.-uColumn.w*uColumn.w)),0.);
+  float a=.37*tanh(4.*fork),s=sin(a),c=cos(a);
+  p-=uColumn.xyz;
+  p=p*c+cross(axis,p)*s+axis*dot(p,axis)*(1.-c)+uColumn.xyz;
+  n=n*c+cross(axis,n)*s+axis*dot(n,axis)*(1.-c);
+ }
  // Remove just the old head. Gloves, jacket and lap belt still fit
  // their own cockpit. AO is signed only on the original occupants.
  if(aN.w<0.&&(vFl&1024)!=0&&!uTrafficMirror&&p.x>uHead.x-.29&&p.x<uHead.x+.24&&
@@ -90,7 +102,7 @@ void main(){load();vec3 p=position.xyz*modelMatrix[0].x,n=normalize(aN.xyz);vM=i
   p.x-=.395;p.xz=mat2(u,v,-v,u)*p.xz;p.x+=.395;
   n.xz=mat2(u,v,-v,u)*n.xz;
  }
- crumple(p,n);p=lean(p);n=lean(n);vN=vec4(turnY(n),abs(aN.w));place(org+turnY(p));}`
+ crumple(p,n);p=lean(p);n=lean(n);vN=vec4(turnY(n),(vFl&1024)!=0&&!uTrafficMirror?aN.w:abs(aN.w));place(org+turnY(p));}`
 // The same trouser/boot topology in both stances, one instance per rider.
 // The sole swings out past the footboard before coming down onto the road.
 const LEGV=VCOM+GET+CRUMP+`in vec4 position,aN,aStop,aStopN;
@@ -131,12 +143,32 @@ float sunAt(vec3 P){if(vPk.w>.5)return vPk.w-1.;vec3 g=P-vO1.xyz;return dap(text
 float skyAt(vec3 P){if(vPk.w>.5)return vSk;return texture(uLMa,luv(atRoad(P-vO1.xyz))).r;}
 vec3 lampsAt(vec3 P){if(vPk.w>.5)return vPk.rgb*uLampK;vec2 q=atRoad(P-vO1.xyz);vec3 l=texture(uLM2,luv(q)).rgb;return l*l*lampK(q.x);}
 `
-const BODYF=FCOM+LIGHTF+`uniform sampler2D uSg;uniform vec4 uPl,uDc;uniform float uPw;uniform vec3 uCa,uCb,uInsert,uBa,uBb;uniform vec4 uBn;flat in vec3 vSg;const vec3 CT[8]=vec3[8](vec3(.30,.035,.03),vec3(.045,.10,.22),vec3(.50,.49,.46),vec3(.030,.032,.036),vec3(.42,.30,.10),vec3(.05,.14,.08),vec3(.34,.12,.18),vec3(.16,.17,.18)),PT[4]=vec3[4](vec3(.028,.045,.10),vec3(.022,.022,.025),vec3(.20,.17,.12),vec3(.09,.095,.10));const vec3 PB[4]=vec3[4](vec3(.66,.66,.63),vec3(.66,.66,.63),vec3(.010,.17,.075),vec3(.66,.66,.63)),PF[4]=vec3[4](vec3(.012),vec3(.46,.012,.010),vec3(.70),vec3(.008,.15,.07));
+const BODYF=FCOM+LIGHTF+`uniform vec3 uDriverTone[4];uniform sampler2D uSg;uniform vec4 uPl,uDc;uniform float uPw;uniform vec3 uCa,uCb,uInsert,uBa,uBb;uniform vec4 uBn;flat in vec3 vSg;const vec3 CT[8]=vec3[8](vec3(.30,.035,.03),vec3(.045,.10,.22),vec3(.50,.49,.46),vec3(.030,.032,.036),vec3(.42,.30,.10),vec3(.05,.14,.08),vec3(.34,.12,.18),vec3(.16,.17,.18)),PT[4]=vec3[4](vec3(.028,.045,.10),vec3(.022,.022,.025),vec3(.20,.17,.12),vec3(.09,.095,.10));const vec3 PB[4]=vec3[4](vec3(.66,.66,.63),vec3(.66,.66,.63),vec3(.010,.17,.075),vec3(.66,.66,.63)),PF[4]=vec3[4](vec3(.012),vec3(.46,.012,.010),vec3(.70),vec3(.008,.15,.07));
 float number(vec2 q,float px){int p=int(vSg.x+.5);q=clamp(q,.004,.996);return textureLod(uSg,(vec2(float(p%8),float(p/8))+vec2(q.x,1.-q.y))/vec2(8.,24.),log2(max(px*128.,1.))).r;}
 in vec4 vN;in vec3 vP;flat in int vM;in float vCr;uniform vec3 uBox;
-void main(){${''}float thr=h21(gl_FragCoord.xy*.731);if(vO2.w<.995&&vO2.w<thr)discard;vec3 N=normalize(vN.xyz),V=normalize(cameraPosition-vW);if(!gl_FrontFacing)N=-N;float ao=clamp(vN.w,0.,1.);
+void main(){${''}float thr=h21(gl_FragCoord.xy*.731);if(vO2.w<.995&&vO2.w<thr)discard;vec3 N=normalize(vN.xyz),V=normalize(cameraPosition-vW);if(!gl_FrontFacing)N=-N;float ao=clamp(abs(vN.w),0.,1.);
  vec4 A=texelFetch(uMt,ivec2(vM,0),0),B=texelFetch(uMt,ivec2(vM,1),0);vec3 a=A.x<0.?vPt.rgb:A.rgb;float ro=A.w,met=B.x,cc=B.y;int kind=int(B.z+.5);bool paint=A.x<0.&&A.x>-1.5;if(A.x<-1.5){int r=int(vSg.z+.5);a=A.x>-2.5?CT[r%8]:A.x>-3.5?PT[(r/8)%4]:CT[(r/32)%8]*1.15;}
  float px=length(fwidth(vP))*.75;
+ // Match the atlas head on this instance. The signed occupant AO
+ // keeps painted bodywork, controls and seats on the vehicle shader.
+ if((vFl&1024)!=0&&vN.w<0.){
+  bool skin=vM==uHandTint;
+  if(skin)a=uDriverTone[(vLb>>6)&3];
+  if(dot(N,V)<0.)N=-N;
+  float key=dot(N,normalize(uSunDir+vec3(.02,.22,.01)))+(ao-.62)*.35;
+  float lit=smoothstep(.0,.075,key),hem=smoothstep(.20,.55,ao);
+  vec3 tint=skin?vec3(1.,.85,.76):vec3(.84,.83,.91);
+  vec3 diffuse=shI(normalize(N*.25+vec3(0.,.75,0.)));
+  diffuse=mix(diffuse,vec3(dot(diffuse,vec3(.3,.59,.11)))*vec3(1.02,1.,.97),.60);
+  diffuse*=(skin?vec3(1.34,1.22,1.05):vec3(1.12))*.88*(.70+.30*hem);
+  vec3 col=a*diffuse*mix(tint*1.02,vec3(1.),lit);
+  col+=a*uSunCol*.14*lit*((skin?.47:.70)/PI)*(.6+.4*hem);
+  float u=smoothstep(-.12,.18,N.y+.35*dot(N,V));
+  col+=vec3(.397,.347,.281)*uLampK*a/PI*2.*mix(tint*.55,vec3(1.),u);
+  col+=beams(vW,N,V,a,.9)+tails(vW,N,a);
+  col*=1.-.30*smoothstep(.70,.98,1.-abs(dot(N,V)));
+  oC=vec4(fogC(col,vW),-1./vZ);return;
+ }
  if(kind==6&&vP.x>5.21){
   vec2 q=vec2(.5-vP.z/1.70,(2.591-vP.y)/.224);
   vec2 uv=vec2(.5+.5*q.x,(7.+q.y*.672)/12.);
@@ -270,12 +302,13 @@ export class TrafficView{
   this.drop={aP:[0,0,0,0],aV:[0,0,0,0],aT:[0,0,0,0]};this.g=new T.Group();this.g.matrixAutoUpdate=false
   this.data=new Float32Array(ROWS*COLS*4);this.tex=new T.DataTexture(this.data,COLS,ROWS,T.RGBAFormat,T.FloatType)
   const n=h.mats.length,m=new Float32Array(n*2*4);h.mats.forEach((k,i)=>{const s=STUFF[k]||STUFF.black;m.set(s.slice(0,4),i*4);m.set([s[4],s[5],s[6],0],(n+i)*4)});const mt=new T.DataTexture(m,n,2,T.RGBAFormat,T.FloatType);mt.needsUpdate=true
-  const U=this.U=Object.assign({},sh,{uCar:{value:this.tex},uTrafficMirror:{value:false},uMt:{value:mt},uEnv:{value:null},uMip:{value:1},uSg:{value:writing(this.route)}}),def=`const int uTurnF=${h.mats.indexOf('turnf')},uPos1=${h.mats.indexOf('posl')},uLower=${h.mats.indexOf('fogw')},uPlate=${h.mats.indexOf('plate')},uCover=${h.mats.indexOf('cover')},uFilm=${h.mats.indexOf('film')};\n`
+  const U=this.U=Object.assign({},sh,{uCar:{value:this.tex},uDriverTone:{value:Array.from({length:4},()=>new T.Vector3(.42,.26,.18))},uTrafficMirror:{value:false},uMt:{value:mt},uEnv:{value:null},uMip:{value:1},uSg:{value:writing(this.route)}}),def=`const int uHandTint=${h.mats.indexOf('skin')},uTurnF=${h.mats.indexOf('turnf')},uPos1=${h.mats.indexOf('posl')},uLower=${h.mats.indexOf('fogw')},uPlate=${h.mats.indexOf('plate')},uCover=${h.mats.indexOf('cover')},uFilm=${h.mats.indexOf('film')};\n`
   const mk=(vs,fs,o={})=>new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:vs,fragmentShader:fs,side:T.DoubleSide,...o}),bodyF=put(BODYF,def).replace('CABIN',['int','cloth','cloth2','leather','metal','gauge','suit'].map(k=>'vM=='+h.mats.indexOf(k)).join('||')),bodyV=put(BODYV,`const int uChrome=${h.mats.indexOf('chrome')},uFilm=${h.mats.indexOf('film')},uSkin=${h.mats.indexOf('skin')},uGlove=${h.mats.indexOf('glove')},uHair=${h.mats.indexOf('hair')},uWipeA=${h.mats.indexOf('wipeA')},uWipeB=${h.mats.indexOf('wipeB')};\n`)
   const blend={transparent:true,depthWrite:false,blending:T.CustomBlending,blendEquation:T.AddEquation}
-  this.parts={};const pk0=pk;for(const id in h.cars){const c=h.cars[id],pk=c.pk||pk0,P=c.parts,box=new T.Vector3(c.L/2,c.H,c.W/2),X=TEXT[id],Y=BAND[id],v4=(a)=>({value:new T.Vector4(...a)}),v3=a=>({value:new T.Vector3(...a)}),pane=c.pane||[],u=Object.assign({},U,{uScreen:v4(pane[0]||[]),uSpindles:v4(pane[1]||[]),uSweep:v4(pane[2]||[]),uBox:{value:box},uHead:v3(driverSeat[id]||[]),uPw:{value:id==='moto'||id==='scoot'?.26:.33},uDc:v4(X?X[0]:[0,-9,1,1]),uInsert:v3(FRONT_LENS[id]||[0,0,0]),uCa:v3(X?X[1]:[1,1,1]),uCb:v3(X?X[2]:[1,1,1]),uBn:v4(Y?Y[0]:[0,0,0,0]),uBa:v3(Y?Y[1]:[1,1,1]),uBb:v3(Y?Y[2]:[1,1,1]),uPl:v4([...this.plates(pk,P.body[0],h.mats.indexOf('plate')),X&&X[4]?X[4][0]:0,X&&X[4]?X[4][1]:0])}),bm=mk(bodyV,bodyF,{uniforms:u}),gm=mk(bodyV,put(GLASSF,def),{uniforms:u,...blend,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor}),wm=mk(WHEELV,bodyF,{uniforms:u})
+  this.parts={};const pk0=pk;for(const id in h.cars){const c=h.cars[id],pk=c.pk||pk0,P=c.parts,box=new T.Vector3(c.L/2,c.H,c.W/2),X=TEXT[id],Y=BAND[id],v4=(a)=>({value:new T.Vector4(...a)}),v3=a=>({value:new T.Vector3(...a)}),pane=c.pane||[],u=Object.assign({},U,{uScreen:v4(pane[0]||[]),uSpindles:v4(pane[1]||[]),uSweep:v4(pane[2]||[]),uBox:{value:box},uHead:v3(driverSeat[id]||[]),uColumn:v4(column[id]?[...column[id].hub,column[id].nx]:[]),uPw:{value:id==='moto'||id==='scoot'?.26:.33},uDc:v4(X?X[0]:[0,-9,1,1]),uInsert:v3(FRONT_LENS[id]||[0,0,0]),uCa:v3(X?X[1]:[1,1,1]),uCb:v3(X?X[2]:[1,1,1]),uBn:v4(Y?Y[0]:[0,0,0,0]),uBa:v3(Y?Y[1]:[1,1,1]),uBb:v3(Y?Y[2]:[1,1,1]),uPl:v4([...this.plates(pk,P.body[0],h.mats.indexOf('plate')),X&&X[4]?X[4][0]:0,X&&X[4]?X[4][1]:0])}),bm=mk(bodyV,bodyF,{uniforms:u}),gm=mk(bodyV,put(GLASSF,def),{uniforms:u,...blend,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor}),wm=mk(WHEELV,bodyF,{uniforms:u})
    const geo=(l,wheel)=>{const q=new T.InstancedBufferGeometry();q.setAttribute('position',new T.BufferAttribute(pk.get(l.p),4));q.setAttribute('aN',new T.BufferAttribute(pk.get(l.n),4,true));q.setIndex(new T.BufferAttribute(pk.get(l.i),1));q.boundingSphere=new T.Sphere(new T.Vector3(),1e6);const cap=wheel?ROWS*6:ROWS;const I=new T.InstancedBufferAttribute(new Float32Array(cap),1);I.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',I);if(wheel){const W=new T.InstancedBufferAttribute(new Float32Array(cap*4),4);W.setUsage(T.DynamicDrawUsage);q.setAttribute('aW',W)}q.instanceCount=0;return q}
    const mesh=(l,mat,wheel,ro=0)=>{const o=new T.Mesh(geo(l,wheel),mat);o.frustumCulled=false;o.matrixAutoUpdate=false;o.matrix.makeScale(l.sc,l.sc,l.sc);o.matrixWorld.copy(o.matrix);o.matrixWorldAutoUpdate=false;o.renderOrder=ro;o.visible=false;o.frame=l.frame;
+    if(l===P.body[0]&&column[id])roadGrip(o,h.mats,l.sc,column[id])
     if(id==='bus'&&l.frame)busFrame(o,h.mats,l,l===P.body[1])
     if((id==='moto'||id==='scoot')&&P.body.includes(l)&&l.frame)
      scooterTrim(o,h.mats,l,id==='scoot',l===P.body[0])
@@ -331,6 +364,7 @@ export class TrafficView{
    this.seats=seats;this.crew=this.motorists=this.occupants=null
    if(seats&&P.bus&&seats.at('sitman',0)){
     this.crew=[0,1].map(j=>seatedBatch(seats,P.bus.body,this.mats,j,ROWS,this.U.uCar))
+    driverTones(seats,this.U.uDriverTone.value)
     this.motorists=driverBatches(seats,this.U.uCar)
     this.occupants=this.crew.concat(this.motorists.filter(Boolean))
     this.g.add(...this.occupants)
@@ -386,14 +420,17 @@ export class TrafficView{
     m.geometry.attributes.aRide.setXY(m.n++,i,b.kind==='coach'?.30:0)
    }
    const seat=driverSeat[b.kind]
+   let tone=0
    if(visible&&seat&&this.motorists&&l<2&&!P_&&!b.empty&&!b.gone&&
       d<(low?15:23)&&drivers<(low?4:8)){
     const near=d<(low?6:10)&&close<(low?1:2)
-    const m=this.motorists[driverStyle(b.kind,b.no)+(near?0:4)]
+    const style=driverStyle(b.kind,b.no)
+    const m=this.motorists[style+(near?0:4)]
     if(m){
      m.geometry.attributes.aRide.setXYZW(m.n++,i,seat[1]+.014,seat[0],seat[2])
      drivers++
      if(near)close++
+     tone=style<<6
      f|=1024
     }
    }
@@ -404,7 +441,7 @@ export class TrafficView{
    if((time+(b.no%23)*(.84/23))%.84>=.44)f&=~(FLAG.left|FLAG.right)
    const plane=contactPlane(this.v.track,b,P[b.kind].c.ax,d,this.plane,c,s)
    D[o]=b.x-c*K.x0;D[o+1]=plane.y;D[o+2]=b.z-s*K.x0;D[o+3]=b.psi;D[o+4]=b.pit+plane.pitch;D[o+5]=b.rol+plane.bank;D[o+6]=b.ls||0;D[o+7]=b.ld||0;D[o+8]=Math.cos(b.lth||0);D[o+9]=Math.sin(b.lth||0);D[o+10]=f;D[o+11]=plane.pitch;D[o+12]=b.paint[0];D[o+13]=b.paint[1];D[o+14]=b.paint[2];D[o+15]=plane.bank
-   for(let k=0;k<3;k++){const q=b.dents[k];D[o+16+k*4]=q?q[0]+K.x0:0;D[o+17+k*4]=q?q[1]:0;D[o+18+k*4]=q?q[2]:0;D[o+19+k*4]=k===0?this.no(b):k===1?b.say_:b.no%256}if(P_){D[o+11]+=10;D[o+20]=b.lr;D[o+21]=b.lg;D[o+22]=b.lb;D[o+24]=b.sun;D[o+25]=b.sky}D[o+28]=b.lamp|(b.empty?16:0)|(b.door>.03?32:0);D[o+29]=b.spin;D[o+30]=b.steer;D[o+31]=b.fade
+   for(let k=0;k<3;k++){const q=b.dents[k];D[o+16+k*4]=q?q[0]+K.x0:0;D[o+17+k*4]=q?q[1]:0;D[o+18+k*4]=q?q[2]:0;D[o+19+k*4]=k===0?this.no(b):k===1?b.say_:b.no%256}if(P_){D[o+11]+=10;D[o+20]=b.lr;D[o+21]=b.lg;D[o+22]=b.lb;D[o+24]=b.sun;D[o+25]=b.sky}D[o+28]=b.lamp|tone|(b.empty?16:0)|(b.door>.03?32:0);D[o+29]=b.spin;D[o+30]=b.steer;D[o+31]=b.fade
    // A car with a door standing open is drawn in its cut pieces.
    const wide=visible&&b.door>0&&b.far_<95&&(q.open||q.hang&&(q.open=q.hang()))&&q.open[0].n<8
    if(wide)for(const m of q.open){const a=m.geometry.attributes,v=b.door;a.aD.array[m.n]=1.26*v*v*(3-2*v);a.aI.array[m.n++]=i}
