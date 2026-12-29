@@ -74,3 +74,25 @@ for(const fail of [true,false]){
  saved()
 }
 console.log('All secondary views restore visibility and geometry including on render failure')
+
+// The firework view borrows two of the three atlas slots. Only the
+// comparison texture is read, including after changing the car count.
+const atlas={sh:{uCarN:{value:new T.Vector2()},uShT:{},uBlob:{value:Array.from({length:3},()=>new T.Vector4())}}}
+for(const n of [2,3,2]){
+ const prev=atlas.rt
+ Rig.prototype.slots.call(atlas,n)
+ const rt=atlas.rt
+ assert.notEqual(rt,prev)
+ assert.equal(rt.width,1024*n)
+ assert.equal(rt.height,1024)
+ assert.equal(rt.texture.format,T.RedFormat)
+ assert.equal(rt.texture.type,T.UnsignedByteType)
+ assert.equal(rt.depthTexture.compareFunction,T.LessEqualCompare)
+ assert.equal(rt.depthTexture.magFilter,T.LinearFilter)
+ assert.equal(rt.depthTexture.type,T.UnsignedIntType)
+ assert.equal(atlas.sh.uShT.value,rt.depthTexture)
+ assert.deepEqual(atlas.sh.uCarN.value.toArray(),[n,1/n])
+ Rig.prototype.slots.call(atlas,n)
+ assert.equal(atlas.rt,rt)
+}
+console.log('Vehicle and firework shadow slots retain the comparison depth texture')

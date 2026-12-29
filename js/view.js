@@ -1,3 +1,4 @@
+import {StaticSpans} from './static-spans.js';
 import {ReflectionDetail} from './reflection-detail.js'
 import {seatTrim} from './cabin-visibility.js'
 import {prepareCrowdHair} from './town-hair.js'
@@ -442,8 +443,12 @@ sh.uTime.value=this.time;if(this.fw)this.fw.step(dt,cam,this.ph);const night=sh.
     const behind=parked?.behind&&C[0].g.visible
     if(behind)C[0].g.visible=false
     const trim=ck&&seatTrim(ck,this.seatCam)
-    try{this.drawScene(ck,C[cab])}
-    finally{
+    const spans=this.staticSpans??=new StaticSpans()
+    try{
+     spans.begin(this._cl,cam)
+     this.drawScene(ck,C[cab])
+    }finally{
+     spans.end()
      if(trim)trim.setDrawRange(0,Infinity)
      if(behind)C[0].g.visible=true
     }

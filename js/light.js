@@ -14,7 +14,22 @@ export class Rig{
  head(i,cv,on,k=1){const sh=this.sh,p=sh.uHP.value[i],c=sh.uHC.value[i];if(!on){c.w=0;return;}const h=cv.geo.head[0];const w=new T.Vector3(h[0]+.12,h[1]+.02,0).applyMatrix4(cv.body.matrixWorld),d=new T.Vector3(1,-.030,0).transformDirection(cv.body.matrixWorld);this.pc.position.copy(w);this.pc.up.set(0,1,0);this.pc.lookAt(w.x+d.x,w.y+d.y,w.z+d.z);this.pc.updateMatrixWorld();this.pc.matrixWorldInverse.copy(this.pc.matrixWorld).invert();sh.uHM.value[i].multiplyMatrices(this.pc.projectionMatrix,this.pc.matrixWorldInverse);p.set(w.x,w.y,w.z,0);c.set(1,.93,.82,4300*k*(.16+.84*Math.pow(sh.uNight.value,2.2)));}
  tail(i,cv,k){const g=cv.geo.tail;const w=new T.Vector3(g[0]-.25,g[1]-.1,0).applyMatrix4(cv.body.matrixWorld);this.sh.uTailP.value[i].set(w.x,w.y,w.z,0);this.sh.uTailK.value.setComponent(i,k);}
  /** one square of the shadow picture for every car: two, or three when a second lorry is about */
- slots(n){if(this.n===n)return;this.n=n;if(this.rt){this.rt.depthTexture.dispose();this.rt.dispose();}const dt=new T.DepthTexture(1024*n,1024,T.UnsignedIntType);dt.compareFunction=T.LessEqualCompare;dt.minFilter=dt.magFilter=T.LinearFilter;this.rt=new T.WebGLRenderTarget(1024*n,1024,{depthTexture:dt,depthBuffer:true,type:T.UnsignedByteType});this.sh.uShT.value=dt;this.sh.uCarN.value.set(n,1/n);for(let i=n;i<3;i++)this.sh.uBlob.value[i].y=-999;}
+ slots(n){
+  if(this.n===n)return
+  this.n=n
+  if(this.rt){this.rt.depthTexture.dispose();this.rt.dispose()}
+  const dt=new T.DepthTexture(1024*n,1024,T.UnsignedIntType)
+  dt.compareFunction=T.LessEqualCompare
+  dt.minFilter=dt.magFilter=T.LinearFilter
+  // Every receiver samples the depth comparison, never the colour
+  // attachment. R8 only needs 1 MiB per slot instead of 4 MiB.
+  this.rt=new T.WebGLRenderTarget(1024*n,1024,{
+   depthTexture:dt,depthBuffer:true,format:T.RedFormat,type:T.UnsignedByteType
+  })
+  this.sh.uShT.value=dt
+  this.sh.uCarN.value.set(n,1/n)
+  for(let i=n;i<3;i++)this.sh.uBlob.value[i].y=-999
+ }
  blob(i,cv){
   // Wheel centres already include body roll, track adjustment and suspension travel.
   const E=cv.geo.reach,W=cv.wheels;
