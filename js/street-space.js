@@ -2,6 +2,7 @@
 // simulation can then start from a clear pose without pushing people
 // apart as the camera approaches. Never move a stool or a vendor's stall.
 import {roomFor,laneRoom} from './street-motion.js'
+import {streetGap} from './feet.js'
 const {sin,cos,abs,min,max,hypot,floor}=Math
 const gridSize=3
 const apart=(a,b,x,z,c,s)=>
@@ -75,7 +76,7 @@ export function arrangeStreet(street,land){
    const t=count?a*i/count:0
    const X=base[q.p]+t*q.s,Z=base[q.p+2]+t*q.c
    const grade=land.y(X+dx,Z+dz)-land.y(X,Z)
-   if(abs(grade)>.12||land.sd(X+dx,Z+dz)<min(.29,land.sd(X,Z)-.025))return
+   if(abs(grade)>.12||streetGap(land,X+dx,Z+dz,true)<min(.29,streetGap(land,X,Z,true)-.025))return
    if(land.kind(X+dx,Z+dz)===5&&land.kind(X,Z)!==5)return
    if(!i&&abs(land.y(X,Z)-q.y)<.23)b.y+=grade
   }

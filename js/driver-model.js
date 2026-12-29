@@ -27,6 +27,120 @@ const names=['Hips','Waist','Spine','Neck','Head',
  ...['L','R'].flatMap(s=>['Thigh','Shin','Foot','UpperArm','Forearm','Hand'].map(j=>j+'.'+s))]
 const {clamp}=T.MathUtils
 
+// Measurements in mm on the walking rig, from the six character sheets.
+// Shoulder and wrist remain rigid. Move the elbow with the seam and
+// set the sleeve roll independently of the width of the heel of the hand.
+const tailoring={
+ //      upper fore  width depth   hem roll
+ tsubame:[9,6,0,0],
+ shihu:  [16,11,.272,.49],
+ kitsune:[11,7,.155,.36],
+ mikado: [13,9,.146,.33,77,73],
+ rusa:   [17,12,.168,.31,66,94],
+ okami:  [11,7,.204,.41,25,86]
+}
+function fitCuffs(id,body,joints,arms){
+ const fit=tailoring[id]
+ if(!fit||!arms)return
+ const [upper,fore,wide,deep,hem,roll]=fit
+ const {position,normal,bones,paint}=body.attributes
+ const [first,count]=arms
+ const p=V(),n=V(),sm=T.MathUtils.smoothstep
+ const bare=id==='shihu',hood=id==='kitsune',shirt=id==='okami',denim=id==='mikado'
+ for(const hand of [10,16]){
+  const [shoulder,seam]=joints[hand-2]
+  const [elbow,wrist]=joints[hand-1]
+  const u=seam.clone().sub(shoulder).normalize()
+  const axis=wrist.clone().sub(elbow).normalize()
+  const across=axis.clone().cross(V(0,0,-1)).normalize()
+  const palm=axis.clone().cross(across)
+  const start=elbow.distanceTo(shoulder)*1000, length=wrist.distanceTo(elbow)*1000
+  const aShift=u.clone().multiplyScalar(upper)
+  const hShift=aShift.clone().addScaledVector(axis,fore)
+  const watch=hand===10&&(denim||id==='rusa')
+  const round=v=>Math.round(v*16)
+  const s=V(),k=V(),minus=V()
+  // A pair of finite differences gives the normal of the new section.
+  // Reuse one set of scratch vectors, even on the detailed cuffs.
+  let cloth,little,main,back
+  const section=(t,out)=>{
+   let l=fore*sm(t,56-length,-89),w=0,b=0
+   if(hem&&cloth){
+    const frac=clamp((t+length-12)/(length-hem-12),0,1)
+    l=(fore-roll)*frac
+    const knot=sm(frac,.19,.9)
+    w=knot*(denim?.273:shirt?.177:.094)
+    b=knot*(denim?.224:shirt?.165:-.025)
+   }else if(cloth){
+    const lip=sm(t,-49,1),bunch=sm(t,-182,-55)*(1-lip)
+    w=.095*bunch-.022*lip
+    b=.11*bunch-.135*lip
+   }else if(wide&&t<89){
+    if(hem&&t< -43){
+     const bend=denim?(-t-43)/34:shirt?(-t-43)/31:(-t-43)/44
+     const lift=sm(bend,0,1)
+     l=fore-(denim?roll:shirt?65:85)*lift
+     w=lift*(denim?.205:shirt?.196:.227)
+     b=lift*(denim?.13:shirt?.27:.482)
+    }else{
+     const swell=bare?sm(t,-203,-92)*(1-sm(t,-50,-15)):0
+     const fade=sm(t,bare?-51:hood||shirt?-42:-26,-2)
+     const knob=.056*little*sm(t,-24,-10)*(1-sm(t,-10,8))
+     w=(wide*fade*(1-sm(t,9,55))+knob-.055*swell)*main
+     const soft=1-(.64*sm(t,14,57)+.36*sm(t,57,89))
+     b=(deep*fade*soft-.099*swell)*main*(1-(1-back)*sm(t,21,62))
+    }
+   }
+   return out.set(l,w,b)
+  }
+  for(let i=first;i<first+count;i++){
+   const bone=bones.getX(i)
+   if(bone<hand-2||bone>hand)continue
+   p.fromBufferAttribute(position,i).multiplyScalar(1/16).addScaledVector(wrist,-1000)
+   n.fromBufferAttribute(normal,i)
+   const d=p.dot(axis)
+   if(bone===hand-2){
+    const h=position.getX(i)/16*u.x+position.getY(i)/16*u.y+position.getZ(i)/16*u.z-1000*shoulder.dot(u)
+    const t=clamp((h-49)/(start-107),0,1)
+    if(!t)continue
+    p.addScaledVector(aShift,t*t*(3-2*t))
+    const k=upper*6*t*(1-t)/(start-107)
+    n.addScaledVector(u,-n.dot(u)*k/(1+k))
+   }else{
+    const x=p.dot(across),y=p.dot(palm)
+    const skin=denim ? paint.getX(i)>220&&paint.getX(i)-paint.getY(i)>40 :
+      shirt ? paint.getX(i)>200 : paint.getX(i)>178&&paint.getX(i)-paint.getY(i)>51
+    const strap=watch&&d> -55&&d< -14&&!skin
+    // Pure translation at the watch and beyond the palm. Do not
+    // resample their packed normals or change the curl of a digit.
+    if(d>=89||strap||(!wide&&d>=-88)){
+     position.setXYZ(i,position.getX(i)+round(hShift.x),position.getY(i)+round(hShift.y),position.getZ(i)+round(hShift.z))
+     continue
+    }
+    cloth=hood&&d<3&&x*x+y*y>1156||hem&&d< -hem+3&&!skin
+    little=sm(-x,0,26)
+    main=1-sm(x,27,41)*sm(d,19,45)
+    back=.74+.26*sm(hand===10?-y:y,-10,12)
+    section(d,s)
+    section(d+.5,k).sub(section(d-.5,minus))
+    p.add(aShift).addScaledVector(axis,s.x).addScaledVector(across,x*s.y).addScaledVector(palm,y*s.z)
+    const X=n.dot(across)/(1+s.y),Y=n.dot(palm)/(1+s.z)
+    n.addScaledVector(across,-s.y*X).addScaledVector(palm,-s.z*Y)
+     .addScaledVector(axis,-(k.x*n.dot(axis)+k.y*x*X+k.z*y*Y)/(1+k.x))
+   }
+   p.addScaledVector(wrist,1000)
+   position.setXYZ(i,round(p.x),round(p.y),round(p.z))
+   n.setLength(127)
+   normal.setXYZ(i,Math.round(n.x),Math.round(n.y),Math.round(n.z))
+  }
+  seam.addScaledVector(aShift,.001)
+  elbow.addScaledVector(aShift,.001)
+  wrist.addScaledVector(hShift,.001)
+  for(const point of joints[hand])point.addScaledVector(hShift,.001)
+ }
+}
+
+
 // Fit every cut to the same bent knee. The leg of the trousers takes
 // up its ease as the knee flexes. Work on the original pattern before
 // skinning, so rolled hems, topstitching and cargo pockets stay attached.
@@ -97,12 +211,14 @@ export function decodeActor(id,buffer){
  const body=read(h.body,{bones:3,weights:3,grip:3,arc:3,gripN:3,...(h.body.weave?{weave:2}:{})})
  body.setDrawRange(h.body.liningEnd,h.body.armsEnd-h.body.liningEnd)
  const joints=names.map(k=>h.joints[k].map(p=>V(...p)))
+ const reach=joints[8][0].distanceTo(joints[8][1])+joints[9][0].distanceTo(joints[9][1])
+ fitCuffs(id,body,joints,h.body.spans?.arms)
  const centre=V(...h.centre),mouth=V(...h.mouth)
  const y=face.attributes.position.array
  let crown=0
  for(let i=1;i<y.length;i+=3)crown=Math.max(crown,y[i]*.00001)
  const lengths=joints.map(([a,b])=>a.distanceTo(b))
- return {id,face,body,joints,centre,mouth,crown,lengths,h}
+ return {id,face,body,joints,reach,centre,mouth,crown,lengths,h}
 }
 export function loadActor(id,retry=false){
  // A failed request stays quiet in prepareSeat's frame loop. Returning

@@ -17,15 +17,32 @@ export const gaitFor=id=>styles[id]
 // beside his bag. Chen's fast swing already has a separate pump.
 const reach={
  tsubame:[.075,.102,.046],shihu:[.081,.134,.075],
- kitsune:[.071,.177,.131],mikado:[.068,.086,.037],
+ kitsune:[.071,.155,.131],mikado:[.068,.086,.037],
  rusa:[.063,.119,.069],okami:[.054,.059,0]
+}
+
+// Running: upper arm lead, elbow fold in front, extension behind
+// (radians), then how far the fingers relax on the backswing.
+const strokes={
+ tsubame:[.087,.099,.092,.128],shihu:[.113,.161,.118,.100],
+ kitsune:[.111,.154,.154,.178],mikado:[.166,.194,.144,.155],
+ rusa:[.098,.097,.159,.075],okami:[.086,.124,.089,.097]
 }
 
 // Wrist and elbow clearance from the centre line in metres, then
 // extra space at rest for the apron, hoodie or loose overshirt.
 const lanes={
- tsubame:[.277,.266,0],shihu:[.319,.307,.022],kitsune:[.272,.260,.019],
- mikado:[.278,.263,0],rusa:[.34,.315,0],okami:[.283,.282,.043]
+ tsubame:[.277,.266,-.017],shihu:[.319,.307,-.031],kitsune:[.272,.260,-.015],
+ mikado:[.278,.263,-.026],rusa:[.34,.324,-.048],okami:[.283,.282,-.008]
+}
+export function relaxedArm(w,i){
+ // A gust can already have shifted the shoulders before the first
+ // step. Leave room on the windward side of Xue's loose hoodie
+ // through the handoff from the resting arm to the running swing.
+ const id=w.car.id,wind=w.wind
+ const hem=lanes[id][2]+(id==='shihu'?.046*wind.press:
+  id==='kitsune'?.031*Math.max(0,(i?1:-1)*wind.side):0)
+ return {hem,pole:.87+17*w.rim[i].room,bend:.415,roll:.13,curl:.297}
 }
 const smooth=(lo,hi,v)=>{
  const u=Math.max(0,Math.min(1,(v-lo)/(hi-lo)))
@@ -35,13 +52,13 @@ const smooth=(lo,hi,v)=>{
 // Let the hand come towards the ribs only after it has passed the
 // front of the hip. Rotate the wrist target on its shoulder sphere.
 // Then choose the elbow on the circle that satisfies both bone lengths.
-export function clearSwing(w,side,root,shoulder,hand,pole,a,b){
+export function clearSwing(w,side,root,shoulder,hand,pole,a,b,yaw=w.yaw){
  const {armSpeed:k,armDrive:r,gait:g}=w
  const mix=smooth(.013,.31,k)
  if(!mix)return 1
  const [wrist,elbow]=lanes[w.car.id]
  const bag=side>0&&w.car.id==='tsubame'&&(!w.mail||w.mail.carrying)
- const c=Math.cos(w.yaw),s=Math.sin(w.yaw),u=shoulder.x-root.x,v=shoulder.z-root.z
+ const c=Math.cos(yaw),s=Math.sin(yaw),u=shoulder.x-root.x,v=shoulder.z-root.z
  const x=c*u-s*v+hand.x,z=side*(s*u+c*v)
  const tuck=r*smooth(.057,.491,x)
  const veer=smooth(.025,.35,Math.abs(w.anticipation)+.11*Math.abs(w.curvature))
@@ -94,13 +111,25 @@ export function armSwing(w,side,phase,rest,a,b){
  const weight=act.pulse*(1-act.squeeze)
  const lag=(act.drag-act.late)*weight
  const turn=weight*(act.releaseTurn-anticipation)
- // A slight hold at each end of the arm arc, followed by a faster
- // passing pose. The hand keeps moving after the elbow changes course.
  const [stroll,jog,sprint]=reach[w.car.id]
  const arc=weight*(1-.78*w.brace)*
    ((1-r)*stroll+r*(jog+(sprint-jog)*w.effort))
- const pose=phase-g.lag-.49*lead-.046*Math.sin(.89*age+side)
- const swing=pose-weight*(.141-.11*w.lengthen-.089*w.effort)*Math.sin(2*pose)
+ // The shoulder starts the reversal. A loaded arm has a shorter
+ // stroke, and both arms settle as the runner puts on the brakes.
+ const [ahead,fold,extend,relax]=strokes[w.car.id]
+ const free=weight*r*k*(1-.72*w.brace)*(carrier?.69:1)
+ const punch=free*(.51+.28*w.lengthen+.21*w.effort+.18*w.drive)
+ const pose=phase+ahead*punch-g.lag-.49*lead-.046*Math.sin(.89*age+side)
+ // At an easy pace, let the elbow do some of the work. Take
+ // that arc out of the shoulder and ease the wrist past the hip.
+ // At full effort both joints can use their full range together.
+ const easy=free*(1-w.effort)
+ const reserve=.278*(fold+extend)*easy
+ // Spread the reversal over the first short strides. A long stride
+ // already has time to carry the hand past the hip. Keep both end
+ // poses and the timing of the foot plants.
+ const timing=.141-.11*w.lengthen-.089*w.effort-easy*(.047+.054*(1-w.lengthen))
+ const swing=pose-weight*timing*Math.sin(2*pose)
  const wave=side*Math.cos(swing)
  const reflex=side*Math.cos(swing-.25-.79*g.lag)
  const shift=.035*Math.sin(1.6*age+g.lag*28)+.024*Math.sin(.91*age)
@@ -115,10 +144,14 @@ export function armSwing(w,side,phase,rest,a,b){
  // Draw the elbow past the jacket on the backstroke. Allow the wrist
  // to keep rising for the first part of the return from the front.
  const sweep=arc*power
- const arm=walk+(drive-walk)*r+push*(.302*wave-.094)+sweep*(wave-.13+.16*r*side*Math.sin(swing))
+ const arm=walk+(drive-walk)*r-reserve*wave+push*(.302*wave-.094)+sweep*(wave-.13+.16*r*side*Math.sin(swing))
  const bend=.409+.194*reflex+g.lag*.17-.019*wave*wave
  const lift=g.bend-.236*(1-w.lengthen)+.052*w.effort+.045*w.drive-.16*w.brace+(.121+.015*w.lengthen+.058*w.effort)*reflex+.073*side*Math.sin(swing)-.035*wave*wave
- const fore=arm+bend+(lift-bend)*r+weight*(.068*Math.sin(swing-.45)*side+.112*side*act.sweep)
+ // Open the elbow behind the hip, then fold toward the ribs.
+ // The hand is still rising as the upper arm starts to come back.
+ const pass=side*Math.sin(swing)
+ const overlap=punch*(.5*(fold-extend+(fold+extend)*wave)+(.046+.11*g.lag)*pass)
+ const fore=arm-.055*free*(1-.74*w.effort)*(.5-.5*wave)+overlap+bend+(lift-bend)*r+weight*(.068*Math.sin(swing-.45)*side+.112*side*act.sweep)
   +push*(.192-.046*reflex-.046*side*Math.sin(swing))
   +sweep*(.46*reflex+.27*side*Math.sin(swing-.17))
  const x=a*Math.sin(arm)+b*Math.sin(fore)
@@ -130,11 +163,11 @@ export function armSwing(w,side,phase,rest,a,b){
  const space=g.carry+.54*room+push*(.047+.041*ease)+sweep*(.117-.081*ease)
  const across=space+.078*w.brace-.038*ease-r*(.019+.129*ease+.019*w.effort*ease)
  const z=side*(across+(carrier?.045*(1-ease):0))+anticipation*.027
- const span=Math.sqrt(a*a+b*b+2*a*b*Math.cos(.31))
+ const neutral=relaxedArm(w,+(side>0))
+ const span=Math.sqrt(a*a+b*b+2*a*b*Math.cos(neutral.bend))
  // Fade the clearance into the resting pose as the arm comes down.
  const crosswind=Math.max(0,side*w.wind.side)
- const hem=lanes[w.car.id][2]+(w.car.id==='shihu' ? .046*w.wind.press : 0)
- rest.z+=side*(room+.091*crosswind+hem)
+ rest.z+=side*(room+.091*crosswind+neutral.hem)
  rest.setLength(span)
  const move=k*(1+.81*(1-k))
  const distance=Math.sqrt(a*a+b*b+2*a*b*Math.cos(fore-arm))
@@ -153,10 +186,15 @@ export function armSwing(w,side,phase,rest,a,b){
  rest.z+=.038*turn+.013*side*weight*Math.sin(.83*age+g.shift*8)
  rest.setLength(radius)
  const flick=weight*k*side*Math.sin(swing-.56)
- return {angle:(fore-.26)*move-.063*flick-follow,
-  tilt:.067*flick+.063*turn,roll:side*(.078*weight*wave*k+.076*lag),
-  pole:side*((.21+16*room)*(1-r)+(.31+4.07*room)*r+.22*k*(1-r)),
+ // Relax the fingers on the way back. Carry the palm in line with
+ // the forearm on the upswing, keeping some rotation about the wrist.
+ const release=.5-.5*side*Math.cos(swing-.24)
+ return {angle:(fore-.26)*move-.063*flick-follow+free*(.055*pass-.049*wave),
+  limit:.34-free*(.159+.028*wave),
+  tilt:.067*flick+.063*turn,roll:side*(neutral.roll*(1-k)+.078*weight*wave*k+.076*lag+free*.086*pass),
+  pole:side*(neutral.pole*(1-r)+(.31+4.07*room)*r+.22*k*(1-r)),
   pump:push+(1-push)*r*weight*(.33+.46*w.lengthen),
-  curl:.13+(.239+.048*reflex+.025*side+(.389+.038*g.drive+.025*wave)*r)*k+
+  gather:free*(.4+.12*w.lengthen+.13*w.effort+.12*w.drive)*(1-.65*release),
+  curl:neutral.curl*(1-k)+.13*k-free*relax*release+(.239+.048*reflex+.025*side+(.389+.038*g.drive+.025*wave)*r)*k+
    .059*weight*(1+Math.sin(1.67*age+side))*(1-.71*k)}
 }

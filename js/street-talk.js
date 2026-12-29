@@ -1,6 +1,7 @@
 // Make small, local scenes out of people already looking at one another.
 // Only run when the street loads or the set of people changes. The colour
 // bytes of the old unrigged models are free on the new crowd meshes.
+import {streetGap} from './feet.js'
 const size=1.88
 const key=(x,z)=>x*65536+z
 
@@ -35,7 +36,7 @@ export function conversations(street,land){
      const dir=Math.atan2(X,Z),aa=dir-angle,bb=dir+Math.PI-base[q+3]
      const f=Math.cos(aa),g=Math.cos(bb)
      if(Math.min(f,g)<.56)continue
-     if(land&&kind<4&&land.sd(ax+X*.5,az+Z*.5)<.018)continue
+     if(land&&kind<4&&streetGap(land,ax+X*.5,az+Z*.5)<.018)continue
      pairs.push({i,j,first:Math.sin(aa),second:Math.sin(bb),
       merit:d2*.33+2-f-g})
     }

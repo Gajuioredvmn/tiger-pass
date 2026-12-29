@@ -1,4 +1,5 @@
-import {path} from './door-curve.js'
+import {relaxedArm} from './gait.js'
+import {doorClock,path} from './door-curve.js'
 import {threshold,footContact} from './door-step.js'
 // Getting out of a left-hand-drive car. +X is forward, -Z is out of
 // the driver's door. Positions are metres in the parked car's frame.
@@ -13,20 +14,31 @@ const V=(...p)=>new T.Vector3(...p)
 const Q=(x,y,z)=>new T.Quaternion().setFromEuler(new T.Euler(x,y,z,'YXZ'))
 const {smoothstep,clamp,lerp}=T.MathUtils
 const ease=(a,b,t)=>smoothstep(t,a,b)
-const rates={
- // duration, look before opening, time spent loading the outside shoe
- tsubame:[.943,-.049,-.038],shihu:[1.014,.008,.035],kitsune:[.996,.041,-.014],
- mikado:[1.004,-.024,.018],rusa:[1.026,.003,.048],okami:[1.084,.048,.078]
-}
 const endTime=5.48,latch=.62,lead=2.02,load=2.23,trail=3.28
 const shoulderShift={tsubame:.072,shihu:0,kitsune:.095,mikado:.015,rusa:.149,okami:.059}
 const retreat=3.94,stepIn=4.78,close=4.86,settle=5.28
-export const leaveDuration=id=>endTime*rates[id][0]
-export function exitProgress(time,id){
- const [speed,check,brace]=rates[id],t=clamp(time/speed,0,endTime)
- return t-check*ease(0,.56,t)*(1-ease(.83,1.81,t))
-  -brace*ease(1.92,2.58,t)*(1-ease(2.91,4.13,t))
+// From the inside pull to the first step away. Share the camera
+// crossover, then time the push through the left foot, right knee
+// clearance and last backward step to each driver's stance.
+function leaving(check,brace,push,knee,step,release,uncurl=.69){
+ return doorClock([
+  0,1.03, .18,1.04, .38,check, .56,.75, .69,.93, .803,1.13,
+  .856,1.03, 1.086,.60, 1.32,.92, 1.59,1.02, 1.96,brace, 2.40,brace,
+  2.545,.62, 2.72,push, 2.88,knee, 3.10,step, 3.29,.54,
+  3.51,.74, 3.88,.57, 4.18,.71, 4.62,release, 4.79,.58,
+  4.95,.58, 5.199,uncurl, 5.32,uncurl, endTime,.76
+ ])
 }
+const exitPace={
+ tsubame:leaving(.66,.62,.91,.97,.72,.67),
+ shihu:leaving(.70,.68,.60,.76,.77,.80),
+ kitsune:leaving(.78,.64,.58,.77,.77,.69,.86),
+ mikado:leaving(.68,.62,.71,.94,.79,.67,.87),
+ rusa:leaving(.70,.66,.75,.75,.91,.65),
+ okami:leaving(.83,.74,.62,.78,.84,.68)
+}
+export const leaveDuration=id=>exitPace[id].duration
+export const exitProgress=(time,id)=>exitPace[id].at(time)
 const cues=[[latch,'latch'],[lead,'step',0,.76],[load,'rise'],[trail,'step',1,.93],
  [retreat,'step',2,.69],[stepIn,'step',3,.54],[close,'close'],[settle,'step',4,.45]]
 
@@ -206,14 +218,16 @@ export class Alight{
   const release=i?E(handOff-.113,handOff+.244):E(.093,.408)
   const shoulder=j[n][0].clone().applyMatrix4(f.m[2])
   const upper=f.actor.lengths[n],fore=f.actor.lengths[n+1]
-  const span=Math.sqrt(upper*upper+fore*fore+2*upper*fore*Math.cos(.31))
+  const relax=E(4.94,5.44)
+  const pose=relaxedArm(w,i)
+  const span=Math.sqrt(upper*upper+fore*fore+2*upper*fore*Math.cos(.31+relax*(pose.bend-.31)))
   const arm=j[n+2][0].clone().sub(j[n][0])
-  arm.z+=side*rim.room
+  arm.z+=side*(rim.room+pose.hem*relax)
   arm.setLength(span)
-  const elbow=V(-.84,-.57,side*(.21+16*rim.room))
+  const elbow=V(-.84,-.57,side*lerp(.21+16*rim.room,pose.pole,relax))
   const armQ=Q(0,rib,0)
   const wrist=arm.applyQuaternion(armQ).add(shoulder)
-  const hand=Q(0,rib,0)
+  const hand=Q(0,rib+pose.roll*side*relax,0)
   let hold
   if(!i){
    // Follow the inside pull during the initial push. As it moves out
@@ -231,10 +245,16 @@ export class Alight{
    lip.x-=.019*cup*P(.669,.788,.922,1.12)
    lip.y-=(.033*cup+.027*this.narrow)*P(.638,.77,.862,1.012)
    // The tea holder flares beyond the cup. Fan takes the latch
-   // from behind it. Shu passes just ahead of the small steel ring.
+   // from behind it. Shu hooks the pull from below the steel ring
+   // so his knuckles miss it when the door starts to swing out.
+   if(w.car.id==='rusa')lip.y-=.0165*P(.52,.679,.75,.913)
    if(w.car.id==='shihu'){
     lip.x-=.013*P(.247,.464,.663,.792)
     lip.y-=.004*P(.314,.467,.65,.726)
+   }
+   if(w.car.id==='mikado'){
+    lip.y-=.009*tab
+    lip.x+=.010*tab
    }
    lip.x+=.006*this.narrow*P(.612,.707,.751,.851)
    lip.y-=.002*this.narrow*P(.627,.708,.76,.87)
@@ -308,7 +328,7 @@ export class Alight{
   // Let the fingertips clear the leather, then gather loosely over
   // the lap. The thumb opens again before looking for the door edge.
   const gather=i?.375*P(handOff+.062,handOff+.275,2.218,2.766):0
-  f.U.handBend.value.setComponent(i,.09+.91*(1-release)+.651*hold+gather*release)
+  f.U.handBend.value.setComponent(i,lerp(.09,pose.curl,relax)+.91*(1-release)+.651*hold+gather*release)
   const guard=i?P(1.542,1.80,3.854,4.115):P(.243,.468,1.211,1.458)
   const grip=i?P(2.813,3.223,3.731,4.02):P(.339,.603,.93,1.237)
   const limit=.34+.181*(1-E(.414,.772))+.031*P(2.01,2.675,4.412,5.371)

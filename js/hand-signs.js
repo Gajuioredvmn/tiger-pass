@@ -8,6 +8,9 @@ export const SIGN={
  flat:{f:[.10,.04,.04,.05,.06],splay:0},
  spread:{f:[-.06,0,0,.02,.02],splay:.05},
  grip:{f:[.55,.72,.70,.70,.72],splay:0},
+ // Only sampled part way, on an empty upswing. The thumb stays
+ // alongside the index while the outer fingers fold further in.
+ run:{f:[1.16,1.16,1.25,1.31,1.29],splay:0},
  in:{f:[.25,.12,.12,.12,.12],splay:0},
  fist:{f:[1.05,1.14,1.14,1.14,1.12],splay:0}
 }

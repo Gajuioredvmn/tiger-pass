@@ -206,6 +206,7 @@ export class DoorCabin{
   const base=b?b.base.clone().applyMatrix4(frame):V(0,col.y,-.805)
   const drink=move(...base.clone().applyMatrix4(trim).sub(base).toArray())
   add('dash',p.shell,trim,identity,dash)
+  if(p.dashMat)add('dash mat',p.dashMat,trim)
   add('cup',p.shell,drink,identity,cup)
   if(b?.top)add('lid',b.top,drink,b.parked)
   if(b?.rack)add('rack',b.rack,drink,b.parked)

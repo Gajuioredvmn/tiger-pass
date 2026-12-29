@@ -3,8 +3,7 @@
 /** uTask.x is 200 + act + 16 × the act before; .y since when; .z how far up he looks (thousandths, from .2 below the horizon) and, behind the point, how far the handrail is (a thousand more: he is speaking); .w how far round he looks */
 export const ACT={rest:0,cheer:1,pump:2,clap:3,film:4,point:5,wow:6,rail:7,sparkle:8,wave:9}
 /** the palms, from the shoulders, for an arm of .56 m: across (outwards), up, ahead; and where the elbow goes */
-export const SPOT={film:[-.095,.225,.365],sparkle:[.085,.02,.455]}
-const v3=a=>`vec3(${a.map(x=>x.toFixed(4)).join()})`
+export const SPOT={sparkle:[.085,.02,.455]}
 /** whose arm is not free: a basket on it, a hand deep in a pocket. [right, left] */
 export const HELD={granny:[1,0],clerk:[1,0],courier:[0,0]}
 const CARRIED=[6,7,9,10,11]
@@ -18,45 +17,181 @@ export function armsOf(pk,a){const m=a.l[0],P=pk.get(m.p),G=pk.get(m.g),J=[],W=[
   {const l=Math.hypot(...S.map((v,j)=>E[j]-v)),d=S.map((v,j)=>(E[j]-v)/l),X=[d[1],-d[0],0],n=Math.hypot(...X)||1;X[0]/=n;X[1]/=n;const Y=[d[1]*X[2]-d[2]*X[1],d[2]*X[0]-d[0]*X[2],d[0]*X[1]-d[1]*X[0]]
    for(const M of a.l){const p=pk.get(M.p),q=pk.get(M.g),hem=Array(8).fill(0),sk=Array(8).fill(9);let any=0;for(let i=0;i<p.length;i+=4){if(q[i]!==g||p[i+3]!==3&&p[i+3]!==0)continue;const c=[0,1,2].map(j=>p[i+j]*M.sc-S[j]),x=c[0]*d[0]+c[1]*d[1]+c[2]*d[2],y=c[0]*X[0]+c[1]*X[1]+c[2]*X[2],z=c[0]*Y[0]+c[1]*Y[1]+c[2]*Y[2],k=((Math.atan2(z,y)/Math.PI*4+8.5)|0)%8;if(p[i+3]===3){hem[k]=Math.max(hem[k],x);any=1}else if(q[i+1]>.6*u&&Math.hypot(y,z)<.062&&x<l+.03)sk[k]=Math.min(sk[k],x)}
 if(!any)continue;for(let k=0;k<8;k++){if(hem[k]<.08)continue;const t=Math.max(...[7,0,1].map(j=>sk[(k+j)%8]));slip=Math.min(slip,t>8?0:Math.max(0,1-(t+.022)/hem[k]))}}}
-  J.push(S,E,H)}return{J,W,F:[...(HELD[a.n]||[1,1]),slip]}}
+  J.push(S,E,H)}
+ // In the source drawing the sleeve hem is used to swing a bent arm.
+ // It is several centimetres above the elbow on a short sleeve. Keep
+ // those landmarks for the original grips, but use an anatomical elbow
+ // for an articulated arm. The reach of each figure stays the same.
+ const lengths=[]
+ for(let i=0;i<6;i+=3){
+  const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])
+  const upper=dist(J[i],J[i+1]),reach=upper+dist(J[i+1],J[i+2])
+  const humerus=reach*.40+upper*.2
+  lengths.push(humerus,reach-humerus)
+ }
+ const hand=/^(?:lady|girl|sitlady|sitgirl|child)$/.test(a.n)?.90:
+  /^(?:porter|uncle|fishman|fishwife|situncle|granny|sitgranny)$/.test(a.n)?1.10:1
+ return {J,W,F:[...(HELD[a.n]||[1,1]),slip],lengths,hand}
+}
 /** in the vertex shader of crowd.js */
 export const PARTY=`
-uniform vec3 uArm[6];uniform vec4 uArmW;uniform vec3 uArmF;uniform vec4 uParty;/* the second of the show, how big the last one was, when it burst, how light the hearts are */
-vec3 spin(vec3 x,vec3 a,vec3 b,float k){vec3 v=cross(a,b);float s=length(v),c=dot(a,b);if(s<1e-4)return x;v/=s;float q=atan(s,c)*k,C=cos(q),S=sin(q);return x*C+cross(v,x)*S+v*dot(v,x)*(1.-C);}
-/* where the palm of this arm is in that act; m: how long the arm is */
-vec3 palm(int act,float s,vec3 S,vec3 H,float m,float seed,vec4 cue,vec3 sky,float right){
- float T=uTime+seed*7.;vec3 v;
- if(act==1){float b=sin(T*(7.4+1.6*seed));v=vec3(.15+.05*b*(right>.5?1.:-1.),.495+.03*b,.09);}
- else if(act==2){if(right<.5)return H;float f=fract(uParty.x),b=exp(-5.*f)*(1.-exp(-40.*f));v=vec3(.05,.30+.20*b,.20);}
- else if(act==3){float b=abs(sin(T*(8.6+1.7*seed)));v=vec3(-(.155-.100*b),-.03+.05*seed,.285);}
- else if(act==4)v=${v3(SPOT.film)};
- else if(act==5){if(right<.5)return H;vec3 d=sky;d.z=max(d.z,.15);return S+normalize(d)*m*.985;}
- else if(act==6)v=vec3(-.105,.135,.175);
- else if(act==7)return vec3(s*(.13+.05*seed),1.178/fW.w,fract(cue.z)/fW.w);
- else if(act==8){if(right<.5)return H;v=${v3(SPOT.sparkle)}+vec3(.10*sin(T*2.9),.085*sin(T*5.8),0.);}
- else if(act==9){if(right<.5)return H;float b=sin(T*6.2);v=vec3(.12+.13*b,.46-.03*abs(b),.12);}
- else return H;
- return S+vec3(s*v.x,v.yz)*(m/.56);}
-void party(inout vec3 p,inout vec3 n,int g,float w1,float w2,float seed,vec4 cue,bool seated,float near_){
- int code=int(cue.x-199.5),act=code&15,was=code>>4;float k=smoothstep(0.,1.,(uTime-cue.y)/(act==1||act==6?.26:.42));
- /* where he looks, each of them a little later or earlier than the next (eve-crowd.js) */float turn=cue.w,up=mod(floor(cue.z),1000.)*.001-.2,says=step(1000.,cue.z);
+uniform highp sampler2D uPose;
+uniform vec4 uParty;
+in float aRow;
+vec4 poseAt(int j){return texelFetch(uPose,ivec2(j,int(aRow+.5)),0);}
+// One continuous surface. Tube axes are shared across each seam.
+// Normals are rotated by the same frames as both ink and colour.
+void sleeve(inout vec3 p,inout vec3 n,int g,float joint,float size){
+ int i=((g-16)&1)*6,part=(g-16)>>1;
+ float side=i==0?-1.:1.;
+ vec4 S=poseAt(i),E=poseAt(i+1),H=poseAt(i+2);
+ vec4 palm=poseAt(i+4);
+ vec4 direction=poseAt(i+5);
+ vec3 D=direction.xyz,Y=palm.xyz,X=cross(Y,D);
+ if(part<2){
+  vec3 U=normalize(E.xyz-S.xyz),L=normalize(H.xyz-E.xyz);
+  vec4 elbow=poseAt(i+3);
+  vec3 B=elbow.xyz;
+  vec3 Z=part==0?normalize(U+joint*L):p.z<.2?normalize(L+joint*U):normalize(mix(L,D,joint));
+  vec3 W=B;
+  if(part==1){
+   float angle=elbow.w*smoothstep(.0,.88,p.z);
+   W=joint>.5?X:B*cos(angle)+cross(L,B)*sin(angle);
+  }
+  vec3 R=cross(Z,W);
+  mat3 frame=mat3(W,R,Z);
+  float u=p.z;
+  // Ease the cuff up the upper arm and leave space on the inside of
+  // the elbow when the hands come together. The elbow ring stays put.
+  float fold=1.-smoothstep(-.76,.62,dot(U,L));
+  if(part==0)u-=fold*.127*smoothstep(.17,.83,u)*(1.-smoothstep(.83,1.,u));
+  else u+=fold*.105*smoothstep(.0,.14,u)*(1.-smoothstep(.14,.59,u));
+  vec3 center=part==0?mix(S.xyz,E.xyz,u):mix(E.xyz,H.xyz,u);
+  // Material space stays on the shirt as the elbow moves.
+  vP=S.xyz+vec3(p.x,part==0?-p.z*length(E.xyz-S.xyz):-length(E.xyz-S.xyz)-p.z*length(H.xyz-E.xyz),p.y);
+  vec3 ring=frame*vec3(p.xy,0.);
+  n=frame*n;
+  if(part==0&&p.z<.348){
+   // A shirt grows out of the clavicle. Bend the last few rings
+   // in towards the collar, so raising the arm never presents an
+   // end cap to the viewer. Parallel-transport the folds with it.
+   float t=clamp((.348-p.z)/.688,0.,1.);
+   vec3 collar=vec3(side,0.,0.);
+   float bend=mix(.47,.78,smoothstep(-.25,.50,U.x*side));
+   center+=(U-collar)*(.344*bend*t*t*length(E.xyz-S.xyz));
+   vec3 tangent=normalize(mix(U,collar,t*bend));
+   vec3 axis=cross(U,tangent);
+   float k=1./max(.1,1.+dot(U,tangent));
+   vec3 cr=cross(axis,ring),cn=cross(axis,n);
+   ring+=cr+cross(axis,cr)*k;
+   n+=cn+cross(axis,cn)*k;
+   vP=mix(vP,center+ring,smoothstep(.24,.82,t));
+  }
+  p=center+ring;
+  return;
+ }
+ mat3 hand=mat3(X,Y,D);
+ if(part>=3){
+  // The distant mitten spans all four knuckles, not just the index.
+  float j=joint>.5?1.5:float(part-3),h=p.z/size;
+  bool thumb=part==7;
+  float spread=E.w,curl=part==3?H.w:S.w;
+  float root=(.028-.0187*j)*side;
+  vec3 o=thumb?vec3(.025*side,.003,-.014):vec3(root,.001,.029-.003*(j-1.)*(j-1.));
+  // Flex the entire finger around the palm, more at the end. Separate
+  // index and thumb keep a point or pinch distinct from an open wave.
+  float angle=thumb?mix(.56,1.18,curl):.022+curl*(.62+.096*j);
+  float bend=(thumb?1.3:2.24)*curl;
+  // On a fist the first knuckles fold, then the fingertips tuck back
+  // against the palm. Leave the index straight when pointing.
+  float grip=palm.w;
+  if(!thumb){
+   float tuck=smoothstep(0.,.68,grip);
+   if(part==3)tuck*=smoothstep(.07,.33,curl);
+   angle=mix(angle,1.24+.059*j,tuck);
+   bend=mix(bend,2.77+.206*j,tuck);
+  }
+  if(thumb&&direction.w>0.){
+   angle=mix(angle,.051,direction.w);
+   bend=mix(bend,.018,direction.w);
+  }
+  float q=max(h,0.)*bend/(thumb?.065:.081);
+  float fan=thumb?side*(.65-1.04*curl):root*(1.65+10.*spread)*(1.-curl);
+  if(thumb)fan+=side*.42*max(0.,direction.w);
+  vec3 U=vec3(cos(fan),0.,-sin(fan)),V=vec3(0.,1.,0.),Z=vec3(sin(fan),0.,cos(fan));
+  float mid=angle+.5*q;
+  vec3 axis=V*sin(mid)+Z*cos(mid);
+  float arc=q>.001?2.*sin(.5*q)/q:1.;
+  o+=axis*h*arc;
+  mat3 f=mat3(U,V*cos(angle+q)-Z*sin(angle+q),Z*cos(angle+q)+V*sin(angle+q));
+  if(thumb&&grip>0.){
+   // Come around the OUTSIDE of the curled index. Follow an arch
+   // from the thenar pad across the index and middle fingers.
+   // Move out first. The thumb can cross the palm only once the
+   // index has curled underneath or straightened to point.
+   float t=h/.063,point=1.-smoothstep(.06,.18,H.w);
+   float close=smoothstep(.58,1.,grip)*max(point,smoothstep(.32,.65,H.w));
+   float reach=smoothstep(0.,.41,grip);
+   vec3 a=mix(vec3(.068,.062,.038),vec3(.119,.107,.035-.015*point),close);
+   vec3 b=mix(vec3(.024,.012,0.),vec3(.135+.011*point,.049+.010*point,0.),close);
+   vec3 pad=(vec3(.027,.004,-.016)+t*(a-t*b))*vec3(side,1.,1.);
+   vec3 along=normalize((a-2.*t*b)*vec3(side,1.,1.));
+   vec3 across=normalize(vec3(along.y,-along.x,0.));
+   o=mix(o,pad,reach);
+   vec3 z=normalize(mix(f[2],along,reach));
+   vec3 y=normalize(cross(z,mix(f[0],across,reach)));
+   f=mat3(cross(y,z),y,z);
+  }
+  // In landscape the screen faces the thumbs. Travel around the
+  // short edge before curling over the back. Anchor the contact pads
+  // relative to the case so the same phone fits different hand sizes.
+  if(direction.w<0.){
+   float t=clamp(h/(thumb?.063:.075),0.,1.);
+   vec2 a=thumb?vec2(.003,-.014):vec2(.002,.029-.003*(j-1.)*(j-1.));
+   vec2 b=thumb?vec2(.011,.022):vec2(-.009,.074);
+   vec2 c=thumb?vec2(.019,.040):vec2(0.,.077);
+   vec2 d=thumb?vec2(.055,.044):vec2(.045,.064+.0022*max(0.,1.-abs(j-1.)));
+   vec2 from=mix(mix(a,b,t),mix(b,c,t),t),to=mix(mix(b,c,t),mix(c,d,t),t);
+   vec3 v=normalize(vec3(0.,to-from));
+   vec3 u=vec3(1.,0.,0.);
+   vec2 edge=vec2(.015,.055);
+   vec2 centre=mix(from,to,t)+edge*(1./size-1.);
+   float across=thumb?side*(.025-.012*t*t+.020*sin(3.14159265*t)):root;
+   float w=-direction.w;
+   o=mix(o,vec3(across,centre),w);
+   vec3 z=normalize(mix(f[2],v,w));
+   vec3 y=normalize(cross(z,mix(f[0],u,w)));
+   f=mat3(cross(y,z),y,z);
+  }
+  p=o*size+f*vec3(p.xy,0.);n=f*n;
+ }
+ p=H.xyz+hand*p;n=hand*n;
+ vP=p;
+}
+void party(inout vec3 p,inout vec3 n,int g,float seed,vec4 cue,bool seated,float near_){
+ int act=int(cue.x-199.5)&15;
+ float turn=cue.w,up=mod(floor(cue.z),1000.)*.001-.2,says=step(1000.,cue.z);
  float big=uParty.y*exp(-max(0.,uTime-uParty.z-.15*seed)*1.1);
- float chest=act==7||seated?.12:.36;
- /* the strokes on his fingers belong to the hand */if(g==0&&vM==11){vec2 d=vec2(distance(p,uArm[2]),distance(p,uArm[5]));if(min(d.x,d.y)<.12){g=d.x<d.y?3:4;w1=w2=1.;}}else if(g==3)w1*=uArmW.x,w2*=uArmW.y;else if(g==4)w1*=uArmW.z,w2*=uArmW.w;
- if((g==3||g==4)&&(g==3?uArmF.x:uArmF.y)<.5)act=was=0;
- if(g==3||g==4){bool R=g==3;vec3 S=uArm[R?0:3],E=uArm[R?1:4],H=uArm[R?2:5];float side=R?-1.:1.,l1=distance(S,E),l2=distance(E,H),m=l1+l2;
-  vec3 look=vec3(sin(turn*(1.-chest))*cos(up),sin(up),cos(turn*(1.-chest))*cos(up));vec3 a=palm(was,side,S,H,m,seed,cue,look,R?1.:0.),b=palm(act,side,S,H,m,seed,cue,look,R?1.:0.),t=mix(a,b,k);t+=vec3(side,0.,.55)*.10*sin(PI*k)*step(.5,abs(float(act-was)));
-  float still=(act==0?k:0.)+(was==0?1.-k:0.);if(act==0&&was==0)still=1.;
-  vec3 d=t-S;float len=clamp(length(d),.12,m*.996);d=normalize(d);vec3 pole=normalize(mix(vec3(side*.42,-.88,-.22),vec3(side,.05,-.10),smoothstep(.42,.92,d.y)));/* at rest the elbow is where it was */pole=normalize(mix(pole,normalize(E-S-dot(E-S,normalize(H-S))*normalize(H-S)+vec3(side*.004,0.,-.004)),still));
-  float along=(l1*l1-l2*l2+len*len)/(2.*len),h=sqrt(max(0.,l1*l1-along*along));vec3 q=normalize(pole-d*dot(pole,d)),E2=S+d*along+q*h,H2=S+d*len,u=(E-S)/l1,v=normalize(E2-S);
-  /* a short sleeve slips down to the shoulder when the arm goes up, and hangs less wide */float along_=dot(p-S,u),slip=uArmF.z*smoothstep(-.35,.75,v.y)*w1;if((vM==3||vM==11&&along_<.30)&&slip>0.){vec3 c=p-S-u*along_;p=S+u*along_*(1.-slip)+c*(1.-.55*slip);w2*=1.-min(1.,slip*4.);}
-  p=S+spin(p-S,u,v,w1);n=spin(n,u,v,w1);vec3 f=spin((H-E)/l2,u,v,1.),e=normalize(H2-E2);p=mix(p,E2+spin(p-E2,f,e,1.),w2);n=mix(n,spin(n,f,e,1.),w2);
-  /* the sleeve follows a shoulder that goes up */p.y+=.030*smoothstep(.1,.9,d.y)*(1.-.5*w1);
-  /* he films with the telephone he had in his hand all along (eve-crowd.js draws it) */if((vM==9||vM==10)&&(act==4||was==4&&k<.5))p=H2;}
- if(g==5){vec3 x=uHd-vec3(0.,.103,.018);float a=turn*(1.-chest)+.05*sin(uTime*.7+seed*30.),b=up*.80+.10*big;p.xz=x.xz+turn2(p.xz-x.xz,a);n.xz=turn2(n.xz,a);bend(p,n,x.yz,b);float talk=max(says*.8,act==1||act==2?.95:act==6?.8:.55*big);
-  vLook.z=max(vLook.z,near_*talk*(act==2?exp(-3.*fract(uParty.x)):.72+.28*sin(uTime*9.+seed*20.)));vLook.w=near_*min(1.,.45+.6*big);vLook.x*=1.-big;}
- {float w=g==3||g==4||g==5?1.:g==0?smoothstep(uJa.x-.42,uJa.x-.05,p.y):0.,a=turn*chest*w;p.xz=turn2(p.xz,a);n.xz=turn2(n.xz,a);
-  /* he leans back a little to see it */float r=(.05*smoothstep(.1,.6,up)+.05*big)*w*(act==7?-1.4:1.);bend(p,n,vec2(uJa.x-.36,0.),r);
-  /* and shifts from foot to foot with the music */p.x+=(seated?.4:1.)*.012*uParty.w*sin(uTime*3.27+seed*6.3)*smoothstep(.1,1.2,p.y);}
- if(!seated){float j=(act==1?k:0.)+(was==1?1.-k:0.),f=fract(uTime*(1.62+.35*seed)+seed);p.y+=j*step(.30,seed)*.13*4.*f*(1.-f);}}
+ vec4 body=poseAt(12);
+ if(g>=16)sleeve(p,n,g,aG.y,aG.z*255./180.);
+ if(g==0&&p.y>uJa.x-.22){
+  vec3 socket=poseAt(p.x<0.?0:6).xyz;
+  float lift=clamp(socket.y-uJa.x,0.,.04);
+  float fabric=smoothstep(.055,.16,abs(p.x))*smoothstep(-.22,-.01,p.y-uJa.x);
+  p.y+=fabric*lift*.90;
+  p.x-=sign(p.x)*fabric*lift*.19;
+ }
+ if(g==5){
+  vec3 x=uHd-vec3(0.,.103,.018);float a=turn-body.x+.05*sin(uTime*.7+seed*30.),b=up*.80+.10*big;
+  p.xz=x.xz+turn2(p.xz-x.xz,a);n.xz=turn2(n.xz,a);bend(p,n,x.yz,b);
+  float talk=max(says*.8,act==1||act==2?.95:act==6?.8:.55*big);
+  vLook.z=max(vLook.z,near_*talk*(act==2?exp(-3.*fract(uParty.x)):.72+.28*sin(uTime*9.+seed*20.)));
+  vLook.w=near_*min(1.,.45+.6*big);vLook.x*=1.-big;
+ }
+ float w=g>=16||g==3||g==4||g==5?1.:g==0?smoothstep(uJa.x-.42,uJa.x-.05,p.y):0.;
+ p.xz=turn2(p.xz,body.x*w);n.xz=turn2(n.xz,body.x*w);
+ bend(p,n,vec2(uJa.x-.36,0.),body.y*w);
+ p.x+=body.z*max(w,smoothstep(.1,1.2,p.y));
+ p.y+=body.w;
+}
 `

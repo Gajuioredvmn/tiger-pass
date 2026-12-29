@@ -3,6 +3,8 @@
 // remain on the GPU. No random rolls while walking or changing camera.
 import {beats} from './street-scenes.js'
 import {routePhase} from './street-people.js'
+import {hostPose} from './street-encounter.js'
+import {streetGap} from './feet.js'
 
 const {abs,min,max,floor,cos,sin,atan2,hypot,PI}=Math
 const limit=x=>min(1,max(-1,x))
@@ -141,7 +143,12 @@ const shared=(script,a,b,aimA,aimB)=>({
 // Walls elsewhere may never be crossed to strike up a conversation.
 function counters(street,plans){
  const {base,land,groups,off}=street
- const locals=[],offers=[],stalls=[]
+ // A stall can serve someone up to 3.65 m away. A person between
+ // them can be another sqrt(.106) m to either side of that line.
+ // Nine neighbouring 4 m cells cover both checks, even on a corner.
+ const cells=new Map(),offers=[],stalls=[],locals=[]
+ const key=(x,z)=>floor(x/4)*65536+floor(z/4)
+ let order=0
  for(const {a,m,kind} of groups){
   if(kind>=4)continue
   for(let i=a;i<a+m;i++){
@@ -153,13 +160,22 @@ function counters(street,plans){
    const d=plan.lane?base[j+4]*(1-1/street.da[i*16+4]):0
    for(let n=0;n<(d?2:1);n++){
     const w=d*(2*n-1)
-    locals.push({i,n,x:base[j]+sin(yaw)*w,z:base[j+2]+cos(yaw)*w,
-     yaw:yaw+(d?PI*.5:0)})
+    const x=base[j]+sin(yaw)*w,z=base[j+2]+cos(yaw)*w,k=key(x,z)
+    if(!cells.has(k))cells.set(k,[])
+    cells.get(k).push({i,n,x,z,yaw:yaw+(d?PI*.5:0),order:order++})
    }
   }
  }
  for(const clerk of stalls){
   const b=clerk*8,x=base[b],z=base[b+2],y=base[b+1]
+  const k=key(x,z)
+  locals.length=0
+  for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
+   const cell=cells.get(k+dx*65536+dz)
+   if(cell)for(const local of cell)locals.push(local)
+  }
+  // Preserve the original preference for a tie between two customers.
+  locals.sort((a,b)=>a.order-b.order)
   for(const q of locals){
    const X=q.x-x,Z=q.z-z
    if(abs(X)>3.65||abs(Z)>3.65)continue
@@ -167,11 +183,11 @@ function counters(street,plans){
    if(d<1.16||d>13.32||abs(base[q.i*8+1]-y)>.2)continue
    const dir=atan2(X,Z),a=wrap(dir-base[b+3]),c=wrap(dir+PI-q.yaw)
    if(abs(a)>.76||abs(c)>.89)continue
-   const across=land?.sd(x,z)<-.18
+   const across=land&&streetGap(land,x,z)<-.18
    let blocked=false
    for(const f of [.25,.5,.75]){
     const u=x+f*X,v=z+f*Z
-    if(land&&(!across&&land.sd(u,v)<.02||land.kind(u,v)===5||land.y(u,v)>y+.69))blocked=true
+    if(land&&(!across&&streetGap(land,u,v)<.02||land.kind(u,v)===5||land.y(u,v)>y+.69))blocked=true
    }
    if(blocked)continue
    // Don't serve a customer behind a nearer customer.
@@ -311,11 +327,12 @@ export class TownLife{
   const s=this.street
   const {base:b,da,groups}=s
   const plans=this.plans=[]
+  s.encounter=null
   this.near.length=0;this.last=-Infinity
   for(const {a,m,kind} of groups)for(let i=a;i<a+m;i++){
    const name=s.actors[s.cast[i]].n,job=da[i*16+3]>>3
    const j=i*8
-   plans[i]=profile(i,name,job,hour,b[j+4]>.1,kind<4&&job!==1&&s.land?.sd(b[j],b[j+2])>0)
+   plans[i]=profile(i,name,job,hour,b[j+4]>.1,kind<4&&job!==1&&!!s.land&&streetGap(s.land,b[j],b[j+2])>0)
   }
   for(const p of plans)if(p){
    const i=p.i,j=s.partner[i],q=i*16
@@ -403,7 +420,10 @@ export class TownLife{
    const d=p.chat||p.service||p.stops[0]
    const pause=p.busy||d&&!d.ready&&d.script!==quick
    p.paused=(p.paused||0)+((pause?1:0)-(p.paused||0))*(1-Math.exp(-dt*9.6))
-   changed=this.write(p.i,p.key,p.start,p.span,p.aim,p.paused)||changed
+   const host=s.encounter?.i===p.i?hostPose(s.encounter,time):null
+   const action=host?.clip||p
+   changed=this.write(p.i,action.key,action.start,action.span,action.aim,
+    max(p.paused,host?.pause||0))||changed
   }
   if(changed)s.U.uTask.value.needsUpdate=true
  }

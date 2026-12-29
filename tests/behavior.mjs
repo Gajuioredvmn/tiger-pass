@@ -9,7 +9,7 @@ import {Matrix4} from '../lib/three.module.min.js'
 
 const ids=Object.keys(roles)
 assert.equal(ids.length,6)
-assert.equal(moments.length,112)
+assert.equal(moments.length,124)
 const poses=new Set(),faces=new Set()
 function hold(b,seconds,o){
  const n=Math.ceil(seconds*60)
@@ -42,7 +42,7 @@ for(const id of ids){
    poses.add(pose);faces.add(mood)
   }
  }
- assert.equal(idsHere.size,112)
+ assert.equal(idsHere.size,moments.length)
  console.log(id,'distinct reactions',idsHere.size,'gestures',postures.size,'expressions',facesHere.size)
  assert.ok(postures.size>=100&&facesHere.size>=100)
 

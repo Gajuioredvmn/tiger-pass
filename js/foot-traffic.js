@@ -58,10 +58,13 @@ export class FootTraffic{
   this.w=driver;this.street=driver.o.folk?.street
   this.near=[];this.close=[];this.people=new Map()
   this.tight=this.turn=this.bias=this.sign=this.guard=0
+  this.waiting=0
   this.soles=Array.from({length:8},()=>({}))
   this.attention=this.signal=this.nod=0
   this.gap=this.brakeRoom=9;this.timer=0;this.cool=0
   this.radius=driver.car.id==='tsubame'?.392:driver.car.id==='rusa'?.384:.364
+  this.wallNormal={x:0,z:0}
+  this.sleeve=this.radius+.103
   this.collect=(key,x,y,z,yaw,k,u,r,fixed,v,stationary=false,stride=.62,scale=1,chair=false,turn=0)=>{
    let p=this.people.get(key)
    if(!p){
@@ -110,6 +113,7 @@ export class FootTraffic{
      const x=origin.x+d*cos(a),z=origin.z+d*sin(a)
      if(!this.clear(x,z,.32))continue
      const foot=w.high(x,z)
+     if(this.street?.fronts?.(x,foot,z,this.sleeve)<this.sleeve)continue
      if(d<4&&abs(foot-y)<.28){
       if(this.near.some(p=>hypot(x-p.x,z-p.z)<p.room+.18))continue
      }else{
@@ -148,6 +152,7 @@ export class FootTraffic{
   const w=this.w,b=w.body,x=b.x,z=b.z,street=this.street
   const tf=this.traffic=w.o.traffic?.()
   this.blocked=false
+  this.aisle=false
   this.brakeRoom=9
   this.close.length=0
   if(!street&&!tf?.err&&!tf?.walk&&!this.near.length)return
@@ -170,11 +175,32 @@ export class FootTraffic{
   const cz=manual?(w.input.z*c+w.input.x*s)/stick:speed>.36?b.vz/speed:sin(b.psi)
   const walking=!w.enter&&(speed>.17||manual||w.auto)
   if(walking&&this.street?.family)this.keepTogether(x,z,cx,cz)
+  // Make a lane through a group before reaching its first row. Count
+  // only standing people near the intended line, with someone directly
+  // in the way. A pair chatting across the street should stay there.
+  let line=0,first=Infinity
+  if(walking&&manual&&this.near.length>=3)for(const p of this.near){
+   if(!p.stationary)continue
+   const dx=p.baseX-x,dz=p.baseZ-z
+   const fore=dx*cx+dz*cz,side=abs(dz*cx-dx*cz)
+   if(fore<-.39||fore>2.96||side>p.room+.5)continue
+   if(side<p.room+.09)first=min(first,fore)
+   line++
+  }
+  this.aisle=line>=3&&first<2.84
+  const dense=this.aisle&&first<1.16+min(1.05,.62*speed)
   for(const p of this.near){
    const dx=p.baseX-x,dz=p.baseZ-z
    const fore=dx*cx+dz*cz,side=dz*cx-dx*cz
    const d=hypot(dx,dz),v=p.speed
-   const approach=walking&&fore>-.26&&fore<1.85+0.31*speed&&abs(side)<p.room+.19
+   // At walking speed, wait until a planted spectator really needs a
+   // step (about 0.65 s to cover 60 cm). Don't vacate a conversation
+   // distance while the player is already braking. Keep the longer
+   // lookahead for moving traffic, families and fast approaches.
+   let horizon=1.85+.31*speed
+   if(!dense&&p.stationary&&!p.hold&&p.together!==this.tick)
+    horizon=min(horizon,p.room+.08+speed*(manual||w.auto||speed>2?.68:.25))
+   const approach=walking&&fore>-.26&&fore<horizon&&abs(side)<p.room+.19
    const vx=sin(p.yaw),vz=cos(p.yaw)
    const inbound=v>.22&&dx*vx+dz*vz<0&&abs(dx*vz-dz*vx)<p.room+.17&&d<1.65+.42*v
    // The eyes follow a person passing at arm's length. Do not rotate
@@ -201,13 +227,22 @@ export class FootTraffic{
       p.row=0
      }
      const gap=p.tx*dx+p.tz*dz
-     p.want=clip(p.room+.116-gap,0,v>.2?.94:0.631)
+     p.want=clip(p.room+(dense?.169:.116)-gap,0,v>.2?.94:dense?.93:.631)
      p.hold=.49
+    }
+    // A second row may be yielding on its own already. Honour its
+    // neighbour's larger request on a physics tick, never consume it
+    // in the zero-time draw pass. Keep the same foot speed.
+    if(dt&&p.extra){
+     if(dense&&p.hold&&p.together!==this.tick&&p.tx*p.extraX+p.tz*p.extraZ>.78)
+      p.want=max(p.want,p.extra)
+     p.extra=0
     }
     // A step aside followed by a slightly slower return to the mark.
     const dest=p.hold?p.want:0
     mx=(p.tx||0)*dest-p.dx;mz=(p.tz||0)*dest-p.dz
-    const step=min(1-Math.exp(-7*dt),dt*(p.hold?0.96:.54)/max(.0001,hypot(mx,mz)))
+    const pace=p.hold?(dense?1.09:.96):.54
+    const step=min(1-Math.exp(-7*dt),dt*pace/max(.0001,hypot(mx,mz)))
     mx*=step;mz*=step
     if(abs(mx)+abs(mz)>.00001&&this.clear(p.x+mx,p.z+mz,.285,p.y)){
      p.x+=mx;p.z+=mz
@@ -220,7 +255,7 @@ export class FootTraffic{
     }
    }
   }
-  if(dt&&walking&&this.near.length>2)this.makeRoom(x,z)
+  if(dt&&walking&&this.near.length>2)this.makeRoom(x,z,dense)
   this.reserved=0
   if(!w.enter){
    for(let i=0;i<2;i++){
@@ -235,6 +270,8 @@ export class FootTraffic{
   }
   this.separate(x,z,dt)
   for(const p of this.near){
+   if(!dt&&this.sinceFrame>0&&!p.fixed&&p.speed>.2&&p.shownX!=null)
+    this.followStep(p,x,z)
    if((p.x-x)**2+(p.z-z)**2<12.25)this.close.push(p)
    // A sprint can take four metres to stop. Look further than the
    // steering neighbourhood and include the incoming pedestrian's
@@ -316,22 +353,26 @@ export class FootTraffic{
  // to yield yet. Let the neighbours beside them take up *only* the
  // missing space, starting on their next tick. No motion is forced on
  // a shopkeeper, occupied chair or somebody walking across the road.
- makeRoom(x,z){
+ makeRoom(x,z,dense){
   const L=this.near
   for(const p of L){
    if(!p.hold||p.speed>.2||p.fixed||p.row>=4||p.want<.045)continue
    if((p.x-x)**2+(p.z-z)**2>13.7)continue
    for(const q of L){
     if(q===p||q.speed>.2||q.fixed||q.together===this.tick)continue
-    if(q.hold&&(!q.row||q.row<=p.row||q.tx*p.tx+q.tz*p.tz<.78))continue
+    if(q.hold&&(q.tx*p.tx+q.tz*p.tz<.78||(q.row?q.row<=p.row:!dense)))continue
     const dx=q.baseX-p.baseX,dz=q.baseZ-p.baseZ
     const out=dx*p.tx+dz*p.tz,across=dx*p.tz-dz*p.tx
     const gap=p.radius+q.radius+.043
     if(out<.24||out>gap+p.want||abs(across)>=gap)continue
-    const need=min(0.611,p.want+Math.sqrt(gap*gap-across*across)-out)
+    const need=min(dense?1.17:.611,p.want+Math.sqrt(gap*gap-across*across)-out)
     if(need<.038||q.hold&&q.want>need+.02)continue
     if((!q.hold||q.want<need-.024)&&
        !this.clear(q.baseX+p.tx*need,q.baseZ+p.tz*need,.295,q.y))continue
+    if(q.hold&&!q.row){
+     if(!q.extra||need>q.extra){q.extra=need;q.extraX=p.tx;q.extraZ=p.tz}
+     continue
+    }
     q.row=p.row+1;q.tx=p.tx;q.tz=p.tz;q.want=need
     q.hold=min(.48,p.hold)
    }
@@ -391,6 +432,33 @@ export class FootTraffic{
   if(this.clear(p.x+ax*speed,p.z+az*speed,.265,p.y)){
    p.x+=ax*speed;p.z+=az*speed
   }
+ }
+ // In a pinched aisle the two contact circles may separate and leave
+ // a much bigger gap in one tick. Walk the remaining arc around the
+ // player over the next step, provided that point is still clear.
+ followStep(p,x,z){
+  const dx=p.x-p.shownX,dz=p.z-p.shownZ
+  const reach=(p.speed+1.22)*this.sinceFrame
+  if(dx*dx+dz*dz<=reach*reach)return
+  const u=.96*reach/hypot(dx,dz)
+  let X=p.shownX+dx*u,Z=p.shownZ+dz*u
+  const d=hypot(X-x,Z-z),r=p.room+.012
+  if(d<r){
+   if(d<.001)return
+   X=x+(X-x)*r/d;Z=z+(Z-z)*r/d
+  }
+  if(!this.clear(X,Z,.275,p.y))return
+  for(const q of this.near){
+   if(q===p)continue
+   const a=X-q.x,b=Z-q.z,dist=hypot(a,b)
+   const radius=q.chair?seatEdge(q,a/max(dist,.001),b/max(dist,.001)):q.radius
+   if(dist<p.radius+radius)return
+  }
+  for(let i=0;i<this.reserved;i++){
+   const t=this.soles[i]
+   if(hypot(X-t.x,Z-t.z)<t.r+p.radius)return
+  }
+  p.x=X;p.z=Z
  }
  // Cache potential contacts. Large gatherings use the same small
  // neighbourhood for many frames and all the separation iterations.
@@ -527,7 +595,14 @@ export class FootTraffic{
   o.x=p.x;o.z=p.z;o.yaw=p.facing;o.roll=p.motionCode;o.pitch=p.phase%(2*Math.PI)+8*Math.round(1024*(q.turn||0))
   o.passing=contact(p)
  }
- dispose(){if(this.street)this.street.visitor=null;this.street?.restore();this.near.length=0;this.close.length=0;this.people.clear()}
+ dispose(){
+  if(this.street){
+   this.street.visitor=null
+   this.street.encounter=null
+   this.street.restore()
+  }
+  this.near.length=0;this.close.length=0;this.people.clear()
+ }
  sightline(body,lens,pitch){
   if(!this.near.length||abs(pitch+.1)>.53)return 0
   const x=lens.x-body.x,z=lens.z-body.z,len=hypot(x,z)
@@ -553,11 +628,15 @@ export class FootTraffic{
   const cx=l>.01?(input.x*c-input.z*s)/l:cos(psi)
   const cz=l>.01?(input.z*c+input.x*s)/l:sin(psi)
   const ahead=1.26+.68*w.run
-  let nearest=9,side=0,forward=0,people=0,direct=9,arms=9,opening=0
+  let yielding=this.aisle
+  let nearest=9,side=0,forward=0,people=0,direct=9,arms=9,opening=0,left=9,right=9,chairs=0
   for(const p of this.close){
    const dx=p.x-x,dz=p.z-z
    const a=dx*cx+dz*cz,b=dz*cx-dx*cz
    const dist=hypot(dx,dz)-p.room
+   if(a>0&&a<ahead+p.room&&abs(b)<p.room+.12&&(!p.stationary||p.together===this.tick))
+    yielding=false
+   if(p.chair&&a>-.39&&abs(b)<p.room+.43)chairs|=b<0?1:2
    // Read where the pair is going, not the opening they will fill
    // in the next step. Avoid both parties dodging to the same side.
    if(p.together===this.tick&&p.hold&&p.want>.05&&a>0&&a<2.5&&abs(b)<p.room+.26)
@@ -565,34 +644,47 @@ export class FootTraffic{
    // At a crosswalk both parties can be moving. Start folding the
    // elbows one beat before the bodies have to turn, in either
    // direction. Do not steer on this forecast or restrict the stick.
-   const t=.18
-   const x1=dx+t*(p.speed*sin(p.yaw)-w.body.vx)
-   const z1=dz+t*(p.speed*cos(p.yaw)-w.body.vz)
+   const vx=p.speed*sin(p.yaw)-w.body.vx,vz=p.speed*cos(p.yaw)-w.body.vz
+   const t=clip(-(dx*vx+dz*vz)/max(.01,vx*vx+vz*vz),0,.19)
+   const x1=dx+t*vx,z1=dz+t*vz
    arms=min(arms,dist,hypot(x1,z1)-p.room)
-   if(dist<.99)people++
-   if(dist<nearest&&a>-.72){nearest=dist;side=b;forward=a}
+   if(a>-.39){
+    if(dist<.43)people++
+    if(b<0)left=min(left,dist)
+    else right=min(right,dist)
+   }
+   if(dist<nearest&&a>-.39){nearest=dist;side=b;forward=a}
    direct=min(direct,reach(a,b,p.room+.061))
   }
   this.count=people
   this.dist=nearest
   this.cool=max(0,this.cool-dt)
-  if(nearest<.85&&forward>-.12&&this.cool<=0&&!w.auto){
+  if(nearest<.37&&forward>.14&&l>.11&&this.cool<=0&&!w.auto){
    this.signal=side<0?-1:1
    this.timer=.94;this.cool=3.1+.55*w.behavior.r.beat
   }
   this.timer=max(0,this.timer-dt)
   this.attention=damp(this.attention,this.timer>.33?this.signal:0,12,dt)
   this.nod=ease((.82-this.timer)/.21)*ease((this.timer-.24)/.29)
-  const close=ease((.89-nearest)/.79)
-  const guarded=ease((.92-arms)/.81)
-  this.guard=damp(this.guard,guarded,guarded>this.guard?14:4.8,dt)
+  // The discs already include both bodies. A passer-by on just one
+  // side calls for a small adjustment. Turn the shoulders fully only
+  // when there is someone on each side or no clear line ahead.
+  const corridor=chairs===3
+  const narrow=max(ease((.43-max(left,right))/.29),ease((.72-direct)/.68))
+  const close=corridor?ease((.89-nearest)/.79):ease((.36-nearest)/.32)*(.44+.56*narrow)
+  const guarded=corridor?ease((.92-arms)/.81):ease((.36-arms)/.31)*(.64+.36*narrow)
+  this.guard=damp(this.guard,guarded,guarded>this.guard?11:6,dt)
   if(close>.14&&(this.tight<.2||!this.sign)){
    this.sign=abs(side)>.07?-Math.sign(side):-1
   }
-  this.tight=damp(this.tight,close,close>this.tight?8:4.4,dt)
+  this.tight=damp(this.tight,close,close>this.tight?8:6.1,dt)
   this.turn=damp(this.turn,close*this.sign,6.9,dt)
+  // Don't steer into the very step a row is taking to let us pass.
+  // Slow down on measured free space until the aisle opens. If a wall
+  // prevents that step, resume ordinary steering around the queue.
+  this.waiting=yielding&&l>.11&&direct<ahead&&w.body.spd<.31?this.waiting+dt:0
   let aim=0,room=direct
-  if(l>.05&&count&&direct<ahead){
+  if(l>.05&&count&&direct<ahead&&(!yielding||this.waiting>.68)){
    let best=-10
    for(const a of angles){
     if(!w.auto&&abs(a)>1)continue
@@ -611,7 +703,13 @@ export class FootTraffic{
     if(merit>best+.001){best=merit;aim=a;room=space}
    }
   }
-  this.gap=count?min(room,direct+.44,1.185-this.tight):9
+  // The 3.5 m neighbourhood is a search radius. A spectator out of
+  // the path must not put an artificial speed limit on the whole plaza.
+  const approach=direct<ahead?min(room,direct+.44):9
+  const aisle=ease((1.07-max(left,right))/.63)
+  const roomAhead=9-(7.86+.86*this.tight)*aisle
+  this.gap=corridor?min(room,direct+.44,1.185-this.tight):
+   min(approach,roomAhead,9-8.18*ease((.43-min(nearest,arms))/.34))
   this.bias=damp(this.bias,aim,aim?9.1:12.5,dt)
   if(!count&&abs(this.bias)<.002)return input
   const stop=ease((room-.026)/.405)
@@ -623,6 +721,17 @@ export class FootTraffic{
  // Slide along the first contact, then re-test ALL discs. Pushing away
  // from a second person must not put us through the first, a wall or a car.
  constrain(was,to){
+  const fronts=this.street?.fronts
+  if(fronts){
+   const r=this.sleeve,n=this.wallNormal,y=this.w.body.y
+   const d=fronts(to.x,y,to.z,r,n)
+   if(d<r&&d>.0001){
+    // Cancel the inward part of this step. Never pull a stopped
+    // player along the wall or out of an already tight parking spot.
+    const correction=min(r-d,max(0,((was.x-to.x)*n.x+(was.z-to.z)*n.z)/d))
+    to.x+=correction*n.x/d;to.z+=correction*n.z/d
+   }
+  }
   const L=this.close
   if(!L.length)return
   let dx=to.x-was.x,dz=to.z-was.z

@@ -3,14 +3,21 @@
 // Shape: palm breadth, soft tissue offset (mm), forearm girth, exposed
 // wrist length (m). Bone lengths and contact anchors stay in grip space.
 function look(style,skin,cloth,shape){return {style,skin,cloth,shape}}
+// Swatches from the six walk-up meshes, in their original paint space.
+// The cabin's base is a multiplier shared with the older uncostumed grip.
+export const gripBase=[.53,.224,.115]
+const pigment=c=>(c/255)**2.2
+function painted(style,palm,coat,shape){
+ return look(style,palm.map((v,i)=>pigment(v)/gripBase[i]),coat.map(pigment),shape)
+}
 const plain=look(0,[1,1,1],[.0302,.0356,.0528],[1,0,1,0])
 const styles={
- tsubame:look(1,[1.09,1.18,1.24],[.044,.092,.248],[.965,-.39,1,0]),
- shihu:  look(2,[1.12,1.20,1.21],[.34,.071,.054],[.90,-1.12,.985,.35]),
- kitsune:look(3,[1.18,1.43,1.61],[.125,.083,.16],[.855,-1.52,.966,0]),
- mikado: look(4,[1.09,1.16,1.21],[.079,.167,.156],[.944,-.58,.995,.084]),
- rusa:   look(5,[.73,.69,.62],[.032,.048,.094],[1.036,.42,1.025,.085]),
- okami:  look(6,[.82,.78,.72],[.186,.095,.054],[.985,-.32,1,.025]),
+ tsubame:painted(1,[242,192,153],[74,107,167],[.965,-.39,1,0]),
+ shihu:  painted(2,[242,184,139],[135,63,57],[.90,-1.12,.985,.35]),
+ kitsune:painted(3,[249,204,177],[125,106,135],[.855,-1.52,.966,0]),
+ mikado: painted(4,[243,195,159],[96,134,125],[.944,-.58,.995,.150]),
+ rusa:   painted(5,[194,133,89],[61,71,101],[1.036,.42,1.025,.160]),
+ okami:  painted(6,[217,158,115],[140,105,85],[.985,-.32,1,.111]),
  // Fitting studies only. These do not register cars or opponents.
  kai:    look(7,[.93,.89,.85],[.021,.021,.026],[1.006,.17,1,.355]),
  kun:    look(8,[1.04,1.05,1.04],[.45,.366,.25],[1.064,.64,1.04,.325])
@@ -20,7 +27,7 @@ export const handProfile=id=>styles[id]??plain
 // Metres from the wrist crease towards the elbow. The bracelet fit,
 // contact shadow and watch centre share the same cross-section.
 export const watchOffset=.036
-export const watchRadius=.0262
+export const watchRadius=style=>style===4 ? .0294 : style===5 ? .0308 : .0262
 
 // Use the same dimensions and taper on baked and articulated hands.
 // Keep the joint bulges at ~38% and ~62%, preserve the tips and the
@@ -40,7 +47,11 @@ void fitWrist(inout vec3 p,inout vec3 normal,vec3 centre,vec3 axis,bool hand){
  if(r<.005)return;
  vec3 outDir=radial/r;
  float sink=hand?smoothstep(.001,.014,d):1.-smoothstep(-.012,-.001,d);
- float target=handShape.z*(.026+.0011*smoothstep(.0,.041,d))-.0035*sink;
+ // Ease the heel of the palm into the exposed wrist. Both meshes
+ // meet on the same ring, including a rolled sleeve in a tight turn.
+ float radius=(handStyle==2.||handStyle==6.) ? .0301 :
+              (handStyle==4.||handStyle==5.) ? .0292 : .026;
+ float target=handShape.z*(radius+.0011*smoothstep(.0,.041,d))-.0035*sink;
  p+=outDir*weight*(target-r)*smoothstep(.005,.014,r);
  normal=mix(normal,outDir,weight);
 }
@@ -51,7 +62,8 @@ void seatBracelet(inout vec3 p,mat3 joints){
  vec3 offset=p-joints[0]-axis*d;
  float r=max(.00001,length(offset));
  float band=1.-smoothstep(.012,.032,abs(d-${watchOffset}));
- p+=offset*band*(${watchRadius}/r-1.);
+ float radius=handStyle==4. ? ${watchRadius(4)} : handStyle==5. ? ${watchRadius(5)} : ${watchRadius(8)};
+ p+=offset*band*(radius/r-1.);
 }
 float skinOffset(float t,float digit,float thumb){
  float joint=exp(-pow(abs(t-.38)*18.,2.))+exp(-pow(abs(t-.62)*23.,2.));
@@ -102,6 +114,16 @@ vec3 sleevePaint(float d,float angle,float rib,vec3 skin,inout vec3 spec,inout f
  float edge=d-handShape.w;
  vec3 a=armTone*mix(.66+.14*rib,1.,smoothstep(.047,.053,edge));
  if(handStyle==0.)a=mix(vec3(.056,.012,.0125)*(1.+.42*rib),armTone,smoothstep(.060,.064,d));
+ // Gathered ribbing on the hoodie and windbreaker. The rolled shirts
+ // have a double turn of fabric instead, with ink under the top fold.
+ if(handStyle==1.||handStyle==3.){
+  vec3 ribbing=handStyle==1.?vec3(.0143,.0356,.0871):vec3(.0892,.0582,.114);
+  a=mix(ribbing*(1.+.085*rib),armTone,smoothstep(.047,.051,edge));
+ }else if(handStyle>=2.&&handStyle<=6.){
+  float roll=edge+.0035*sin(4.*angle+.7);
+  float stitch=abs(roll-(handStyle==2.?.018:.035));
+  a=armTone*(.76+.24*smoothstep(.003,.012,roll))*(1.-.51*(1.-smoothstep(.0005,.0023,stitch)));
+ }
  if(handStyle==1.&&panel==0.){
   float tape=(1.-smoothstep(.092,.16,abs(cos(angle))))*smoothstep(.045,.057,d);
   a=mix(a,vec3(.73,.435,.083),tape);
@@ -115,7 +137,7 @@ vec3 sleevePaint(float d,float angle,float rib,vec3 skin,inout vec3 spec,inout f
   vec2 b=abs(fract(vec2(u*25.67,edge*24.))-.5);
   vec2 band=1.-smoothstep(vec2(.116),vec2(.16),b);
   a*=1.-.38*band.x-.32*band.y;
-  a+=vec3(.107,.073,.05)*(2.-smoothstep(.012,.049,abs(b.x-.237))-smoothstep(.012,.049,abs(b.y-.236)));
+  a+=vec3(.092,.064,.046)*(2.-smoothstep(.012,.049,abs(b.x-.237))-smoothstep(.012,.049,abs(b.y-.236)));
  }
  if(handShape.w>0.&&edge<.002){
   float v=sin(2.*angle+14.*d);

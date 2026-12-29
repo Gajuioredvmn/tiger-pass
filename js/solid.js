@@ -10,7 +10,23 @@ export class Solids{
   const P=new Float64Array(3*8),Q=new Float64Array(3*8);let tris=0
   for(const m of this.M){const u=m.userData;if(!u.o||u.t)continue;const o=u.o,sc=u.sc,r=u.r||60;if(Math.abs(o[0]-cx)>HALF+r||Math.abs(o[2]-cz)>HALF+r)continue;const p=m.geometry.attributes.position.array,ix=m.geometry.index.array
    for(let k=0;k<ix.length;k+=3){const a=ix[k]*4,b=ix[k+1]*4,c=ix[k+2]*4,ax=p[a]*sc+o[0],bx=p[b]*sc+o[0],dx=p[c]*sc+o[0],az=p[a+2]*sc+o[2],bz=p[b+2]*sc+o[2],dz=p[c+2]*sc+o[2],X0=Math.min(ax,bx,dx),X1=Math.max(ax,bx,dx),Z0=Math.min(az,bz,dz),Z1=Math.max(az,bz,dz);if(X1<x0+1||X0>x0+2*HALF-1||Z1<z0+1||Z0>z0+2*HALF-1||X1-X0>60||Z1-Z0>60)continue
-    const ay=p[a+1]*sc+o[1],by=p[b+1]*sc+o[1],dy=p[c+1]*sc+o[1],mx=Math.min(Math.max((X0+X1)/2-x0,0),2*HALF-.01)/G,mz=Math.min(Math.max((Z0+Z1)/2-z0,0),2*HALF-.01)/G,i=mx|0,j=mz|0,fx=mx-i,fz=mz-j,q=j*GN+i,g=(h[q]*(1-fx)+h[q+1]*fx)*(1-fz)+(h[q+GN]*(1-fx)+h[q+GN+1]*fx)*fz,lo=g+.38,hi=g+1.65;if(Math.max(ay,by,dy)<lo||Math.min(ay,by,dy)>hi)continue;tris++
+    const ay=p[a+1]*sc+o[1],by=p[b+1]*sc+o[1],dy=p[c+1]*sc+o[1],mx=Math.min(Math.max((X0+X1)/2-x0,0),2*HALF-.01)/G,mz=Math.min(Math.max((Z0+Z1)/2-z0,0),2*HALF-.01)/G,i=mx|0,j=mz|0,fx=mx-i,fz=mz-j,q=j*GN+i,g=(h[q]*(1-fx)+h[q+1]*fx)*(1-fz)+(h[q+GN]*(1-fx)+h[q+GN+1]*fx)*fz
+    let lo=g+.38
+    const hi=g+1.65,top=Math.max(ay,by,dy),bottom=Math.min(ay,by,dy)
+    if(bottom>hi)continue
+    if(top<lo){
+     // A monument's low plinth can extend well past the pillar.
+     // Include its broad top, leaving narrow kerbs and traversable
+     // sills to foot placement. Check the actual terrace elevation
+     // here, not just the coarse height grid across its edge.
+     if(top<g+.11||top-bottom>.09)continue
+     const area=Math.abs((bx-ax)*(dz-az)-(bz-az)*(dx-ax))
+     if(area<.14)continue
+     const edge2=Math.max((ax-bx)**2+(az-bz)**2,(bx-dx)**2+(bz-dz)**2,(dx-ax)**2+(dz-az)**2)
+     if(area*area<.32*.32*edge2||(ay+by+dy)/3-this.ground((ax+bx+dx)/3,(az+bz+dz)/3)<.20)continue
+     lo=bottom
+    }
+    tris++
     P[0]=ax;P[1]=ay;P[2]=az;P[3]=bx;P[4]=by;P[5]=bz;P[6]=dx;P[7]=dy;P[8]=dz;let n=cut(P,3,Q,lo,1);n=cut(Q,n,P,hi,-1);if(n<2)continue;this.poly(P,n,x0,z0)}}
   /* how far to the nearest: two sweeps */for(let j=1;j<N;j++)for(let i=1;i<N-1;i++){const q=j*N+i,v=Math.min(D[q],D[q-1]+10,D[q-N]+10,D[q-N-1]+14,D[q-N+1]+14);D[q]=v}for(let j=N-2;j>=0;j--)for(let i=N-2;i>0;i--){const q=j*N+i,v=Math.min(D[q],D[q+1]+10,D[q+N]+10,D[q+N+1]+14,D[q+N-1]+14);D[q]=v}this.tris=tris}
  poly(P,n,x0,z0){const D=this.D,X=[],Z=[];let a=1e9,b=-1e9;for(let i=0;i<n;i++){X.push((P[i*3]-x0)/C);Z.push((P[i*3+2]-z0)/C);a=Math.min(a,Z[i]);b=Math.max(b,Z[i])}

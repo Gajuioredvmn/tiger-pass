@@ -5,10 +5,10 @@ import {watchOffset,watchRadius} from './hand-style.js'
 const V=(...v)=>new T.Vector3(...v), TAU=2*Math.PI
 const steel=0, polish=1, dial=2, enamel=3, stripe=4, lume=5, gasket=6, edge=7
 const cache=new Map()
-function build(gold){
+function build(style){
  const verts=[],normals=[],codes=[],parts=[],indices=[]
  let part=0
- const R=gold?19:18, radius=watchRadius*1000
+ const R=style===8?19:18, radius=watchRadius(style)*1000
  const X=V(1,0,0),Y=V(0,1,0),Z=V(0,0,1)
  function add(g,code,centre,axis=Z,angle=0){
   g.applyQuaternion(new T.Quaternion().setFromAxisAngle(axis,angle))
@@ -110,7 +110,7 @@ export function poseWatch(cab,material,o,dt){
   if(cab.watch)cab.watch.visible=false
   return
  }
- if(!cache.has(style))cache.set(style,build(gold))
+ if(!cache.has(style))cache.set(style,build(style))
  if(!cab.watch){
   const mesh=cab.watch=new T.Mesh(cache.get(style),material())
   mesh.name='Wristwatch.L'

@@ -1,5 +1,5 @@
 import {steeringAngle} from './steering.js'
-import {handProfile} from './hand-style.js';
+import {handProfile,gripBase} from './hand-style.js';
 import {handoff} from './routine.js';
 import {DRAW,exchangeAtLips,cigaretteTilt,makeBreath,poseBreath} from './smoke.js';
 import {solveArm} from './posture.js';
@@ -47,7 +47,7 @@ export function thumbTap(f){
 // Chen takes his field hat off before getting in. The forearm and
 // close-up grip use the same albedo and plaid as his cockpit hands.
 const chen=handProfile('okami');
-const skin=new T.Color(.53,.224,.115).multiply(new T.Color(...chen.skin));
+const skin=new T.Color(...gripBase).multiply(new T.Color(...chen.skin));
 const cloth=new T.Color(...chen.cloth),seam=0x37231d;
 const mat=(sh,wind,clock,tap=null)=>new T.RawShaderMaterial({
  glslVersion:T.GLSL3,side:T.DoubleSide,uniforms:{...sh,air:wind,seconds:clock,tap:tap||{value:0}},
@@ -187,10 +187,10 @@ function upper(oval,rod,rings){
 function fore(oval,rod,rings){
  const cuff=.28-chen.shape[3];
  rings([[-.039,.01,.01],[-.024,.043,.044],[0,.052,.055],[.051,.053,.053],
-  [.091,.050,.049],[.142,.045,.044],[.189,.037,.04],
-  [cuff-.038,.035,.038],[cuff-.033,.039,.041],[cuff,.033,.035]],cloth);
- rod([0,cuff-.006,0],[0,cuff,0],.034,.033,seam);
- oval([0,cuff+.008,0],[.026,.034,.029],skin);
+  [.091,.050,.049],[cuff-.038,.045,.044],[cuff-.033,.049,.050],[cuff,.044,.045]],cloth);
+ rod([0,cuff-.006,0],[0,cuff,0],.045,.044,seam);
+ rings([[cuff-.006,.039,.039],[cuff+.024,.039,.038],[.251,.031,.032],
+  [.28,.030,.029],[.292,.025,.024]],skin);
 }
 function fist(oval,rod){
  oval([0,.044,0],[.023,.055,.043],skin);

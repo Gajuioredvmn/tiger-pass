@@ -1,4 +1,5 @@
 import {contact} from './pedestrian-step.js'
+import {laneHeight,streetElevation} from './street-floor.js'
 import {roomFor,laneRoom,laneSteps} from './street-motion.js'
 // Walkers on long paths normally live entirely on the GPU. Only mirror
 // the few paths within walking distance, using stand()'s clock and phase.
@@ -65,6 +66,7 @@ export const streetPath=`
   z=side*(a-.5*r-r*t*t*t*(1.-.5*t));
  }
  o+=vec3(sin(fP.w),0.,cos(fP.w))*z;
+ ${streetElevation}
 `
 
 export class StreetPeople{
@@ -113,17 +115,18 @@ export class StreetPeople{
    const i=p.i,j=i*8
    if(off[i]||Math.abs(b[j+1]-y)>1.37)continue
    const m=moved.get(i),a=b[j+4],v=b[j+5]
-   let X=b[j]+(m?.x||0),Z=b[j+2]+(m?.z||0),yaw=b[j+3],k=0,u=0,turn=0
+   let X=b[j]+(m?.x||0),Y=b[j+1],Z=b[j+2]+(m?.z||0),yaw=b[j+3],k=0,u=0,turn=0
    if(a>.1&&v>0){
     const f=routePhase(b,da,i,time)
     const d=lanePosition(a,da[i*16+4],f,p)
     X+=Math.sin(yaw)*d;Z+=Math.cos(yaw)*d
+    Y+=laneHeight(this.laneY,i,d/a)
     yaw+=p.yaw;k=p.k;turn=p.turn
     u=f*4*a/p.step*Math.PI
    }
    if((X-x)**2+(Z-z)**2>radius*radius&&!keep?.(i))continue
    // A shopkeeper backing away from a vehicle is no longer fixed.
-   take(i,X,b[j+1],Z,yaw,k,u,p.radius,p.fixed&&!m,v*k,a<=.1,p.step,b[j+7],p.chair,turn)
+   take(i,X,Y,Z,yaw,k,u,p.radius,p.fixed&&!m,v*k,a<=.1,p.step,b[j+7],p.chair,turn)
   }
  }
  // Put back *this frame's* traffic displacement, even if the last
@@ -146,6 +149,7 @@ export class StreetPeople{
   // 0 < amplitude <= .1 selects a CPU step instead of a whole
   // back-and-forth path. Use the same position for body and shadow.
   a[j]=p.x;a[j+1]+=p.floorDelta||0;a[j+2]=p.z;a[j+3]=p.facing
+  if(this.laneY&&this.base[j+4]>.1&&Number.isFinite(p.y))a[j+1]+=p.y-this.base[j+1]
   a[j+4]=contact(p)
   const feet=p.stationary&&p.stepping
   a[j+5]=feet?p.ankleL:p.motionCode

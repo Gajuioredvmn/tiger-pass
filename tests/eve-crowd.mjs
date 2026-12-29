@@ -13,8 +13,15 @@ import {KINDS,SLOTS} from '../js/fireworks.js'
 import {FireSound} from '../js/firesound.js'
 import {EveCrowd,COME} from '../js/eve-crowd.js'
 import {armsOf,ACT,SPOT} from '../js/party-pose.js'
+import {checkNeighbours,checkContinuity} from './lookout-space.js'
+// Optional deterministic pass through the full fireworks programme.
+const probe=process.argv.includes('--clearance')
+let previousPose
+let seed=Number(process.argv[process.argv.indexOf('--clearance')+1])||943,sampled=0
+if(probe)Math.random=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296)
 const read=async f=>parsePack(await fetchBuf('data:image/png;base64,'+readFileSync(new URL('../'+f,import.meta.url)).toString('base64')))
-const cp=await read('data/crowd.png'),heard=JSON.parse(readFileSync(new URL('../data/air/crowd.json',import.meta.url)))
+import {fitTown} from '../js/town-fit.js'
+const cp=fitTown(await read('data/crowd.png')),heard=JSON.parse(readFileSync(new URL('../data/air/crowd.json',import.meta.url)))
 // ---- the arms of everybody who might stand there ----
 const arm={};for(const a of cp.h.a){if(/^(dog|cat|ride|courier)/.test(a.n))continue;const o=armsOf(cp,a);for(const k of[0,3]){const[S,E,H]=o.J.slice(k,k+3),d=(p,q)=>Math.hypot(...p.map((v,j)=>v-q[j])),l=d(S,E)+d(E,H);assert.ok(d(S,E)>.17&&d(S,E)<.27&&l>.38&&l<.68,`${a.n}: arm of ${l.toFixed(2)} m`);assert.ok((k?1:-1)*S[0]>.12,a.n+': shoulders on their own side');arm[a.n]=Math.min(arm[a.n]||9,l)}
  /* a sleeve that slips when the arm goes up never leaves the arm behind: under its edge there is skin, from every side and at every distance */for(const[k,g]of[[0,3],[3,4]]){const[S,E]=o.J.slice(k,k+2),l=Math.hypot(...S.map((v,j)=>E[j]-v)),d=S.map((v,j)=>(E[j]-v)/l);for(const m of a.l){const P=cp.get(m.p),G=cp.get(m.g);let hem=0,skin=9,u=1;for(let i=0;i<P.length;i+=4)if(G[i]===g)u=Math.max(u,G[i+1]);for(let i=0;i<P.length;i+=4){if(G[i]!==g)continue;const c=[0,1,2].map(j=>P[i+j]*m.sc-S[j]),x=c[0]*d[0]+c[1]*d[1]+c[2]*d[2];if(P[i+3]===3)hem=Math.max(hem,x);else if(P[i+3]===0&&G[i+1]>.6*u&&Math.hypot(...c.map((v,j)=>v-d[j]*x))<.062)skin=Math.min(skin,x)}if(hem&&skin<8)assert.ok(hem*(1-o.F[2])>skin+.012,`${a.n}: the arm comes apart under the sleeve, ${hem.toFixed(2)} × ${(1-o.F[2]).toFixed(2)} and skin from ${skin.toFixed(2)}`)}}
@@ -38,6 +45,10 @@ while(S.t<LENGTH+40){sh.uTime.value+=dt;fw.now+=dt;S.step(dt);for(const s of fw.
  if(moving)for(const e of C.L)for(const q of C.L)if(q.i<e.i)near=Math.min(near,Math.hypot(e.x-q.x,e.z-q.z))
  if(S.t>-4)assert.equal(moving,0,'they are there before it begins')
  if(Math.abs(S.t+3)<dt)assert.ok(C.L.filter(e=>e.act===ACT.pump).length>14,'they count together');if(Math.abs(S.t-2)<dt)assert.ok(C.L.filter(e=>e.act===ACT.cheer).length>20,'and cheer')
+ if(probe){
+  previousPose=checkContinuity(C,previousPose)
+  if(sampled++%3===0)checkNeighbours(C)
+ }
  assert.ok(C.tel.n<=16&&C.fire.n<=6)}
 if(process.argv[2])console.log([...walked].map(([i,d])=>i+' '+C.L.find(e=>e.i===i).name+' '+d.toFixed(2)).join(', '),near,turn);
 assert.ok(near>.42,'two of them in one place: '+near.toFixed(2));assert.ok(walked.size===COME.filter(c=>c[3]?.from).length&&[...walked.values()].every(d=>d>3&&d<9));assert.ok(turn<3.6)

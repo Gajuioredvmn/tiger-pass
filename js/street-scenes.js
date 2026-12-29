@@ -153,6 +153,20 @@ action('break',4.2,(a,e,s,h,l,f,b,t)=>[
  .55*e,.167*l-.152*f,-.113*s+.095*h-.064*f,.13*l-.204*f,
  .067*h,.147*f,.105*h,.148*s,.062*f,0,.15*b,.061*h-.067*f])
 
+// Look up from the map, frame the view, press once and then check
+// the screen. Only used by the two standing phone carriers.
+action('photo',4.38,(a,e,s,h,l,f,b,t)=>{
+ const raise=a(.078,.353,.661,.879)
+ const tap=a(.536,.566,.579,.605),frame=a(.204,.408,.612,.812)
+ return [e,.22*(s+b)+.115*frame+.027*tap,-.047*frame,.51*l,
+ .038*h,.09*f,raise*.55-.012*tap,-.177*raise+.038*frame,.018*f,0,.48*frame+.25*b,.056*f]
+})
+action('recognise',2.94,(a,e,s,h,l,f,b,t)=>{
+ const bow=a(.224,.336,.374,.575),answer=a(.567,.665,.71,.839)
+ return [e,.19*bow-.043*s+.074*answer,.05*s-.121*bow,.29*l,
+ .095*h,.49*h+.294*answer,.05*f,.12*f,.049*h,.45*t,.66*l+.29*answer,-.034*f]
+})
+
 // Match the atlas layout above. The same strip is read by the ink and
 // the fill so outlines stay on the fingers through a gesture.
 export const sceneKeys=`

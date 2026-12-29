@@ -10,6 +10,9 @@ const directions={
 // Delivery runs. Keeps the bag on his right, protects the papers from
 // water, checks his route and is usually halfway to his next errand.
 tsubame:`
+personal loose pocket strap>bag 指尖順著背帶往下滑|hold brush bag>hold 拉一下報袋邊|hipL pocket low 想著沒走完的巷子|lookL zip>loose bag 摸過拉鏈往路口看
+lookout calm low bag 停下來看整條路|lean pocket bag 探頭找回程的彎道|tall brush strap 瞇眼看路的盡頭|loose pocket bag>low 讓肩膀歇一下
+fireworks up low bag 抓著報袋抬頭|calm pocket strap 眼神跟上下一朵|tall loose bag>drift 視線慢慢落回來|lift chest>low bag 眨眼後仰望
 arrive lookL low bag 找到集合的路口|farR pocket strap 側身尋人|loose hey>low bag 匆匆揮手|dipR chest bag>grip 低頭穩住背帶
 quiet hipL brush bag 把重量移到左腳|tuck pocket loose 縮著肩等|lookR hold drift 瞇眼辨認街口|relax loose bag>loose 鬆手歇口氣
 time dipL cuff strap 算還剩幾分鐘|farR beat bag 急著找下一站|tuck count>small hold 猛然想起時間|loose brush chest 輕拍胸口
@@ -42,6 +45,9 @@ wait hipL chin low 百無聊賴|loose beat bag 輕敲拍子|askR drift bag 放�
 // At the stall. Acknowledges people with an open palm, keeps the
 // cloth and apron tidy, takes the weight on one hip when she laughs.
 shihu:`
+personal hipR hip hem>seam 換腳順手拉平圍裙|relax count belt 指尖默算找零|hold waist apron 想著下一鍋要煮什麼|askL hip palm>belt 聽見客人的動靜
+lookout calm waist hip 慢慢看過整片山景|lean apron belt 低頭看山腳|tall hip seam 瞇眼找遠方的燈|back waist hip 挺胸長呼氣
+fireworks up hip open 一手叉腰看呆了|calm waist palm>open 笑著攤手|tall hip hem 跟著落下的光點|lift belt chest>hem 眨眼後鬆口氣
 arrive hipR open hip 招呼剛來的人|lookR waist show 笑著找同伴|tall wave hey 舉手打招呼|down apron>brush belt 確認身前口袋
 quiet hipR hip hem 一手叉腰等|relax loose belt 放鬆靠左站|askR waist palm 瞇著眼看|back hip open 迎風吐一口氣
 time dipR hip count 屈指算時間|lookL check waist 轉身看進度|askL palm>small hem 想起攤上還有事|loose waist show>low 放心甩甩手
@@ -74,6 +80,9 @@ wait hipL waist chin 托著臉等|relax beat hip 敲著拍子笑|loose hip open 
 // The night shift. Short responses, the eyes often move without the
 // shoulders following. One hand stays low, close to a sleeve or pocket.
 kitsune:`
+personal close hem pocket 把右手藏進帽衫|loose cuff>seam pocket 拇指蹭一下袖緣|tuck pocket seam 沒睡醒似的出神|hold hem pocket>drift 醒過來慢慢鬆手
+lookout relax pocket seam 偏過頭看遠山|close hem pocket 看向腳下的坡道|calm pocket brush 尋找最遠的一點燈光|up hem>loose pocket 吹風闔一下眼
+fireworks up hem pocket 微微抬起下巴|calm pocket seam 先移眼再轉頭|loose hem pocket 看光點安靜落下|up pocket hem 縮著肩慢慢眨眼
 arrive lookL seam loose 掃視集合處|askR pocket hem 只轉頭找人|tuck low hey>seam 靦腆地示意|down hem pocket 檢查口袋
 quiet loose pocket drift 站到旁邊等|close hem seam 縮手聽著|lookR brush loose 瞇眼看遠處|hipL loose pocket 讓肩膀沉下來
 time dipL cuff seam 看一眼手腕|lookR fist hem 握緊左手|tuck check drift 驚覺時間晚了|calm hold>low loose 放下袖口
@@ -106,9 +115,12 @@ wait hipR seam chin 撐著下巴等|relax snap pocket 輕輕打拍子|askL brush
 // The radio host catches a cue like a beat. He uses the right hand to
 // tell a story, touches the rim of his glasses and listens on the left.
 mikado:`
+personal hipL low pocket 微偏頭聽周圍聲音|calm beat>snap pocket 指尖打切分拍|hold phones seam 扶著耳機想下一句|lookL glasses>loose pocket 推過眼鏡又開始聽
+lookout calm phones loose 扶著耳機看山路|lean brush pocket 尋找山下傳來的聲音|tall low pocket 望向天邊|lift phones>drift loose 放下耳機聽風
+fireworks up phones beat 仰頭聽第一聲|calm beat snap 默數炸開的節拍|back phones edge 望著火光聽餘響|tall glasses>loose pocket 鏡片亮了一下
 arrive lookL ear beat 聽聽現場的聲音|turnR seam ask 笑著找搭檔|loose hey wave 張手向大家問好|dipL phones check 確認耳機位置
 quiet hipR snap pocket 默數拍子|hold seam chin 停下來聽|askR cuff drift 看向遠方|back open show 放鬆開嗓
-time dipL watch brush 看錶對時間|lookR watch beat 打手勢倒數|lean watch small 發現快要遲到|calm watch>loose open 確認還有空檔
+time dipL watch brush 看錶對時間|lookR watch beat 打手勢倒數|lean watch ready 發現快要遲到|calm watch>loose open 確認還有空檔
 loose hipL back edge 左右換個站姿|relax edge hip 轉左肩舒展|dipL palm>snap fist 轉動手腕|lift lift stretch 向上伸展雙臂
 habit hold phones beat 扶著耳機找拍子|loose beat snap 敲兩下想節奏|hipR ear>neck pocket 放鬆頸部|askR glasses hold 回想節目內容
 focus askL chin seam 組織下一句話|tall small snap>lead 想到開場白|askR fringe palm 努力想著歌名|lookR count front>side 用手描出路線
@@ -138,6 +150,9 @@ wait hipR phones beat 想著下一次開場|calm beat snap>beat 兩手敲出節�
 // The ranger checks the edge of the road and the slope first. Firm
 // shoulders, an economical lead hand and clear signals to other drivers.
 rusa:`
+personal brace waist low 沉肩換腳站穩|hold watch>cuff waist 轉過錶面按袖邊|tall hip fist>loose 沿稜線巡視|lookR cuff waist 側耳確認身後的聲響
+lookout calm waist hip 沿稜線看過去|brace seam waist 確認下坡的路|tall waist low 瞇眼看山頭|back hip belt 深吸一口山裡的空氣
+fireworks tall cuff waist 抬眼確認方向|up loose hip 順著亮點轉頭|calm waist fist>loose 看清光點才鬆手|tall watch>low belt 從手錶移開視線
 arrive farL waist low 掃一遍道路邊緣|farR hip hold 辨認遠處的人|tall stop>low hip 抬手示意到場|dipL watch seam 確認時間和裝備
 quiet brace waist fist 放鬆握拳等候|hipR pocket hip 靠右腳靜候|farR seam waist 望向山腰|tall loose back 緩緩鬆肩
 time dipL watch hip 垂眼對錶|turnR watch fist 握拳催促|brace watch>small ready 發現耽擱時間|hold cuff>loose hip 放下手腕繼續等
@@ -158,7 +173,7 @@ breeze turnL edge waist 側身感覺風向|lean guard hip 壓低重心迎風|up 
 rain up palm waist 估計雨量|lookL shade low 觀察雨勢|dipL brush>edge hip 甩去袖上水滴|farR hip brow 往山上看雨
 wet tall open low 看天色好轉|dipR cuff cheek 抹去雨滴|down waist down 指出積水|lookR steady lead>side 示意繞開濕處
 sun shade shade hip 遮光望遠|up waist loose 抬頭看雲|loose hip fan 散散領口熱氣|lean wipe waist 擦汗後放下手
-cold brace collar fist 拉住左邊領子|hold breath low 呵暖手指|tuck cover pocket 縮肩擋冷風|farL waist hood 判斷風勢
+cold brace collar fist 拉住左邊領子|hold breath low 呵暖手指|tuck cover waist 縮肩擋冷風|farL waist hood 判斷風勢
 late farL low waist 留意路邊視線|back mouth hip 忍住哈欠|tall fist ready 用力握拳醒神|hold chin waist 閉眼歇一會兒
 pass turnL stop waist 抬掌警示|farR hip side 凝視通過的車|close fend fist 偏頭閃光|lookR hip low 確認車已走遠
 sound turnR hip signal 回頭確認呼喚|farL stop hip 先打手勢再看車|brace guard ready 雙臂本能戒備|lookL ear waist 分辨腳步方向
@@ -170,6 +185,9 @@ wait hipR waist chin 盯著山頭等候|loose cuff beat 輕敲右手|relax hip p
 // A tea grower. Patiently reads the sky, the road and the wind.
 // A touch to the chin or a slow turn often substitutes for a wave.
 okami:`
+personal relax back belt 慢慢放鬆腰背|calm waist count>low 捻一捻指腹|hold back beard 摸著鬍子想事|lookL belt drift>seam 聽完轉頭看路
+lookout calm back loose 背著手望向山谷|lean belt back 低頭認坡上的茶園|tall back beard 細看對面山頭|relax hip back 慢慢吐完一口氣
+fireworks up back loose 稍稍抬頭|calm back beard 捻著鬍子看下一朵|tall belt drift 目送最後的亮點|back waist loose 瞇眼再慢慢張開
 arrive farL back hold 認一認來時的路|askR belt loose 望望老朋友|calm hey>brush back 略抬手問好|down belt seam 摸一摸腰邊
 quiet relax back seam 兩手放鬆等|loose belt back 靜靜站著|farR drift hip 看著山頭|up brush loose 仰頭深呼吸
 time dipL count hip 掐指估時間|lookR hip low 看路再等一下|tuck palm>hold pocket 想起約定的時刻|calm loose beard 緩緩摸摸鬍子

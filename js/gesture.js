@@ -206,7 +206,20 @@ export function performArm(f,i,chest,state){
  // The market cook tucks her chin and rounds her shoulders. Let the
  // elbow circle outwards over the cloth, even before the hand lands.
  if(pose.round)hi.addScaledVector(V(...pose.round).applyQuaternion(chest),amt).normalize()
- if(pose.sweep)out.addScaledVector(V(...pose.sweep).applyQuaternion(chest),4*amt*(1-amt))
+ if(pose.sweep){
+  const arc=V(...pose.sweep).applyQuaternion(chest).multiplyScalar(4*amt*(1-amt))
+  if(pose.orbit){
+   // When the arm lifts past a hip, the wrist and elbow travel
+   // together on the shoulder sphere. Adding the lateral distance to
+   // the reach could straighten the elbow, then flip the sleeve.
+   const origin=out.clone().sub(a),span=origin.length()
+   const direction=arc.add(origin).normalize()
+   const turn=new T.Quaternion().setFromUnitVectors(origin.normalize(),direction)
+   hi.applyQuaternion(turn)
+   hand.premultiply(turn)
+   out.copy(a).addScaledVector(direction,span)
+  }else out.add(arc)
+ }
  if(pose.around>0)out.addScaledVector(V(.41,.22,1).applyQuaternion(chest),amt*pose.around)
  if(pose.clearance>0){
   // Follow an arc around the face when changing a contact point.
@@ -346,6 +359,18 @@ function timing(beat,u,r){
  case 'listen':turn=9*look-6*after;tilt=-7*trace;gaze=.94*eyes-1.21*after;break
  case 'laugh':lean=3*pulse-3*set;chin=5*look+3*echo;speak=.78+.21*echo;shut=.62*trace;break
  case 'rhythm':tilt=-3*pulse;chin=3*echo;weight=12*pulse;break
+ case 'ease':weight=-13*trace+7*after;tip=-2*aside;chin=-1.8*nod;break
+ case 'fidget':chin=-3*trace;weight=9*after;turn=3*aside;break
+ case 'ponder':tilt=-3*trace;turn=6*after;gaze-=1.22*aside;shut=.32*after;break
+ case 'return':turn=9*look-7*after;weight=-11*after;chin=3*nod;break
+ case 'pan':turn=-24*after;gaze-=1.94*aside;chin=2.7*trace;weight=15*after;break
+ case 'below':lean=4*trace;chin=-9*look+3*after;tilt=-3*aside;break
+ case 'distance':chin=4*trace;lean=2*nod;shut=.46*trace;turn=7*after;break
+ case 'air':chin=6*trace-4*after;shut=.83*trace;speak=after;lean=-4*trace+2*after;break
+ case 'bloom':chin=4*look-2*after;lean=-2.6*nod;react=1-.48*after;speak=nod+.24*trace;break
+ case 'spark':gaze-=1.32*aside;tilt=3*after;chin=3*trace;turn=6*after;break
+ case 'trail':chin=4*look-9*after;turn=-5*after;gaze-=1.24*after;break
+ case 'glint':shut=blink(u,.157,.07);chin=2*after;lean=-2*nod;break
  }
  return {u,eyes,set,look,trace,aside,after,pulse,echo,short,rush,time,gaze,chin,lean,turn,tip,tilt,weight,shut,react,speak}
 }
@@ -409,6 +434,15 @@ function playArm(line,side,state,r,t,interruption){
  case 'catch':case 'pant':case 'breathe':a[0]+=1.63*stir;a[2]+=2.3*stir;break
  case 'roll':a[1]+=4*stir;a[0]+=3*stir;break
  case 'laugh':a[2]+=3*stir;break
+ case 'fidget':case 'ease':case 'ponder':case 'return':
+  // A pair of thumb strokes, a drummer's offbeat, or an easing grip.
+  // Contacts at the glasses, watch, apron and bag take precedence.
+  if(!safe){
+   const flick=r.id==='mikado'?Math.sin(8.5*circles*u):r.id==='okami'?echo:Math.sin(2.5*circles*u)
+   a[5]+=accent*(r.id==='shihu'?7:4)*flick
+   a[6]+=accent*(r.id==='rusa'?-.14*t.aside:.108*flick)
+  }
+  break
  }
  a[6]=limit(a[6])
  if(strength>0)a[6]=mix(a[6],pin[1][6],strength)
@@ -455,11 +489,26 @@ export function performanceAt(state,r,u,interruption=0){
   attention:limit(expression.attention*(1-.45*r.lid)),
   gaze:limit(gaze+r.look*.37*t.eyes,-.991,.991),down:expression.down}
  const out={cue,label:state.label,kind:cue.kind,age:u*state.duration,
-   amount:eff,eyes,react:limit(blush*eff),mouth:limit(t.set*eff),face,
+   amount:eff*pass(u,0,.174,.806,1),eyes,react:limit(blush*eff),mouth:limit(t.set*eff),face,
    offset:limit(z,-.052,.052),bank:rad*bank*p,
    lean:c,tip:rad*(tip*p+t.tip*eff),
    yaw:g,headYaw,tilt:neck(tilt,t.tilt*sign)*range+.51*r.cant*headLead,
    nod:rad*((chin*t.look*range+t.chin*range)*eff)+r.pitch*headLead-.32*c}
+ if(state.aim){
+  // Eyes lead the chin and stay on the light as the shoulders settle.
+  const {yaw,height}=state.aim
+  out.yaw+=.146*yaw*p
+  out.headYaw+=.50*yaw*headLead
+  out.nod+=limit(.55*height-.080,-.04,.25)*headLead
+  face.gaze=limit(.39*face.gaze-.88*yaw,-.97,.97)
+ }
+ if(state.partner){
+  const target=state.partner.yaw
+  face.gaze=limit(.28*face.gaze-.93*target,-.92,.92)
+  // Small eye correction for a visitor. A driver adjusting glasses or
+  // hair must not rotate the cheek away from the fingers.
+  if(!state.close)out.headYaw=mix(out.headYaw,.79*target*headLead,.64)
+ }
  for(let side=0;side<2;side++)out[side]=playArm(state.hands[side],side,state,r,t,interruption)
  return out
 }

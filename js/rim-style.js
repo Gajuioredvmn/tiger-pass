@@ -19,12 +19,12 @@ export const parkedHold={
 // Pitch and roll of the palm about the leather, followed by elbow flare.
 // Measured against each shoulder / upper arm / forearm in the seat.
 export const wristRest={
- tsubame:[[.823,-.478,.277],[.791,-.344,.538]],
- shihu:[[.653,-.438,.277],[.531,.145,.208]],
- kitsune:[[.714,-.192,.277],[.687,-.1,.407]],
- mikado:[[.746,-.239,.277],[.676,-.39,.38]],
- rusa:[[.735,-.202,.277],[.73,-.095,.405]],
- okami:[[.632,.174,.222],[.613,.179,.147]]
+ tsubame:[[.886,-.496,.277],[.851,-.341,.546]],
+ shihu:[[.777,-.497,.277],[.624,.162,.191]],
+ kitsune:[[.796,-.192,.277],[.767,-.093,.407]],
+ mikado:[[.843,-.235,.277],[.796,-.375,.413]],
+ rusa:[[.838,-.212,.277],[.828,-.088,.411]],
+ okami:[[.691,.213,.225],[.673,.219,.151]]
 }
 
 const clamp01=x=>Math.min(1,Math.max(0,x))

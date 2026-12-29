@@ -1,5 +1,6 @@
 // 開過隧道的時候誰在什麼時候換：車子走哪條路、外面鋪哪條路、畫面用誰的座標
 // Who changes over when, while a car goes through one of the tunnels of through.js. Three things change, each where nobody can see it: the track the car runs on (where both lie on top of each other), the world outside (deep inside, beyond the bend) and the map everything is measured in (in the same moment).
+import {daylight} from './daylight.js'
 import {TRACKS} from './tracks.js'
 import {LINK} from './through.js'
 export class Passage{
@@ -29,7 +30,7 @@ export class Passage{
   // from here to the end nothing waits: one frame shows the old map, the next one the new
   if(B.f!==want){const s=want==='b'?1:-1;g.carry({x:B.d.x*s,y:B.d.y*s,z:B.d.z*s});B.frame(want);g.rebase(B.track(K),q=>q)}
   else g.rebase(B.track(K),q=>q)
-  show();this.have=want;this.busy=0;const S=g.S;S.track=id;if(!K.tod[S.tod])S.tod='day';{const e=v.tl.expo;v.tod(S.tod,g.now?g.now.k:0);/* the eye takes its time with the other light */g.eyeK=e/v.tl.expo}g.emit('joint',id);g.streets();if(this.hold){this.hold=false;g.emit('wait',false,want)}}
+  show();this.have=want;this.busy=0;const S=g.S;S.track=id;if(!K.tod[S.tod])S.tod='day';{const e=v.tl.expo;v.tod(S.tod,g.now?g.now.k:0,g.ro?.sunTime!=null?daylight(K,g.ro.sunTime):null);/* the eye takes its time with the other light */g.eyeK=e/v.tl.expo}g.emit('joint',id);g.streets();if(this.hold){this.hold=false;g.emit('wait',false,want)}}
  /** somebody wants to leave while the next road is being laid: that comes first */
  async settled(){while(this.busy)await new Promise(r=>setTimeout(r,60))}}
 export const joined=(id,end)=>!!(LINK[id]&&LINK[id][end])

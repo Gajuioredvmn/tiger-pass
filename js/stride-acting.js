@@ -7,6 +7,41 @@ import {RunnerBreath} from './runner-breath.js'
 
 const damp=(a,b,k,dt)=>mix(a,b,1-Math.exp(-k*dt))
 const pass=(t,a,b,c,d)=>rise(a,b,t)*(1-rise(c,d,t))
+// Between the larger gestures let the eyes find a resting point, then
+// the chin and finally the shoulders. Keep the feet planted. A runner
+// taking a breath or a player reaching for the car has priority.
+export function atRest(w,amount){
+ const a=w.acting
+ const free=a.pause*(1-amount)*(1-a.squeeze)*(1-w.portrait)
+ if(free<.001)return null
+ const {id,beat,i}=a.r
+ const local=a.time/beat+.74*i+w.behavior.visit*.63
+ const u=local%7.81,side=(Math.floor(local/7.81)+i)%2?1:-1
+ const eyes=pass(u,.10,.23,2.13,2.57)-.66*pass(u,4.1,4.32,5.7,6.34)
+ const head=pass(u,.23,.73,2.34,2.94)-.58*pass(u,4.26,4.88,5.87,6.74)
+ const hold=pass(u,.37,1.19,2.32,3.22)-pass(u,4.45,5.31,5.74,7.26)
+ const beat1=pass(u,.94,1.17,1.24,1.51),beat2=pass(u,1.47,1.61,1.68,1.92)
+ const tick=beat1+.61*beat2
+ let nod=0,tilt=0,flick=0,grasp=0,lid=0,hand=1,focus=1
+ switch(id){
+ case 'tsubame': // Check the street, catch the weight of the paper bag.
+  nod=-.039*beat1;flick=.066*hold;grasp=.15*beat1;focus=1.22;break
+ case 'shihu': // Roll a shoulder back, count lightly on one hand.
+  tilt=.044*hold;nod=.029*beat1;flick=.047*head;grasp=.16*tick;hand=-1;break
+ case 'kitsune': // Stifle a sleepy nod, then look out from under the fringe.
+  lid=.53*pass(u,.81,1.09,1.37,1.81);nod=-.073*pass(u,.67,1.29,1.56,2.28)
+  tilt=-.04*head;grasp=.086*hold;focus=.69;break
+ case 'mikado': // A two-beat pickup and a delayed head bob.
+  nod=-.045*tick;tilt=.033*hold;grasp=.174*tick;flick=.064*(beat1-beat2);hand=-1;break
+ case 'rusa': // Survey the ridge. Uncurl the fingers on the exhale.
+  nod=.061*head;flick=.027*hold;grasp=-.137*hold;focus=1.23;break
+ case 'okami': // Let the shoulders fall a fraction after the chin.
+  nod=-.048*head;lid=.22*beat1;flick=-.05*hold;grasp=.098*beat2;hand=-1;break
+ }
+ return {gaze:free*side*.39*eyes*focus,turn:-free*side*head*focus*.134,
+  twist:-free*side*hold*.055,nod:nod*free,tilt:tilt*free,lid:lid*free,
+  hand,flick:free*flick,grasp:free*grasp,free}
+}
 const manners={
  // Time before first opportunity, weight on the resting hip, returned
  // nod, upper-body turn in a gap, and gestures appropriate in motion.
@@ -73,9 +108,20 @@ function tuck(id,side,front){
  // Leading palm over the ribs, trailing hand alongside the hip.
  // Keep the newspaper bag and the apron inside the elbows.
  const room=id==='shihu'?13:id==='tsubame'&&side?6:id==='rusa'?3:0
- return {weight:0,wristLimit:.34,angles:front?
+ // Pass the fingers around the hip on both lift and release. The arc
+ // vanishes at either end and preserves the two original bone lengths.
+ // On the trailing side the palm instead turns in away from the
+ // neighbour. Keep the arc short on the broad or loaded silhouettes.
+ const wide=id==='rusa'||id==='mikado'||id==='shihu'
+ const arc=id==='mikado'?.06:id==='shihu'?.064:id==='okami'?.032:.052
+ const outward=!front&&wide?.023:arc
+ // The lowest part of the leading arc must clear the trousers before
+ // the shoulder turns. A hand already high on the ribs needs much
+ // less room, especially with a neighbour on the other side.
+ const hem=id==='tsubame'?.133:id==='shihu'?.11:id==='okami'?.093:.114
+ return {outward,hem,angles:front?
   [18,14+room,111,25,5,-5,.35]:
-  [-13,17+room,83,6,5,10,.28]}
+  [-13,17+room,83,wide?12:6,5,10,.28]}
 }
 export class StrideActing{
  constructor(id){
@@ -87,7 +133,7 @@ export class StrideActing{
   this.time=0;this.load=0;this.breath=0;this.lung=.86*this.r.i
   this.air=this.airSpeed=0
   this.delay=this.m.delay;this.count=0
-  this.ready=this.idle=this.release=this.recovery=this.first=0
+  this.ready=this.idle=this.release=this.recovery=this.first=this.pause=0
   this.eyes=this.head=this.dip=this.watch=this.shoulder=this.rest=0
   this.glance=this.glanceWait=0;this.notice=null
   this.hands=[null,null]
@@ -116,6 +162,8 @@ export class StrideActing{
   }else this.idle+=dt
   this.first=Math.max(0,this.first-dt)
   const stopped=rise(.13,1.16,this.idle)*space
+  const relax=this.runner.hold||w.enter||w.nearDoor||w.mail?.playing||this.action?0:stopped
+  this.pause=damp(this.pause,relax,relax>this.pause?4.2:16,dt)
   const pressure=.63*Math.sin(.72*this.time/r.beat+r.i)+.37*Math.sin(1.41*this.time+.53)
   this.rest=damp(this.rest,stopped*(m.hip+.82*pressure),2.65,dt)
   this.squeeze=damp(this.squeeze,crowd,11,dt)
@@ -249,12 +297,26 @@ export class StrideActing{
   if(t<.001)return
   const [back,front]=this.close[side]
   // Use one solve as the two arms trade places.
-  const target=this.fold||(this.fold={angles:Array(7),wristLimit:.34})
+  const target=this.fold||(this.fold={angles:Array(7),wristLimit:.34,sweep:[0,0,0],orbit:true})
   const offer=this.offer*(1-.52*this.squeeze)
   for(let i=0;i<7;i++){
    const lead=mix(front.angles[i],this.accent.palm[i],offer)
    target.angles[i]=mix(back.angles[i],lead,this.front[side])
   }
+  if(this.r.id==='kitsune'){
+   // Leave room for the oversized hoodie even at full shoulder turn.
+   target.angles[0]+=2;target.angles[1]+=5;target.angles[3]-=3
+  }else if(this.r.id==='mikado'){
+   // His free hand swings past the raised thigh when checking the headphones.
+   target.angles[0]+=2;target.angles[1]+=2;target.angles[3]-=7
+  }else if(this.r.id==='tsubame'||this.r.id==='rusa'){
+   target.angles[0]+=3;target.angles[3]-=2
+  }else if(this.r.id==='shihu'){
+   // Keep the forward hand above the top of the apron pocket.
+   target.angles[0]+=3*this.front[side];target.angles[3]-=4*this.front[side]
+  }
+  const arc=mix(front.hem,front.outward,rise(.29,.58,t))
+  target.sweep[2]=(side?1:-1)*mix(back.outward,arc,this.front[side])
   target.weight=t
   const pair=this.pair||(this.pair=[])
   pair[side]=target

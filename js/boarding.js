@@ -1,14 +1,15 @@
-import {path} from './door-curve.js'
+import {doorClock,path} from './door-curve.js'
 import {threshold,plantMark,footContact} from './door-step.js'
 // Optional single-player walk-up. All poses and controls live in the
 // parked car's coordinate system, independent of the road's heading.
 import {reachPanel} from './door-panel.js'
 import {footprint,supportedVelocity,evade,walk,balance,carryTurn,pivotFeet,toeOut} from './stride-support.js'
 import {gaitFor,armSwing,clearSwing} from './gait.js'
+import {sign} from './hand-signs.js'
 import {personalTouch} from './door-manner.js'
 import * as T from '../lib/three.module.min.js'
 import {parkedHold,wristRest} from './rim-style.js'
-import {StrideActing} from './stride-acting.js'
+import {StrideActing,atRest} from './stride-acting.js'
 import {FootWind} from './foot-wind.js'
 import {Behavior} from './driver-behavior.js'
 import {performArm,withExpression} from './gesture.js'
@@ -59,12 +60,12 @@ const sitArc={
  okami:[.077,.094,.134,.183,.226]
 }
 const style={
- tsubame:{speed:1.56,stride:.60,swing:.18,slope:.055,ajar:.393,room:.015,latch:[-27,66,50.4,1],lift:[-0.039,0.227,0.488,0.672,0.732,0.64,0.374]},
- shihu:  {speed:1.31,stride:.52,swing:.14,slope:.027,ajar:.356,room:.043,latch:[-36,53,49,4.7],lift:[0.032,0.292,0.526,0.656,0.705,0.634,0.461],retreat:.019},
- kitsune:{speed:1.25,stride:.57,swing:.11,slope:.048,ajar:.373,room:.031,latch:[-27,65,52.6,5.1],lift:[-0.012,0.243,0.488,0.661,0.705,0.596,0.303]},
- mikado: {speed:1.48,stride:.63,swing:.17,slope:.022,ajar:.459,room:.009,latch:[-28,66,50,5],lift:[0.064,0.352,0.634,0.814,0.852,0.748,0.471],retreat:.017},
- rusa:   {speed:1.41,stride:.62,swing:.15,slope:.029,ajar:.482,room:.010,latch:[-35,63,52.9,5],lift:[-0.071,0.162,0.39,0.547,0.651,0.672,0.531]},
- okami:  {speed:1.18,stride:.52,swing:.12,slope:.078,ajar:.425,room:.024,latch:[-37,61,45.4,-1.6],lift:[0.243,0.537,0.808,0.966,0.971,0.804,0.537]}
+ tsubame:{speed:1.56,stride:.60,swing:.18,slope:.055,ajar:.393,room:.015,latch:[-27,66,48.1,1],lift:[-0.039,0.227,0.488,0.672,0.732,0.64,0.374]},
+ shihu:  {speed:1.31,stride:.52,swing:.14,slope:.027,ajar:.356,room:.043,latch:[-36,53,47,4.3],lift:[0.032,0.292,0.526,0.656,0.705,0.634,0.461],retreat:.019},
+ kitsune:{speed:1.25,stride:.57,swing:.11,slope:.048,ajar:.373,room:.031,latch:[-27,65,50.8,4.7],lift:[-0.012,0.243,0.488,0.661,0.705,0.596,0.303]},
+ mikado: {speed:1.48,stride:.63,swing:.17,slope:.022,ajar:.459,room:.009,latch:[-28,66,47.8,4.8],lift:[0.064,0.352,0.634,0.814,0.852,0.748,0.471],retreat:.017},
+ rusa:   {speed:1.41,stride:.62,swing:.15,slope:.029,ajar:.482,room:.010,latch:[-35,63,48.6,4.8],lift:[-0.071,0.162,0.39,0.547,0.651,0.672,0.531]},
+ okami:  {speed:1.18,stride:.52,swing:.12,slope:.078,ajar:.425,room:.024,latch:[-37,61,42.6,-1.6],lift:[0.243,0.537,0.808,0.966,0.971,0.804,0.537]}
 }
 // Camera azimuth, head yaw and facial controls sampled from each
 // rig's artwork pose (frame 510). The straw hat stays off in the car.
@@ -84,29 +85,30 @@ const enterR=[1.565,2.391],enterL=[2.916,3.823]
 export const cues=[[.39,'latch'],[backL[1],'step',-1],[backR[1],'step',1],
  [plant[1],'step',-1],[enterR[1],'mat',1],[2.887,'seat'],[4.13,'close']]
 
-// Take more time to transfer the load to the bent leg. Both the
-// latch and the footsteps are timed on the same continuous clock.
+// Get straight to the pull, roll the wrist around it, plant the outside
+// shoe and sit in one motion. Give the leading knee time to clear the
+// sill. The camera can settle as the last hand comes back to the wheel.
+function entering(look,reach,plant,knee,load){
+ return doorClock([
+  0,look, .235,look, .391,.71, .58,.84, .74,reach-.24, .87,reach,
+  1.052,plant, 1.19,plant, 1.37,.98, 1.52,1.06, 1.718,knee,
+  1.93,load, 2.064,load-.24, 2.24,.76, 2.44,.62, 2.57,.60,
+  2.91,.88, 3.32,.91, 3.62,.73, 3.78,1.03, 3.94,1.01,
+  4.17,.58, 4.39,.61, 4.595,.52, 4.756,.83, finish,.80
+ ])
+}
 const entryPace={
- tsubame:[-.017,-.026,.011],shihu:[.024,.036,.126],kitsune:[.119,.078,.055],
- mikado:[.017,.113,-.026],rusa:[-.014,.015,-.059],okami:[.118,.13,.137]
+ tsubame:entering(.58,1.31,1.09,1.18,1.35),
+ shihu:entering(.56,1.40,1.20,1.15,1.16),
+ kitsune:entering(.49,1.39,1.16,.97,1.06),
+ mikado:entering(.89,1.36,1.14,.85,1.22),
+ rusa:entering(.47,1.27,1.09,.79,1.11),
+ okami:entering(.62,1.40,1.18,1.17,1.17)
 }
 // Height still carried on the outside foot as the other knee passes
 // the opening. Low buckets and long shins need the most travel here.
 const transfer={tsubame:.094,shihu:.045,kitsune:.086,mikado:.137,rusa:.096,okami:.087}
-export function clock(time,id){
- // The first shift of balance, threading the door, settling in the seat.
- const [check,cross,sit]=entryPace[id]
- const pace=time-(.096+check)*blend(.672,1.107,time)
- const lift=pace-.047*blend(.906,1.338,pace)*(1-blend(1.424,3.406,pace))
- const arc=lift-(.481+cross)*blend(.973,3.003,lift)-sit*blend(2.945,4.329,lift)
- // The palm rolls off the lip between two much quieter holds.
- // Give that short arc time instead of spinning the wrist at release.
- const swing=arc+.041*blend(.321,.758,arc)-.069*blend(.751,.976,arc)
-   +.028*blend(1.477,2.411,arc)
- // The tall driver's leading knee turns through a longer arc at the
- // sill. Give it two extra frames and recover them while he settles.
- return swing-(id==='mikado'?.045*blend(2.14,2.423,swing)*(1-blend(2.5,3.5,swing)):0)
-}
+export const clock=(time,id)=>entryPace[id].at(time)
 
 // The pole sets the plane in which the two fixed-length arm bones bend.
 // Times are authored on the same clock as the footsteps and door, in s.
@@ -226,7 +228,7 @@ export class Boarding{
   this.rim=[rimRest(cv,actor,-1),rimRest(cv,actor,1)]
   // Shorter drivers sit a little closer to the wheel. Keep a small
   // reserve for elbow flexion, even after leaning against the seat.
-  this.end.x+=clamp(.561-actor.lengths[8]-actor.lengths[9],.029,.105)
+  this.end.x+=clamp(.561-actor.reach,.029,.105)
   this.figure=new Figure(actor,this.light(view.sh))
   const u=this.figure.U
   u.columnHub.value.copy(cv.parts.steer.position)
@@ -617,6 +619,7 @@ export class Boarding{
  // All positions are in vehicle space. Timing is independent of frame rate.
  board(t=this.elapsed){
   const f=this.figure,j=f.actor.joints,d=this.door.spec,s=this.style
+  f.U.digits.value.fill(-9)
   const {age,start,end}=this,e=(a,b)=>blend(a,b,t)
   const hub=this.car.parts.steer.position
   const reach=e(.02,.39)
@@ -986,13 +989,17 @@ export class Boarding{
   const air=act.runner
   const rest=1-blend(.057,.66,k)
   const breathe=(.0019+.0021*act.load)*act.breath+rest*(.0065*air.lift-.012*air.bow)
-  const bank=lead*(.033+.081*run)
+  // Lean into the path the feet actually take. A flick of the
+  // stick while standing still should not tip the whole runner.
+  const accentuate=act.pulse*k*(1-act.squeeze)
+  const leadShoulder=accentuate*run*(1-.68*this.brace)
+  const lateral=this.curvature*this.travelSpeed
+  const bank=lead*(.033+.081*run)+.108*leadShoulder*Math.tanh(.076*lateral)
   const hips=q(-.051*sway*g.shift-bank*.45,yaw-(.082+.02*run)*swing,-.041*run-accel*.28)
   // The rib cage leads the hand, the chin trails it. Keep those
   // accents on the same continuous beat as the planted shoes.
-  const accentuate=act.pulse*k*(1-act.squeeze)
   const gather=accentuate*Math.sin(2*cycle-.315-1.7*g.lag)
-  const reach=(.088+.034*run+.043*this.lengthen+.028*this.effort+.015*this.drive+.032*accentuate)*g.drive*k*Math.cos(cycle-.23+.09*run)
+  const reach=(.088+.034*run+.043*this.lengthen+.028*this.effort+.015*this.drive+.032*accentuate)*g.drive*k*Math.cos(cycle-.23+.09*run+.136*leadShoulder)
   const chest=q(.032*sway*g.shift-bank,yaw+reach+.163*lead,
     -.013-s.slope*k-(.073+.069*g.drive)*run-.081*this.lengthen-.078*this.effort-accel-k*lerp(0.007+0.006*run,.016+.007*run,this.lengthen)*Math.sin(2*cycle-.45))
   const portrait=blend(.2,1,this.portrait)
@@ -1001,15 +1008,20 @@ export class Boarding{
   // Let the first expression be readable as the camera arrives.
   // Release it into an idle glance when the player starts orbiting.
   const art=this.art
+  const impulse=this.current=this.behavior.sample()
+  const pause=atRest(this,impulse?.amount||0)
   const hold=portrait*(1-blend(2.14,3.06,this.viewAge))*(1-blend(.09,.85,Math.abs(this.orbit)))
-  const scan=lerp(.14*Math.sin(age*1.6)*(1-k)*(1-.72*portrait)
+  const scan=lerp(.14*Math.sin(age*1.6)*(1-k)*(1-.72*portrait)*(1-.88*(pause?.free||0))
    +portrait*(art.yaw-.065*this.orbit),art.yaw,hold)
   const breath=age*(1.39+g.lag)+g.drive*17
   const glance=k*(.54+.46*Math.sin(age*.77+g.lag*31))*(1-.78*run)
   const look=q(art.roll*hold-.014*sway-bank*.51+g.cant*glance,
     yaw+scan+.49*lead+.017*swing+.143*glance*Math.sin(.63*breath),
     lerp(-.044,art.nod,hold)-.011*swing-.03*run-.38*accel+g.nod*k)
-  const impulse=this.current=this.behavior.sample()
+  if(pause){
+   chest.multiply(q(-.38*pause.tilt,pause.twist,.21*pause.nod))
+   look.multiply(q(pause.tilt,pause.turn,pause.nod))
+  }
   if(pump)look.multiply(q(.013*sway*pump,.023*swing*pump,-.052*pump))
   const dial=Math.max(act.watch,impulse?.[0]?.dial*impulse?.[0]?.weight||0)
   const loose=(1-this.portrait)*(1-.77*(impulse?.amount||0))
@@ -1017,8 +1029,13 @@ export class Boarding{
   const aside=(crowd?.turn||0)*act.m.turn,answer=(crowd?.nod||0)*act.r.reply
   const see=act.head*loose*(1-.49*run)
   const accent=act.accent,acting=act.pulse*loose
-  chest.multiply(q(.021*accentuate*sway*g.shift,0,-.014*g.drive*gather))
-  look.multiply(q(-.015*accentuate*sway,.012*accentuate*Math.cos(cycle-.81),-.013*g.shift*gather))
+  // Unwind over the stance leg. Keep the chin steadier than the
+  // shoulders and direct the gaze down the road on a fast stride.
+  const gatherArm=leadShoulder*(.71+.29*this.lengthen+.23*this.drive)
+  chest.multiply(q(.021*accentuate*sway*g.shift-.027*gatherArm*swing,
+    gatherArm*(.039*swing+.013*act.breath*sway),-.014*g.drive*gather))
+  look.multiply(q(-.015*accentuate*sway,.012*accentuate*Math.cos(cycle-.81),
+    -.013*g.shift*gather-leadShoulder*(.033+.044*this.effort+.021*this.drive)))
   const twist=accent.twist*act.sweep,settle=act.lean-act.late
   const delay=(act.releaseTurn-this.anticipation)*k
   const nod=accent.nod*act.courtesy
@@ -1046,7 +1063,7 @@ export class Boarding{
   }
   center.add(V(-.008*k+.027*run,0,.014*press+(0.025+(.034-0.025)*this.lengthen-.015*run)*g.shift*sway-.017*lead).applyQuaternion(strideQ))
   if(this.supportShift)center.add(this.supportShift)
-  const roadY=this.floor(center.x,center.z)
+  const roadY=this.support?this.support(center.x,center.z):this.floor(center.x,center.z)
   center.y=roadY+breathe-.002
   this.wind.torso(this,hips,chest,look,q)
   f.spine(center,hips,chest,look)
@@ -1056,6 +1073,10 @@ export class Boarding{
    face[key]=lerp(face[key],value,hold)
   }
   withExpression(face,impulse)
+  if(pause){
+   face.gaze=clamp(face.gaze*(1-.48*pause.free)+pause.gaze,-1,1)
+   face.blink=Math.max(face.blink,pause.lid)
+  }
   face.gaze=clamp(face.gaze+loose*(.57*act.eyes-.19*act.head-.43*dial),-1,1)
   face.down=clamp(face.down+.83*dial+.16*act.dip,0,1)
   face.jaw=clamp(face.jaw+(.159-.112*act.breath)*winded*act.r.effort,0,1)
@@ -1115,7 +1136,8 @@ export class Boarding{
     foot.z-=roll*Math.sin(heading)
     foot.y=gait.rest.y+gait.footprint(push)
    }
-   const base=this.floor(foot.x,foot.z)
+   const ground=this.floor(foot.x,foot.z)
+   const base=this.foothold?this.foothold(+!left,foot,heading,ground):ground
    foot.y+=base
    const knee=V(1,0,side*(.066+.009*k-.051*run+apart)).applyQuaternion(strideQ)
    const shoe=q(0,heading,gait.roll+push)
@@ -1124,8 +1146,8 @@ export class Boarding{
    plane.visible=true
    plane.rotation.y=gait.yaw
    plane.position.copy(V(.064,0,0).applyQuaternion(strideQ).add(foot))
-   plane.position.y=base+.020
-   plane.material.uniforms.opacity.value=clamp(.62-3.55*(foot.y-base-j[n+2][0].y),0,.62)
+   plane.position.y=ground+.020
+   plane.material.uniforms.opacity.value=clamp(.62-3.55*(foot.y-ground-j[n+2][0].y),0,.62)
   }
 
   balance(this,feet,center,hips,chest,look,roadY)
@@ -1133,11 +1155,21 @@ export class Boarding{
   // must use this step's knees, on both sides of the body.
   for(const {n,foot,knee,shoe} of feet)f.limb(n,foot,knee,shoe,0,strideQ)
   f.skirt()
+  // A pedestrian slipping through a gap turns at the waist. Carry
+  // the entire arm swing through that turn before folding it over
+  // the ribs. The feet keep travelling along the player's heading.
+  const armYaw=yaw+aside
+  const armFrame=aside?q(0,armYaw,0):strideQ
   for(const {side,left,n} of feet){
    const a=n+3
    const shoulder=j[a][0].clone().applyMatrix4(f.m[2])
    const hanging=j[a+2][0].clone().sub(j[a][0])
    const motion=armSwing(this,side,cycle,hanging,f.actor.lengths[a],f.actor.lengths[a+1])
+   if(pause?.hand===side){
+    hanging.applyAxisAngle(reachAxis,pause.flick)
+    motion.curl+=pause.grasp
+    motion.angle+=.54*pause.flick
+   }
    if(rest*(fold+expansion)>.0001){
     hanging.applyAxisAngle(upAxis,side*.165*expansion*rest)
     hanging.applyAxisAngle(reachAxis,rest*(.114*fold-.129*expansion))
@@ -1150,12 +1182,17 @@ export class Boarding{
     const target=V(hanging.y,-hanging.x,side*.079).normalize()
     pole.lerp(target,motion.pump)
    }
-   const tuck=clearSwing(this,side,center,shoulder,hanging,pole,f.actor.lengths[a],f.actor.lengths[a+1])
-   const hand=q(.038*k*side+motion.tilt,yaw+.32*side*k*run*tuck+motion.roll,motion.angle)
-   const wrist=hanging.applyQuaternion(strideQ).add(shoulder)
-   f.limb(a,wrist,pole.applyQuaternion(strideQ),hand,.34,strideQ)
+   const tuck=clearSwing(this,side,center,shoulder,hanging,pole,f.actor.lengths[a],f.actor.lengths[a+1],armYaw)
+   const hand=q(.038*k*side+motion.tilt,armYaw+.32*side*k*run*tuck+motion.roll,motion.angle)
+   const wrist=hanging.applyQuaternion(armFrame).add(shoulder)
+   f.limb(a,wrist,pole.applyQuaternion(armFrame),hand,motion.limit,armFrame)
    if(impulse)performArm(f,a,chest,impulse)
    act.arm(f,a,chest)
+   // Give a hand holding a strap or steadying an apron back to
+   // that gesture, including its reach and release frames.
+   const slot=+!left
+   const gather=motion.gather*(1-(impulse?.[slot]?.weight||0))*(1-(act.hands[slot]?.weight||0))
+   sign(f.U,side,gather>.001?'run':null,gather,f.U.handBend.value.getComponent(slot))
    this.guardArm?.(a,shoulder)
   }
  }

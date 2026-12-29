@@ -5,10 +5,13 @@ import {jointBend} from './driver-model.js'
 import {Boarding,finish} from './boarding.js'
 import {Alight,exitProgress,leaveDuration} from './egress.js'
 import {passingCar} from './stride-acting.js'
+import {walkLens,followFov} from './walk-lens.js'
 import {FootTraffic} from './foot-traffic.js'
+import {encounter} from './street-encounter.js'
 import {Mail} from './mail.js'
 import {RunnerShadow} from './runner-shadow.js'
 import {Solids} from './solid.js'
+import {keepShoe,terraceLevel,stepLevel,predictStep,placeHeel} from './step-clearance.js'
 const PI=Math.PI,cl=(v,a,b)=>v<a?a:v>b?b:v,wrap=a=>{while(a>PI)a-=2*PI;while(a<-PI)a+=2*PI;return a},sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x)}
 const V=(...a)=>new T.Vector3(...a),M=()=>new T.Matrix4(),Q=()=>new T.Quaternion(),ONE=V(1,1,1),UP=V(0,1,0)
 const A={},B={},N={x:0,z:0}
@@ -90,11 +93,15 @@ export class OnFoot extends Boarding{
  local(x,z,o=B){const c=Math.cos(this.psi),s=Math.sin(this.psi),e=this.M.elements,X=x-e[12],Z=z-e[14];o.x=c*X+s*Z;o.z=-s*X+c*Z;return o}
  /** how high the pavement is there */
  high(x,z){const t=this.view.track,o=t.locateFull(x,z,this.lo||(this.lo={})),e=o.d>0?t.at(t.hr,o.s):t.at(t.hl,o.s),on=Math.abs(o.d)<=e+.02,y=on?t.pos(o.s,o.d,0,this.po||(this.po={})).y:0;const g=this.land.y(x,z);/* on the bridge or under it: the one nearer to his feet */const h=this.body.y;return on&&(Math.abs(y-g)<.6||Math.abs(y-h)<Math.abs(g-h))?y:g}
- // Ease over a kerb with a shoe-width spline. Both soles and the hips
- // read the same stationary ground; new samples replace old rows and
- // columns as the player moves. Use the nearer deck at a bridge.
- floor(x,z){
+ // Cache a shoe-width spline. The planted soles and the pelvis use
+ // different support areas as they cross a raised sill.
+ support(x,z){return terraceLevel(this,x,z)}
+ placeHeel(at,shoe){placeHeel(this,at,shoe)}
+ predictStep(a,dt){predictStep(this,a,dt)}
+ foothold(i,foot,heading,base){return stepLevel(this,i,foot,heading,base)}
+ floor(x,z,exact=false){
   const point=this.world(x,z,this.solePoint??={}),cell=.181
+  if(exact)return (this.high(point.x,point.z)-point.y)/this.M.elements[5]
   const u=point.x/cell,w=point.z/cell
   const i=Math.floor(u),j=Math.floor(w)
   const surface=this.surface??=new Float64Array(16*16*3).fill(NaN)
@@ -144,6 +151,19 @@ export class OnFoot extends Boarding{
  // Walk in the screen plane. Neither the last direction of the hips
  // nor the horizontal throw of the movement stick owns the camera.
  move(f,s,run=0,burst=0,sprint=0){
+  if(this.leaving){
+   // Preserve a held stick through the last step away from the door.
+   // Read the final direction in the walking lens, never the door
+   // camera. A released stick cancels this even on a slow frame.
+   if(this.left<.42){
+    if(f*f+s*s<=.0144)this.depart=null
+    else{
+     const a=this.depart??=[]
+     a[0]=f;a[1]=s;a[2]=run;a[3]=burst;a[4]=sprint
+    }
+   }
+   return
+  }
   if(this.enter||this.mail?.playing)return
   const l=Math.hypot(f,s)
   if(l<=.12){this.input.set(0,0,0);this.waitReleased=false}
@@ -186,13 +206,15 @@ export class OnFoot extends Boarding{
    if(d>6&&(!this.coast&&this.velocity.lengthSq()<24))break
    const u=b.x+x*d,v=b.z+z*d
    if(this.land?.sd(u,v)<.285){
-    room=Math.max(.27,d-.41)
+    room=Math.min(room,Math.max(.27,d-.41))
     break
    }
    const y=this.high(u,v)
    if(Math.abs(y-h)>.194*(d-prev)){
-    room=Math.max(.53,d-.24)
-    break
+    // A kerb asks for a gathered running stride, never a stop.
+    // Keep checking ahead for a wall or a larger change of level.
+    if(Math.abs(y-h)>.33){room=Math.min(room,Math.max(.53,d-.24));break}
+    room=Math.min(room,Math.max(1.71,d-.24))
    }
    prev=d;h=y
   }
@@ -314,6 +336,7 @@ export class OnFoot extends Boarding{
  // on the way around the other boot. At a corner use a continuous
  // outward normal. An already planted heel must stay where it landed.
  keep(at,shoe,free=1){
+  if(this.land?.S instanceof Solids)keepShoe(this,at,free)
   const h=this.hull,p=this.pos
   const gap=0.224
   if(Math.abs(at.x)>h.x1+.57||Math.abs(at.z)>h.w+.57)return
@@ -384,8 +407,39 @@ export class OnFoot extends Boarding{
   if(X!==o.x||Z!==o.z){const l=this.local(X,Z);p.x=l.x;p.z=l.z}}
  onDeck(x,z){const t=this.view.track,o=t.locateFull(x,z,this.lo||(this.lo={}));return Math.abs(o.d)<=(o.d>0?t.at(t.hr,o.s):t.at(t.hl,o.s))}
  // ---- time -----------------------------------------------------------------------------------------------------------------------------
+ // Sample what is in front of the standing driver, independently of
+ // where a player has orbited the camera. Use the active shell lights,
+ // not the date: a celebration can be behind the viewer or still dark.
+ noticeView(){
+  const o=this.conditions,{x,y,z,psi}=this.body
+  const last=o.lookout
+  o.lookout=false
+  o.flares=null
+  if(this.enter||this.leaving||this.auto||this.input.lengthSq()>.012||this.velocity.lengthSq()>.009)return
+  // Sample once at rest. A different stop or time of arrival can
+  // start a different phrase without randomising successive frames.
+  if(!this.behavior.halted||o.visit==null)
+   o.visit=(Math.floor(1.71*x+.94*z)+Math.floor((this.view.time||0)*.39))&3
+  const c=Math.cos(psi),s=Math.sin(psi)
+  if(this.land?.over)o.lookout=this.land.over(x,z,c,s)>(last?.24:.57)
+  const sh=this.view.sh
+  if(!sh?.uFwK?.value)return
+  let best=.015
+  for(let i=0;i<3;i++){
+   const tint=sh.uFwC.value[i],point=sh.uFwP.value[i]
+   const strength=tint.x+tint.y+tint.z
+   if(strength<best)continue
+   const dx=point.x-x,dz=point.z-z,dy=point.y-y-1.5
+   const ahead=dx*c+dz*s,across=dz*c-dx*s
+   if(dy<2||ahead<Math.abs(across)*.56)continue
+   best=strength
+   o.flares={yaw:Math.atan2(-across,ahead),height:Math.atan2(dy,Math.hypot(dx,dz))}
+  }
+ }
  step(dt){
   this.people.update(dt)
+  this.noticeView()
+  encounter(this.people,dt)
   this.approaching=this.enter?null:passingCar(this)
   super.step(dt)
  }
@@ -410,7 +464,13 @@ export class OnFoot extends Boarding{
    if(!this.hurry)this.exitMotion().cues(last,this.exitTime)
    if(!this.left){
     this.hurry=0;this.elapsed=0;this.door.set(0);this.angle=0
-    this.leaving=this.enter=false;this.settle();this.behavior.afterExit();this.cy=this.psi;this.event('out')
+    this.leaving=this.enter=false;this.settle();this.behavior.afterExit();this.cy=this.psi
+    this.pushOffUntil=this.age+.31
+    if(this.depart){
+     this.move(...this.depart)
+     this.depart=null
+    }
+    this.event('out')
    }
    this.track();return
   }
@@ -540,9 +600,13 @@ export class OnFoot extends Boarding{
  pose(){
   if(this.mail?.playing){
    if(this.mail.edge)super.pose()
+   this.figure.U.digits.value.fill(-9)
    this.mail.pose()
   }
-  else if(this.leaving)this.exitMotion().pose(this.exitTime)
+  else if(this.leaving){
+   this.figure.U.digits.value.fill(-9)
+   this.exitMotion().pose(this.exitTime)
+  }
   else super.pose()
  }
  draw(cam,dt=.016){
@@ -574,13 +638,17 @@ export class OnFoot extends Boarding{
    this.cy=wrap(this.cy+wrap(this.psi-this.yaw-this.cy)*Math.min(1,dt*1.6))
   }
   const w=this.world(this.pos.x,this.pos.z,{}),y=this.high(w.x,w.z);this.ey=this.ey===null||this.follow<.02?y:this.ey+(y-this.ey)*Math.min(1,dt*7);const h=this.figure.actor.centre.y,c=Math.cos(this.cy),s=Math.sin(this.cy),k=Math.cos(this.cp),H=V(w.x-s*.34,this.ey+h-.16,w.z+c*.34)
-  /* nothing may stand between him and the lens */const want=3.05+.35*this.run,Tr=this.o.traffic&&this.o.traffic(),shut=l=>{const x=H.x-c*k*l,z=H.z-s*k*l;if(this.land.blind?this.land.blind(x,z):this.land.sd(x,z)<.15)return true;if(Tr)for(const b of Tr.L){const X=x-b.x,Z=z-b.z;if(X*X+Z*Z>49)continue;const C=Math.cos(b.psi),S=Math.sin(b.psi);if(Math.abs(X*C+Z*S)<b.sp.L/2+.25&&Math.abs(-X*S+Z*C)<b.sp.W/2+.25&&H.y-Math.sin(this.cp)*l-b.y<(b.K?b.K.H:1.5)+.25)return true}return false};let d=want;for(let i=1;i<=14;i++){const l=want*i/14;if(shut(l)){d=Math.max(.62,l-.16);break}}
-  /* he comes round a pillar: a quick glide; only out of a wall it jumps */this.cd+=(d-this.cd)*Math.min(1,dt*(d<this.cd?15:2.6));if(d<this.cd&&shut(this.cd)){this.cd=d;this.snaps=(this.snaps||0)+1}d=this.cd;const p=V(H.x-c*k*d,H.y+.10-Math.sin(this.cp)*d,H.z-s*k*d),u=this.follow*this.follow*(3-2*this.follow);if(d<1.5)p.y+=(1.5-d)*.30;p.y=Math.max(p.y,this.high(p.x,p.z)+.35);const q=V(H.x+c*k*3,H.y+.04+Math.sin(this.cp)*3,H.z+s*k*3)
+  const base=3.05+.35*this.run,d=walkLens(this,H,c,s,k,far,dt)
+  const p=V(H.x-c*k*d,H.y+.10-Math.sin(this.cp)*d,H.z-s*k*d),u=this.follow*this.follow*(3-2*this.follow);if(d<1.5)p.y+=(1.5-d)*.30;p.y=Math.max(p.y,this.high(p.x,p.z)+.35);const q=V(H.x+c*k*3,H.y+.04+Math.sin(this.cp)*3,H.z+s*k*3)
   /* at the railing the lens goes up over his shoulder: the view, not the rail */{const o=this.land.over&&walk?this.land.over(w.x,w.z,c,s):0;this.rise=(this.rise||0)+(o-(this.rise||0))*Math.min(1,dt*1.5);p.y+=1.05*this.rise;q.y-=.35*this.rise}
 
   // Keep the toe of the trailing shoe in shot when coming to a stop.
   // Preserve the lookout and a player's deliberate tilt of the lens.
   q.y-=.465*sm(7.5,2.8,far)*sm(.44,.04,Math.abs(this.cp+.1))*(1-this.rise)
+  // Keep the eyes and soles at the same screen heights when moving
+  // farther back on the sightline in a busy street.
+  if(this.boom){q.x+=s*this.boom*(d+3);q.z-=c*this.boom*(d+3)}
+  if(d>base)p.y+=(d-base)*(H.y+.10-q.y+Math.sin(this.cp)*3)/(base+3)
   // Glance over a passer-by between the lens and the near shoulder.
   // A head is transient, so avoid the hard camera cut used for walls.
   const lift=walk?this.people.sightline(w,p,this.cp)*(1-this.rise):0
@@ -589,11 +657,19 @@ export class OnFoot extends Boarding{
   p.y+=this.above
   q.y-=this.above*3/Math.max(2.12,d)
   this.seeOverRoof(p,q,y,d,dt)
+  // A passer-by may ask for more height than the arcade has. Pivot
+  // back about the driver rather than putting the lens in the ceiling.
+  const headroom=this.people.street?.headroom
+  if(headroom&&walk&&u>0){
+   const drop=p.y-headroom(p.x,y,p.z,p.y)
+   p.y-=drop
+   q.y+=drop*3/Math.max(2.12,d)
+  }
   const swing=this.doorRate!=null&&u>0&&u<1
   if(swing)this.swingToDoor(p0,q0,p,q,w,u)
   cam.p=p0.lerp(p,u)
   cam.q=q0.lerp(q,u)
-  cam.fov=f0+(56+4*this.run-f0)*u
+  cam.fov=f0+(followFov(base,d,this.run)-f0)*u
   if(u<1)this.clearDoor(cam,w,u)
   cam.roll=0
   cam.dof=[0,3]

@@ -18,7 +18,7 @@ export const POSES=[
 ]
 /** what the other hand does, and who puts only one arm in the air */
 /* how high the middle of each forearm lies above the handrail: a winter jacket is thicker than a bare arm (tests/newyear.mjs measures it). REACH: how far he stands from it */export const REACH=who=>who==='rusa'?.52:.43
-const THICK={tsubame:[.056,.060],shihu:[.0385,.0394],kitsune:[.0434,.045],mikado:[.0536,.0545],rusa:[.060,.061],okami:[.0457,.0512]}
+const THICK={tsubame:[.0564,.0619],shihu:[.0343,.037],kitsune:[.0474,.0488],mikado:[.0559,.062],rusa:[.0395,.0389],okami:[.0441,.0521]}
 const OTHER={tsubame:'pocket',shihu:'akimbo',kitsune:'pocket',mikado:'akimbo',rusa:'hang',okami:'hang'},LOUD={shihu:1,mikado:1,okami:1}
 /** the way he stands, for lean.js. at: {x, z, yaw} in the frame of the car, rail: the height of its top there */
 export function wayOf(who,id,at){const o=OTHER[who],K={x:at.x,z:at.z,turn:at.yaw+PI/2,out:0,tip:.02,legs:'stand',L:o,R:'hang',room:.045}

@@ -2,6 +2,27 @@
 import {MathUtils} from '../lib/three.module.min.js'
 const {lerp,clamp}=MathUtils
 
+// Contact keys live on the skeleton's timeline. A rate is the number of
+// real seconds per second on that timeline. Blend neighbouring rates
+// linearly and invert their integral. This keeps velocity continuous at
+// every mark, including when a phone skips a frame during the handoff.
+export function doorClock(keys){
+ const times=[0]
+ for(let i=2;i<keys.length;i+=2)
+  times.push(times.at(-1)+(keys[i]-keys[i-2])*(keys[i+1]+keys[i-1])*.5)
+ const duration=times.at(-1)
+ function at(time){
+  if(time<=0)return 0
+  if(time>=duration)return keys.at(-2)
+  let k=0
+  while(time>times[k+1])k++
+  const i=k*2,d=time-times[k],rate=keys[i+1]
+  const slope=(keys[i+3]-rate)/(keys[i+2]-keys[i])
+  return keys[i]+2*d/(rate+Math.sqrt(rate*rate+2*slope*d))
+ }
+ return {duration,at}
+}
+
 // Monotonic cubic interpolation with a shared tangent at every key.
 // A foot that's waiting for support may not drift past its landing.
 export function path(t,...keys){

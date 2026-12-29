@@ -1,3 +1,4 @@
+import {sundial,daylight} from './daylight.js'
 import {circuit} from './loop.js';import {doorOccupied} from './foot-traffic.js'
 import {doorCamera} from './door-camera.js'
 import {Traffic} from './traffic.js';import {Errands} from './errands.js';import {Mood,streetly} from './mood.js';import {StreetSense} from './street-sense.js';import {Boarding} from './boarding.js';import {OnFoot,placeOf} from './onfoot.js';import {Evening,PLACE} from './newyear.js';import {Lots,LOTS} from './lots.js';import {loadActor} from './driver-model.js';
@@ -233,6 +234,11 @@ export class Game{
  way(up){const B=this.base||this.v.track;if(!B)return;const T=up?B.flip():B.ringed||B;if(B.land&&!T.loop)lie(T,B.land);if(this.t===T)return;if(!T.line)T.line=new Line(T,{h:1,d:Array.from(B.turn(B.line.d,-1))});this.t=T;this.line=T.line;this.cam.t=T;this.dir.t=T;}
  /** 自由開。o.s 從哪裡（照開的方向算）、o.v 多快、o.up 往山上 */
  roam(o={}){this.dr=this.hu=null;this.hv?.clear();this.pass.reset();this.way(false);this.toRoam=true;this.setup(this.S.tod);this.toRoam=false;this.ro={fly:o.fly===0?0:1,lift:0,end:0,t:0,back:0,holes:o.holes||[0,0],fog:this.v.sh.uFog.value.x};this.cam.mode=o.fly===0?this.S.cam||'chase':'chase';const R=this.race,p=R.p;R.solo=true;R.phase='race';R.time=14;R.r.reset(26,-2,0);if(o.up)this.about(false);const T=this.t;if(T.land)p.tr=hand(T,p);const s=cl(o.s<0?T.L+o.s:o.s??60,34,T.L-70);p.reset(s,o.d??Math.max(0,Math.min(1.7,T.at(T.hr,s)-1.15)),o.v??15);
+  // The car starts in motion at second 14. Neither clock should skip
+  // those fourteen seconds on a fresh start or a covered road change.
+  if(R.wx){R.wx.o-=R.time;R.wx.n=0;R.air()}
+  const start=sundial(this.S,o.sunTime)
+  if(start!=null){this.ro.sunTime=start;this.ro.sunOrigin=start-R.time}
   if(o.v===0)emptyGrip(p);
   p.ev.length=R.ev.length=0;p.cruise=false;this.rec.clear();this.rec.on=false;this.v.fx.clear();this.cam.reset();this.v.cut=true;this.fadeK=1;this.post.fade=1;this.acc=0;this.ts=1;this.go('race');this.streets();}
  /** 路上有別人的車（traffic.js）。車的模型第一次用到才去拿，拿到之前路上先空著 */
@@ -301,7 +307,7 @@ export class Game{
   emptyGrip(p)
   this.foot.home=true;this.v.cut=true;this.emit('foot','stand');return true}
  /** 跨年夜：車停在觀景台，他斜靠在車上看煙火（newyear.js）。at: 零點之後幾秒開始，還沒到就是負的 */
- eve(a,o={}){const O=this.ro,p=this.race&&this.race.p;if(!O||!a||this.state!=='race'||this.t.kit.id!=='suhua'||!this.v.cpk.has(p.sp.id))return false;if(this.foot)this.offFoot();O.fly=0;p.reset(PLACE.s,PLACE.d,0);/* he has been standing there for a while: the springs have come to rest */for(let i=0;i<360;i++){p.step(1/240,{st:0,thr:0,brk:1,hb:1});p.vx=p.vz=p.r=0}p.ev.length=0;p.spd=0;this.seatView=this.S.cam||'chase';const g=placeOf(this.v.track);g.look&&g.look(this.v.props&&this.v.props.group,p.x,p.z);{const C=this.v.cars[0],q=poseOf(p,0,this.lamps(0,p,false));/* the lamps have long gone out, and their lids are down */for(let i=0;i<90;i++)C.pose(q,.05);C.g.updateMatrixWorld(true);}emptyGrip(p);this.foot=new Evening(this.v,a,this.emit.bind(this,'foot'),{car:p,traffic:()=>this.tf,folk:this.v.folk,...o});this.v.cut=true;this.emit('foot','eve');return true}
+ eve(a,o={}){const O=this.ro,p=this.race&&this.race.p;if(!O||!a||this.state!=='race'||this.t.kit.id!=='suhua'||!this.v.cpk.has(p.sp.id))return false;if(this.foot)this.offFoot();O.sunOrigin=O.sunTime=null;O.fly=0;p.reset(PLACE.s,PLACE.d,0);/* he has been standing there for a while: the springs have come to rest */for(let i=0;i<360;i++){p.step(1/240,{st:0,thr:0,brk:1,hb:1});p.vx=p.vz=p.r=0}p.ev.length=0;p.spd=0;this.seatView=this.S.cam||'chase';const g=placeOf(this.v.track);g.look&&g.look(this.v.props&&this.v.props.group,p.x,p.z);{const C=this.v.cars[0],q=poseOf(p,0,this.lamps(0,p,false));/* the lamps have long gone out, and their lids are down */for(let i=0;i<90;i++)C.pose(q,.05);C.g.updateMatrixWorld(true);}emptyGrip(p);this.foot=new Evening(this.v,a,this.emit.bind(this,'foot'),{car:p,traffic:()=>this.tf,folk:this.v.folk,...o});this.v.cut=true;this.emit('foot','eve');return true}
  /** 直接回到車上（走太遠、離開這個地方） */
  offFoot(back=false){
   const w=this.foot
@@ -437,7 +443,7 @@ export class Game{
   const driveTime=this.state==='replay'?this.pl.t-this.rec.start:this.state==='grid'?this.stT-3.6:
    underway?this.race.time:this.state==='result'?this.race.time+this.stT:this.stT;
   const activity=!this.race.net&&(this.state==='grid'||underway)?c.activity:'';
-  return{car:c,beforeStart:this.state==='board'||this.state==='intro',tod:this.S?.tod,eye:this.v?.cam,activity,actTime:c.actTime||0,actExit:c.actExit||0,rain:!!this.damp,posture:c.posture,handDt:this.handDt,actor:who,habit,gesture,road,exit:c.roadExit||0,resetHands,driveTime,gate:L.gate,row:L.move?.to%2?-1:L.move?1:0,column:L.move?Math.floor((L.move.to-1)/2)-1:null,...state,clock:this.pl?.t||0,roam:!!this.ro&&!i,cruise:!activity&&!road&&(cruise||!!c.flick),steer:steeringAngle(c),a:L.a,b:L.b,reach:L.h,ax:c.ax,ay:c.ay};}
+  return{car:c,beforeStart:this.state==='board'||this.state==='intro',tod:this.ro?this.v?.todN:this.S?.tod,eye:this.v?.cam,activity,actTime:c.actTime||0,actExit:c.actExit||0,rain:!!this.damp,posture:c.posture,handDt:this.handDt,actor:who,habit,gesture,road,exit:c.roadExit||0,resetHands,driveTime,gate:L.gate,row:L.move?.to%2?-1:L.move?1:0,column:L.move?Math.floor((L.move.to-1)/2)-1:null,...state,clock:this.pl?.t||0,roam:!!this.ro&&!i,cruise:!activity&&!road&&(cruise||!!c.flick),steer:steeringAngle(c),a:L.a,b:L.b,reach:L.h,ax:c.ax,ay:c.ay};}
  lamps(i,c,on){/* a scene by the road: parked cars are dark unless the scene says so */if(this.hu&&this.hu.set&&on===undefined){const q=this.hu.lit&&this.hu.lit[i]||0;if(q>0&&q<1){const o=this.lamps(i,c,true);return{...o,head:q,tail:o.tail||.5};}on=!!q;}const n=this.v.sh.uNight.value;/* nobody at the wheel: the engine off, both indicators blinking, small lamps in the dark */if(this.foot&&!i&&on===undefined){const o=this.lamps(i,c,false),k=n>.2&&!this.foot.dark?1:0,f=(this.time*1.45)%1<.52?1:0,out=!this.foot.home&&(!this.foot.leaving||this.foot.left<3.6);return{...o,pos:k,tail:k,brake:0,rev:0,turnL:out?f:0,turnR:out?f:0};}const tn=this.t.kit&&this.t.kit.tun,tun=tn&&c.s>tn[0]+10&&c.s<tn[1]-9;const h=on??(n>.2||tun||this.damp||this.v.cast>.72||this.v.belt.murk>.3);const it=this.state==='intro'&&this.ig;const fl=i===1&&it?this.fl:0;if(it&&it.k[i]<it.ca[i]){/* key not turned yet, or the starter drags the lamps down */const q=h?(it.k[i]<0?.8:.45):0;const L=this.lev[i];return{headOn:false,head:0,pos:q,tail:q*.6,brake:0,turnL:0,turnR:0,rev:0,fog:0,glow:0,shiftA:L.a,shiftB:L.b,hand:L.h};}const L=this.lev[i];const hz=c.hz?((this.time*1.45)%1<.52?1:0):0;return{headOn:h||fl||(it&&i===1&&this.si===1),head:Math.max(h?(it?.35+.65*sm(0,.30,it.k[i]-it.ca[i]):this.state==='title'&&this.t.kit&&this.t.kit.title?.34:1):0,fl*1.6),pos:h||fl?1:0,tail:h?1:0,brake:(c.rev?c.thr>.08:c.brk>.05)||this.state==='grid'||this.state==='title'&&0?1:0,turnL:hz,turnR:hz,rev:c.rev?1:0,fog:h?1:0,glow:sm(330,760,c.brkT?c.brkT[0]:0),shiftA:L.a,shiftB:L.b,hand:L.h};}
  /** seconds since the start, negative before it: the forest train keeps to this clock */
  sinceGo(){const st=this.state,R=this.race;if(st==='intro'&&this.shots){let r=this.sT;for(let i=this.si;i<this.shots.length;i++)r-=this.shots[i].t;return r-3.6;}if(st==='grid')return(R.net?R.net.count():this.stT-.6)-3;return st==='replay'?this.pl.t-(this.rec.start||0):R.time;}
@@ -672,7 +678,13 @@ export class Game{
   const still=this.still??={rain:{c:new Climate('rain'),o:0},dry:{c:new Climate('dry'),o:0}},wx=this.race.wx||still[this.race.o.rain?'rain':'dry'];
   const now=this.now=wx.c.at(this.nowT=Math.max(0,clock)+wx.o),free=wx.mode==='auto'||wx.mode==='gale',damp=now.w>.03;
   if(this.ro&&st==='race'){if(wx.mode==='auto'&&this.air)this.air.t=this.nowT;if(wx.mode==='gale')this.blown=this.nowT;}
-  this.damp=now.r>.12||now.w>.45;if(!v.laying)v.mood(now.k);
+  this.damp=now.r>.12||now.w>.45
+  let sun=null
+  if(this.ro?.sunOrigin!=null&&st==='race'&&!v.fw){
+   this.ro.sunTime=this.ro.sunOrigin+clock
+   sun=daylight(this.t.kit,this.ro.sunTime)
+  }
+  if(!v.laying)v.mood(now.k,sun)
   const squall=.32+.48*sm(0,6,storm)*(1-sm(22,34,storm))
     +.20*sm(6,10,storm)*(1-sm(16,21,storm))+.62*sm(30,32,storm)*(1-sm(33,37,storm)),wet=!free?now.r*squall:wx.mode==='gale'?now.r*(.80+.20*squall):now.r*(.30+.70*squall);
   const snows=!!(wet&&v.P?.snow);// up on the pass it does not rain, it snows

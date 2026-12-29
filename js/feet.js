@@ -15,6 +15,43 @@ class Field{
  /** metres to the next solid thing, less than nothing inside it */
  sd(x,z){const g=this.g,u=(x-g.x0)/g.bc-.5,v=(z-g.z0)/g.bc-.5;if(u<1||v<1||u>g.bw-2||v>g.bh-2)return-1;let p=u-this.i,q=v-this.j;if(p<14||q<14||p>N-15||q>N-15){this.load(u|0,v|0);p=u-this.i;q=v-this.j}const i=p|0,j=q|0,f=p-i,h=q-j,o=j*N+i,D=this.D;return(D[o]*(1-f)+D[o+1]*f)*(1-h)+(D[o+N]*(1-f)+D[o+N+1]*f)*h}}
 const g_=f=>f.g.bc
+
+// A market can change shifts while the player is standing still. A
+// full 128 x 128 distance transform for every new cluster of pedestrians
+// would evict the player's walking window hundreds of times that frame.
+const ring=[]
+for(let dz=-2;dz<=2;dz++)for(let dx=-2;dx<=2;dx++)
+ if(dx||dz)ring.push({dx,dz,d:Math.hypot(dx,dz)})
+ring.sort((a,b)=>a.d-b.d)
+
+function nearCell(field,i,j){
+ const solid=field.at(i,j),sign=solid?-1:1
+ for(let k=0;k<ring.length;k++){
+  const {dx,dz,d}=ring[k]
+  if(field.at(i+dx,j+dz)!==solid)return sign*d
+ }
+ return sign*3
+}
+
+// For crowd layout and sight lines only. Match Field.sd's four floats
+// at the edge. If a sample clips at three cells, the other three are
+// at least (3 - sqrt(2)) cells from the same edge. All four are then
+// beyond the largest clearance tested here (.29 m + .025 m).
+export function streetGap(land,x,z,layout=false){
+ const f=land.body,h=land.bc
+ if(!(f instanceof Field)||h<.21)return land.sd(x,z)
+ const u=(x-land.x0)/h-.5,v=(z-land.z0)/h-.5
+ if(u<1||v<1||u>land.bw-2||v>land.bh-2)return -1
+ const i=u|0,j=v|0,p=u-i,q=v-j
+ const a=nearCell(f,i,j),b=nearCell(f,i+1,j),c=nearCell(f,i,j+1),d=nearCell(f,i+1,j+1)
+ // Arranging a walk underneath an awning compares two negative
+ // distances. Keep the full depth for that uncommon case.
+ if(layout&&Math.min(a,b,c,d)<=-3)return land.sd(x,z)
+ const top=Math.fround(a*h)*(1-p)+Math.fround(b*h)*p
+ const bottom=Math.fround(c*h)*(1-p)+Math.fround(d*h)*p
+ return top*(1-q)+bottom*q
+}
+
 export class Feet{
  /** pk: the ground picture, g: the ground as the car knows it */
  constructor(pk,g){const h=this.h=pk.h;this.g=g;this.x0=h.x0;this.z0=h.z0;this.bw=h.bw;this.bh=h.bh;this.bc=h.bc;this.D=pk.get(h.D);this.w=h.bw>>1;this.hh=h.bh>>1;this.body=new Field(pk.get(h.B),this);this.lens=new Field(pk.get(h.Q),this)}

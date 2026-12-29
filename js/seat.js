@@ -5,7 +5,7 @@ import {pose,held,WAY,CAN,CUP,BAG} from './lean.js'
 import {take,between,standing} from './posing.js'
 const cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,k)=>a+(b-a)*k,sm=k=>{k=cl(k,0,1);return k*k*(3-2*k)},wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a}
 /** in: seconds from standing to sitting; out: back up; hop: how much higher the hips go on the way; hands: how early the hands are there; near: how close he stands with his back to it before */
-export const SIT={tsubame:{in:.98,out:.80,hop:.115,hands:.55,near:.33},shihu:{in:.62,out:.52,hop:.012,hands:.8,near:.24},kitsune:{in:1.35,out:1.15,hop:0,hands:.75,near:.24},mikado:{in:.95,out:.74,hop:.01,hands:1,near:.24,clear:.12},rusa:{in:.70,out:.58,hop:0,hands:1,near:.24},okami:{in:1.05,out:.86,hop:0,hands:1,near:.24,clear:.12}}
+export const SIT={tsubame:{in:.98,out:.80,hop:.115,hands:.55,near:.33},shihu:{in:.62,out:.52,hop:.012,hands:.8,near:.24},kitsune:{in:1.35,out:1.15,hop:0,hands:.75,near:.24},mikado:{in:.95,out:.74,hop:.01,hands:1,near:.24,clear:.12},rusa:{in:.70,out:.58,hop:0,hands:1,near:.42},okami:{in:1.05,out:.86,hop:0,hands:1,near:.24,clear:.12}}
 /** which hand takes what he had put down */
 const TAKES={can:CAN,cup:CUP,bag:BAG}
 export function thing(id){for(const s of['L','R']){const m=WAY[id][s];if(TAKES[m])return{side:s,name:m,o:TAKES[m]}}return null}

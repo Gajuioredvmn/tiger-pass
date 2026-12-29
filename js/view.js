@@ -1,3 +1,5 @@
+import {skyChange,trackSky} from './daylight.js'
+import {DayShadow} from './day-shadow.js'
 import{TrafficView,join}from'./traffic-view.js';import {Cafe} from './cafe.js';import {guests} from './guests.js';import {placeOf} from './onfoot.js';import {Feet} from './feet.js';import {Signals} from './signals.js';import {Hide,around} from './hide.js';import {prepareSeat,showSeat} from './seated-driver.js';
 import {DriverReflection,loadHead} from './mirror-driver.js';
 // Everything on screen: asset loading, the shared scene, lighting rig, effects, post, and quality scaling
@@ -76,7 +78,7 @@ export class View{
   const pr=pk(d+'props.png');this.lampsAt=pr.h.lamps;const props=this.props=buildProps(pr,sh,{sg:this.sg,arrA:vt.arrA,arrN:vt.arrN,sky:sky.U,city:K.city});if(K.files.includes('data/outpost.bin'))props.group.add(finishStreet(this.track,sh,pk('data/outpost.bin'),props.group));let gx={};if(!K.bare){const gp=pk(d+'gates.png'),g=buildProps(gp,sh,{scr:needScree(K)?16:13,sg:this.gt,arrA:vt.arrA,arrN:vt.arrN,sky:sky.U});for(const m of[...g.group.children])props.group.add(m);gx=gp.h;}this.ground_=null;if(K.cafe){const f=placeOf(this.track),gr=this.ground_=(x,z)=>{const t=this.track,o=t.locateFull(x,z,{}),e=o.d>0?t.at(t.hr,o.s):t.at(t.hl,o.s);return Math.abs(o.d)<=e+.02?t.pos(o.s,o.d,0,{}).y:f.y(x,z)},c=this.cafe=new Cafe(pk('data/cafe.png'),await t2('tex/cafe.webp',1,1,0,8),sh,sky.U,this.track,K.cafe,gr);own.push(c);props.group.add(c.g,...c.solids());}else this.cafe=null;scene.add(props.group);if(pr.h.shine&&this.plain&&this.plain.sea&&this.plain.sea.group.userData.shine){const m=this.plain.sea.group.userData.shine(pr.h.shine);if(m)this.plain.group.add(m);}/* the streets are closed for a race: barriers, boards, arrows, flags, the arch over the line. With their own small sheet of pictures */this.fair=null;if(K.loop){const own={...props,U:{...props.U,uSg:{value:await t2(d+'ring.webp',1,1,0,8)}}};this.fair=buildFolk(pk(d+'ring.png'),sh,own);scene.add(this.fair.group);}this.folk=null;if(K.folk){this.folk=buildFolk(pk(d+'folk.png'),sh,props,pk('data/crowd.png'),await t2('data/crowd_faces.webp',0,1,0,4));scene.add(this.folk.group);}else if(K.guests){this.folk=buildFolk(guests(this.track,this.cafe,K,this.ground_),sh,props,pk('data/crowd.png'),await t2('data/crowd_faces.webp',0,1,0,4));scene.add(this.folk.group);}
   await rest();
   if(vp){const V=this.vista=new Vista(vp,sh,{sg:{value:await t2(d+'vista_sg.webp',1,1,0,4)},g:await t2(d+'vista_g.webp',0,1,0,8),s:await t2(d+'vista_s.webp',0,1,0,4),l:await t2(d+'vista_l.webp',0,1),arrA:vt.arrA,arrN:vt.arrN,sky:sky.U});scene.add(V.group);}
-  if(this.folk)this.folk.tidy(this.track,placeOf(this.track));this.airL=null;if(K.air){this.airL=[JSON.parse(new TextDecoder().decode(this.fl.get(d+'air.json'))),await tx('data/air/flags.webp',1,1,0,4)];this.fl.delete(d+'air.json');if(this.folk)this.folk.beasts(this.airL[0],this.track);}
+  if(this.folk)this.folk.tidy(this.track,placeOf(this.track),K.folk?world:null,props);this.airL=null;if(K.air){this.airL=[JSON.parse(new TextDecoder().decode(this.fl.get(d+'air.json'))),await tx('data/air/flags.webp',1,1,0,4)];this.fl.delete(d+'air.json');if(this.folk)this.folk.beasts(this.airL[0],this.track);}
   this.train=this.wood=null;if(K.train){const lp=pk(d+'train.png');this.train=new Train(lp,sh,{sg:this.sg,arrA:vt.arrA,arrN:vt.arrN,sky:sky.U});this.wood=new Wood(lp,sh,this.lampsAt);scene.add(this.train.g,this.wood.g);}this.gx=gx;if(this.fx)this.rouse(K);this.gorge=null;if(K.gorge){this.gorge=new Gorge(pk(d+'river.png'),sh,{sky:sky.U});scene.add(this.gorge.g);this.gorge.g.children.forEach(m=>{m.layers.enable(1);m.layers.enable(3);});}if(this.fx)this.fx.litter(K);
   await rest();
   this.plain=null;if(ld){const pl=this.plain=buildLand(lp,sh,ld,K.land);if(K.river)pl.group.add(riverOf(sh,sky.U,K.river));scene.add(pl.group);pl.group.children.forEach(m=>{if(!m.userData.lite){m.layers.enable(1);m.layers.enable(3);}});}if(pt){const pl=this.plain=buildPlain(ren,pp,sh,pt);scene.add(pl.group);pl.group.children.forEach(m=>{if(!m.userData.lite){m.layers.enable(1);m.layers.enable(3);}});}
@@ -86,7 +88,7 @@ export class View{
  /** take the old road up, fetch and lay another */
  async road(id,prog){const K=TRACKS[id];await this.fetchAll(this.roadFiles(K),p=>prog&&prog(p*.9));this.unlay();await new Promise(r=>setTimeout(r,0));await this.lay(K);this.rig.first=true;this.skyDirty=true;prog&&prog(1);}
  /** the road that lay there is cleared away */
- unlay(){const old=[...Object.values(this.world.g),this.veg.group,this.props.group,...(this.plain?[this.plain.group]:[])];for(const g of old){this.scene.remove(g);g.traverse(m=>{if(m.geometry)m.geometry.dispose();if(m.userData&&m.userData.g)for(const q of m.userData.g)q&&q.dispose();if(m.material)(Array.isArray(m.material)?m.material:[m.material]).forEach(q=>q.dispose());});}for(const k of['uPos','uLt'])this.veg.U[k].value.dispose();if(this.fair){this.scene.remove(this.fair.group);this.fair.dispose();this.fair=null;}if(this.folk){this.scene.remove(this.folk.group);this.folk.dispose();this.folk=null;}if(this.air){this.scene.remove(this.air.g);this.air.dispose();this.air=null;}if(this.plain)this.plain.dispose();if(this.train){this.scene.remove(this.train.g,this.wood.g);this.train.dispose();this.wood.dispose();this.train=this.wood=null;}if(this.gorge){this.scene.remove(this.gorge.g);this.gorge.dispose();this.gorge=null;}if(this.bends){this.scene.remove(this.bends.g);this.bends.dispose();this.bends=null;}if(this.vista){this.scene.remove(this.vista.group);this.vista.dispose();this.vista=null;}for(const t of this.own)t.dispose();this.pack=null;}
+ unlay(){this.dayShadow?.dispose();this.dayShadow=null;const old=[...Object.values(this.world.g),this.veg.group,this.props.group,...(this.plain?[this.plain.group]:[])];for(const g of old){this.scene.remove(g);g.traverse(m=>{if(m.geometry)m.geometry.dispose();if(m.userData&&m.userData.g)for(const q of m.userData.g)q&&q.dispose();if(m.material)(Array.isArray(m.material)?m.material:[m.material]).forEach(q=>q.dispose());});}for(const k of['uPos','uLt'])this.veg.U[k].value.dispose();if(this.fair){this.scene.remove(this.fair.group);this.fair.dispose();this.fair=null;}if(this.folk){this.scene.remove(this.folk.group);this.folk.dispose();this.folk=null;}if(this.air){this.scene.remove(this.air.g);this.air.dispose();this.air=null;}if(this.plain)this.plain.dispose();if(this.train){this.scene.remove(this.train.g,this.wood.g);this.train.dispose();this.wood.dispose();this.train=this.wood=null;}if(this.gorge){this.scene.remove(this.gorge.g);this.gorge.dispose();this.gorge=null;}if(this.bends){this.scene.remove(this.bends.g);this.bends.dispose();this.bends=null;}if(this.vista){this.scene.remove(this.vista.group);this.vista.dispose();this.vista=null;}for(const t of this.own)t.dispose();this.pack=null;}
  /** the next road, laid while somebody drives in the tunnel that leads to it (passage.js): in small steps, unseen, everything on the graphics chip before it is wanted. What comes back makes it visible */
  async thread(id){const K=TRACKS[id],sc=this.scene,fresh=[],rest=this.rest_=async()=>{await new Promise(r=>setTimeout(r,this.pause??14));};
   await this.fetchAll(this.roadFiles(K));this.laying=1;this.unlay();await rest();
@@ -151,12 +153,50 @@ export class View{
  /** a third vehicle on the road, for as long as a chapter needs it. null: it is gone */
  extra(id,cfg){if(!id){if(this.cars[2]){this.scene.remove(this.cars[2].g);this.third=this.cars[2];this.cars.length=2;this.rig.slots(2);}return null;}this.rig.slots(3);if(!this.cars[2]&&this.third&&this.third.id===id){this.cars[2]=this.third;this.scene.add(this.third.g);}return this.setCar(2,id,cfg);}
  /** rain: the hour under a closed sky. Its photograph is fetched the first time it rains; until then the clouds are drawn */
- tod(n,rain=false){this.todN=n;this.cast=rain===true?1:+rain||0;this.wet=this.cast>.5;if(this.cast>0&&!this.texs.rain)this.shut();this.light();this.rig.first=true;this.skyDirty=true;this.dirtK=this.cast;}
- /** the light of the hour under as much cloud as there is */
- light(){const k=this.cast;this.P=applyTOD(this.todN,this.sh,this.sky,this.post,this.info,this.texs,this.kit,k);if(k>.002&&k<.998&&this.texs.rain)this.sky.melt(this.r);if(this.fw)this.midnight();this.tl={sat:this.P.grade.sat,con:this.P.grade.con,expo:this.P.exp};this.belt.set(this.P);}
- /** 雲慢慢合起來，或散開。k 0..1。換一次光很便宜，但是車身上映的天空要重拍，所以隔遠一點才拍 */
- mood(k){if(k>.002&&!this.texs.rain)this.shut();if(k<.002)k=0;else if(k>.998)k=1;const q=Math.abs(k-this.cast);if(q<.005&&(q===0||k>0&&k<1))return false;this.cast=k;this.wet=k>.5;this.light();if(Math.abs(k-this.dirtK)>.11||(k===0||k===1)&&this.dirtK!==k){this.dirtK=k;this.skyDirty=true;}return true;}
- shut(){return this._sh||(this._sh=(async()=>{const u='tex/sky_rain.webp';try{await this.fetchAll([u]);const t=await this.io().tx(u,1,1,T.RepeatWrapping);this.r.initTexture(t);this.texs.rain=t;if(this.cast>0&&!(this.shop&&this.shop.on))this.tod(this.todN,this.cast);}catch(e){this._sh=null;console.warn('sky',e);}})());}
+ tod(n,rain=false,sun=null){
+  this.sun=this.dirtSun=sun
+  this.todN=sun?(sun.weight<.5?sun.from:sun.to):n
+  this.cast=rain===true?1:+rain||0;this.wet=this.cast>.5
+  if(this.cast>0&&!this.texs.rain)this.shut()
+  this.light()
+  this.rig.first=this.skyDirty=true;this.dirtK=this.cast
+ }
+ light(){
+  const k=this.cast,sun=this.sun,blend=sun?.weight>0&&sun.weight<1
+  this.P=applyTOD(this.todN,this.sh,this.sky,this.post,this.info,this.texs,this.kit,k,sun)
+  if(blend&&this.texs.lm){
+   const a=this.texs.lm[sun.from==='eve'?'dusk':sun.from]
+   const b=this.texs.lm[sun.to==='eve'?'dusk':sun.to]
+   if(a&&b&&a!==b){
+    this.dayShadow??=new DayShadow()
+    this.sh.uLMs.value=this.dayShadow.at(this.r,a,b,sun.weight)
+   }
+  }
+  if((k>.002&&k<.998&&this.texs.rain)||(blend&&k<.998))this.sky.melt(this.r)
+  if(this.fw)this.midnight()
+  this.tl={sat:this.P.grade.sat,con:this.P.grade.con,expo:this.P.exp}
+  this.belt.set(this.P)
+ }
+ // Cloud front, sunset and reflection probes have different budgets.
+ mood(k,sun=null){
+  if(k>.002&&!this.texs.rain)this.shut()
+  if(k<.002)k=0
+  else if(k>.998)k=1
+  const q=Math.abs(k-this.cast)
+  if(q<.005&&(q===0||k>0&&k<1)&&!skyChange(this.sun,sun,.003)){
+   if(sun)trackSky(this.sky.U,sun,k)
+   return false
+  }
+  this.sun=sun
+  if(sun)this.todN=sun.weight<.5?sun.from:sun.to
+  this.cast=k;this.wet=k>.5
+  this.light()
+  if(Math.abs(k-this.dirtK)>.11||(k===0||k===1)&&this.dirtK!==k||skyChange(this.dirtSun,sun,.065)){
+   this.dirtK=k;this.dirtSun=sun;this.skyDirty=true
+  }
+  return true
+ }
+ shut(){return this._sh||(this._sh=(async()=>{const u='tex/sky_rain.webp';try{await this.fetchAll([u]);const t=await this.io().tx(u,1,1,T.RepeatWrapping);this.r.initTexture(t);this.texs.rain=t;if(this.cast>0&&!(this.shop&&this.shop.on))this.tod(this.todN,this.cast,this.sun);}catch(e){this._sh=null;console.warn('sky',e);}})());}
  /** css size + device pixel ratio; the drawing buffer follows the pixel budget */
  resize(w,h,dpr){this.cw=w;this.ch=h;this.dpr=dpr;const want=w*h*dpr*dpr;const k=Math.min(1,Math.sqrt(this.q.px*this.scale/want));const pw=Math.max(320,Math.round(w*dpr*k/2)*2),ph=Math.max(180,Math.round(h*dpr*k/2)*2);if(pw===this.pw&&ph===this.ph)return;this.pw=pw;this.ph=ph;this.r.setSize(pw,ph,false);this.post.size(...this.points());this.cam.aspect=w/h;this.cam.updateProjectionMatrix();}
  adapt(ms,busy){// keep the frame rate by trading resolution, slowly and in steps, and never in the middle of braking or a slide: the change itself takes a moment
@@ -358,7 +398,7 @@ sh.uTime.value=this.time;if(this.fw)this.fw.step(dt,cam,this.ph);const night=sh.
   }
   const PV=this._pv||(this._pv=new T.Matrix4());PV.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);const cutNow=this.cut||o.cut;if(cutNow){if(!o.ink)this.pPV.copy(PV);this.cut=false;}U.iPV.value.copy(PV).invert();U.pPV.value.copy(this.pPV);U.cam.value.copy(cam.position);cam.getWorldDirection(U.camF.value);this.props.wire.uniforms.uPx.value=2*Math.tan(cam.fov*Math.PI/360)/post.h;U.mb.value=(o.mb??.55)*cl(.0167/Math.max(dt,.004),.3,1.6);
   // sun shafts
-  const sd=sh.uSunDir.value,sv=this.sv.set(cam.position.x+sd.x*4000,cam.position.y+sd.y*4000,cam.position.z+sd.z*4000,1).applyMatrix4(PV);if(sv.w>0&&this.todN!=='night'){const x=sv.x/sv.w*.5+.5,y=sv.y/sv.w*.5+.5;const e=Math.max(Math.abs(x-.5),Math.abs(y-.5));U.sunS.value.set(x,y,cl((1.05-e)/.45,0,1)*(this.P.shaft??(this.todN==='dusk'?.55:.14)),0);const sc=sh.uSunCol.value;U.sunC.value.set(sc.x,sc.y,sc.z).multiplyScalar(.16);}else U.sunS.value.z=0;
+  const sd=this.sky.U.uSolar.value,sv=this.sv.set(cam.position.x+sd.x*4000,cam.position.y+sd.y*4000,cam.position.z+sd.z*4000,1).applyMatrix4(PV);if(sv.w>0&&this.todN!=='night'&&this.sky.U.uDisc.value.w>0){const x=sv.x/sv.w*.5+.5,y=sv.y/sv.w*.5+.5;const e=Math.max(Math.abs(x-.5),Math.abs(y-.5));U.sunS.value.set(x,y,cl((1.05-e)/.45,0,1)*(this.P.shaft??(this.todN==='dusk'?.55:.14)),0);const sc=sh.uSunCol.value;U.sunC.value.set(sc.x,sc.y,sc.z).multiplyScalar(.16);}else U.sunS.value.z=0;
   U.inside.value=ck?1:0;
   if(U.weather.value.x>0||U.motor.value.w>0){
    U.windowDrop.value=ck?.U.uWindow.value||0;

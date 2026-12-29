@@ -1,24 +1,40 @@
 // 跨年夜觀景台上的人：倒數前往欄杆聚，一起數，零點跳起來歡呼；放的時候有人拍、有人指、有人鼓掌，大朵的炸開整排一起叫；坐著的和咖啡車老闆也抬頭看
 // The people at the lookout on New Year's Eve. Before midnight they gather at the railing, they count, they jump; afterwards some film it, some point, some clap, and a big one makes the whole row shout. Who sits and who works looks up as well. What an act looks like is in party-pose.js.
 import * as T from '../lib/three.module.min.js'
-import {ACT,SPOT,HELD} from './party-pose.js'
+import {propFrame,holdingCamera,readyAfter,ROW} from './spectator.js'
+import {ACT,HELD} from './party-pose.js'
 import {stepSize} from './street-motion.js'
 import {LENGTH} from './fireshow.js'
 import {VCOM,FCOM} from './glsl.js'
 const cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x)},PI=Math.PI,wrap=a=>{while(a>PI)a-=2*PI;while(a<-PI)a+=2*PI;return a}
 /** who comes: metres along the road, from its middle; who; p: he has a telephone, k: a sparkler; from: the way he comes, t: when he is there */
 export const COME=[
- [99.0,21.93,'child',{k:1}],[99.62,21.80,'lady'],[100.22,21.80,'uncle',{p:1}],
- [94.55,21.80,'boy',{from:[[95.6,17.0],[95.2,20.2]],t:-9}],[95.13,21.80,'girl',{p:1,from:[[96.2,17.1],[95.8,20.2]],t:-8.6}],
- [88.60,21.93,'child',{from:[[87.9,16.9],[87.95,20.4]],t:-12.4}],[89.22,21.80,'auntie',{p:1,from:[[88.4,16.6],[88.0,18.2],[88.2,20.2]],t:-10.6}],[89.86,21.80,'tourist',{p:1}],
- [86.15,21.80,'uncle'],[86.75,21.80,'lady',{p:1}],[87.38,21.80,'grandpa'],
- [81.55,21.80,'boy',{k:1,from:[[81.0,17.0]],t:-7}],[82.13,21.80,'girl',{from:[[81.6,16.8]],t:-6.6}],[82.74,21.80,'porter',{from:[[82.3,17.1]],t:-6}],
- [79.0,21.80,'uncle'],[79.62,21.80,'auntie',{p:1}],
- [72.95,21.80,'lady',{from:[[72.3,17.0]],t:-10}],[73.55,21.80,'boy',{p:1,from:[[72.9,16.9]],t:-9.6}],
- [67.35,21.80,'tourist',{p:1}],[67.96,21.80,'girl'],
- [59.35,21.80,'uncle'],[59.97,21.80,'lady',{p:1}],
- [98.75,20.86,'tourist',{p:1}],[92.05,20.90,'boy',{from:[[92.4,17.1]],t:-5}],[80.35,20.84,'girl',{p:1,k:0,from:[[79.8,17.0]],t:-5.5}],[77.9,21.10,'granny'],[78.45,21.12,'grandpa']]
+ [99.09,21.93,'child',{k:1}],[99.91,21.80,'lady'],[100.80,21.80,'uncle',{p:1}],
+ [94.39,21.80,'boy',{from:[[95.6,17.0],[95.2,20.2]],t:-9}],[95.26,21.80,'girl',{p:1,from:[[96.2,17.1],[95.8,20.2]],t:-8.6}],
+ [88.60,21.93,'child',{from:[[87.9,16.9],[87.95,20.4]],t:-12.4}],[89.39,21.80,'auntie',{p:1,from:[[88.4,16.6],[88.0,18.2],[88.2,20.2]],t:-10.6}],[90.28,21.80,'tourist',{p:1}],
+ [85.83,21.80,'uncle'],[86.75,21.80,'lady',{p:1}],[87.66,21.80,'grandpa'],
+ [81.25,21.80,'boy',{k:1,from:[[81.0,17.0]],t:-7}],[82.13,21.80,'girl',{from:[[81.6,16.8]],t:-6.6}],[83.01,21.80,'porter',{from:[[82.3,17.1]],t:-6}],
+ [78.98,21.80,'uncle'],[79.88,21.80,'auntie',{p:1}],
+ [72.77,21.80,'lady',{from:[[72.3,17.0]],t:-10}],[73.66,21.80,'boy',{p:1,from:[[72.9,16.9]],t:-9.6}],
+ [67.21,21.80,'tourist',{p:1}],[68.10,21.80,'girl'],
+ [59.20,21.80,'uncle'],[60.09,21.80,'lady',{p:1}],
+ [98.75,20.86,'tourist',{p:1}],[92.05,20.90,'boy',{from:[[92.4,17.1]],t:-5}],[80.35,20.84,'girl',{p:1,k:0,from:[[79.8,17.0]],t:-5.5}],[77.49,21.10,'granny'],[78.4,21.12,'grandpa']]
 const RAIL=22.2
+function roomForArms(people){
+ for(const p of people){
+  const c=Math.cos(p.yaw),s=Math.sin(p.yaw)
+  let left=0,right=0
+  for(const q of people){
+   const x=q.x-p.x,z=q.z-p.z
+   if(p===q||x*x+z*z>1.28||Math.abs(p.y-q.y)>.38)continue
+   const side=x*c-z*s,depth=x*s+z*c
+   const squeeze=sm(1.09,.69,Math.abs(side))*sm(.70,.20,Math.abs(depth))
+   if(side<0)right=Math.max(right,squeeze)
+   else left=Math.max(left,squeeze)
+  }
+  p.closeR=right;p.closeL=left
+ }
+}
 /** nobody is cross tonight (faces of crowd_faces.webp) */
 const GLAD={uncle:[1,12,9],granny:[21,19],fishman:[9,1],fishwife:[13,15],girl:[6,5,7],boy:[1,0],lady:[7,6,5],tourist:[10,1],clerk:[10],child:[22],fisher:[21,16],auntie:[13,15],grandpa:[21,16],porter:[1,9],sitlady:[7,6],situncle:[12,9],sitgranny:[21,19],sitgirl:[6,7],sitclerk:[10],sitman:[1]}
 /** who might say that, how long it takes, what he does with his hands meanwhile (data/air/crowd.mp3) */
@@ -39,14 +55,71 @@ export class EveCrowd{
   this.ear=(what,s)=>{if(what==='burst')this.big(s)};fw.ears.push(this.ear);this.props(view.sh);this.T=null}
  /** telephones and sparklers */
  props(sh){const N=16,g=this.g=new T.Group(),mk=(geo,n,vs,fs,o)=>{const q=new T.InstancedBufferGeometry();q.index=geo.index;for(const k of['position','normal'])q.setAttribute(k,geo.attributes[k]);const ib=new T.InstancedInterleavedBuffer(new Float32Array(n*8),8);ib.setUsage(T.DynamicDrawUsage);q.setAttribute('aA',new T.InterleavedBufferAttribute(ib,4,0));q.setAttribute('aB',new T.InterleavedBufferAttribute(ib,4,4));q.instanceCount=0;const m=new T.Mesh(q,new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:{...sh},vertexShader:VCOM+vs,fragmentShader:FCOM+fs,...o}));m.frustumCulled=false;m.matrixAutoUpdate=false;g.add(m);return{m,q,ib,n:0}}
-  this.tel=mk(new T.BoxGeometry(.152,.078,.0085),N,`in vec3 position,normal;in vec4 aA,aB;out vec3 vO,vN;void main(){float c=cos(aA.w),s=sin(aA.w),u=cos(aB.x),v=sin(aB.x);vec3 p=position;p.yz=vec2(p.y*u+p.z*v,p.z*u-p.y*v);vec3 n=normal;n.yz=vec2(n.y*u+n.z*v,n.z*u-n.y*v);vO=position;vN=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);place(aA.xyz+vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s));}`,
-   `in vec3 vO,vN;void main(){vec3 c=vec3(.012)+.05*shI(normalize(vN));if(vO.z<-.0040&&abs(vO.x)<.0715&&abs(vO.y)<.0345){/* what the lens sees: the dark sky, the flower that is open now, the lights below */vec2 q=vO.xy/vec2(.0715,.0345);vec3 k=vec3(.016,.022,.050)*(1.2+q.y);if(uFwK>0.)for(int i=0;i<3;i++){vec2 o=vec2(.45*float(i-1),.30-.22*float(i));k+=uFwC[i].rgb/(1.+max(max(uFwC[i].r,uFwC[i].g),uFwC[i].b))*exp(-dot(q-o,q-o)*5.)*1.5;}k+=vec3(.9,.62,.30)*smoothstep(-.62,-.72,q.y)*step(.5,h21(floor(q*vec2(22.,9.))))*.6;c=k*1.35+.02;}oC=vec4(c,-1./vZ);}`,{side:T.DoubleSide})
+  this.tel=mk(new T.BoxGeometry(.152,.078,.0085),N,`in vec3 position,normal;in vec4 aA,aB;out vec3 vO,vN;
+   mat2 rotatePair(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
+   vec3 grip(vec3 v){
+    v.yz=rotatePair(aB.x)*v.yz;
+    v.xz=rotatePair(aB.y)*v.xz;
+    v.yz=rotatePair(aB.z)*v.yz;
+    v.xz=rotatePair(aA.w)*v.xz;
+    return v;
+   }
+   void main(){vO=position;vN=grip(normal);place(aA.xyz+grip(position)*aB.w);}`,
+   `in vec3 vO,vN;
+   void main(){
+    // A horizontal case is held at both ends. Keep the lenses
+    // between the hands and the display on the thumb side.
+    vec2 p=vO.xy*1000.;
+    float aa=clamp(max(fwidth(p.x),fwidth(p.y)),.4,3.);
+    vec2 corner=abs(p)-vec2(69.,32.);
+    float edge=length(max(corner,0.))+min(max(corner.x,corner.y),0.);
+    if(edge>7.)discard;
+    vec3 c=vec3(.012,.018,.027)+.048*shI(normalize(vN));
+    c+=.044*smoothstep(4.-aa,6.+aa,edge);
+    if(vO.z>.004){
+     vec2 a=p-vec2(-4.,13.);
+     float plate=length(vec2(max(abs(a.x)-11.,0.),a.y));
+     c=mix(c,vec3(.006,.009,.016),1.-smoothstep(9.-aa,9.+aa,plate));
+     vec2 l=vec2(abs(a.x)-9.,a.y);
+     float r=length(l);
+     c+=vec3(.29,.32,.34)*(1.-smoothstep(.6,1.5+aa,abs(r-5.8)));
+     c+=vec3(.17,.29,.38)*(1.-smoothstep(.65,1.35+aa,length(l-vec2(-1.4,1.4))));
+     c+=vec3(.51,.42,.27)*(1.-smoothstep(1.,2.+aa,length(a-vec2(25.,0.))));
+    }else if(vO.z<-.004&&edge<2.5){
+     vec2 q=vO.xy/vec2(.0715,.0345);
+     vec3 k=vec3(.016,.022,.050)*(1.2+q.y);
+     if(uFwK>0.)for(int i=0;i<3;i++){
+      vec2 o=vec2(.45*float(i-1),.30-.22*float(i));
+      k+=uFwC[i].rgb/(1.+max(max(uFwC[i].r,uFwC[i].g),uFwC[i].b))*exp(-dot(q-o,q-o)*5.)*1.5;
+     }
+     k+=vec3(.9,.62,.30)*(1.-smoothstep(-.72,-.62,q.y))*step(.5,h21(floor(q*vec2(22.,9.))))*.6;
+     c=k*1.35+.02;
+    }
+    oC=vec4(c,-1./vZ);
+   }`,{side:T.DoubleSide})
   /* the wire of a sparkler */this.wire=mk(new T.BoxGeometry(.0035,.20,.0035),6,`in vec3 position,normal;in vec4 aA,aB;out vec3 vN;void main(){float c=cos(aA.w),s=sin(aA.w),u=cos(aB.x),v=sin(aB.x);vec3 p=position;p.yz=vec2(p.y*u-p.z*v,p.z*u+p.y*v);vN=normal;place(aA.xyz+vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s));}`,`in vec3 vN;void main(){vec3 c=vec3(.05)+.10*shI(normalize(vN));oC=vec4(c,-1./vZ);}`,{})
   this.fire=mk(new T.PlaneGeometry(1,1),6,`in vec3 position,normal;in vec4 aA,aB;out vec2 vQ;flat out float vS;void main(){vec3 X=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),Y=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);vQ=position.xy*2.;vS=aA.w;place(aA.xyz+(X*position.x+Y*position.y)*aB.x);}`,
    `in vec2 vQ;flat in float vS;void main(){float r=length(vQ),a=atan(vQ.y,vQ.x),f=floor(uTime*24.+vS*9.),s=0.;for(int i=0;i<3;i++){float n=9.+4.*float(i),k=floor(a/6.2831853*n+h21(vec2(f,float(i)))*n),h=h21(vec2(k,f+float(i)*7.)),d=abs(fract(a/6.2831853*n+h21(vec2(f,float(i)))*n)-.5)*r*6.28/n;s+=smoothstep(.030,.0,d)*step(r,.25+.75*h)*(1.-r)*(.4+h);}vec3 c=vec3(1.,.66,.30)*s*2.6+vec3(1.,.86,.62)*exp(-r*r*90.)*7.+vec3(1.,.55,.22)*exp(-r*r*7.)*.32*(1.-r);oC=vec4(c*smoothstep(1.,.8,r),0.);}`,{transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor});this.fire.m.renderOrder=64
   this.view.scene.add(g)}
  /** a new act for one of them */
- do(e,act,sec){if(e.free1===undefined){const f=HELD[e.name];e.free1=!!f&&!f[1]}if(e.free1&&(act===ACT.clap||act===ACT.film))act=ACT.wave;e.until=this.now+sec;if(e.act===act)return;const a=this.U.uTask.value.image.data,j=e.i*4;a[j]=200+act+16*e.act;a[j+1]=this.now;e.was=e.act;e.act=act;e.t0=this.now}
+ do(e,act,sec){
+  const free=HELD[e.name]
+  if(free&&!free[1]&&(act===ACT.clap||act===ACT.film))act=ACT.wave
+  // A shell, a remark and the countdown can all arrive within the
+  // same reach. Finish that reach and keep only the latest reaction.
+  if(act!==e.act&&this.now<e.ready){
+   e.queued={act,sec}
+   return
+  }
+  e.queued=null
+  e.until=this.now+sec
+  if(e.act===act)return
+  const a=this.U.uTask.value.image.data,j=e.i*4
+  a[j]=200+act+16*e.act
+  a[j+1]=this.now
+  e.ready=this.now+readyAfter(e.act,act)
+  e.was=e.act;e.act=act;e.t0=this.now
+ }
  calm(e,sec=4+7*Math.random()){this.do(e,e.spark&&this.T>3&&this.T<150?ACT.sparkle:e.rail?ACT.rail:ACT.rest,sec)}
  /** a shell has opened: how big it is, and who cannot keep quiet */
  big(s){if(this.T===null||this.T<0)return;const w=cl((s.r-120)/130,0,1)*(s.K&&s.K.low?.5:1),P=this.C.party;if(w>.25){P.uParty.value.y=Math.max(w,P.uParty.value.y*Math.exp(-(this.now-P.uParty.value.z)*1.1));P.uParty.value.z=this.now}
@@ -68,6 +141,9 @@ export class EveCrowd{
    if(e.turn!==undefined&&t>e.turn){const d=wrap(e.face-e.yaw);if(Math.abs(d)<.02){e.turn=undefined;e.K=0;e.yaw=e.face}else{e.yaw+=Math.sign(d)*Math.min(Math.abs(d),dt*2.1);e.K=.45*sm(0,.4,Math.abs(d));e.ph+=dt*7}this.put(e);move=true}
    this.think(e,t)}
   this.eyes(dt);this.voice(t)
+  // A neighbour on one side changes that arm only. Recompute when the
+  // group forms or moves, not for each spectator on every draw call.
+  if(first||move)roomForArms(this.L)
   U.uTask.value.needsUpdate=true;if(move){U.uPos.value.needsUpdate=true;U.uDat.value.needsUpdate=true;if((this.busy+=dt)>.4||first){this.busy=0;this.F.again()}}
   this.hands()}
  /** where in the sky a shell is at this moment */
@@ -76,6 +152,7 @@ export class EveCrowd{
  eyes(dt){const now=this.now,a=this.U.uTask.value.image.data,at=new Map(),h=Math.min(dt,.05);for(const e of this.L){if(e.when&&now>e.when){e.look=e.then;e.when=0}let y=0,p=.02;if(e.path&&e.k!==undefined){p=-.04}else if(e.aside&&now<e.aside[1]){y=e.aside[0];p=.0}else if(e.look){let w=at.get(e.look);if(!w)at.set(e.look,w=this.where(e.look));const x=w[0]-e.x,z=w[2]-e.z,l=Math.hypot(x,z);y=cl(wrap(Math.atan2(x,z)-e.yaw),-1.35,1.35);p=cl(Math.atan2(w[1]-e.y-1.45*e.sc,l),-.1,.62)}else{y=.35*Math.sin(now*.21+e.seed*40)*(e.sit?.6:1);p=.03+.03*Math.sin(now*.17+e.seed*20)}
    const w=5+3*e.seed;e.vy+=(w*w*(y-e.gy)-2*w*e.vy)*h;e.gy+=e.vy*h;e.vp+=(w*w*(p-e.gp)-2*w*e.vp)*h;e.gp+=e.vp*h;const j=e.i*4;a[j+2]=(now<(e.talk||0)?1000:0)+Math.round((cl(e.gp,-.19,.7)+.2)*1000)+cl(e.gap||0,0,.99);a[j+3]=e.gy}}
  think(e,t){const n=this.now;if(e.next&&n>e.next[0]){this.do(e,e.next[1],e.next[2]);e.next=null;return}
+  if(e.queued&&n>=e.ready){this.do(e,e.queued.act,e.queued.sec);return}
   if(t<-10.4){if(e.act===ACT.rest&&e.rail||n>e.until)this.calm(e,9);return}
   if(t<0){/* the last ten seconds */if(e.phone){if(t>-8.5+5*e.seed)this.do(e,ACT.film,14+9*e.seed);return}if(e.job!==1&&t>-10+3.2*e.seed*(e.rail?1.6:1)&&(e.seed*7.3)%1<.82)this.do(e,ACT.pump,3);return}
   if(t<5.5+4*e.seed){if(e.act!==ACT.film&&e.act!==ACT.cheer)this.do(e,(e.seed*11.7)%1<.86||e.kid?ACT.cheer:ACT.clap,5.5+4*e.seed-t);return}
@@ -88,11 +165,29 @@ export class EveCrowd{
   const p=L[Math.min(e.k,L.length-1)],near=sm(.75,.12,rest),to=rest>.02?Math.atan2(p.x-e.x,p.z-e.z):e.face,w=wrap(e.face-to)*near+to;e.yaw=wrap(e.yaw+cl(wrap(w-e.yaw),-dt*3.4,dt*3.4));e.y=this.view.ground_(e.x,e.z);e.len=stepSize(e.name,e.sc,Math.max(.6,v));e.ph+=PI*v*dt/e.len;e.K+=(sm(.04,.5,rest)-e.K)*Math.min(1,dt*6);
   if(rest<.02&&Math.abs(wrap(e.face-e.yaw))<.03){e.path=null;e.K=0;e.x=e.home.x;e.z=e.home.z;e.yaw=e.face;this.calm(e,3)}this.put(e)}
  put(e){const R=this.F.rows,j=e.i*8;R.pa[j]=R.base[j]=e.x;R.pa[j+1]=R.base[j+1]=e.y;R.pa[j+2]=R.base[j+2]=e.z;R.pa[j+3]=R.base[j+3]=e.yaw;R.pa[j+4]=R.base[j+4]=0;R.pa[j+5]=e.K>.002?2*Math.round((e.len||.3)*1000)+Math.min(.999,e.K):0;R.pa[j+6]=e.K>.002?e.ph%(2*PI):0;R.pa[j+7]=R.base[j+7]=e.sc;this.light(e)}
- /** the palms in the world, worked out as the shader does it */
- hands(){const now=this.now,A=this.C.arms,cast=this.F.cast,P=this.tel,Q=this.fire;P.n=Q.n=0;for(const e of this.L){const film=e.act===ACT.film?sm(.22,.42,now-e.t0):e.was===ACT.film?1-sm(0,.22,now-e.t0):0,sp=e.act===ACT.sparkle?sm(.2,.42,now-e.t0):0;if(film<=0&&sp<=0||e.path)continue;const J=A[cast[e.i]].J,[S,E,H]=J,Sl=J[3],m=(Math.hypot(...S.map((v,k)=>v-E[k]))+Math.hypot(...E.map((v,k)=>v-H[k])))/.56,c=Math.cos(e.yaw),s=Math.sin(e.yaw),up=e.gp;
-   const world=(x,y,z)=>[e.x+(x*c+z*s)*e.sc,e.y+y*e.sc,e.z+(z*c-x*s)*e.sc];/* he turns his chest a little towards it */const yaw=e.gy*(e.sit?.12:.36),tw=(x,z)=>[x*Math.cos(yaw)+z*Math.sin(yaw),z*Math.cos(yaw)-x*Math.sin(yaw)]
-   if(film>0&&P.n<16){const[x,z]=tw((S[0]+Sl[0])/2,(S[2]+Sl[2])/2+SPOT.film[2]*m+.012),w=world(x,S[1]+SPOT.film[1]*m+.012,z);P.ib.array.set([...w,e.yaw+yaw,up*.55,0,0,0],P.n++*8)}
-   if(sp>0&&Q.n<6){const T_=now+e.seed*7,v=[SPOT.sparkle[0]+.10*Math.sin(T_*2.9),SPOT.sparkle[1]+.085*Math.sin(T_*5.8),SPOT.sparkle[2]],[x,z]=tw(S[0]-v[0]*m,S[2]+v[2]*m+.10),w=world(x,S[1]+v[1]*m+.17,z);Q.ib.array.set([...w,e.seed,.34*sp,0,0,0],Q.n*8);const[a,b]=tw(S[0]-v[0]*m,S[2]+v[2]*m+.05),r=world(a,S[1]+v[1]*m+.085,b);this.wire.ib.array.set([...r,e.yaw+yaw,.53,0,0,0],Q.n++*8)}}
+ /** Attach the phone and the wire to the actual animated grip. */
+ hands(){
+  const now=this.now,P=this.tel,Q=this.fire,w=this.handPoint??=new Float32Array(4)
+  const pose=this.C.perform(this.L,now)
+  P.n=Q.n=0
+  for(let j=0;j<this.L.length;j++){
+   const e=this.L[j],dt=now-e.t0
+   const film=holdingCamera(e,dt)
+   const sp=e.act===ACT.sparkle?sm(.21,.42,dt):0
+   if(!(film>0||sp>0)||e.path)continue
+   const pivot=this.C.A[this.C.by[e.name]].ja[0]-.36
+   if(film>0&&P.n<16){
+    propFrame(pose,j,e,pivot,true,w)
+    const k=j*ROW
+    P.ib.array.set([...w,Math.atan2(pose[k+21],pose[k+22]),pose[k+48],pose[k+49],e.sc],P.n++*8)
+   }
+   if(sp>0&&Q.n<6){
+    propFrame(pose,j,e,pivot,false,w)
+    const [x,y,z,yaw]=w,s=Math.sin(yaw),c=Math.cos(yaw)
+    Q.ib.array.set([x+.1*s,y+.17,z+.1*c,e.seed,.34*sp,0,0,0],Q.n*8)
+    this.wire.ib.array.set([x+.05*s,y+.085,z+.05*c,yaw,.53,0,0,0],Q.n++*8)
+   }
+  }
   this.wire.n=Q.n;for(const o of[P,Q,this.wire]){o.q.instanceCount=o.n;o.m.visible=o.n>0;if(o.n)o.ib.needsUpdate=true}}
- dispose(){if(this.view.cafe?.fold)this.view.cafe.fold.value=0;const F=this.F,R=F.rows,a=this.U.uTask.value.image.data;this.C.party.uParty.value.set(0,0,0,0);for(const[i,p,d,c,o]of this.was){R.pa.set(p,i*8);R.base.set(p,i*8);R.da.set(d,i*16);F.cast[i]=c;R.off[i]=p[1]<-800?2:o;a.fill(0,i*4,i*4+4);this.C.set(i,c,i,0)}this.C.ready();if(F.street&&F.street.life)F.street.life.party=null;this.U.uTask.value.needsUpdate=this.U.uPos.value.needsUpdate=this.U.uDat.value.needsUpdate=true;F.again();const k=this.fw.ears.indexOf(this.ear);if(k>=0)this.fw.ears.splice(k,1);this.g.removeFromParent();for(const o of[this.tel,this.fire,this.wire]){o.q.dispose();o.m.material.dispose()}}
+ dispose(){this.C.perform([],0);if(this.view.cafe?.fold)this.view.cafe.fold.value=0;const F=this.F,R=F.rows,a=this.U.uTask.value.image.data;this.C.party.uParty.value.set(0,0,0,0);for(const[i,p,d,c,o]of this.was){R.pa.set(p,i*8);R.base.set(p,i*8);R.da.set(d,i*16);F.cast[i]=c;R.off[i]=p[1]<-800?2:o;a.fill(0,i*4,i*4+4);this.C.set(i,c,i,0)}this.C.ready();if(F.street&&F.street.life)F.street.life.party=null;this.U.uTask.value.needsUpdate=this.U.uPos.value.needsUpdate=this.U.uDat.value.needsUpdate=true;F.again();const k=this.fw.ears.indexOf(this.ear);if(k>=0)this.fw.ears.splice(k,1);this.g.removeFromParent();for(const o of[this.tel,this.fire,this.wire]){o.q.dispose();o.m.material.dispose()}}
 }

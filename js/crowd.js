@@ -4,6 +4,33 @@ import * as T from '../lib/three.module.min.js'
 import {VCOM,FCOM} from './glsl.js'
 import {habitOf,streetMotion,shoeContacts} from './street-motion.js'
 import {PARTY,armsOf} from './party-pose.js'
+import {audienceMesh} from './crowd-arms.js'
+import {streetHands} from './street-hands.js'
+import {portrait} from './town-head.js'
+import {fitTown,townCut} from './town-fit.js'
+import {poseRow,POSE_COLUMNS,ROW} from './spectator.js'
+// The pattern includes a hidden waistband. On the untucked shirts it
+// can be wider than the hem (especially the work vest). Fit only that
+// band under the cloth, not the thighs or the pleats. Keep the pressed
+// seams on the same surface. Do this once, at all three distances.
+function tuckWaist(a,P,G,scale){
+ if(/^(dog|cat|sit|ride)/.test(a.n))return P
+ let hem=2
+ for(let k=0;k<P.length;k+=4){
+  if(G[k]===0&&P[k+3]===3)hem=Math.min(hem,P[k+1]*scale)
+ }
+ if(hem<.7||hem>1)return P
+ const out=P.slice()
+ for(let k=0;k<P.length;k+=4){
+  if(G[k]!==1&&G[k]!==2&&G[k]!==6||P[k+3]!==4&&P[k+3]!==11)continue
+  const t=Math.min(1,(P[k+1]*scale-hem+.105)/.11)
+  if(t<=0)continue
+  const amount=t*t*(3-2*t)
+  out[k]=Math.round(P[k]*(1-amount*.141))
+  out[k+2]=Math.round(P[k+2]*(1-amount*.114))
+ }
+ return out
+}
 export const FREE=40                                        // that many may be moved about by the game itself: riders, people at a crossing
 const lin=c=>Math.pow(c/255,2.2)
 const VS=(get,line)=>VCOM+get+`uniform sampler2D uWho,uPal;uniform highp sampler2D uLMs,uLMa,uLM2;uniform highp vec4 uTk;uniform vec4 uLmSel;in vec4 position;in vec4 aN;in vec4 aG;uniform vec4 uJa,uJb;uniform vec3 uHd,uTone[10];uniform float uSc,uRow,uFN;uniform int uDo;
@@ -17,6 +44,10 @@ vec3 alignBone(vec3 x,vec3 a,vec3 b){
  return x+cross(v,x)+cross(v,cross(v,x))/(1.+dot(a,b));
 }
 ${PARTY}
+// Keep the original atlas coordinates, including brows, lids and
+// mouth, while fitting hair, ears and hats together in model space.
+uniform vec4 uShape;
+vec3 fittedHead(vec3 p){return (p-uHd)*uShape.xyz+uHd-vec3(0.,uShape.w,0.);}
 // A static rider belongs to the parked scooter mesh. The moving ones
 // have their own steering and stop blend, but all still use their
 // personal look-ahead. Nothing below the collar moves off the scooter.
@@ -104,6 +135,7 @@ void scooter(inout vec3 p,inout vec3 n,int m,int g,float t){
  p.yz=vec2(p.y*c-p.z*s,p.z*c+p.y*s);n.yz=vec2(n.y*c-n.z*s,n.z*c+n.y*s);
 }
 void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;vP=p;vM=int(position.w+.5);int g=int(aG.x*255.+.5);float w1=aG.y,w2=aG.z,sd=fract(float(fI)*.6180),t=uTime+sd*90.;vec4 who=floor(texelFetch(uWho,ivec2(fI%${128},fI/${128}),0)*255.+.5);bool step_=who.w>2.5&&who.w<3.5,free=who.w>.5&&who.w<2.5;bool rider=free&&fW.x<-.5;float cr=0.,ln=0.,lf=0.;
+ if(g==5)p=fittedHead(p);
  if(step_||rider){sd=fB.g;t=uTime+sd*90.;}
  // A close encounter on foot. Turn the head independently and
  // draw the elbow in on the side of the passer-by.
@@ -183,7 +215,11 @@ void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;vP=p;vM=int(position.w+.5
  }
  if(fade>0.&&fade<1.){p=mix(detailP,p,fade);n=mix(detailN,n,fade);}
  /* New Year's Eve (party-pose.js) */
- if(uParty.w>0.&&uDo!=5){vec4 cue=texelFetch(uTask,ivec2(fI&127,fI/128),0);if(cue.x>199.){vec3 q=vP,m=aN.xyz;if(g==3||g==4||g==5||g==0){float keep=g==0?1.:0.;p=mix(q,p,max(keep,k));n=mix(m,n,max(keep,k));}party(p,n,g,w1*(1.-.8*k),w2*(1.-.8*k),sd,cue,uGait.x==0.,1.-smoothstep(5.,14.,range));diner=false;}}
+ if(uParty.w>0.&&aRow>=0.){
+  vec4 cue=texelFetch(uTask,ivec2(fI&127,fI/128),0);
+  if(g>=3){p=g==5?fittedHead(vP):vP;n=aN.xyz;}
+  party(p,n,g,sd,cue,uGait.x==0.,1.-smoothstep(5.,14.,range));diner=false;
+ }
  // Keep elbows by the ribs even in the distant, simplified pose.
  if(diner&&(g==3||g==4)){
   float tuck=smoothstep(.165,.311,abs(p.x));
@@ -191,6 +227,7 @@ void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;vP=p;vM=int(position.w+.5
  }
  if(!rider)p*=fW.w;n=normalize(n);float c=cos(fA_),s=sin(fA_);p=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);n=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);vN=vec4(n,aN.w);
  vec4 q=texelFetch(uPal,ivec2(vM,int(uRow)+int(who.x)%4),0);vec3 al=pow(q.rgb,vec3(2.2))*(aG.w*255./200.);vPt=int(q.a*255.+.5);int hi=int(who.z),sk=hi%8,hr=hi/8;if(vM<=1)al=uTone[sk]*(aG.w*255./200.);else if(vM==2)al=uTone[5+hr];else if(vM==12){al=uTone[5+hr];al=dot(al,vec3(.333))<.05?al*1.6+.055:al*.34;}vC=al;
+ if(g==5&&vM==0)vPt=-1;
  vF=vec4(mod(who.y,uFN),floor(who.y/uFN),sd,rider?1.:0.);vS=vec2(-1.,1.);vE=fE.rgb;
  if(who.w>.5&&!(uParty.w>0.&&who.w>2.5)){vec4 a=texelFetch(uDat,ivec2((fI&127)*4+2,fI/128),0);vec2 r=vec2(fA.x*255.*256.+fA.y*255.,(fA.z*255.-127.)*.125);/* moves about: it stands in whatever light the road has there */vS.y=texture(uLMa,luv(r)).r;vSh=texture(uLMs,luv(r)).r;vec3 l=texture(uLM2,luv(r)).rgb;vE=l*1.7;}
  else{vSh=dot(fL,uLmSel);vS.y=fL.b;if(fE.a<.998){vS.x=fE.a*255.;vSh=0.;vS.y=fE.r;vE=vec3(0.);}}
@@ -211,23 +248,32 @@ vec3 cloth(vec3 a,vec3 p,float px){float lu=dot(a,vec3(.3,.6,.1));vec3 dk=a*.42,
  return a;}
 void main(){if(beyondRange(vW,uRange.x))discard;vec3 N=normalize(vN.xyz),V=normalize(cameraPosition-vW);if(dot(N,V)<0.)N=-N;float px=length(fwidth(vP))*.7;vec3 a=vC;float sk=vM<=1?1.:0.;
  if(vM==3||vM==4||(vM==8&&vPt>0))a=cloth(a,vP,px);
- if(vM==1&&vP.z>uHd.z){vec2 u=vec2((vP.x-uHd.x)/.24+.5,.5-(vP.y-uHd.y)/.24);if(all(greaterThan(u,vec2(.01)))&&all(lessThan(u,vec2(.99)))){// Keep the glasses and the original closed-eye smiles intact.
-  vec2 eyes=u-vec2(.5);eyes.x=abs(eyes.x)-.172;
+ if(vM==1&&vP.z>uHd.z){vec2 u=vec2((vP.x-uHd.x)/.24+.5,.5-(vP.y-uHd.y)/.24);if(all(greaterThan(u,vec2(.01)))&&all(lessThan(u,vec2(.99)))){
+  vec2 eyes=u-vec2(.5);eyes.x=abs(eyes.x)-.169;
   float face=vF.y*uFN+vF.x;
-  bool openEye=face!=5.&&face!=9.&&face!=16.&&face!=19.&&face!=21.;
+  // Save the closed smiling eyes for a laugh, a reaction or a blink.
+  float rest=face==5.?4.:face==9.?8.:face==16.?17.:face==19.?18.:face==21.?13.:face;
+  bool smileEyes=rest!=face;
   bool frames=face==10.||face==11.||face==20.;
   vec2 uv=u;
-  if(openEye)uv.x-=.026*vLook.y*(1.-smoothstep(.046,.083,length(eyes)));
-  uv.y+=.032*vLook.w*(1.-smoothstep(.026,.085,abs(eyes.y+.11)));
+  uv.x-=.025*vLook.y*(1.-smoothstep(.046,.083,length(eyes)));
+  uv.y+=.024*vLook.w*(1.-smoothstep(.024,.064,abs(eyes.y+.107)));
   // Move the original mouth line. Preserve open smiles, masks,
   // moustaches, stubble and the small line under the bottom lip.
-  bool smile=face==1.||face==5.||face==10.||face==13.||face==16.||face==21.;
-  bool open=face==9.||face==15.||face==19.||face==22.;
-  float mouth=smile?.844:face==23.?.788:.821;
+  bool smile=face==1.||face==5.||face==7.||face==13.||face==16.||face==21.;
+  bool open=face==6.||face==9.||face==10.||face==15.||face==19.||face==22.;
+  float mouth=smile?.77:.756;
   vec2 lip=u-vec2(.5,mouth);
   float speak=face==24.?0.:vLook.z*(1.-smoothstep(.068,.146,length(lip)));
-  uv.y-=speak*(.016+.24*lip.y);
+  uv.y-=speak*(.013+.24*lip.y);
+  uv.y+=.023*vLook.w*smoothstep(.022,.082,abs(lip.x))*(1.-smoothstep(.072,.12,length(lip)));
   vec4 f=texture(uFc,(vF.xy+uv)/uFN,-1.0);
+  if(smileEyes&&abs(eyes.y)<.093){
+   float laugh=smoothstep(.43,.59,max(vLook.z,vLook.w));
+   vec2 tile=vec2(mod(rest,uFN),floor(rest/uFN));
+   vec4 lids=texture(uFc,(tile+uv)/uFN,-1.);
+   f=mix(f,lids,(1.-laugh)*(1.-smoothstep(.054,.088,abs(eyes.y)))*(1.-smoothstep(.089,.122,abs(eyes.x))));
+  }
   if(speak>.06&&!open){
    float halfWidth=face==23.?.039:smile?.078:.055;
    float curve=smile?1.5:face==3.||face==14.||face==18.||face==20.?-1.:0.;
@@ -236,13 +282,31 @@ void main(){if(beyondRange(vW,uRange.x))discard;vec3 N=normalize(vN.xyz),V=norma
    float ink=oval*smoothstep(.06,.33,speak);
    f.rgb=mix(f.rgb,vec3(.236,.124,.128),ink);f.a=max(f.a,ink);
   }
-  if(openEye&&!frames&&vLook.x>.01){
+  if(vLook.x>.01){
    float lid=eyes.y-.013+eyes.x*eyes.x*1.7;
-   float shut=vLook.x*(1.-smoothstep(.087,.12,abs(eyes.x)))*(1.-smoothstep(.057,.077,abs(eyes.y)));
-   float line=(1.-smoothstep(.009,.022,abs(lid)))*(1.-smoothstep(.068,.10,abs(eyes.x)));
+   float shut=vLook.x*(1.-smoothstep(.087,frames?.106:.12,abs(eyes.x)))*(1.-smoothstep(.057,.077,abs(eyes.y)));
+   float line=(1.-smoothstep(.005,.014,abs(lid)))*(1.-smoothstep(.068,.10,abs(eyes.x)));
    f.rgb=mix(f.rgb,vec3(.115,.073,.068),shut*line);f.a=mix(f.a,line,shut);
   }
-  f.a=min(1.,f.a*1.2);a=mix(a,f.rgb*f.rgb,f.a);}}
+  f.a=min(1.,f.a*1.15);a=mix(a,f.rgb*f.rgb,f.a);}}
+ if(vPt==-1&&vM==0&&px<.005){
+  vec2 ear=(vP.zy-uHd.zy+vec2(.008,.008))*vec2(73.,44.);
+  ear.x+=ear.y*.16;
+  float fading=1.-smoothstep(.002,.005,px),rim=length(ear);
+  float l=(1.-smoothstep(.02,.17,abs(rim-.78)))*smoothstep(-.63,.04,ear.y-.5*ear.x);
+  l+=.74*(1.-smoothstep(.02,.15,abs(length(ear+vec2(-.08,.21))-.35)))*smoothstep(-.25,.16,-ear.x+.57*ear.y);
+  a=mix(a,a*vec3(.94,.69,.61),(1.-smoothstep(.32,1.,rim))*fading);
+  a=mix(a,vec3(.085,.046,.036),.79*min(1.,l)*fading);
+ }
+ // Sunlit breaks in the black hair, short pen strokes on the temple.
+ if((vM==2||vM==12)&&px<.005){
+  vec3 q=vP-uHd;float strand=atan(q.x,q.z);
+  float sweep=sin(39.*strand+q.y*15.+vF.z*18.);
+  float edge=1.-smoothstep(.012,.029,abs(q.y-.083+.007*sweep+.15*abs(q.x)));
+  float taper=smoothstep(.14,.97,sweep)*(1.-smoothstep(.0018,.005,px));
+  float lit=smoothstep(-.1,.76,dot(N,normalize(vec3(-.41,.74,.40))));
+  a+=vec3(.047,.033,.032)*edge*lit*(.24+.76*taper);
+ }
  if(vM==11){vec3 c=vec3(.020,.015,.018)*(.55+.45*vS.y)*(1.-.5*uNight);if(vS.x>=0.)c=vec3(.03,.02,.02);fin(c,vW);return;}
  /* the tooth of the paper: colour lies a little uneven, as on the sheet of the six */
  if(px<.004){vec2 g=vP.xy*vec2(1.,.93)+vP.zx*.7;float q=vns(g*420.)*.6+vns(g*190.+7.)*.4;a*=1.+(q-.5)*(sk>.5?.10:.24)*(1.-smoothstep(.0016,.004,px));}
@@ -279,30 +343,86 @@ void main(){vec3 o=stand();vec4 who=floor(texelFetch(uWho,ivec2(fI&127,fI/128),0
 const SHF=FCOM+`in highp vec2 vQ,vF_;flat in vec3 vK;void main(){float t=vQ.x,y=abs(vQ.y),foot=exp(-dot(vF_,vF_)*11.)*.62;float w=t<.50?mix(.17,.18,t*2.):t<.80?mix(.18,.235,(t-.5)/.3):t<.86?mix(.235,.06,(t-.80)/.06):.0;float leg=t<.46?smoothstep(.0,.05,.035-y+.02*t):0.;float s=.018+.10*max(t,0.)*min(vK.y*.35,1.);float a=smoothstep(s,-s,y-w)*step(-.03,t);a=max(a,smoothstep(s,-s,length(vec2((t-.925)*max(vK.y,.5),y))-.125));a*=1.-.65*leg;a*=step(t,1.12)*vK.x*step(.3,vK.y);vec3 sky=max(shI(vec3(0.,1.,0.)),vec3(1e-3)),sun=uSunCol*max(uSunDir.y,0.)/PI;vec3 f=mix(vec3(1.),sky/(sky+sun),a*.92);f*=1.-foot;f=mix(vec3(1.),f,smoothstep(85.,55.,vZ));oC=vec4(f,1.);}`
 /** pk: data/crowd.png. get: the code that finds a person's place (folk.js). U: his uniforms. n: how many there are */
 export function buildCrowd(pk,faces,get,U,n){
+ pk=fitTown(pk)
  const H=pk.h,A=H.a,g=new T.Group(),W=128,h=Math.ceil(n/W),who=new Uint8Array(W*h*4),pal=new Uint8Array(16*A.length*4*4)
  A.forEach((a,i)=>a.pal.forEach((v,j)=>v.forEach((c,m)=>pal.set(c,((i*4+j)*16+m)*4))))
  const tx=(a,w,q)=>{const t=new T.DataTexture(a,w,q,T.RGBAFormat,T.UnsignedByteType);t.needsUpdate=true;return t}
  const S=Object.assign({},U,{uWho:{value:tx(who,W,h)},uPal:{value:tx(pal,16,A.length*4)},uFc:{value:faces},uFN:{value:H.faces||4},uTone:{value:[...H.skins,...H.hairs,[0,0,0]].slice(0,10).map(c=>new T.Vector3(...c.map(lin)))}})
  while(S.uTone.value.length<10)S.uTone.value.push(new T.Vector3())
- const armU=o=>({uArm:{value:o.J.map(v=>new T.Vector3(...v))},uArmW:{value:new T.Vector4(...o.W)},uArmF:{value:new T.Vector3(...o.F)}}),arms=[],party={uParty:{value:new T.Vector4()}};Object.assign(S,party)
+ const arms=[],party={uParty:{value:new T.Vector4()},uPose:{value:null}}
+ Object.assign(S,party)
+ const rows=new Int32Array(n).fill(-1),variants=[],shows=[]
+ function perform(people,now){
+  const q=party.uPose
+  if(!people.length){rows.fill(-1);return null}
+  if(!q.value||q.value.image.height<people.length){
+   q.value?.dispose()
+   q.value=new T.DataTexture(new Float32Array(people.length*ROW),POSE_COLUMNS,people.length,T.RGBAFormat,T.FloatType)
+  }
+  const data=q.value.image.data
+  for(let r=0;r<people.length;r++){
+   const e=people[r]
+   rows[e.i]=r
+   poseRow(data,r,e,arms[by[e.name]],now,party.uParty.value)
+  }
+  q.value.needsUpdate=true
+  return data
+ }
  const K=A.map((a,i)=>{const act=habitOf(a.n)
-  const u=Object.assign({},S,{uSole:{value:new T.Vector4(...shoeContacts(pk,a))},uGait:{value:new T.Vector4(...act)},uHands:{value:new T.Vector3(...act.slice(4))},uJa:{value:new T.Vector4(...a.ja)},uJb:{value:new T.Vector4(...a.jb)},uHd:{value:new T.Vector3(...a.head)},...armU(arms[i]=/^(dog|cat)/.test(a.n)?{J:Array.from({length:6},()=>[0,0,0]),W:[1,1,1,1],F:[0,0,0]}:armsOf(pk,a)),uSc:{value:a.l[0].sc},uRow:{value:i*4},uDo:{value:a.n.startsWith("ride")?5:a.do},uRange:{value:new T.Vector4(130,130,130,130)}})
+  const shape=new T.Vector4().fromArray(townCut(a.n))
+  if(!/^(dog|cat|ride)/.test(a.n))arms[i]=armsOf(pk,a)
+  const u=Object.assign({},S,{uShape:{value:shape},uSole:{value:new T.Vector4(...shoeContacts(pk,a))},uGait:{value:new T.Vector4(...act)},uHands:{value:new T.Vector3(...act.slice(4))},uJa:{value:new T.Vector4(...a.ja)},uJb:{value:new T.Vector4(...a.jb)},uHd:{value:new T.Vector3(...a.head)},uSc:{value:a.l[0].sc},uRow:{value:i*4},uDo:{value:a.n.startsWith("ride")?5:a.do},uRange:{value:new T.Vector4(130,130,130,130)}})
   const mat=(line,near)=>new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:Object.assign({},u,{uNear:{value:near?1:0}}),side:line?T.BackSide:T.DoubleSide,vertexShader:VS(get,line),fragmentShader:line?LINE:FS}),m0=mat(false,true),m1=mat(false,false),ml=mat(true)
-  return a.l.map((l,j)=>{const q=new T.InstancedBufferGeometry(),at=(n,b,c,z)=>q.setAttribute(n,new T.BufferAttribute(pk.get(b),c,z));at('position',l.p,4,false);at('aN',l.n,4,true);at('aG',l.g,4,true);q.setIndex(new T.BufferAttribute(pk.get(l.i),1));const ar=new Float32Array(256),ia=new T.InstancedBufferAttribute(ar,1);ia.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',ia);q.instanceCount=0;q.boundingSphere=new T.Sphere(new T.Vector3(),1e5);const qs=Object.assign(new T.InstancedBufferGeometry(),{index:q.index,attributes:q.attributes,boundingSphere:q.boundingSphere,instanceCount:0});qs.setDrawRange(0,(l.ts||l.t)*3)
-   const mk=(m,q_=q)=>{const o=new T.Mesh(q_,m);o.frustumCulled=false;o.matrixAutoUpdate=false;o.visible=false;g.add(o);return o};return{q,qs,ar,ia,n:0,t:l.t,ts:l.ts||l.t,o:[mk(j===0?m0:m1),...(j<2?[mk(ml,qs)]:[])]}})})
+  function build(l,j,show=false){
+   const near=!j&&!/^(dog|cat)/.test(a.n)
+   if(near)l=portrait(a,show?l:streetHands(pk,a,arms[i])||{...l,p:pk.get(l.p),g:pk.get(l.g),n:pk.get(l.n),i:pk.get(l.i)})
+   const q=new T.InstancedBufferGeometry()
+   const at=(n,b,z)=>q.setAttribute(n,new T.BufferAttribute(show||near?b:pk.get(b),4,z))
+   const fitted=tuckWaist(a,show||near?l.p:pk.get(l.p),show||near?l.g:pk.get(l.g),l.sc)
+   q.setAttribute('position',new T.BufferAttribute(fitted,4,false))
+   at('aN',l.n,true);at('aG',l.g,true)
+   q.setIndex(new T.BufferAttribute(show||near?l.i:pk.get(l.i),1))
+   const ar=new Float32Array(256),ia=new T.InstancedBufferAttribute(ar,1)
+   ia.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',ia)
+   const slot=new T.InstancedBufferAttribute(new Float32Array(256).fill(-1),1)
+   if(show)slot.setUsage(T.DynamicDrawUsage)
+   q.setAttribute('aRow',slot)
+   q.instanceCount=0;q.boundingSphere=new T.Sphere(new T.Vector3(),1e5)
+   const qs=Object.assign(new T.InstancedBufferGeometry(),{index:q.index,attributes:q.attributes,boundingSphere:q.boundingSphere,instanceCount:0})
+   qs.setDrawRange(0,(l.ts||l.t)*3)
+   function mk(m,q_=q){const o=new T.Mesh(q_,m);o.frustumCulled=false;o.matrixAutoUpdate=false;o.visible=false;g.add(o);return o}
+   return {q,qs,ar,ia,slot:show?slot:null,n:0,t:l.t,ts:l.ts||l.t,o:[mk(j===0?m0:m1),...(j<2?[mk(ml,qs)]:[])]}
+  }
+  variants[i]=j=>build(audienceMesh(pk,a,j,arms[i]),j,true)
+  return a.l.map((l,j)=>build(l,j))
+ })
+ // All spectators at the same distance share a single batch per look.
+ // Ordinary traffic keeps its original mesh, including bags and tools.
+ function bucket(i,a,d){
+  const j=d<46?0:d<420?1:2
+  if(rows[i]<0)return K[a][j]
+  const look=shows[a]??=[]
+  if(!look[j]){
+   look[j]=variants[a](j)
+   K.push([look[j]])
+  }
+  const l=look[j]
+  if(l.n<256)l.slot.array[l.n]=rows[i]
+  return l
+ }
  const SN=700,sq=new T.InstancedBufferGeometry(),sa=new Float32Array(SN),sh_=new Float32Array(SN);sq.setAttribute('position',new T.BufferAttribute(new Float32Array([-1,-1,1,-1,-1,1,1,1]),2));sq.setIndex([0,2,1,1,2,3]);sq.boundingSphere=new T.Sphere(new T.Vector3(),1e5);const sA=new T.InstancedBufferAttribute(sa,1),sH=new T.InstancedBufferAttribute(sh_,1);sA.setUsage(T.DynamicDrawUsage);sH.setUsage(T.DynamicDrawUsage);sq.setAttribute('aI',sA);sq.setAttribute('aH',sH);sq.instanceCount=0;
  const sm_=new T.Mesh(sq,new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:S,vertexShader:SHV(get),fragmentShader:SHF,side:T.DoubleSide,transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.ZeroFactor,blendDst:T.SrcColorFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-5}));sm_.frustumCulled=false;sm_.matrixAutoUpdate=false;sm_.renderOrder=1;g.add(sm_);let sn=0,s0=0;const HGT=A.map(a=>/^dog|^cat/.test(a.n)?.30:/^sit/.test(a.n)?.0:/^ride/.test(a.n)?-1:1.70*(a.n==='child'?.72:1)),shade=(i,a,d2)=>{if(d2<6400&&HGT[a]>=0&&sn<SN){sa[sn]=i;sh_[sn++]=HGT[a]}},sup=()=>{sq.instanceCount=sn;sm_.visible=sn>0;if(sn)for(const t of[sA,sH]){t.clearUpdateRanges();t.addUpdateRange(0,sn);t.needsUpdate=true}};
  const by={};A.forEach((a,i)=>by[a.n]=i)
- return{group:g,by,A,arms,party,st:{t:0,n:0},
+ return{group:g,by,A,arms,party,perform,st:{t:0,n:0},
   /** who this one is. a: index of the cast; r: a number of its own; face: this one and no other */set(i,a,r,free=0,face=-1){const c=A[a],R=k=>{const x=Math.sin((r+1)*12.9898+k*78.233)*43758.5453;return x-Math.floor(x)};const o=i*4;who[o]=Math.floor(R(1)*4);who[o+1]=face<0?c.face[Math.floor(R(2)*c.face.length)]:face;let hr=c.hair;if(hr===0&&R(5)<.18)hr=1;who[o+2]=c.skin[Math.floor(R(3)*c.skin.length)]+8*hr;who[o+3]=free},
   ready(){S.uWho.value.needsUpdate=true},
   begin(){sn=0;for(const k of K)for(const l of k)l.n=0},
-  /** those who move about, counted anew for every picture. d2: how far off */more(i,a,d2){shade(i,a,d2);const l=K[a][d2<46?0:d2<420?1:2];if(l.n<256){l.ar[l.n++]=i;l.late=true}},
+  /** those who move about, counted anew for every picture. d2: how far off */more(i,a,d2){shade(i,a,d2);const l=bucket(i,a,d2);if(l.n<256){l.ar[l.n++]=i;l.late=true}},
   fresh(){sn=s0;for(const k of K)for(const l of k)if(l.late){l.n=l.n0||0;l.late=false;l.was=true}},
-  late(){sup();for(const k of K)for(const l of k)if(l.late||l.was){l.was=false;l.q.instanceCount=l.qs.instanceCount=l.n;for(const o of l.o)o.visible=l.n>0;if(l.n){l.ia.clearUpdateRanges();l.ia.addUpdateRange(0,l.n);l.ia.needsUpdate=true}}},
-  put(i,a,d2,k=1){shade(i,a,d2);const l=K[a][d2<46*k?0:d2<420*k?1:2];if(l.n<256)l.ar[l.n++]=i},
-  end(){s0=sn;sup();let t=0,c=0;for(const k of K)for(let j=0;j<3;j++){const l=k[j];l.n0=l.n;l.late=false;l.q.instanceCount=l.qs.instanceCount=l.n;l.o[0].visible=l.n>0;if(l.o[1])l.o[1].visible=l.n>0;if(l.n){l.ia.clearUpdateRanges();l.ia.addUpdateRange(0,l.n);l.ia.needsUpdate=true;t+=l.n*(l.t+(l.o[1]?l.ts:0));c+=l.n}}this.st.t=t;this.st.n=c},
-  dispose(){S.uWho.value.dispose();S.uPal.value.dispose();g.traverse(m=>{m.geometry&&m.geometry.dispose();m.material&&m.material.dispose()})}}
+  late(){sup();for(const k of K)for(const l of k)if(l.late||l.was){l.was=false;l.q.instanceCount=l.qs.instanceCount=l.n;for(const o of l.o)o.visible=l.n>0;if(l.n){if(l.slot)l.slot.needsUpdate=true;l.ia.clearUpdateRanges();l.ia.addUpdateRange(0,l.n);l.ia.needsUpdate=true}}},
+  put(i,a,d2,k=1){shade(i,a,d2);const l=bucket(i,a,d2/k);if(l.n<256)l.ar[l.n++]=i},
+  end(){s0=sn;sup();let t=0,c=0;for(const k of K)for(const l of k){l.n0=l.n;l.late=false;l.q.instanceCount=l.qs.instanceCount=l.n;l.o[0].visible=l.n>0;if(l.o[1])l.o[1].visible=l.n>0;if(l.n){if(l.slot)l.slot.needsUpdate=true;l.ia.clearUpdateRanges();l.ia.addUpdateRange(0,l.n);l.ia.needsUpdate=true;t+=l.n*(l.t+(l.o[1]?l.ts:0));c+=l.n}}this.st.t=t;this.st.n=c},
+  dispose(){party.uPose.value?.dispose();S.uWho.value.dispose();S.uPal.value.dispose();g.traverse(m=>{m.geometry&&m.geometry.dispose();m.material&&m.material.dispose()})}}
 }
 /** who might stand here. kind: 0..6 from the tools (man, man in a cap, woman, woman in a skirt, man and woman on a stool, rider); job: what the tools know about the spot */
 const POOL=[['uncle',2,'boy',2,'courier',2,'tourist',2,'clerk',3,'grandpa',2,'child',.4],['fisher',2,'fishman',1.4,'courier',3,'grandpa',2.4,'porter',1.2,'uncle',1],['auntie',3,'lady',2,'granny',2.4,'girl',1.6,'fishwife',1],['girl',2,'lady',3,'auntie',1.6,'tourist',.6],['sitman',3,'situncle',2.4,'sitclerk',2.4],['sitlady',3,'sitgranny',2,'sitgirl',2.4],['rideM',1]]

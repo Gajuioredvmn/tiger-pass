@@ -1,11 +1,12 @@
 import {guideGrip,gripUniforms,seatFingers} from './wheel-contact.js';
+import {fitMat} from './dash-mat.js';
 import {studioHand,loadHands} from './hand-mesh.js';
 import {thumbGLSL} from './thumb.js';
 import {fingerJoints} from './finger-joints.js';
 import {refineWheelHand,fingerSpace,relief,skinDetail} from './hand-detail.js';
 import {portraitSpan} from './mirror-driver.js';
 import {poseWatch} from './watch.js';
-import {handProfile,handFit,handFinish} from './hand-style.js';
+import {handProfile,handFit,handFinish,gripBase} from './hand-style.js';
 import {windowDraft} from './driver-response.js';
 import {DRAW,rightTake,cigaretteTilt,makeBreath,poseBreath} from './smoke.js';
 export {DRAW};
@@ -353,7 +354,11 @@ void main(){float padLight=0.,back=aN3.x;vec2 skinAt=aP3.yz*sc*1000.;vK=mk==0.?i
   // Taper the buried wrist cap inside the cuff, including the shift pose.
   vec3 delta=p-wrist;
   float cuff=smoothstep(-.025,.009,delta.z);
-  delta.xy*=mix(1.,min(1.,.021/max(.001,length(delta.xy))),cuff);
+  // Snow's knit comes all the way to the heel of the palm. Keep the
+  // narrow fingers, but let the hand fill the ribbing as it turns.
+  if(handStyle==3.)delta.xy*=1.+.115*smoothstep(-.046,-.011,delta.z);
+  float cap=handStyle==3. ? .024 : .021;
+  delta.xy*=mix(1.,min(1.,cap/max(.001,length(delta.xy))),cuff);
   delta.z=min(delta.z,.011);
   p=wrist+delta;
  }
@@ -486,7 +491,7 @@ void main(){float padLight=0.,back=aN3.x;vec2 skinAt=aP3.yz*sc*1000.;vK=mk==0.?i
  }
  int q=int(aC.a*255.+.5);vDorsal=mk>.5?back:0.;vG=float(q>>4)/15.;vM=q&15;if(vM==15){vM=1;vK=1;}vU=mk>.5?skinAt*.001:aU*us;vAo=uFlex.x>0.?1.:mix(position.w/255.,.92,padLight);place((uCab*c).xyz);}`;
 // Both the wheel and prop grips use the same albedo and cabin lighting.
-const skinBase='vec3(.53,.224,.115)';
+const skinBase='vec3('+gripBase.join(',')+')';
 const cabinSurface=FCOM+`uniform vec3 uFlex,handTone,armTone;
 uniform float handStyle;uniform mat4 modelMatrix;uniform samplerCube uEnv;uniform sampler2D uFace,uMir;uniform mat3 uInv;uniform vec3 uSunL,uB0,uB1,uT0,uT1,uRoad,uPaint;uniform vec4 uK;/* sun on road, sky open, lamp glow, brake glow */ uniform float uMip;uniform vec4 uTrk,uTrk2;uniform sampler2D uLMs,uLMa,uLM2;
 vec2 luv(vec3 g){float s=uTrk.w+g.x*uTrk2.x+g.z*uTrk2.y,d=uTrk2.z-g.x*uTrk2.y+g.z*uTrk2.x;float r=floor(s/512.);return vec2((s-r*512.)/512.,(r*113.+56.5+clamp(d,-13.8,13.8)*4.)*uTk.w);}
@@ -562,9 +567,19 @@ const cabinLighting=` vec3 g0=vW-uTrk.xyz;vec4 K=uK;K.x*=texture(uLMs,luv(g0-uSu
    float fill=daylight*mix(1.,.33,uNight)*(.58+.42*ao);
    vec3 wash=vec3(.68,.47,.43)+shade*vec3(.54,.77,.79)+lit*vec3(.32,.42,.50);
    float skin=vM==5?1.:1.-smoothstep(.73,.90,ro);
-   vec3 diffuse=a*wash*fill;
-   c=mix(c,diffuse,.23+.37*skin)+.14*max(c-diffuse,vec3(0.));
-   c+=a*skin*fill*vec3(.22,.24,.25);
+   if(handStyle>=1.&&handStyle<=6.){
+     // The walk-up cast's colour, shadow and edge ink, including props.
+     // Leave some reflected light from the gauges, sun and road.
+     float key=plane+(.15+.03*skin)*N.y;
+     vec3 shadeInk=mix(mix(vec3(.66,.57,.53),vec3(.87,.74,.69),skin),
+       vec3(1.,.98,.95+.01*skin),smoothstep(-.13-.30*skin,.20+.25*skin,key));
+     vec3 paint=a*shadeInk*fill*(1.65+.22*lit);
+     c=.81*paint+.19*c+.065*max(c-paint,vec3(0.));
+   }else{
+     vec3 diffuse=a*wash*fill;
+     c=mix(c,diffuse,.23+.37*skin)+.14*max(c-diffuse,vec3(0.));
+     c+=a*skin*fill*vec3(.22,.24,.25);
+   }
    c*=mix(vec3(1.),vec3(.20,.145,.17),edge)*mix(1.,.50,uNight);
  }
  c+=em;if(inside<.5){c+=beams(vW,N,V,a,.5);c=fogC(c,vW);}oC=vec4(min(max(c,0.),vec3(40.)),-1./vZ);}`;
@@ -603,14 +618,16 @@ function watchMetal(cab){
     if(dot(N,V)<0.)N=-N;
     vec3 localN=uInv*N;
     bool gold=handStyle==8.;
-    vec3 metal=gold?vec3(.84,.46,.13):vec3(.59,.63,.68);
+    // A field watch with a charcoal case for Shu, stainless for Lu.
+    bool field=handStyle==5.;
+    vec3 metal=gold?vec3(.84,.46,.13):field?vec3(.104,.092,.076):vec3(.59,.63,.68);
     vec3 a=metal*(kind==1?.34:.46),sp=metal,em=vec3(0.);
     int vM=1;
-    float ro=kind==1?.16:.33,inside=1.,trimK=.27,fuzz=0.,ao=.91;
+    float ro=kind==1?.16:.33,inside=1.,trimK=field?.051:.27,fuzz=0.,ao=.91;
     if(kind==2){
      // A dark radially brushed dial under a continuous crystal reflection.
      float shine=.5+.5*cos(2.*atan(vL.y,vL.x)+2.1);
-     a=(gold?vec3(.085,.037,.013):vec3(.008,.027,.045))*(.55+1.2*shine);
+     a=(gold?vec3(.085,.037,.013):field?vec3(.023,.026,.017):vec3(.008,.027,.045))*(.55+1.2*shine);
      sp=vec3(.055);ro=.13;trimK=.11;
      vec3 crystal=normalize(N+mat3(uCab*modelMatrix)*vec3(vL.xy*3.4,0.));
      vec3 sky=reflect(-V,crystal);
@@ -742,9 +759,10 @@ void main(){
    a=sleevePaint(d,angle,sin(angle*30.),${skinBase}*handTone,sp,ro);
    if(d>=handShape.w){
     float ridge=sin(vL.z*162.+vL.x*42.+uFlex.x*3.);
-    a*=1.+.28*ridge*smoothstep(.006,.05,vL.z);
+    float inked=step(.5,handStyle)*(1.-step(6.5,handStyle));
+    a*=1.+mix(.28,.085,inked)*ridge*smoothstep(.006,.05,vL.z);
     float weave=sin((vL.x+vL.y)*1250.)*sin((vL.x-vL.y+vL.z)*1120.);
-    a*=.90+.18*detail*weave+.25*(vns(vL.zy*85.)-.5);
+    a*=mix(.90,1.,inked)+(1.-.74*inked)*(.18*detail*weave+.25*(vns(vL.zy*85.)-.5));
    }
  }
  else if(vM==5){float q=vns(vL.xy*900.)*.5+vns(vL.yz*860.)*.5;float wrist=smoothstep(.038,.100,vL.z);
@@ -812,6 +830,23 @@ void main(){
     else{trimK=.004;sp=vec3(.012);ro=.93;
      if(vK>=9)a=mix(a,uPat[vK-9],t.g);else a*=.34+1.32*t.g;
      fuzz=vK==6?1.1:.55;}
+   }else if(vK==15||vK==16){
+    // Fine non-reflective nap. The older cover has a woven check
+    // that fades into the pile at grazing angles.
+    vec3 nap=texture(uTrim,vec3(vU,7.)).rgb;
+    a*=.51+.96*nap.g;
+    if(vK==15){
+     vec2 q=(vL.xz+vec2(.018,.013))/.066;
+     vec2 r=abs(fract(q)-.5),w=max(fwidth(q),vec2(.012));
+     vec2 line=(1.-smoothstep(vec2(.04),.04+w,r))*.09/(.09+w);
+     a*=1.+.44*(line.x+line.y);
+    }
+    sp=vec3(.009);ro=.98;fuzz=.64;trimK=.002;
+   }else if(vK==17){
+    float s=vU.x*84.;
+    float thread=(1.-smoothstep(.05,.18,abs(vU.y-.46)))*(1.-smoothstep(.24,.33,abs(fract(s)-.5)));
+    a+=vec3(.15,.103,.071)*thread*(1.-smoothstep(.22,.60,fwidth(s)));
+    sp=vec3(.018);ro=.82;fuzz=.31;trimK=.005;
    }else if(vK==12){sp=vec3(.03);ro=.72;trimK=.01;}
    else if(vK==13){sp=vec3(.045);ro=mix(.5,.07,g);trimK=.085;}
    else{sp=vec3(.03);ro=.84;trimK=.012;}
@@ -1304,7 +1339,7 @@ function heldHand(cab,kind){
      float dist=sleeve*${kind==='cup'?'(.56/.197)':kind==='lighter'?'(.56/.203)':'(.56/.12)'};
      float angle=${kind==='leaf'||kind==='smoker'?'atan(P.z-.023,P.y+.049)':kind==='cup'?'atan(P.z-.058,P.x-.132)':'atan(P.z,P.x)'};
      a=sleevePaint(dist,angle,sin(angle*30.),skin,sp,ro);
-     if(dist>=handShape.w)a*=.83+.32*vns(P.xy*780.);
+     if(dist>=handShape.w)a*=handStyle>=1.&&handStyle<=6.?.96+.08*vns(P.xy*780.):.83+.32*vns(P.xy*780.);
     }else{
      nailFinish(a,sp,ro,plateUV,nail,skin);
      N=skinNormal(N,vW,.001*(reliefMM-.30*crease+.028*grain));
@@ -2387,6 +2422,7 @@ export class Cabin{
    }));q.frustumCulled=false;q.matrixAutoUpdate=q.matrixWorldAutoUpdate=false;q.renderOrder=-5;q.layers.mask=p.shell.layers.mask;this.g.add(q);}
    const g=new T.BufferGeometry(),b=(a,n,z)=>new T.BufferAttribute(k.pk.get(a),n,z);g.setAttribute('position',b(d.p,4));g.setAttribute('aN',b(d.n,4,true));g.setAttribute('aU',b(d.u,2));g.setAttribute('aC',b(d.c,4,true));g.setIndex(b(d.i,1));if(q.geometry)q.geometry.dispose();q.geometry=g;q.visible=true;q.material.uniforms.sc.value=d.sc;q.material.uniforms.us.value=d.us;q.userData.k=0;}
   separateDrink(this,k.id);
+  fitMat(this,k);
   this.h={...this.h,mc:H.mc};U.uFace.value=k.face;for(const q of Object.values(p))if(q.material&&q.material.uniforms.uFace&&q!==p.lever)q.material.uniforms.uFace.value=k.face;
   U.uPat.value[0].fromArray(y.pat?.[0]||[.5,.5,.5]);U.uPat.value[1].fromArray(y.pat?.[1]||[.5,.5,.5]);U.uStitch.value.fromArray(y.stitch||[.5,.05,.03]);U.uGlow.value.fromArray(y.glow||[1,.6,.25]);if(y.lever)paintShifter(p.lever,y.lever);this.live.dress(k);this.tune(this.tn);}
  /** what the garage did to the car shows in here too */

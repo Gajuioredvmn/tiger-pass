@@ -1,4 +1,4 @@
-import {sceneKeys} from './street-scenes.js'
+import {sceneKeys,beats} from './street-scenes.js'
 // Same authored silhouette at every distance. The first four numbers
 // are step length at a brisk walk, shoulder drive, sway, and tempo of
 // business between steps. The last three describe what the arms are
@@ -263,9 +263,11 @@ void streetPose(inout vec3 p,inout vec3 n,int g,float w1,float w2,
  vec4 task=texelFetch(uTask,ivec2(fI&127,fI/128),0);
  vec4 arms=vec4(0.);
  float fan_=0.,speaking=0.,expression=0.;
+ bool photo=false;
  if(task.x>.5&&task.x<199.){
   float u=clamp((uTime-task.y)*task.z,0.,1.);
   float restTask=1.-4.*fract(task.x);task.x=floor(task.x);
+  photo=task.x==${beats.photo.id}.;
   float doing=restTask*(1.-smoothstep(.04,.73,attention))*(1.-aside);
   float still=doing*(1.-.75*k);
   vec4 body=taskKey(u,task.x,0.)*vec4(1.,.55,.26,.41);
@@ -331,7 +333,18 @@ void streetPose(inout vec3 p,inout vec3 n,int g,float w1,float w2,
   if(role==${TOTE}&&g==3)room=.62;
   if(role==${STRAPS})room=max(room,.51);
   if(role==${YOUNG})room=.86;
-  sh+=add_.x*room;el+=add_.y*room;
+  if(photo&&g==4&&role==${SCREEN}&&seated<.5){
+   // The original grip was painted with 31/255 at both joints.
+   // Bring the camera up from the elbow and roll the wrist back so
+   // that the back of the case still points at the subject.
+   float raise=add_.x/.55;
+   float wrist=smoothstep(.13,.217,dot(p.yz-uJa.zw,vec2(.32,.947)));
+   bend(p,n,vec2(1.137,.231),-.83*raise*wrist);
+   sh+=6.36*raise;
+   el+=8.226*add_.y;
+  }else{
+   sh+=add_.x*room;el+=add_.y*room;
+  }
   fan+=room*fan_;
   bend(p,n,uJa.zw,w2*el);
   bend(p,n,uJa.xy,w1*sh);

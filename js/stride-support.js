@@ -20,7 +20,12 @@ export const toeOut=shoe=>shoe.splay??.082
 // foot, keeping the contact point in the same spot on the pavement.
 export function pivotFeet(w,dt){
  const {swing,landing,yaw,steps}=w
- if(!swing&&!landing&&w.stride<.04&&Math.abs(w.twistRate)>.21)w.next=+(w.twistRate<0)
+ if(!swing&&!landing&&w.stride<.04&&Math.abs(w.twistRate)>.21){
+  // The left shoe just took the driver's weight. A small heading
+  // change to clear the mirror isn't an instruction to lift it again.
+  // A deliberate side step still needs to open with the outside foot.
+  if(!(w.age<w.pushOffUntil&&w.input.x>.72*w.input.length()))w.next=+(w.twistRate<0)
+ }
  for(let i=0;i<2;i++){
   if(landing?.i===i||swing?.i===i&&swing.u>swing.off)continue
   const shoe=steps[i],gap=turn(shoe.yaw,yaw)
@@ -43,10 +48,12 @@ export function footprint(actor,j){
  const {position,bones}=actor.body.attributes
  const at=actor.joints[j][0]
  // Cover both the raised heel of a sprint and a raised toe.
+ let heel=0,toe=0
  const middle=68,profile=new Float32Array(middle*2+1)
  for(let i=0;i<position.count;i++)if(bones.getX(i)===j){
   const x=position.getX(i)/16000-at.x,y=position.getY(i)/16000-at.y
   if(y>.012)continue
+  if(y+at.y<.031){heel=Math.min(heel,x);toe=Math.max(toe,x)}
   for(let k=0;k<profile.length;k++){
    const a=(k-middle)*.025
    profile[k]=Math.max(profile[k],-x*Math.sin(a)-y*Math.cos(a))
@@ -61,6 +68,8 @@ export function footprint(actor,j){
   return lerp(v[i],v[Math.ceil(t)],t-i)-base
  }
  const height=a=>offset(a,profile,at.y)
+ height.heel=heel
+ height.toe=toe
  height.travel=a=>offset(a,distance,distance[middle])
  return height
 }
@@ -89,10 +98,11 @@ export function supportedVelocity(w,v){
    // Only count the component of toe roll that adds reach along
    // the travel direction. In a U-turn the boot can face backwards.
    const facing=(offset.x*Math.cos(shoe.yaw)-offset.z*Math.sin(shoe.yaw))/len
-   const heel=lift+(.106+.017*w.run)*roll-(1-facing)*shoe.footprint.travel(-.48*roll)
+   const drop=clamp(-(shoe.grade||0)-.016,0,.12)
+   const heel=drop+lift+(.106+.017*w.run)*roll-(1-facing)*shoe.footprint.travel(-.48*roll)
    const level=.315+.116*w.stride+.061*w.run+.064*roll
    const d=w.figure.actor.lengths[i?11:5]+w.figure.actor.lengths[i?12:6]
-   const dy=.075-.050*blend(.135,.71,Math.abs(turn(w.yaw,shoe.yaw)))+Math.max(0,shoe.footprint(-roll*.48))
+   const dy=drop+.075-.050*blend(.135,.71,Math.abs(turn(w.yaw,shoe.yaw)))+Math.max(0,shoe.footprint(-roll*.48))
    const slide=shoe.footprint.travel(-roll*.48)
    const reach=Math.sqrt(Math.max(.008,dy*(2*d-dy)-slide*slide*(1-facing*facing)))+facing*slide
    const alignment=w.direct?blend(.23,.61,Math.abs(turn(w.yaw,shoe.yaw))):blend(.04,.21,Math.abs(turn(w.yaw,shoe.yaw)))
@@ -177,6 +187,7 @@ export function walk(w,dt,v){
    at.x+=(c*v.x+s*v.z)*time
    at.z+=(c*v.z-s*v.x)*time
   }
+  if(walking)w.placeHeel?.(at,shoe)
   w.people?.shoe(at,shoe)
   w.keep(at)
   return at
@@ -285,8 +296,9 @@ export function walk(w,dt,v){
   const onCourse=1-blend(.083,.284,Math.abs(turn(a.heading,w.yaw)))
   const project=blend(.316,.561,a.u)*(1-blend(.819,.902,a.u))*onCourse*long*(1-blend(.17,.74,Math.abs(w.curvature)))
   const landing=steps[a.i].rest.clone().applyQuaternion(q(0,yaw,0)).add(pos)
-  const ahead=Math.max(0,(1-a.u)*a.time-dt)+lerp(.217,.236-.02212*w.effort,long)/Math.max(.44,speed)
+  const ahead=Math.max(0,(1-a.u)*a.time-dt)+lerp(.217,.236-.046*w.effort,long)/Math.max(.44,speed)
   landing.addScaledVector(v,ahead)
+  w.placeHeel?.(landing,steps[a.i])
   w.keep(landing)
   a.to.lerp(landing,(1-Math.exp(-39*dt))*project)
  }
@@ -379,7 +391,9 @@ function pelvisLevel(w){
  // Leave enough extension to stand tall on the supporting leg at a stroll.
  const upright=.0053*(1-blend(.2,.61,k))*(1-blend(.14,.49,-w.pitch))
  const walk=height+upright-(lift+curve(w,.0025,.003,.005)*bounce*k)*(1+wave)*k
- const run=height-.023*l*(1-l)+lift*bounce*wave
+ // Let the recovery knee lift the body a little more at a jog.
+ // At speed the quicker cadence already supplies the spring.
+ const run=height-.023*l*(1-l)+(lift+.0035*w.run*(1-l))*bounce*wave
  const weight=lerp(w.run,w.armDrive,.5)
  return lerp(walk,run,w.run)-weight*(1-weight)*(.018*Math.sin(phase)-.005)
 }
@@ -544,7 +558,9 @@ function passSupport(w,a,shoe,free,weight,strike,dt){
    target.addScaledVector(normal,clear(target)*clamp(extra,0,.061))
    const radius=target.clone().sub(at)
    if(radius.length()>reach+.068)target.copy(at).add(radius.setLength(reach+.068))
-   const pull=blend(.61,.925,u)
+   // Over a long stride the foot is still behind the knee here.
+   // Let it pass the hip before pulling it onto the landing arc.
+   const pull=blend(.61+.15*w.lengthen,.925+.016*w.lengthen,u)
    shoe.p.x=lerp(shoe.p.x,target.x,pull)
    shoe.p.z=lerp(shoe.p.z,target.z,pull)
   }
@@ -592,21 +608,27 @@ function rollStep(w,a,dt){
  const delayKnee=w.direct?curve(w,.05,.036,.008):curve(w,.026,.019,0)
  const draw=delayKnee*stridePulse(free,.06,.538,.563,.991)
  const sweep=carry-trail-draw+x*x*(3-2*x+curve(w,.3973,1.63662,.508)*(2*x-1)*(1-x)**2+w.effort*.09397*(1-x)**2)-.012*r*Math.sin(Math.PI*free)**2*blend(0,.44,free)
- const weight=sweep-.0171*w.effort*stridePulse(free,.39,.685,.693,1)
+ // Ease the shin through the front of the arc. The correction peaks
+ // at 3/4 swing and has zero velocity at both ends of the step.
+ const weight=sweep-1.65*w.effort*free**6*(1-free)**2
  const size=clamp(a.at.distanceTo(a.to)/.95,.30,1.)
+ w.predictStep?.(a,dt)
  // Toe-out belongs to an individual step. Straighten the toes while
  // airborne and keep the new angle through the whole support phase.
  shoe.splay=lerp(a.splay??.082,.082-.063*blend(.08,.83,r),blend(.05,.68,free))
  const direction=a.heading+(a.i?-1:1)*toeOut(shoe)
  const length=Math.max(0,(a.to.x-a.at.x)*Math.cos(direction)-(a.to.z-a.at.z)*Math.sin(direction))
  const travel=blend(.029,.415,length)
- const strike=a.strike=curve(w,.795,.79246,1.123)*lerp(g.heel,.207-.065*w.lengthen+.02*w.effort,r)*(.32+.68*size)*travel
+ const strike=a.strike=curve(w,.795,.79246,1.123)*lerp(g.heel,.207-.065*w.lengthen+.02*w.effort,r)*(.32+.68*size)*travel*(1-.84*(a.sillWeight||0))
  if(u<=a.off){
   shoe.push=a.raised=heelLoad(w,a.i,1+u,dt,a.raised??a.push)
   return false
  }
  shoe.push=0
- const land=passSupport(w,a,shoe,free,weight,strike,dt)
+ // Let the shin unfold over the lip on a descent. This leaves
+ // time for the heel to lower without a late kick or a longer beat.
+ const unfold=(a.sillDrop||0)*(.66-.145*r)*(1-weight)*blend(.283,.746,free)
+ const land=passSupport(w,a,shoe,free,weight+unfold,strike,dt)
  if(u>=1){
   // Keep the world anchor and the rolling angle separate. Moving
   // this anchor through heel-strike makes the boot skate at rest.
@@ -643,7 +665,8 @@ function rollStep(w,a,dt){
  const arch=clamp(free/width,0,1)
  const slope=Math.min(2.98*Math.max(0,goal-a.start),a.turn*width*(1-a.off)*a.time)
  const toe=lerp(a.start,goal,blend(0,1,arch))+arch*(1-arch)**2*slope
- shoe.roll=-toe*(1-blend(curve(w,.179,.221,.4965+.00486*w.effort),curve(w,.811,.87237,.783-.02076*w.effort),free))+strike*blend(curve(w,.613,.60563,.737),curve(w,.941,.97687,.9095),free)*heelPitch(w,1+(1-u)*a.time/curve(w,.139,.055,.035))
+ const unroll=blend(curve(w,.179,.221,.42),curve(w,.811,.87237,.84),free)
+ shoe.roll=-toe*(1-unroll)+strike*blend(curve(w,.613,.60563,.737),curve(w,.941,.97687,.9095),free)*heelPitch(w,1+(1-u)*a.time/curve(w,.139,.055,.035))
  const lift=blend(0,.126,free)*(1-blend(.176,.516,free))
  const hi=curve(w,.0139,.011,.0229)*Math.sin(Math.PI*free)**1.35+(.012+.023*r)*lift+curve(w,.0021,.01433,.014)*(1-blend(.904,1,free))*blend(.66,.86,free)
  shoe.p.y=shoe.rest.y+shoe.footprint(shoe.roll)+Math.max(.00077,hi*size)
@@ -725,7 +748,8 @@ export function balance(w,feet,center,hips,chest,look,floor){
    const dx=gap.x+lerp(swing.to.x-foot.foot.x+pivot*Math.cos(angle),(pivot-roll)*Math.cos(angle),settled)-landing.x*remaining
    const dz=gap.z+lerp(swing.to.z-foot.foot.z-pivot*Math.sin(angle),(roll-pivot)*Math.sin(angle),settled)-landing.z*remaining
    const allowed=Math.sqrt(Math.max(.016,a*a+c*c+2*a*c*Math.cos(.165)-dx*dx-dz*dz))
-   const ground=lerp(floor+(swing.grade||0),foot.base,settled)+shoe.rest.y+shoe.footprint(strike)
+   const arrivalY=swing.sill?.edge?lerp(foot.base,swing.sill.end,swing.sill.edge):foot.base
+   const ground=lerp(floor+(swing.grade||0),arrivalY,settled)+shoe.rest.y+shoe.footprint(strike)
    const approach=gap.y+ground-foot.foot.y+allowed+.001+.045*blend(.067,.14,remaining)
    // Settle the hips early when even the destination heel is
    // near full extension. A turn can make the current free foot
@@ -806,7 +830,8 @@ export function balance(w,feet,center,hips,chest,look,floor){
   const trail=(curve(w,.217,.33835,.4647+.02187*w.effort)-rest)*(1-blend(.008,.27,A))
   const peak=curve(w,1.567,1.564,1.943+.141*w.effort)
   const recover=(peak-rest)*w.gait.fold*stridePulse(A,curve(w,-.112,-.0199,.0566-.00473*w.effort),curve(w,.504,.428,.547-.024*w.effort),apex,extend)
-  const pulse=rest+lerp(walk,trail+recover,r)
+  // Start accepting the load just before the heel touches down.
+  const pulse=rest+lerp(walk,trail+recover,r)+.072*w.effort*blend(.89,1,A)
   const flex=lerp(.105,pulse,fast*blend(air.off-.202,air.off+.112,A))
   const H=Math.sqrt(Math.max(.017,a*a+c*c+2*a*c*Math.cos(flex)-gap.x*gap.x-gap.z*gap.z))
   const minY=foot.base+G.rest.y+G.footprint(G.roll)
