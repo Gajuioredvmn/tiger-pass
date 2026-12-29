@@ -247,7 +247,7 @@ for(const id of ['scA','scB','scC'])for(const trim of id==='scC'?[0]:[0,1]){
   models.set(l.p,{level:j,trim,id})
   const m=new Set()
   let top=0,base=1
-  assert.ok(l.i.length/3<=[3300,1180,300][j])
+  assert.ok(l.i.length/3<=[6750,1350,300][j])
   assert.ok(l.i.every(i=>i<l.p.length/4))
   for(let i=0;i<l.p.length;i+=4){
    assert.ok(Math.hypot(...l.n.subarray(i,i+3))>123)
@@ -257,7 +257,7 @@ for(const id of ['scA','scB','scC'])for(const trim of id==='scC'?[0]:[0,1]){
   assert.ok(base<.003&&base>=0&&top>1.1&&top<1.6)
   if(!j){
    near.add(l.i.length)
-   for(const k of [4,8,30,33,34,38])assert.ok(m.has(k),id+' material '+k)
+   for(const k of [4,8,30,31,32,34,38,39,41,43,id==='scA'&&trim?48:33])assert.ok(m.has(k),id+' material '+k)
   }
  }
 }

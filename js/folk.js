@@ -2,6 +2,7 @@
 import {conversations,leaveConversation} from './street-talk.js'
 import {TownLife} from './town-life.js'
 import {parkedScooters,numberScooters} from './parked-scooters.js'
+import {scooterFinish} from './scooter-finish.js'
 import {actingStrip} from './street-scenes.js'
 import {arrangeStreet} from './street-space.js'
 import {streetFloor} from './street-floor.js'
@@ -77,7 +78,7 @@ export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n
     q.setAttribute('aU',new T.BufferAttribute(uv,2))
    }
    q.setIndex(new T.BufferAttribute(get(l.i),1));const ar=new Float32Array(m),ia=new T.InstancedBufferAttribute(ar,1);ia.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',ia);q.instanceCount=0;
-   const u=Object.assign({},U,{uSc:{value:l.sc},uWalk:{value:i<4?1:k.sea?2:0},uPl:{value:new T.Vector2(...H.pl)},uRange:{value:new T.Vector4(k.far,k.far,k.far,k.far)}}),t=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:u,side:T.DoubleSide,vertexShader:VS(MAIN),fragmentShader:props.mat.fragmentShader}),o=new T.Mesh(q,t);q.boundingSphere=new T.Sphere(new T.Vector3(),1e5);o.frustumCulled=false;o.matrixAutoUpdate=false;g.add(o);return{q,ar,ia,n:0};});
+   const u=Object.assign({},U,{uSc:{value:l.sc},uWalk:{value:i<4?1:k.sea?2:0},uPl:{value:new T.Vector2(...H.pl)},uRange:{value:new T.Vector4(k.far,k.far,k.far,k.far)}}),t=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:u,side:T.DoubleSide,vertexShader:VS(MAIN),fragmentShader:scooters&&props.common?props.common+scooterFinish:props.mat.fragmentShader}),o=new T.Mesh(q,t);q.boundingSphere=new T.Sphere(new T.Vector3(),1e5);o.frustumCulled=false;o.matrixAutoUpdate=false;g.add(o);return{q,ar,ia,n:0};});
   let S=null;if(k.sh[2]>0&&!cr){const q=new T.InstancedBufferGeometry();q.setAttribute('position',quad);q.setIndex([0,2,1,1,2,3]);q.boundingSphere=new T.Sphere(new T.Vector3(),1e5);const ar=new Float32Array(m),ia=new T.InstancedBufferAttribute(ar,1);ia.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',ia);q.instanceCount=0;
    const t=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:Object.assign({},U,{uSh:{value:new T.Vector3(...k.sh)}}),transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.ZeroFactor,blendDst:T.SrcColorFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,vertexShader:VS(SHADE),fragmentShader:`precision highp float;in vec2 vQ;flat in float vK;in highp float vZ;uniform vec3 uSh;layout(location=0) out highp vec4 oC;void main(){vec2 d=max(abs(vQ)-uSh.xy+vec2(.10),0.);oC=vec4(vec3(1.-vK*exp(-dot(d,d)*22.)*smoothstep(75.,45.,vZ)),1.);}`}),o=new T.Mesh(q,t);o.frustumCulled=false;o.matrixAutoUpdate=false;o.renderOrder=1;g.add(o);S={q,ar,ia,n:0};}
   // Keep a bound for the entire kit, the shadow pad and both ends
@@ -96,7 +97,7 @@ export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n
    radius=Math.max(radius,Math.sqrt(r2)*s)
   }
   if(k.sh?.[2])radius=Math.max(radius,Math.hypot(k.sh[0]+.34,k.sh[1]+.34))
-  D.push({k,a,m,L,S,cr,radius,hi:k.top*1.08+.15,n2:scooters?12*12:k.near*k.near,mid2:scooters?34*34:0,f2:(cr?1.35:1)*k.far*k.far});});
+  D.push({k,a,m,L,S,cr,radius,hi:k.top*1.08+.15,n2:scooters?8.25*8.25:k.near*k.near,mid2:scooters?25*25:0,f2:(cr?1.35:1)*k.far*k.far});});
  const NO=[{n:0},{n:0}],up=e=>{if(!e.q)return;e.q.instanceCount=e.n;if(e.n){e.ia.clearUpdateRanges();e.ia.addUpdateRange(0,e.n);e.ia.needsUpdate=true;}},last=new T.Vector3(1e9,0,0),ld=new T.Vector3(),dir=new T.Vector3();
  // 人會閃車：車子衝過來就往旁邊跳開，走了再慢慢走回去。only the few in front of the car are looked at closely
  const walk=D.filter((c,i)=>H.k.indexOf(c.k)<4),base=pa.slice(),moved=new Map();
