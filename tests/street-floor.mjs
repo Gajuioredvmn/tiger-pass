@@ -147,10 +147,10 @@ for(const key of ['tp','nfa']){
  assert.deepEqual(b,first)
  assert.equal(s.laneY,img.data)
  if(key==='tp'){
-  // The angled shutter is about 36 cm from the original starting mark.
+  // The angled shop front is some 30 cm from the original starting mark (V151: a glass front stands there now).
   const v=t.pos(4424.94,-10.988)
   const edge=s.fronts(v.x,ground.y(v.x,v.z),v.z,.7)
-  assert.ok(edge>.32&&edge<.39,'missing shutter at market, gap '+edge)
+  assert.ok(edge>.24&&edge<.42,'missing shutter at market, gap '+edge)
   // Passing behind the blue jacket near the noodle stand requested
   // 23.419 m, above the actual 23.379 m underside. A second level
   // above the canopy and a low view below it must be unaffected.

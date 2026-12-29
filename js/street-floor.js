@@ -28,7 +28,7 @@ function shopFronts(street,meshes){
      over.push(j)
     continue
    }
-   if(N[a+1]!==0||(!t&&kind!==0&&(kind<19||kind>22)))continue
+   if(N[a+1]!==0||(!t&&kind!==0&&kind!==28&&(kind<19||kind>22)))continue
    const b=I[j+1]*4,c=I[j+2]*4
    // Of a pair of triangles, take only the one with a bottom edge.
    const lo=min(P[a+1],P[b+1],P[c+1]),hi=max(P[a+1],P[b+1],P[c+1])

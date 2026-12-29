@@ -29,7 +29,7 @@ const MAIN=`in vec4 position;in vec4 aN;in vec4 aC;in vec2 aU;in vec4 aG;uniform
   p*=fW.w;float c=cos(fA_),s=sin(fA_);p=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);n=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);vN=vec4(n,aN.w);
   vC=aC.rgb;int k4=int(fA.a*255.+.5),k5=int(fB.a*255.+.5);if(sl==1)vC*=fA.rgb;else if(sl==2)vC*=fB.rgb;else if(sl==3)vC*=k4==0?vec3(.847,.659,.533):k4==1?vec3(.784,.596,.470):k4==2?vec3(.878,.706,.580):vec3(.722,.533,.408);else if(sl==4)vC*=k5==0?vec3(.078,.063,.055):k5==1?vec3(.110,.082,.070):k5==2?vec3(.165,.110,.078):k5==3?vec3(.29,.19,.125):vec3(.46,.45,.44);else if(sl==9)vU+=uPl*vec2(float(fI&3),float((fI>>2)&1));
   if(vM==36)vC.b=float((fI*73+int(vC.b*255.))&255)/255.;
-  vL=fL;vE=fE.rgb;vH=vec2(0.);vP=0.;if(fE.a<.998){vC*=fE.r;vP=fE.a*255.;vM=22;if(vU.x<=0.)vU=vec2(-1.);}
+  vL=fL;vE=fE.rgb;vH=vec2(0.);vP=0.;if(fE.a<.998){vC*=fE.r;vP=fE.a*255.;vM=29;if(vU.x<=0.)vU=vec2(-1.);}
   place(o+p);}`;
 const SHADE=`in vec2 position;uniform vec3 uSh;out vec2 vQ;flat out float vK;void main(){vec3 o=stand();vec2 q=position*(uSh.xy+.34);float c=cos(fA_),s=sin(fA_);vQ=q;vK=uSh.z;place(o+vec3(q.x*c+q.y*s,.022,q.y*c-q.x*s));}`;
 export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n+FREE+BEAST,h=Math.ceil(N/W),f=pk.get(H.f),d=pk.get(H.d),pa=new Float32Array(W*2*h*4),da=new Uint8Array(W*4*h*4);pa.set(f);da.set(d);

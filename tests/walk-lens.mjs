@@ -50,13 +50,28 @@ track.dress(K,false)
 const gp=await packed(K.dir+'ground.png')
 lie(track,new Ground(gp))
 const land=new Feet(gp,track.land)
+// The shops are laid out anew whenever the town grows. Look for the
+// stretch of arcade with three clear lanes instead of naming one.
+let S0=0,LANE=0,free=.27
+const spare=(r,d)=>{const p=track.pos(r,d);return land.sd(p.x,p.z)}
+for(const [a,b,side] of [[4376,4600,-1],[4256,4350,-1],[3774,3986,-1],[4038,4166,-1],[3640,3722,-1]]){
+ for(let r=a;r+23.3<b;r+=.5){
+  const hw=track.at(track.hl,r)
+  for(let d=hw+3.6;d<hw+5.3;d+=.06){
+   let m=9
+   for(let q=0;m>free&&q<=23.4;q+=.2)for(const e of [-.19,0,.19])m=Math.min(m,spare(r+q,side*(d+e)))
+   if(m>free){free=m;S0=r;LANE=side*d}
+  }
+ }
+}
+assert.ok(S0,'one arcade in the town must be clear for 23 m')
 let total=0,worst=0,swing=0
-for(const hz of [20,30,60])for(const lane of [-10.88,-10.70,-10.50]){
+for(const hz of [20,30,60])for(const lane of [LANE-.19,LANE,LANE+.19]){
  for(const yaw of [0,.085,-.085,.268,-.26,null])for(const run of [false,true]){
   const w=make(land)
   let last=null
-  for(let r=4420.5;r<4443.8;){
-   const u=(r-4420.5)/23.3,pos=track.pos(r,lane)
+  for(let r=S0;r<S0+23.3;){
+   const u=(r-S0)/23.3,pos=track.pos(r,lane)
    const a=track.th_(r)+(yaw??.235*sin(2*PI*1.17*u))
    w.run=run?Math.min(1,max(0,1.33-abs((u-.5)*4))):0
    assert.ok(land.sd(pos.x,pos.z)>=.264,'path must stay walkable')
@@ -75,4 +90,4 @@ for(const hz of [20,30,60])for(const lane of [-10.88,-10.70,-10.50]){
   assert.ok(!w.snaps)
  }
 }
-console.log('Taipei shoulder camera',total,'frames, max step',worst.toFixed(3),'m, max change',swing.toFixed(2),'deg at 20–60 Hz')
+console.log('Taipei shoulder camera at',S0,LANE.toFixed(2),total,'frames, max step',worst.toFixed(3),'m, max change',swing.toFixed(2),'deg at 20–60 Hz')

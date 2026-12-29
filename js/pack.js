@@ -24,8 +24,8 @@ const editions={
  "data/mn/props.png": "63b89916",
  "data/nfa/folk.png": "d6929346",
  "data/sh/props.png": "463c4628",
- "data/sizes.json": "a54e957e",
- "data/tp/folk.png": "f88800c9",
+ "data/sizes.json": "37332363",
+ "data/tp/folk.png": "b4f3fca2",
  "data/cars/street2.png": "30494fed",
  "data/snd/breath.png": "c738a8c0",
  "data/snd/steps.png": "be699937",
@@ -63,15 +63,15 @@ const editions={
  "data/nfa/props.png": "0fc6fbc1",
  "data/nfa/signs.webp": "fad5b679",
  "data/tp/world.png": "93fc78a2",
- "data/tp/props.png": "ef7094f3",
+ "data/tp/props.png": "216da7b9",
  "data/tp/veg.png": "0ec72526",
- "data/tp/ground.png": "950a3ec7",
- "data/tp/lm_dusk.webp": "a638fcc0",
- "data/tp/lm2.webp": "c75c74cb",
- "data/tp/lm_ao.webp": "19b7ef5e",
- "data/tp/lm_night.webp": "162f62bc",
- "data/tp/lm_day.webp": "042b40c4",
- "data/tp/signs.webp": "07ef4282",
+ "data/tp/ground.png": "eb80fe15",
+ "data/tp/lm_dusk.webp": "82c58de8",
+ "data/tp/lm2.webp": "49fc7dd7",
+ "data/tp/lm_ao.webp": "f677bde9",
+ "data/tp/lm_night.webp": "cba296c8",
+ "data/tp/lm_day.webp": "6b107671",
+ "data/tp/signs.webp": "6a10bdab",
  "data/al/gates.png": "2288b29e",
  "data/tp/nd.webp": "b5437431",
  "data/by/props.png": "95a6fdaa",
@@ -123,10 +123,16 @@ const editions={
  "data/sel/lantern_dusk_r.webp": "c2a51b3a",
  "data/tp/ring.webp": "8e3952a0",
  "data/sel/lantern_day.webp": "2372677f",
- "data/sel/lantern_night_r.webp": "547b4bed"
+ "data/sel/lantern_night_r.webp": "547b4bed",
+ "tex/shopz.webp": "3e7638b3",
+ "tex/shops.webp": "54475a26"
 }
 export function assetURL(key){const v=editions[key];return v?key+'?v='+v:key}
-export async function fetchBuf(u,prog){const r=await fetch(assetURL(u));if(!r.ok)throw new Error(u+' '+r.status);if(!r.body||!prog)return gunz(await r.arrayBuffer());const rd=r.body.getReader(),p=[];let n=0;for(;;){const{done,value}=await rd.read();if(done)break;p.push(value);n+=value.length;prog(value.length);}const o=new Uint8Array(n);let k=0;for(const a of p){o.set(a,k);k+=a.length;}return gunz(o.buffer);}
+/* where files are counted (a page on Claude holds 512) the small pictures of a road travel in one bag; which lies where is filled in when the page is made: name -> [bag, from, how long] */
+const BAGS={},open_=new Map();
+const bag=k=>{let p=open_.get(k);if(!p){p=fetch(assetURL(k)).then(r=>{if(!r.ok)throw new Error(k+' '+r.status);return r.arrayBuffer()}).then(gunz);open_.set(k,p);p.catch(()=>open_.delete(k));setTimeout(()=>open_.delete(k),6e4)}return p};
+export async function fetchBuf(u,prog){const g=BAGS[u];if(g){const b=(await bag(g[0])).slice(g[1],g[1]+g[2]);prog&&prog(g[2]);return gunz(b)}
+ const r=await fetch(assetURL(u));if(!r.ok)throw new Error(u+' '+r.status);if(!r.body||!prog)return gunz(await r.arrayBuffer());const rd=r.body.getReader(),p=[];let n=0;for(;;){const{done,value}=await rd.read();if(done)break;p.push(value);n+=value.length;prog(value.length);}const o=new Uint8Array(n);let k=0;for(const a of p){o.set(a,k);k+=a.length;}return gunz(o.buffer);}
 async function gunz(b){const u=new Uint8Array(b);// data files travel inside ordinary PNG images: read the chunks directly, inflate, drop the per-row filter byte
  if(u[0]!==0x89||u[1]!==0x50||!(u[12]===0x49&&u[33+4]===0x74&&u[33+8]===0x70))return b;const dv=new DataView(b);const W=dv.getUint32(16);let o=8;const parts=[];while(o<b.byteLength){const n=dv.getUint32(o),t=dv.getUint32(o+4);if(t===0x49444154)parts.push(u.subarray(o+8,o+8+n));o+=12+n;}
  const r=new Uint8Array(await new Response(new Blob(parts).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());const rows=r.length/(W+1);const q=new Uint8Array(rows*W);for(let y=0;y<rows;y++)q.set(r.subarray(y*(W+1)+1,(y+1)*(W+1)),y*W);const len=new DataView(q.buffer).getUint32(0,true);return q[4]===84&&q[7]===50?unsqueeze(q.subarray(4,4+len)):q.buffer.slice(4,4+len);}
