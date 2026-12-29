@@ -104,7 +104,7 @@ export function hairUniforms(actor){
   }
   mesh.setAttribute('lockWeight',new T.BufferAttribute(weights,4,true))
  }
- return {billow:{value:new T.Vector4(0,0,0,0)},
+ return {billow:{value:new T.Vector4(0,0,0,0)},tuft:{value:Array.from({length:12},V)},
   locksL:{value:V()},locksR:{value:V()},locksBack:{value:V()},forelock:{value:V()},
   sweep:{value:new T.Vector4()},ripple:{value:new T.Vector4()}}
 }
@@ -134,6 +134,8 @@ export const billowVS=`
 export const strandVS=`
  ${billowVS}
  in vec4 lockWeight,strand;
+ in float bundle;
+ uniform vec3 tuft[12];
  uniform vec3 locksL,locksR,locksBack,forelock;
  uniform vec4 sweep,ripple;
 
@@ -141,135 +143,86 @@ export const strandVS=`
   return mix(mix(forelock.x,forelock.y,min(1.,lag*2.)),forelock.z,max(0.,lag*2.-1.));
  }
  vec3 comb(vec3 p){
-  if(lockWeight.x==0.)return p;
-  vec3 flow=mix(mix(locksL,locksR,lockWeight.y),locksBack,lockWeight.z);
+  float free=lockWeight.x;
+  if(free==0.)return p;
   float u=strand.x,lag=strand.y,seed=strand.z;
-  float bang=strand.w;
   bool bob=sweep.w<-.5,ming=sweep.w>.95,curl=!ming&&sweep.w>.1;
-  float layer=smoothstep(0.,1.,u);
-  float side=clamp(11.2*p.z,-1.,1.);
-  float tip=clamp((.146-p.y)*8.62,0.,1.);
-  float loose=step(.001,lag+seed);
-  float gust=min(1.,sweep.z);
-  float crossWind=sweep.x;
-  float end=layer*u;
-  // Travel along the painted strand. The shell inside the locks
-  // carries the roots but does not follow the free end one for one.
-  float k=6.62*u+4.31*seed-2.16*lag;
-  float slow=sin(k-ripple.y),bend=cos(k-ripple.y);
-  float flick=sin(k*1.17-ripple.z)*ripple.w*u;
+  float side=clamp(9.4*p.z,-1.,1.);
+  float bang=strand.w,layer=smoothstep(.04,.93,u);
+  vec3 flow=mix(mix(locksL,locksR,lockWeight.y),locksBack,lockWeight.z);
+  float gust=clamp(sweep.z,0.,1.),crossWind=sweep.x;
+  float phase=6.62*u+4.31*seed-2.16*lag;
+  float slow=sin(phase-ripple.y),bend=cos(phase-ripple.y);
+  float flick=sin(phase*1.17-ripple.z)*ripple.w;
   float wave=sin(9.*seed+1.72*side-4.8*u+.5*ripple.y);
-  float hood=smoothstep(.051,.134,p.y);
-  float wind=lockWeight.x*(1.-bang*.74);
-  vec3 d=flow*wind*(.64+.37*layer-.39*hood);
-  float mellow=lockWeight.w*max(0.,-d.x);
-  d.x+=.85*mellow;
-  d.y+=.23*mellow;
-  float crown=hood*(1.-.63*bang);
-  d.x-=crown*sweep.z*(.008+.006*lockWeight.x);
-  d.y+=crown*sweep.z*(.005+.004*lockWeight.x);
-  d.z+=crown*crossWind*.012;
-  if(bob){
-   // Sweep around the base of the ear, with longer strands trailing.
-   // A low hem on the inside breaks up the silhouette from behind.
-   float skirt=1.-smoothstep(-.142,.045,p.y);
-   float loft=clamp(.74*sweep.z-.19*flow.x+.22*ripple.x,0.,1.18);
-   // Sweep the middle of the lock first and let the ripples travel
-   // down the last few centimetres. Turning every point by its local
-   // wave angle folds the tip over on itself.
-   float radius=clamp(.036-p.y,0.,.211);
-   float flutter=sin(20.2*seed+.8*side-.5*ripple.y);
-   float skirtTip=radius*4.74;
-   float wing=sin(29.1*seed+1.74*side);
-   float a=loft*(.36+loose*(.31+.21*wing+.19*flutter));
-   float fall=loft*skirtTip*loose;
-   d.x*=1.-.78*skirt;
-   d.y*=1.-.62*skirt;
-   d.z*=1.-.44*skirt;
-   float hem=smoothstep(.32,1.,skirtTip);
-   d.x-=radius*sin(a)*(.53+.24*hem)+.044*fall*skirtTip;
-   d.y+=radius*(1.-cos(a))*(.26+.69*hem)+(.012*wave+.010*slow)*fall;
-   d.y-=.013*sin(3.14*skirtTip)*loose*loft;
-   d.xy+=hemArc(p,p+d,layer,seed);
-   float crest=max(0.,p.y+d.y+.066);
-   float drop=hem*crest*crest/(.039+crest)*gust;
-   d.xy-=drop*vec2(.25,.73);
-   d.z+=skirt*(.028*crossWind+side*gust*(loose*(.015+.013*bend)-.008));
-  }
-  if(max(bang,lockWeight.w)>0.&&tip>0.){
-   float load=layerLift(lag);
-   float lift=load*(.99+.19*seed-.32*lag+.36*crossWind*side);
-   if(ming)lift*=1.-.58*smoothstep(.55,.94,lag);
-   if(bob)lift*=1.-.61*smoothstep(.44,.93,lag);
-   float span=clamp((lift-.056)/1.56,0.,1.);
-   float fan=mix(span,smoothstep(0.,1.,span),.58);
-   float rippleGate=layer*gust;
-   float amp=ming?1.44:bob?1.32:curl?.31:1.05;
-   float a=fan*tip*(.34+.66*tip)*(amp+.28*(seed-.43));
-   vec2 r=p.xy+vec2(.016,-.037);
-   float flare=fan*tip*tip*(.013+.018*seed+.011*slow);
-   if(ming){
-    a+=fan*tip*.14;
-    flare+=fan*(.0035*sin(4.2*tip)+.003*wave*tip-.031*tip*tip);
-   }
-   if(bob){
-    a+=.17*fan*tip*tip;
-    flare-=fan*tip*(.009+.021*tip);
-   }
-   float ca=cos(a),sa=sin(a);
-   vec2 at=vec2(r.x*ca-r.y*sa,r.x*sa+r.y*ca);
-   d.xy+=bang*(at-r+flare*vec2(ca,sa));
-   d.x+=bang*tip*(.019*sweep.y-.014*rippleGate*seed);
-   d.y-=bang*end*fan*.013*abs(side);
-   d.z+=bang*tip*((.021*fan+.005*wave*gust)*(side+seed-.5)+
-    (ming?.043:.032)*crossWind);
-   // Infill shadows between the locks are much closer to the skin.
-   float cover=lockWeight.w*(1.-bang)*tip*fan;
-   d.xy+=cover*vec2(-.015,.014);
-   d.z+=cover*(.021*side+.012*crossWind);
-  }
+  vec2 wake=gustAngle(p.z);
+  float whip=mix(wake.x,wake.y,layer);
+  float hood=smoothstep(.046,.143,p.y);
+  float temple=smoothstep(.056,.127,abs(p.z));
+  vec3 d=flow*free*(.65+.28*layer-.31*hood)*(1.-.89*bang);
+  vec3 inertia=tuft[int(bundle)]*free;
+  // Short hair bends around the crown, not straight through it.
+  float trailing=1.-smoothstep(-.116,.036,p.x);
+  float gustSide=temple*(1.-trailing);
+  float edge=trailing+.8*gustSide;
   if(ming||curl){
-   float back=(1.-smoothstep(-.142,.053,p.x))*lockWeight.x;
-   float temple=smoothstep(.061,.132,abs(p.z))*smoothstep(-.047,.056,p.y);
-   float slip=(.49+.51*loose)*(.32+.68*layer);
-   float edge=(back+.38*temple)*slip*(ming?1.:.53);
-   d.x-=(.050*edge+.012*crown)*sweep.z;
-   vec2 wake=gustAngle(p.z);
-   float whip=mix(wake.x,wake.y,layer);
-   d.y+=((.027+.023*seed+.014*wave)*sweep.z+.019*whip)*edge;
-   d.x-=.009*edge*whip;
-   d.z+=edge*(.031*crossWind+(.016+.012*wave)*gust*side);
-   // Once clear of the temple, a side gust skims the crown.
-   float z=p.z+d.z;
-   float rim=max(0.,abs(z)-.112);
-   float turn=min(max(0.,sign(z)*d.z),.94*rim*rim/(.009+rim));
-   d.z-=sign(z)*turn;
-   d.x-=.19*turn;
-   float tuft=smoothstep(.135,.184,p.y);
-   d.x-=.009*tuft*sweep.z;
-   d.y-=.013*tuft*sweep.z;
+   float fan=(ming?1.:.76)*edge*free;
+   float speed=.42+.58*layer;
+   d.x-=fan*speed*(.030*gust+.007*whip);
+   d.y+=fan*((.019+.009*wave+.009*seed)*gust+.013*whip);
+   d.z+=fan*(.017*crossWind+(.011+.005*bend)*side*gust);
   }
-  if(u>0.&&ripple.x>0.){
-   float shape=u*u*(2.-u)*ripple.x;
-   float sway=(.006*slow+.0029*flick)*shape;
-   d.x+=sway*mix(.89,.61,bang);
-   d.y+=mix(.0047*bend*shape,.76*sway,bang);
-   d.z+=.006*bend*shape*(.78+.52*lag);
+  d.x-=free*hood*.015*gust;
+  d.y+=free*hood*.008*gust;
+  d.z+=free*hood*.010*crossWind;
+  if(bob){
+   // Bend the bob around the ear. The hem travels further than the
+   // middle but uses a shorter lever as the ends approach the shoulder.
+   float radius=clamp(.031-p.y,0.,.21);
+   float skirt=smoothstep(.034,.166,radius);
+   float fall=clamp(.56*gust-.18*flow.x+.27*ripple.x,0.,1.);
+   float flutter=sin(12.7*seed+.83*side-.5*ripple.y);
+   float phaseLift=.10*sin(13.1*seed+1.7*side)+.11*flutter;
+   float angle=fall*(.78+phaseLift)*smoothstep(.0,.19,radius);
+   float spread=.26+.74*skirt;
+   float caught=fall*skirt*free;
+   d*=1.-vec3(.72,.66,.42)*skirt;
+   d.x-=radius*sin(angle)*(.64+.36*free);
+   d.y+=radius*(1.-cos(angle))*(.59+.40*skirt)+(.006*wave+.009*slow)*caught;
+   d.xy+=hemArc(p,p+d,layer,seed)*spread;
+   d.z+=spread*free*(.026*crossWind+side*gust*(.007+.010*bend));
+   float crest=max(0.,p.y+d.y+.061);
+   d.y-=caught*crest*crest/(.025+crest);
   }
-  float z=p.z+d.z;
-  float rim=bang*smoothstep(.079,.142,abs(z));
-  float spill=rim*gust*max(0.,abs(z)-.083);
-  d.x-=.67*spill;
-  d.z-=sign(z)*.76*spill;
-  vec2 radial=normalize(vec2(p.x+.024,p.z)+vec2(.00001));
-  float toward=min(0.,dot(d.xz,radial));
-  d.xz-=radial*toward*mix(.23,.94,smoothstep(-.16,-.053,p.y))*(1.-max(bang*bang,smoothstep(.053,.126,p.y+d.y)));
-  // Wind from behind can press hair through the occiput. Seat the
-  // short underlayer against the neck, leaving the long hem free.
-  if(!bob){
-   float rear=(1.-smoothstep(-.09,-.023,p.x))*(1.-smoothstep(.059,.123,abs(p.z)));
-   float nape=rear*(1.-smoothstep(-.048,.024,p.y));
-   d*=1.-.98*nape*smoothstep(-.017,.001,flow.x+.32*abs(flow.z));
+  if(bang>.001){
+   // The fringe rides a curved skull. Turn the outer locks first,
+   // keeping a much shorter layer just skimming the brow.
+   float tip=clamp((.155-p.y)*7.8,0.,1.);
+   float load=layerLift(lag)*(.94+.16*seed+.19*crossWind*side);
+   float lift=clamp((load-.035)/1.37,0.,1.);
+   lift*=1.-(ming?.72:bob?.67:.53)*smoothstep(.09,1.,lag);
+   float fan=mix(lift,smoothstep(0.,1.,lift),.39);
+   float weight=bang*smoothstep(.02,.62,free);
+   float a=fan*tip*(.55+.45*tip)*(ming?1.60:bob?1.46:curl?.39:1.15)*(.93+.14*seed);
+   float ca=cos(a),sa=sin(a);
+   vec2 r=p.xy+vec2(.014,-.033);
+   vec2 at=vec2(r.x*ca-r.y*sa,r.x*sa+r.y*ca);
+   float flare=fan*tip*(.003+.011*seed+.006*slow);
+   d.xy+=weight*(at-r+flare*vec2(ca,sa));
+   d.x+=weight*tip*(.017*sweep.y-.007*gust*seed);
+   d.z+=weight*tip*((.017*fan+.004*wave*gust)*(side+seed-.5)+.027*crossWind);
   }
-  return p+d;
+  float shake=ripple.x*free;
+  d+=vec3(.0047*slow+.0022*flick,.0053*bend+.0016*flick,.0045*bend)*shake;
+  d+=inertia;
+  // A shoulder turn or a following wind may press hair against the
+  // skull. Remove only inward displacement; never fan through an ear.
+  vec3 radial=normalize(vec3(p.x+.014,max(-.032,p.y-.024),p.z)+vec3(.00001));
+  float rim=min(0.,dot(d,radial));
+  float relief=(1.-smoothstep(.17,.77,bang))*(1.-.75*smoothstep(.047,.144,-p.y));
+  d-=radial*rim*relief;
+  float spread=max(0.,abs(p.z+d.z)-.130);
+  d.z-=sign(p.z+d.z)*min(abs(d.z),spread*.57);
+  // Smoothly bury the first rings, including the inner lining.
+  return p+d*smoothstep(0.,.19,free);
  }`

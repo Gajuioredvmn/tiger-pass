@@ -89,6 +89,23 @@
 
 手把也能玩：RT 油門、LT 煞車、A 手煞、RB 升檔、按住 LB 補油降檔、Y 視角。
 
+## 情境配樂
+
+點一下畫面開啟聲音。在設定的「音樂」選「隨情境」，設定視窗上方會顯示曲名。也可以選固定曲目或「只聽引擎」。如果更新前選了〈切線 160〉，首次開啟會改用「隨情境」。喜歡原曲的玩家可以在這裡選回來。音量沿用原本的設定。
+
+| 場景 | 曲目 |
+|---|---|
+| 選車、車庫、開場 | 鑰匙轉半圈 |
+| 步行、準備上車 | 騎樓下的晚餐 |
+| 白天自由行駛 | 彎出去就是海 |
+| 夜間自由行駛、故事、追丟對手或比賽落敗 | 兩點的高架橋 |
+| 自由行駛時遇到大雨或颱風 | 白線以外 |
+| 對戰、練習、重播 | 過彎前一秒 |
+| 出勤追逐 | 鏡裡的紅藍 |
+| 贏得比賽、攔停目標 | 山頂等天亮 |
+
+手機會依當下的場景讀取單曲，每首不到 1 MB。兜風時，天色或雨勢改變並維持約三秒才換曲，經過隧道或短暫陣雨時保留原曲。對戰開始後保留起跑配樂，讓音樂跟倒數和起跑對拍。跨年煙火有自己的音效，會先淡出情境配樂。
+
 ## 內容
 
 - 下坡賽道，開賽前選：
@@ -132,6 +149,9 @@
 | `js/bench.js` | 測試台：同一隻手、同一條路量每台車的加速、過彎、煞車、甩尾，選車的能力條直接讀它 |
 | `js/carview.js`、`data/cars/` | 車身：每台車一個檔，選到才下載。車名、車牌與貼花在 `tex/decals.webp` |
 | `js/boarding.js`、`js/car-door.js` | 走近車門、查看角色、開門入座 |
+| `js/hair-sweep.js`、`js/driver-cut.js`、`js/town-hair.js` | 以同一條 17 點曲線產生主髮束、邊緣的細髮和筆觸。主角與街坊各自保留分線、髮長與帽沿 |
+| `js/hair.js`、`js/hair-ends.js`、`js/foot-wind.js` | 讓髮梢跟著步伐和風向擺動，近看時在髮尾補上細線 |
+| `js/town-head.js`、`js/town-tailor.js`、`js/town-ink.js` | 路人的側臉、領口、袖口和衣物上的筆觸 |
 | `js/town-fit.js`、`js/street-floor.js`、`js/walk-lens.js` | 路人的頭身比例、騎樓地面與天花板、步行跟拍鏡頭 |
 | `js/foot-traffic.js`、`js/street-encounter.js` | 路人避讓、視線與招呼 |
 | `js/daylight.js`、`js/day-shadow.js` | 自由行駛的時鐘、日月星空與陰影 |
@@ -155,6 +175,10 @@
 | `js/belt.js`、`js/train.js`、`js/wood.js` | 阿里山公路的山霧帶、三列小火車（什麼時候開、跟誰比快都在 `train.js` 的 `step`）、林間光束、霧裡的燈、螢火蟲、櫻花瓣 |
 | `js/select.js`、`js/maps.js`、`data/sel/` | 選路、選車、選對手的畫面 |
 | `data/by/`、`data/hh/`、`data/sh/`、`data/mn/`、`data/al/`、`data/bh/` | 北宜、合歡山、舊蘇花、月世界、阿里山公路、北橫公路各自的路面、地形、樹木與光照資料；`gates.png` 是關卡彎旁邊的東西 |
+| `js/score.js`、`music/` | 依場景切換、節拍對齊和循環範圍。剪輯時保留首尾各 5512 個取樣，`samples` 欄只計算循環段 |
+| `js/nose.js` | 頭部載入時一起調整鼻樑、鼻尖與臉部線條 |
+| `js/street-mask.js` | 讓口罩從鼻樑包到下巴。依騎士與外送員的臉型調整兩側、摺線和耳帶 |
+| `data/crowd_faces.webp` | 6 × 6 格的街坊臉部圖集。遠近模型切換時沿用同一格，保留眼鏡、眉眼和雀斑 |
 | `js/audio.js`、`synth-worklet.js`、`data/snd/` | 發動、引擎、輪胎、風聲、環境音；每台車的引擎聲一個檔，共用的撞擊與摩擦聲在 `data/snd.png` |
 | `data/`、`tex/`、`music/`、`font/` | 模型與光照資料、貼圖、音樂、字型 |
 
@@ -166,7 +190,7 @@ python3 -m http.server 8000   # 然後打開 http://localhost:8000/
 
 ## 檢查人物比例與穿模
 
-用 Node.js 24 從專案根目錄執行。改路人時先跑前兩項，改動作時再跑後三項。
+用 Node.js 24 從專案根目錄執行。改路人時先跑身形與街道檢查。改髮型也要對照靜止、迎風和開窗時的輪廓。
 
 | 指令 | 檢查內容 |
 |---|---|
@@ -175,8 +199,18 @@ python3 -m http.server 8000   # 然後打開 http://localhost:8000/
 | `node tests/no-clipping.mjs` | 取樣待機、下車後起步、加速和收步，找手臂與身體交疊的姿勢 |
 | `node tests/personal-space.mjs --full` | 讓主角穿過 54 位路人組成的人群，逐幀檢查讓路動作和間距 |
 | `node tests/raised-hands.mjs` | 檢查觀景台路人舉手時的手肘、手腕和掌心 |
+| `node tests/profiles.mjs` | 檢查六人和街坊的鼻型與鼻翼明暗，在三種距離比對五款戴口罩人物的布面與皮膚間距 |
+| `node tests/passage.mjs` | 確認台北騎樓能通行，再測面對面錯身與南方澳的避讓 |
+| `node tests/street-floor.mjs --walk --follow --hz=24` | 以跟拍視角逐幀檢查手指、袖口和門框、攤位之間的空隙 |
+| `node tests/hair-sweep.mjs` | 檢查六位主角的髮根、細髮和側窗風壓，再核對路人、觀眾的帽子、鞋底與各距離的面數 |
+| `node tests/foot-wind.mjs` | 比較每秒 20、30、60 幀的髮尾擺幅，確認六人的迎風、避風與收步動作 |
+| `node tests/actor-stream.mjs` | 比較背景載入與直接載入的模型，並測試背景載入失敗時能否恢復 |
+
+髮型以人物頭部的實際表面為基準。若更換主角的模型，要一起核對 `driver-cut.js` 的頂點範圍，尤其是髮帶、鏡框、鬢角與帽沿。載入不相符的頂點數時，遊戲會保留原模型的頭髮。鏡中和車外的駕駛共用頭部模型、車窗開度與行車時間，步行時則由腳步和場景風向決定髮尾動作。
 
 要追某個瞬間，可用 `node tests/no-clipping.mjs --full tsubame` 密集取樣阿明的動作，或用 `node tests/street-floor.mjs --walk --follow --hz=24 tsubame` 跟著移動中的鏡頭過騎樓。這些測試只涵蓋指定的路徑和姿勢。更換地圖或人物後，還要從側面看鞋底、袖口和攤位的距離。
+
+執行 `node tests/score.mjs` 可以檢查音樂切換、取消載入、失敗重試、循環點、固定曲目和靜音。再用手機點一下選車畫面，確認聽得到音樂。下車後應切成〈騎樓下的晚餐〉，走路時應能聽見腳步。選「只聽引擎」後配樂應淡出，腳步或車聲仍會保留。
 
 ## 素材與授權
 
@@ -186,7 +220,8 @@ python3 -m http.server 8000   # 然後打開 http://localhost:8000/
 - 合歡山、舊蘇花、月世界、北橫是照實地的樣子重新設計的賽道，不是真實路形
 - 樹木、岩石、地面、天空、內裝的皮革布料：[Poly Haven](https://polyhaven.com/)、[ambientCG](https://ambientcg.com/)（CC0）
 - 儀表上的字：Michroma、Kanit、Saira Condensed、Share Tech Mono、Yesteryear（SIL OFL，只有畫好的圖，沒有附字型檔）
-- 音樂：預設〈切線 160〉（Sound 生成的 96 秒原創器樂，160 BPM，起跑與漫畫分鏡對拍）、〈虎口 156〉本作原創；〈Pure Raceway〉MintoDog、〈Speedier than Photons〉Joth（OpenGameArt，CC0）
+- 八首情境配樂使用 Suno 生成，依遊戲節奏重新剪輯成循環段。
+- 固定曲目包括 Sound 生成的〈切線 160〉、本作原創的〈虎口 156〉、〈Pure Raceway〉MintoDog、〈Speedier than Photons〉Joth（OpenGameArt，CC0）
 - 聲音：發動、怠速、行車引擎聲與輪胎聲是本作用引擎與輪胎模型算出來的；蟲鳴（Wolfgang_）、鳥聲（isaiah658）、起動電磁開關（looneybits）、關門（GGBotNet）、方向燈繼電器（miastodzwiekow、morgantj，qubodup 整理）、撞擊與刮擦（qubodup 等）、海浪（Jasinski）、山風取自 OpenGameArt（CC0）
 - 南方澳的聲音：狗（magnus589、rickyjezz）、貓（Jeanine2012）、公雞（bob58）、笑聲（sagetyrtle、JulieBaka）、碼頭繩索（morosopher）取自 freesound 的 CC0 錄音，經 [ESC-50](https://github.com/karolpiczak/ESC-50) 整理；叫賣、路人、電視和誦念的人聲由 [Kokoro](https://github.com/hexgrad/kokoro)（Apache 2.0）唸出本作自己寫的句子，跨年夜觀景台上一起倒數、喊新年快樂的那一排人也是（二十幾個人混在一起），「哇」和鼓掌是算出來的；水拍岸、船引擎、鍋鏟、麻將、鞭炮、海鷗與黑鳶是算出來的
 - 分鏡裡的運動鞋：改自 Shopify「Materials Variants Shoe」（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）

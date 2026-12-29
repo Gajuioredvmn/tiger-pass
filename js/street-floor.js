@@ -28,13 +28,17 @@ function shopFronts(street,meshes){
      over.push(j)
     continue
    }
-   if(N[a+1]!==0||(!t&&kind!==0&&kind!==28&&(kind<19||kind>22)))continue
+   // Thin door jambs in an open storefront can stand proud of the
+   // shutter. Keep their edges too, without importing every railing.
+   const jamb=!t&&kind===1
+   if(N[a+1]!==0||(!jamb&&!t&&kind!==0&&kind!==28&&(kind<19||kind>22)))continue
    const b=I[j+1]*4,c=I[j+2]*4
    // Of a pair of triangles, take only the one with a bottom edge.
    const lo=min(P[a+1],P[b+1],P[c+1]),hi=max(P[a+1],P[b+1],P[c+1])
-   if((hi-lo)*sc<1.26||P[a+1]+P[b+1]+P[c+1]!==2*lo+hi)continue
+   if((hi-lo)*sc<(jamb?2.1:1.26)||P[a+1]+P[b+1]+P[c+1]!==2*lo+hi)continue
    const i=P[a+1]===hi?b:a,k=P[c+1]===hi?b:c
-   if(((P[k]-P[i])**2+(P[k+2]-P[i+2])**2)*sc*sc>.0144)
+   const span2=((P[k]-P[i])**2+(P[k+2]-P[i+2])**2)*sc*sc
+   if(jamb?span2>.0049&&span2<.04:span2>.0144)
     edges.push(i/4,k/4,hi-lo)
   }
   if(edges.length)parts.push({o,sc,r,P,panels:I.BYTES_PER_ELEMENT>2?Uint32Array.from(edges):Uint16Array.from(edges)})

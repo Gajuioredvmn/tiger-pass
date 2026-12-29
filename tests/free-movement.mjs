@@ -125,6 +125,16 @@ for(const id of ids){
   for(const name of ['skin','head']){
    assert.equal(sun[name].material,w.figure[name].material)
    assert.ok(sun[name].matrixWorld.equals(w.figure[name].matrixWorld))
+   if(z===-24){
+    const indices=sun[name].geometry.index.array,seen=new Set()
+    for(let i=0;i<indices.length;i+=3){
+     const tri=Array.from(indices.subarray(i,i+3))
+     const start=tri.indexOf(Math.min(...tri))
+     const key=tri.slice(start).concat(tri.slice(0,start)).join(',')
+     assert.ok(!seen.has(key),name+' duplicate welded shadow triangle '+key)
+     seen.add(key)
+    }
+   }
   }
  }
  view.sh.uSunDir.value.y=-.1

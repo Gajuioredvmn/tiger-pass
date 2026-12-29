@@ -151,6 +151,25 @@ for(const key of ['tp','nfa']){
   const v=t.pos(4424.94,-10.988)
   const edge=s.fronts(v.x,ground.y(v.x,v.z),v.z,.7)
   assert.ok(edge>.24&&edge<.42,'missing shutter at market, gap '+edge)
+  // The radio host's left sleeve grazed the narrow jamb beside the
+  // second stall, even though the nearest shutter was 49 cm away.
+  const post=s.fronts(2293.093,20.15,978.089,.7)
+  assert.ok(post>.42&&post<.45,'missing shop jamb, gap '+post)
+  // A full-depth shop partition used to seal the covered sidewalk.
+  // Check the mesh and both distance fields in the fast test, too.
+  for(let i=0;i<=170;i++){
+   const u=4424.75+i*.1
+   let gap=0
+   for(let j=0;j<20;j++){
+    const {x,z}=t.pos(u,-11+j*.055)
+    gap=Math.max(gap,Math.min(ground.sd(x,z),ground.lens.sd(x,z),s.fronts(x,ground.y(x,z),z,1)))
+   }
+   assert.ok(gap>.43,'covered sidewalk closed at '+u+', gap '+gap)
+  }
+  for(const u of [4425.2,4429.49,4434.25,4439.03]){
+   const {x,z}=t.pos(u,-8.69)
+   assert.ok(ground.sd(x,z)<-.35&&ground.blind(x,z),'missing arcade pillar at '+u)
+  }
   // Passing behind the blue jacket near the noodle stand requested
   // 23.419 m, above the actual 23.379 m underside. A second level
   // above the canopy and a low view below it must be unaffected.

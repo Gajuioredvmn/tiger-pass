@@ -1,4 +1,5 @@
 import {parsePack} from './pack.js'
+import {growCut} from './driver-cut.js'
 
 // Keeping the encoded mesh alongside the decoded mesh doubles its cost on
 // small phones. Expand each stream back into its own slot in the CAST file.
@@ -34,10 +35,20 @@ async function inflate(bytes){
 }
 
 if(typeof WorkerGlobalScope!=='undefined'&&self instanceof WorkerGlobalScope){
- self.onmessage=async({data:{key,bytes}})=>{
+ self.onmessage=async({data:{key,bytes,prepare}})=>{
   try{
    const buffer=expandDriver(await inflate(bytes))
-   self.postMessage({key,buffer},[buffer])
+   const transfer=[buffer]
+   let cut
+   if(prepare){
+    const {h,get}=parsePack(buffer)
+    cut=growCut(h.driver,h.face,get)
+    if(cut){
+     transfer.push(cut.index.buffer,cut.data.wisps.buffer)
+     for(const attr of Object.values(cut.out))transfer.push(attr.buffer)
+    }
+   }
+   self.postMessage({key,buffer,cut},transfer)
   }catch{
    self.postMessage({key})
   }
@@ -59,15 +70,15 @@ function fallback(){
  for(const done of waiting.values())done(null)
  waiting.clear()
 }
-function offload(bytes){
+function offload(bytes,prepare){
  if(disabled||typeof Worker==='undefined')return null
  clearTimeout(idle)
  if(!worker){
   const url=new URL('./actor-stream.js',import.meta.url)
   url.search=new URL(import.meta.url).search
   worker=new Worker(url,{type:'module',name:'driver-mesh'})
-  worker.onmessage=({data:{key,buffer}})=>{
-   waiting.get(key)?.(buffer)
+  worker.onmessage=({data:{key,buffer,cut}})=>{
+   waiting.get(key)?.(buffer?{buffer,cut}:null)
    waiting.delete(key)
    if(!waiting.size)idle=setTimeout(close,8000)
   }
@@ -78,13 +89,14 @@ function offload(bytes){
   const key=++serial
   const timer=setTimeout(fallback,4500)
   waiting.set(key,result=>{clearTimeout(timer);resolve(result)})
-  worker.postMessage({key,bytes})
+  worker.postMessage({key,bytes,prepare})
  })
 }
-export async function openDriver(bytes){
+export async function openDriver(bytes,prepare=false){
  try{
-  const result=await offload(bytes)
-  if(result)return result
+  const result=await offload(bytes,prepare)
+  if(result)return prepare?result:result.buffer
  }catch{fallback()}
- return inflate(bytes)
+ const buffer=await inflate(bytes)
+ return prepare?{buffer}:buffer
 }

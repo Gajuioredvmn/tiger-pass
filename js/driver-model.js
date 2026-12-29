@@ -1,3 +1,6 @@
+import {driverProfile} from './nose.js'
+import {growCut} from './driver-cut.js'
+import {hairInk} from './hair-sweep.js'
 // Six-head figures authored in Blender. The cockpit reflection, the
 // driver behind the side glass and the walk-up all read this same mesh.
 import * as T from '../lib/three.module.min.js'
@@ -171,7 +174,7 @@ function fitTrousers({body,joints,h}){
  }
  body.setAttribute('ease',new T.BufferAttribute(d,2))
 }
-export function decodeActor(id,buffer){
+export function decodeActor(id,buffer,prepared){
  const {h,get:unpack}=parsePack(buffer)
  if(h.driver!==id||!h.joints||!h.face||!h.body)throw Error('Driver mismatch '+id)
  // Delta streams decode into their own typed arrays. Detach the remaining
@@ -194,7 +197,21 @@ export function decodeActor(id,buffer){
   m.setIndex(new T.BufferAttribute(idx,1))
   return m
  }
- const face=read(h.face,{lids:3,jaw:3,motion:3})
+ const cut=prepared||growCut(id,h.face,unpack)
+ const face=cut?new T.BufferGeometry():read(h.face,{lids:3,jaw:3,motion:3})
+ if(cut){
+  for(const [key,a] of Object.entries(cut.out)){
+   const ink=key==='hairInk'||key==='lockWeight'||key==='strand'
+   const n=ink||key==='paint'?4:key==='bundle'?1:3
+   face.setAttribute(key,new T.BufferAttribute(a,n,ink))
+  }
+  face.setIndex(new T.BufferAttribute(cut.index,1))
+  Object.assign(face.userData,cut.data)
+ }else{
+  const n=face.attributes.position.count
+  face.setAttribute('hairInk',new T.BufferAttribute(new Uint8Array(n*4),4,true))
+  face.setAttribute('bundle',new T.BufferAttribute(new Uint8Array(n),1))
+ }
  // At Chen's nape the combed grey shell and warm scalp intersect
  // even at rest. Recess only the covered skin between the ears.
  if(id==='okami'){
@@ -207,6 +224,7 @@ export function decodeActor(id,buffer){
    p.setX(i,x+Math.round(470*w*e))
   }
  }
+ driverProfile(id,face)
  face.userData.driver=id
  const body=read(h.body,{bones:3,weights:3,grip:3,arc:3,gripN:3,...(h.body.weave?{weave:2}:{})})
  body.setDrawRange(h.body.liningEnd,h.body.armsEnd-h.body.liningEnd)
@@ -224,8 +242,8 @@ export function loadActor(id,retry=false){
  // A failed request stays quiet in prepareSeat's frame loop. Returning
  // to the grid or explicitly walking up to the car can retry the asset.
  if(!library.has(id)||retry&&library.get(id)===null){
-  const loading=fetchBuf('data/drivers/'+id+'.bin?v=18').then(openDriver).then(buffer=>{
-   const actor=decodeActor(id,buffer)
+  const loading=fetchBuf('data/drivers/'+id+'.bin?v=18').then(b=>openDriver(b,true)).then(({buffer,cut})=>{
+   const actor=decodeActor(id,buffer,cut)
    library.set(id,actor)
    return actor
   }).catch(error=>{
@@ -243,6 +261,9 @@ export const portraitVS=`
  in vec3 position,normal,lids,jaw,motion;
  in vec4 paint;
  uniform vec4 face,pose;
+ #ifndef STREET_LOCKS
+ uniform float ventTime;
+ #endif
  #ifdef PURSE
  uniform float purse;
  #endif
@@ -250,6 +271,17 @@ export const portraitVS=`
    vec3 p=position*.00001;
    float key=paint.a==1.?face.z:paint.a==2.?face.y:
     paint.a==4.?pose.w:paint.a==5.?pose.y:pose.x;
+   #ifdef STREET_LOCKS
+   // The outdoor spring solver already includes passing air.
+   if(paint.a==3.)key=0.;
+   #else
+   if(paint.a==3.&&pose.x>0.){
+    // A pulse crosses from the window to the far side, then a shorter
+    // ripple follows. Both views and replay run from the same clock.
+    float phase=dot(p,vec3(8.,11.,-13.));
+    key*=.75+.17*sin(ventTime*12.1+phase)+.08*sin(ventTime*21.7+phase*1.75);
+   }
+   #endif
    p+=.00025*(face.x*lids+face.w*jaw+key*motion);
    #ifdef PURSE
    // Fen's open jaw exposes the teeth of her drawn grin. During a
@@ -543,7 +575,7 @@ function surface(uniforms,head,line=false,weave=''){
   ends?'vec3 up=normal*(1./127.),p=stroke();':
   head?'vec3 p=facePosition(),up=normal*(1./127.);'+(locks?'p=comb(p);':''):'vec3 p,up;bend(p,up);'
  return new T.RawShaderMaterial({
-  defines:{...(head&&!ends&&uniforms.purse?{PURSE:1}:{}),
+  defines:{...(locks?{STREET_LOCKS:1}:{}),...(head&&!ends&&uniforms.purse?{PURSE:1}:{}),
    ...(!head&&uniforms.sitCloth?{TROUSER:1}:{}),...(!head&&uniforms.satchel?{DISPATCH:1}:{}),...(!head&&uniforms.drape?{APRON:1}:{}),...(!head&&uniforms.settling?{WALK_UP:1}:{}),...(!head&&uniforms.digits?{SIGNED:1}:{}),...(uniforms.uStand?{STREET:1}:{})},
   uniforms,glslVersion:T.GLSL3,side:line?T.BackSide:T.DoubleSide,
   vertexShader:VCOM+(uniforms.pouch?parcelVS:ends?fibreVS:head?portraitVS:bodyVS)+(locks?strandVS:'')+(detail?garmentVS:'')+(weave?'in vec2 weave;out vec3 tartan;':'')+`
@@ -551,6 +583,7 @@ function surface(uniforms,head,line=false,weave=''){
    uniform float eyeCut,armCut;
    out float hidden;
    #endif
+   `+(head&&!ends&&!line?'in vec4 hairInk;out vec4 brush;':'')+`
    out vec3 albedo,n;
    flat out float skin;
    #ifdef STREET
@@ -588,10 +621,11 @@ function surface(uniforms,head,line=false,weave=''){
     skin=`+(head?'1.':'float(paint.a==3.)')+`;
     `+(weave?'tartan=vec3(weave/512.,float(paint.a==1.));':'')+`
     albedo=pow(paint.rgb/255.,vec3(2.2));
+    `+(head&&!ends&&!line?'brush=hairInk;':'')+`
     `+(line?'p+=up*'+(head?'.00176;':'.00145;'):'')+`
     place((modelMatrix*vec4(p,1.)).xyz);
    }`,
-  fragmentShader:FCOM+weave+(detail?garmentFS:'')+`
+  fragmentShader:FCOM+weave+(detail?garmentFS:'')+(head&&!ends&&!line?'in vec4 brush;'+hairInk:'')+`
    #ifdef WALK_UP
    in float hidden;
    #endif
@@ -615,7 +649,7 @@ function surface(uniforms,head,line=false,weave=''){
       vec3(1.,.98,.95+.01*skin),smoothstep(-.13-.30*skin,.20+.25*skin,key+(.15+.03*skin)*N.y));
     vec3 day=mix(vec3(1.,.98,.96),vec3(.71,.80,.97),.57*uRain);
     vec3 pigment=`+(weave?'woven(albedo)':'albedo')+`;
-    `+(detail?'pigment=folds(pigment);':'')+`
+    `+(detail?'pigment=folds(pigment);':head&&!ends&&!line?'if(brush.w>.01)pigment=lockPaint(pigment,brush,N,V,key);':'')+`
     vec3 col=`+(line?'vec3(.023,.017,.021);':
       'pigment*day*shade*(1.-(.43-.17*skin)*ink);')+`
     float sun=(1.-.65*shelter)*(1.-.67*uNight)*(1.-.62*uEve);
@@ -722,6 +756,7 @@ export class Figure{
   // Keep walk-up buffers off the race geometry even when both cars
   // use the same driver and the walking figure is constructed first.
   const body=racing?actor.torso??=torso(actor):actor.tailored??=tailored(actor)
+  if(racing)this.U.ventTime={value:0}
   if(!racing){
    Object.assign(this.U,parkedUniforms(),hairUniforms(actor),{eyeCut:{value:0},armCut:{value:0}})
    const walking={...actor,body}
@@ -762,7 +797,7 @@ export class Figure{
    }
    // One shared buffer per haircut. No extra geometry inside the car.
    const line=this.U.strokeZoom={value:0}
-   const ends=new T.Mesh(actor.ends??=looseEnds(actor.id),surface(this.U,'ends'))
+   const ends=new T.Mesh(actor.ends??=looseEnds(actor.face),surface(this.U,'ends'))
    ends.frustumCulled=false
    const viewport=new T.Vector4()
    // Use the active render target, not CSS pixels. Fade in the thicker
@@ -792,6 +827,7 @@ export class Figure{
   this.head.matrixWorldNeedsUpdate=true
  }
  features(f,air,breath=0){
+  if(this.U.ventTime)this.U.ventTime.value=f.ventTime||0
   if(this.U.purse)this.U.purse.value=clamp(breath,0,1)*T.MathUtils.smoothstep(f.jaw,.011,.149)
   this.U.face.value.set(f.blink,f.brow,f.gaze,f.jaw)
   this.U.pose.value.set(air,lipShape(this.actor.id,f.smile,f.jaw),f.down,f.attention)

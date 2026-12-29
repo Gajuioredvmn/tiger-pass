@@ -21,10 +21,16 @@ function silhouette(source,cell){
   index[i]=slot
  }
  const geo=new T.BufferGeometry(),faces=[]
- const src=g.index.array
+ // Several strands and their ink can weld to exactly the same triangle.
+ // Index by cyclic rotations only, preserving winding and all pose data.
+ const src=g.index.array,seen=new Set(),n=keep.length
  for(let i=0;i<src.length;i+=3){
   const a=index[src[i]],b=index[src[i+1]],c=index[src[i+2]]
-  if(a!==b&&b!==c&&c!==a)faces.push(a,b,c)
+  if(a===b||b===c||c===a)continue
+  const key=a<b&&a<c?(a*n+b)*n+c:b<c?(b*n+c)*n+a:(c*n+a)*n+b
+  if(seen.has(key))continue
+  seen.add(key)
+  faces.push(a,b,c)
  }
  geo.setIndex(faces)
  for(const [key,attr] of Object.entries(g.attributes)){

@@ -33,6 +33,18 @@ export class FootWind{
   this.spin=new Float64Array(4)
   this.flare=this.rolling=0
   this.ends=[0,1,2].map(i=>({p:v(),v:v(),rate:hz*[1,.91,.79][i],angle:0,spin:0,load:0,bend:0}))
+  // One angular patch per 30 degrees, shared by the parent locks,
+  // their forks and the nibs. Velocities live in the parked-car frame.
+  this.patches=Array.from({length:12},(_,i)=>{
+   const a=i*Math.PI/6,c=cos(a),s=sin(a)
+   const side=.65+.35*abs(s)
+   const k=hz*(.82+.16*sin(i*3.71)+.08*c)
+   return {point:v().set(c*.102-.014,.057,-s*.105),n:v().set(c,.19,-s).normalize(),
+    at:v(),velocity:v(),offset:v(),speed:v(),k,limit:Math.min(.036,length*.53)*side,
+    bend:clamp(length*13,.20,1)*(.85+.15*side)}
+  })
+  this.crownReady=false
+  this.next=v();this.delta=v();this.gain=v();this.breath=v();this.rotation=new T.Quaternion()
  }
  sample(w,sky,shelter,time){
   const t=w.view.track,kit=t?.kit||w.view.kit||{},g=sky.g||0
@@ -168,8 +180,45 @@ export class FootWind{
   chest.multiply(q(across,turn+.023*lead*brace,forward-.015*brace))
   head.multiply(q(across*.42,-.093*side+.37*lead*power,-.146*press+.036*front-.025*brace))
  }
+ #inertia(matrix,U,dt){
+  if(!(dt>0))return
+  const ok=this.crownReady&&dt<=.103
+  const steps=Math.min(16,Math.ceil(144*dt)),h=dt/steps
+  const {next,delta,gain,breath,rotation}=this
+  const viscosity=1-Math.exp(-23*dt),clusters=U.tuft.value
+  rotation.setFromRotationMatrix(matrix).invert()
+  for(let i=0;i<12;i++){
+   const {point,at,n,velocity,offset,speed,bend,limit,k}=this.patches[i]
+   const out=clusters[i]
+   next.copy(point).applyMatrix4(matrix)
+   if(!ok||next.distanceToSquared(at)>.36){
+    velocity.set(0,0,0);offset.set(0,0,0);speed.set(0,0,0)
+    at.copy(next);out.set(0,0,0)
+    continue
+   }
+   // Filter before differencing so a small correction at the ankle
+   // cannot throw a tuft forward or amplify noise at short timesteps.
+   delta.subVectors(next,at).multiplyScalar(1/dt).clampLength(0,12)
+   delta.sub(velocity).multiplyScalar(viscosity)
+   velocity.add(delta);at.copy(next)
+   speed.addScaledVector(delta.clampLength(0,51*dt),-.20*bend)
+   breath.copy(this.ends[i===0?0:i<=3||i>9?1:2].p)
+   gain.copy(breath).multiplyScalar(k*k*.115).addScaledVector(velocity,-.31*bend)
+   const drag=Math.exp(-1.32*k*h)
+   for(let j=0;j<steps;j++){
+    speed.addScaledVector(gain,h).addScaledVector(offset,-h*k*k).multiplyScalar(drag)
+    offset.addScaledVector(speed,h)
+   }
+   // Keep the tangential part of the displacement, with a soft stop
+   // at the surface. A trailing tuft must not sink through an ear.
+   out.copy(offset).applyQuaternion(rotation)
+   out.addScaledVector(n,-Math.min(0,out.dot(n))).clampLength(0,limit)
+  }
+  this.crownReady=true
+ }
  hair(w,dt){
   const {head,U}=w.figure,e=head.matrix.elements
+  this.#inertia(head.matrix,U,dt)
   // The high-frequency accent takes 3–4 frames at 60 Hz. Suppress
   // the fast part on slower displays so it cannot play backwards.
   U.billow.value.fromArray(this.wake)

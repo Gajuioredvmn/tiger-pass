@@ -124,7 +124,8 @@ export class RoadSeat{
   const lap=this.cv.id==='shihu'?lapPose(this.figure,this.frame,this.inverse):null
   cab.pose({...o,...refs,selector,lap,eye:null})
   shoulders(this.figure,cab,this.frame)
-  this.figure.features(expression(o,cab),cab.U.uWindow.value*Math.min(1,o.car.spd/32))
+  const f=expression(o,cab)
+  this.figure.features(f,f.draft)
  }
  // Reuse the actual hands, their finger uniforms, arm joints and
  // utensils. Neither animation time nor wheel angle is integrated here.

@@ -6,8 +6,13 @@ import {habitOf,streetMotion,shoeContacts} from './street-motion.js'
 import {PARTY,armsOf} from './party-pose.js'
 import {audienceMesh} from './crowd-arms.js'
 import {streetHands} from './street-hands.js'
-import {portrait} from './town-head.js'
+import {portrait,fitProfile,streetFaces,faceColumns} from './town-head.js'
+import {fitMask} from './street-mask.js'
+import {hairInk} from './hair-sweep.js'
+import {combTown} from './town-hair.js'
 import {fitTown,townCut} from './town-fit.js'
+import {tailor,streetOutfit} from './town-tailor.js'
+import {townInk,clothPaint} from './town-ink.js'
 import {poseRow,POSE_COLUMNS,ROW} from './spectator.js'
 // The pattern includes a hidden waistband. On the untucked shirts it
 // can be wider than the hem (especially the work vest). Fit only that
@@ -35,6 +40,7 @@ export const FREE=40                                        // that many may be 
 const lin=c=>Math.pow(c/255,2.2)
 const VS=(get,line)=>VCOM+get+`uniform sampler2D uWho,uPal;uniform highp sampler2D uLMs,uLMa,uLM2;uniform highp vec4 uTk;uniform vec4 uLmSel;in vec4 position;in vec4 aN;in vec4 aG;uniform vec4 uJa,uJb;uniform vec3 uHd,uTone[10];uniform float uSc,uRow,uFN;uniform int uDo;
 out vec4 vN;out vec3 vP,vC,vE;out float vSh;flat out vec4 vF;flat out int vM,vPt;flat out vec2 vS;
+uniform vec4 uWind;in vec4 aHair;out vec4 vHair;
 void bend(inout vec3 p,inout vec3 n,vec2 o,float a){float c=cos(a),s=sin(a);vec2 q=p.yz-o;p.yz=o+vec2(q.x*c+q.y*s,q.y*c-q.x*s);q=n.yz;n.yz=vec2(q.x*c+q.y*s,q.y*c-q.x*s);}
 vec2 luv(vec2 q){float r=floor(q.x/512.);return vec2((q.x-r*512.)/512.,(r*113.+56.5+clamp(q.y,-13.8,13.8)*4.)*uTk.w);}
 ${streetMotion}
@@ -135,7 +141,27 @@ void scooter(inout vec3 p,inout vec3 n,int m,int g,float t){
  p.yz=vec2(p.y*c-p.z*s,p.z*c+p.y*s);n.yz=vec2(n.y*c-n.z*s,n.z*c+n.y*s);
 }
 void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;vP=p;vM=int(position.w+.5);int g=int(aG.x*255.+.5);float w1=aG.y,w2=aG.z,sd=fract(float(fI)*.6180),t=uTime+sd*90.;vec4 who=floor(texelFetch(uWho,ivec2(fI%${128},fI/${128}),0)*255.+.5);bool step_=who.w>2.5&&who.w<3.5,free=who.w>.5&&who.w<2.5;bool rider=free&&fW.x<-.5;float cr=0.,ln=0.,lf=0.;
+ // Masked and unmasked riders share the same rig and draw. Clip every
+ // vertex of an unworn mask before any per-vertex pose work.
+ if(vM==15&&g==5&&who.y!=24.&&who.y!=33.){gl_Position=vec4(2.,2.,2.,1.);return;}
+ vHair=aHair;
+ // Portraits share a skull and a skinning rig. Fit the jaw and cheek
+ // below the ears, while leaving glasses, eyes and mask anchors fixed.
+ // Use the original vP for the ink, which follows the deformed mesh.
+ if(g==5&&vM==1&&who.y>=25.&&who.y<=34.&&who.y!=33.){
+  vec3 d=p-uHd;
+  float cheek=smoothstep(.015,.072,-d.y)*smoothstep(-.018,.023,d.z);
+  float chin=smoothstep(.063,.129,-d.y);
+  bool full=who.y==26.||who.y==28.||who.y==29.;
+  bool fine=who.y==27.||who.y==32.;
+  float width=full?.070:fine?-.066:who.y==31.?-.031:.012;
+  float drop=full?-.006:fine?.006:who.y==31.?-.003:.001;
+  p.x+=width*d.x*cheek;
+  p.y-=drop*chin*cheek;
+  p.z+=width*.028*chin*cheek;
+ }
  if(g==5)p=fittedHead(p);
+ vec3 bind=p;
  if(step_||rider){sd=fB.g;t=uTime+sd*90.;}
  // A close encounter on foot. Turn the head independently and
  // draw the elbow in on the side of the passer-by.
@@ -217,25 +243,85 @@ void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;vP=p;vM=int(position.w+.5
  /* New Year's Eve (party-pose.js) */
  if(uParty.w>0.&&aRow>=0.){
   vec4 cue=texelFetch(uTask,ivec2(fI&127,fI/128),0);
-  if(g>=3){p=g==5?fittedHead(vP):vP;n=aN.xyz;}
+  if(g>=3){p=bind;n=aN.xyz;}
   party(p,n,g,sd,cue,uGait.x==0.,1.-smoothstep(5.,14.,range));diner=false;
  }
  // Keep elbows by the ribs even in the distant, simplified pose.
  if(diner&&(g==3||g==4)){
-  float tuck=smoothstep(.165,.311,abs(p.x));
+  // Ease the inward pull down the sleeve. A full tuck at the first
+  // upper-arm ring pinches the shoulder away from the fixed shirt.
+  float below=max(uJa.x-vP.y,abs(vP.z-uJa.y)-.096);
+  float tuck=smoothstep(-.023,.117,below)*smoothstep(.165,.311,abs(p.x));
   p.x-=sign(p.x)*.047*tuck;
+ }
+ // Follow-through in the town's actual wind, in the pedestrian's frame.
+ // Core, parting, hat and tie are fixed. Colour, ink and tip move together.
+ if(g==5&&(vM==2||vM==12)&&w2>.74&&w1>0.&&range<12.){
+  float strength=clamp(uWind.z,0.,1.);
+  float sector=round(w2*255.-192.)*.2;
+  float phase=(sector+.8*aHair.z)*.523599;
+  float a=cos(fA_),b=sin(fA_);
+  vec2 breeze=vec2(a*uWind.x-b*uWind.y,b*uWind.x+a*uWind.y);
+  float tick=uTime*(4.3+2.5*strength)+6.*sd;
+  float sweep=sin(tick-2.2*w1-.65*phase);
+  float curl=sin(2.15*tick+phase*1.34-5.2*w1);
+  float walk=rider?0.:clamp(k,0.,1.);
+  float strideWave=sin(fU-2.1*w1-.3*phase);
+  vec2 wave=breeze*(.03+.006*sweep)*strength;
+  wave+=vec2((.003+.004*strength)*sweep+.0026*walk*strideWave,
+    .003*curl-walk*(.009+.004*strideWave));
+  // Do not blow a forelock through the forehead or a bob through a cheek.
+  vec2 outward=vP.xz-uHd.xz;
+  // The step at the corner already turns the skull. Let the tip
+  // trail the first look, carry on past the nose and settle. Zero
+  // displacement at both ends, including scripted pedestrian turns.
+  if(fTurn!=0.){
+   float lag=w1*(.054+.047*aHair.z);
+   float turn=abs(fTurn)-lag;
+   float yaw=beat(turn,.01,.18,.28,.49)-.69*beat(turn,.38,.57,.64,.81)
+             +.21*beat(turn,.67,.78,.80,.89);
+   wave+=vec2(-outward.y,outward.x)*(.20*sign(fTurn)*yaw);
+  }
+  float inward=min(0.,dot(wave,outward))/max(.004,dot(outward,outward));
+  wave-=outward*inward*(1.-smoothstep(.115,.192,uHd.y-vP.y));
+  float lift=.0017*sweep+strength*(.012+.006*curl)+walk*.004*strideWave;
+  p+=vec3(wave.x,lift,wave.y)*w1*(1.-smoothstep(7.,12.,range));
  }
  if(!rider)p*=fW.w;n=normalize(n);float c=cos(fA_),s=sin(fA_);p=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);n=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);vN=vec4(n,aN.w);
  vec4 q=texelFetch(uPal,ivec2(vM,int(uRow)+int(who.x)%4),0);vec3 al=pow(q.rgb,vec3(2.2))*(aG.w*255./200.);vPt=int(q.a*255.+.5);int hi=int(who.z),sk=hi%8,hr=hi/8;if(vM<=1)al=uTone[sk]*(aG.w*255./200.);else if(vM==2)al=uTone[5+hr];else if(vM==12){al=uTone[5+hr];al=dot(al,vec3(.333))<.05?al*1.6+.055:al*.34;}vC=al;
  if(g==5&&vM==0)vPt=-1;
+ if(g==0&&vM==0){
+  // Fade the hatch into the hairline on the nape. The old neck had
+  // a constant dark row directly across its join with the head.
+  float under=smoothstep(-.237,-.098,vP.y-uHd.y)*(1.-smoothstep(.014,.061,vP.z));
+  vN.w=mix(vN.w,.49,.93*under);
+ }
+ if(g==5&&(vM==2||vM==12)&&aG.z>.74){
+  vec3 ink=uTone[5+hr];
+  float bright=step(.08,dot(ink,vec3(.33)));
+  float value=aG.w;
+  if(vM==2)vC=(ink+vec3(.016,.015,.019)*(1.-bright))*(.23+1.47*value*value);
+  else vC=value<.40?ink*.28:mix(ink,bright>.5?vec3(.74,.73,.7):vec3(.17,.161,.184),.67*value-.21);
+  vPt=-2;
+ }
  vF=vec4(mod(who.y,uFN),floor(who.y/uFN),sd,rider?1.:0.);vS=vec2(-1.,1.);vE=fE.rgb;
  if(who.w>.5&&!(uParty.w>0.&&who.w>2.5)){vec4 a=texelFetch(uDat,ivec2((fI&127)*4+2,fI/128),0);vec2 r=vec2(fA.x*255.*256.+fA.y*255.,(fA.z*255.-127.)*.125);/* moves about: it stands in whatever light the road has there */vS.y=texture(uLMa,luv(r)).r;vSh=texture(uLMs,luv(r)).r;vec3 l=texture(uLM2,luv(r)).rgb;vE=l*1.7;}
  else{vSh=dot(fL,uLmSel);vS.y=fL.b;if(fE.a<.998){vS.x=fE.a*255.;vSh=0.;vS.y=fE.r;vE=vec3(0.);}}
  ${line?'float z=length(o+p-cameraPosition);float w=.72+.56*sin(vP.y*23.+vP.x*31.+sd*40.)*sin(vP.y*9.+vP.z*17.+sd*9.);/* the hand presses, and lets go */p+=n*clamp(.00150*z,.0026,.0100)*w*(vM==1?.85:1.);':'if(vM>10){vec3 e=cameraPosition-o-p;p+=e*clamp(.0007,.0,.012/length(e));}'}
  place(o+p);}`
 const LIGHT=`in vec4 vN;in vec3 vP,vC,vE;in float vSh;flat in vec4 vF;flat in int vM,vPt;flat in vec2 vS;uniform vec3 uHd;`
-const LINE=FCOM+LIGHT+`void main(){if(beyondRange(vW,uRange.x))discard;vec3 c=vec3(.020,.015,.018)*(.55+.45*uNight*0.+.45*vS.y)*(1.-.5*uNight);if(vS.x>=0.)c=vec3(.03,.02,.02);fin(c,vW);}`
-const FS=FCOM+LIGHT+`flat in vec4 vLook;uniform sampler2D uFc;uniform float uNear,uFN;
+const LINE=FCOM+LIGHT+`void main(){
+ if(beyondRange(vW,uRange.x))discard;
+ // A very narrow triangle next to the nose can turn over when we
+ // expand the outline. Keep the silhouette, never ink the cheek.
+ if(vM==1){
+  float rim=dot(vN.xyz,normalize(cameraPosition-vW));
+  if(rim>.08||vP.z>uHd.z+.084&&rim>-.29)discard;
+ }
+ vec3 c=vec3(.020,.015,.018)*(.55+.45*vS.y)*(1.-.5*uNight);
+ if(vS.x>=0.)c=vec3(.03,.02,.02);fin(c,vW);
+}`
+const FS=FCOM+LIGHT+hairInk+clothPaint+`in vec4 vHair;flat in vec4 vLook;uniform sampler2D uFc;uniform float uNear,uFN;
 float hx1(vec2 q){return fract(sin(dot(q,vec2(12.98,78.23)))*43758.5);}
 vec3 cloth(vec3 a,vec3 p,float px){float lu=dot(a,vec3(.3,.6,.1));vec3 dk=a*.42,lt=mix(a,vec3(.75,.73,.68),.62);vec3 on=lu>.22?dk:lt;int k=vPt;bool top=vM==3;float ang=atan(p.x,p.z+.02),r=length(p.xz);
  float fade=1.-smoothstep(.006,.020,px);
@@ -248,23 +334,25 @@ vec3 cloth(vec3 a,vec3 p,float px){float lu=dot(a,vec3(.3,.6,.1));vec3 dk=a*.42,
  return a;}
 void main(){if(beyondRange(vW,uRange.x))discard;vec3 N=normalize(vN.xyz),V=normalize(cameraPosition-vW);if(dot(N,V)<0.)N=-N;float px=length(fwidth(vP))*.7;vec3 a=vC;float sk=vM<=1?1.:0.;
  if(vM==3||vM==4||(vM==8&&vPt>0))a=cloth(a,vP,px);
+ if(vM>=3&&vM<=7)a=overprint(a,vP,px);
  if(vM==1&&vP.z>uHd.z){vec2 u=vec2((vP.x-uHd.x)/.24+.5,.5-(vP.y-uHd.y)/.24);if(all(greaterThan(u,vec2(.01)))&&all(lessThan(u,vec2(.99)))){
   vec2 eyes=u-vec2(.5);eyes.x=abs(eyes.x)-.169;
   float face=vF.y*uFN+vF.x;
   // Save the closed smiling eyes for a laugh, a reaction or a blink.
   float rest=face==5.?4.:face==9.?8.:face==16.?17.:face==19.?18.:face==21.?13.:face;
   bool smileEyes=rest!=face;
-  bool frames=face==10.||face==11.||face==20.;
+  bool frames=face==10.||face==11.||face==20.||face==25.||face==30.||face==35.;
   vec2 uv=u;
   uv.x-=.025*vLook.y*(1.-smoothstep(.046,.083,length(eyes)));
   uv.y+=.024*vLook.w*(1.-smoothstep(.024,.064,abs(eyes.y+.107)));
   // Move the original mouth line. Preserve open smiles, masks,
   // moustaches, stubble and the small line under the bottom lip.
-  bool smile=face==1.||face==5.||face==7.||face==13.||face==16.||face==21.;
-  bool open=face==6.||face==9.||face==10.||face==15.||face==19.||face==22.;
+  bool smile=face==1.||face==5.||face==7.||face==13.||face==16.||face==21.||face==27.||face==30.||face==31.||face>=34.;
+  bool open=face==6.||face==9.||face==10.||face==15.||face==19.||face==22.||face==29.;
+  bool mask=face==24.||face==33.;
   float mouth=smile?.77:.756;
   vec2 lip=u-vec2(.5,mouth);
-  float speak=face==24.?0.:vLook.z*(1.-smoothstep(.068,.146,length(lip)));
+  float speak=mask?0.:vLook.z*(1.-smoothstep(.068,.146,length(lip)));
   uv.y-=speak*(.013+.24*lip.y);
   uv.y+=.023*vLook.w*smoothstep(.022,.082,abs(lip.x))*(1.-smoothstep(.072,.12,length(lip)));
   vec4 f=texture(uFc,(vF.xy+uv)/uFN,-1.0);
@@ -288,7 +376,24 @@ void main(){if(beyondRange(vW,uRange.x))discard;vec3 N=normalize(vN.xyz),V=norma
    float line=(1.-smoothstep(.005,.014,abs(lid)))*(1.-smoothstep(.068,.10,abs(eyes.x)));
    f.rgb=mix(f.rgb,vec3(.115,.073,.068),shut*line);f.a=mix(f.a,line,shut);
   }
+  if(mask&&u.y>.56)f.a=0.;
   f.a=min(1.,f.a*1.15);a=mix(a,f.rgb*f.rgb,f.a);}}
+ if(vM==15){
+  // Creases follow the pleats around to each cheek. Let them disappear
+  // before they get smaller than one pixel on a phone.
+  vec2 uv=vHair.xy;
+  float fold=fract(uv.y*4.+.47);
+  float d=clamp(.5-fwidth(uv.y)*4.,0.,.5)*2.;
+  float edge=min(min(uv.x,1.-uv.x)*1.8,min(uv.y,1.-uv.y));
+  float press=smoothstep(.31,.47,fold)*(1.-smoothstep(.47,.52,fold));
+  a=vec3(.76,.818,.81);
+  if(vHair.z>.5)a*=.76;
+  else {
+   a*=mix(1.,1.-.35*press+.08*smoothstep(.49,.53,fold)*(1.-smoothstep(.53,.62,fold)),d);
+   a*=1.-d*.14*smoothstep(.018,.025,edge)*(1.-smoothstep(.025,.038,edge));
+   a*=mix(.37,1.,smoothstep(.001,.016,edge));
+  }
+ }
  if(vPt==-1&&vM==0&&px<.005){
   vec2 ear=(vP.zy-uHd.zy+vec2(.008,.008))*vec2(73.,44.);
   ear.x+=ear.y*.16;
@@ -299,7 +404,14 @@ void main(){if(beyondRange(vW,uRange.x))discard;vec3 N=normalize(vN.xyz),V=norma
   a=mix(a,vec3(.085,.046,.036),.79*min(1.,l)*fading);
  }
  // Sunlit breaks in the black hair, short pen strokes on the temple.
- if((vM==2||vM==12)&&px<.005){
+ if(vPt==-2&&vM==2){
+  if(vHair.w>.01)a=lockPaint(a,vHair,N,V,dot(N,uSunDir));
+  float facing=dot(N,V);
+  float light=dot(N,normalize(vec3(-.33,.8,.45)));
+  float ribbon=1.-smoothstep(.04,.14,abs(light-.65));
+  a+=ribbon*smoothstep(.08,.65,facing)*vec3(.013,.012,.018);
+ }
+ if(vPt!=-2&&(vM==2||vM==12)&&px<.005){
   vec3 q=vP-uHd;float strand=atan(q.x,q.z);
   float sweep=sin(39.*strand+q.y*15.+vF.z*18.);
   float edge=1.-smoothstep(.012,.029,abs(q.y-.083+.007*sweep+.15*abs(q.x)));
@@ -324,7 +436,14 @@ void main(){if(beyondRange(vW,uRange.x))discard;vec3 N=normalize(vN.xyz),V=norma
  }
  float ao=vN.w,sn=vSh;vec3 L=uSunDir;float key=dot(N,normalize(L+vec3(.02,.22,.01)));
  /* two tones with a soft edge between them, and the second one warm on skin, cool on cloth */
- float t=smoothstep(.0,.075,key+(ao-.62)*.35),hem=smoothstep(.20,.55,ao);vec3 tint=mix(vec3(.84,.83,.91),vec3(1.0,.85,.76),sk);
+ float amount=key+(ao-.62)*.35;
+ float t=smoothstep(.0,.075,amount),hem=smoothstep(.20,.55,ao);
+ if(vM==1){
+  vec2 tip=(vP.xy-uHd.xy+vec2(0.,.038))*vec2(26.,29.);
+  float soft=(1.-smoothstep(.46,1.,dot(tip,tip)))*smoothstep(.058,.091,vP.z-uHd.z);
+  t=mix(t,smoothstep(-.46,.29,amount),soft*.88);
+ }
+ vec3 tint=mix(vec3(.84,.83,.91),vec3(1.0,.85,.76),sk);
  vec3 am=shI(normalize(N*.25+vec3(0.,.75,0.)));am=mix(am,vec3(dot(am,vec3(.3,.59,.11)))*vec3(1.02,1.,.97),.60);/* their own colours, whatever the sky says */vec3 amb=am*mix(vec3(1.12),vec3(1.34,1.22,1.05),sk)*mix(.14,1.,vS.y)*(.70+.30*hem),c;
  if(vS.x>=0.){float lp=vS.x;vec3 R=vec3(mix(.62,1.42,uEmis))+(1.-uEmis)*vec3(.95,1.,1.08)*exp(-lp*.045)*.55;float u=smoothstep(-.25,.15,N.y*.8+dot(N,V)*.5);c=a*1.8*R*max(vS.y,.25)*mix(tint*.72,vec3(1.),u)*(.5+.5*hem);}
  else{c=a*amb*mix(tint*1.02,vec3(1.),t);c+=a*uSunCol*sn*t*(mix(.70,.47,sk)/PI)*(.6+.4*hem);
@@ -347,7 +466,8 @@ export function buildCrowd(pk,faces,get,U,n){
  const H=pk.h,A=H.a,g=new T.Group(),W=128,h=Math.ceil(n/W),who=new Uint8Array(W*h*4),pal=new Uint8Array(16*A.length*4*4)
  A.forEach((a,i)=>a.pal.forEach((v,j)=>v.forEach((c,m)=>pal.set(c,((i*4+j)*16+m)*4))))
  const tx=(a,w,q)=>{const t=new T.DataTexture(a,w,q,T.RGBAFormat,T.UnsignedByteType);t.needsUpdate=true;return t}
- const S=Object.assign({},U,{uWho:{value:tx(who,W,h)},uPal:{value:tx(pal,16,A.length*4)},uFc:{value:faces},uFN:{value:H.faces||4},uTone:{value:[...H.skins,...H.hairs,[0,0,0]].slice(0,10).map(c=>new T.Vector3(...c.map(lin)))}})
+ const S=Object.assign({},U,{uWho:{value:tx(who,W,h)},uPal:{value:tx(pal,16,A.length*4)},uFc:{value:faces},uFN:{value:faceColumns},uTone:{value:[...H.skins,...H.hairs,[0,0,0]].slice(0,10).map(c=>new T.Vector3(...c.map(lin)))}})
+ S.uFabric={value:townInk()}
  while(S.uTone.value.length<10)S.uTone.value.push(new T.Vector3())
  const arms=[],party={uParty:{value:new T.Vector4()},uPose:{value:null}}
  Object.assign(S,party)
@@ -372,16 +492,23 @@ export function buildCrowd(pk,faces,get,U,n){
   const shape=new T.Vector4().fromArray(townCut(a.n))
   if(!/^(dog|cat|ride)/.test(a.n))arms[i]=armsOf(pk,a)
   const u=Object.assign({},S,{uShape:{value:shape},uSole:{value:new T.Vector4(...shoeContacts(pk,a))},uGait:{value:new T.Vector4(...act)},uHands:{value:new T.Vector3(...act.slice(4))},uJa:{value:new T.Vector4(...a.ja)},uJb:{value:new T.Vector4(...a.jb)},uHd:{value:new T.Vector3(...a.head)},uSc:{value:a.l[0].sc},uRow:{value:i*4},uDo:{value:a.n.startsWith("ride")?5:a.do},uRange:{value:new T.Vector4(130,130,130,130)}})
+  u.uCut={value:new T.Vector4().fromArray(S.uFabric.value?streetOutfit(a.n):[0,0,0,0])}
   const mat=(line,near)=>new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:Object.assign({},u,{uNear:{value:near?1:0}}),side:line?T.BackSide:T.DoubleSide,vertexShader:VS(get,line),fragmentShader:line?LINE:FS}),m0=mat(false,true),m1=mat(false,false),ml=mat(true)
   function build(l,j,show=false){
-   const near=!j&&!/^(dog|cat)/.test(a.n)
-   if(near)l=portrait(a,show?l:streetHands(pk,a,arms[i])||{...l,p:pk.get(l.p),g:pk.get(l.g),n:pk.get(l.n),i:pk.get(l.i)})
+   const dressed=!/^(dog|cat)/.test(a.n)
+   if(dressed){
+    if(!show)l=(!j&&streetHands(pk,a,arms[i]))||{...l,p:pk.get(l.p),g:pk.get(l.g),n:pk.get(l.n),i:pk.get(l.i)}
+    l=j?fitProfile(a,l):portrait(a,l)
+    l=fitMask(a,combTown(a,l,j),j)
+   }
    const q=new T.InstancedBufferGeometry()
-   const at=(n,b,z)=>q.setAttribute(n,new T.BufferAttribute(show||near?b:pk.get(b),4,z))
-   const fitted=tuckWaist(a,show||near?l.p:pk.get(l.p),show||near?l.g:pk.get(l.g),l.sc)
-   q.setAttribute('position',new T.BufferAttribute(fitted,4,false))
+   const at=(n,b,z)=>q.setAttribute(n,new T.BufferAttribute(show||dressed?b:pk.get(b),4,z))
+   const fitted=tuckWaist(a,show||dressed?l.p:pk.get(l.p),show||dressed?l.g:pk.get(l.g),l.sc)
+   const cloth=dressed?tailor(a,l,fitted,arms[i],show):fitted
+   q.setAttribute('position',new T.BufferAttribute(cloth,4,false))
    at('aN',l.n,true);at('aG',l.g,true)
-   q.setIndex(new T.BufferAttribute(show||near?l.i:pk.get(l.i),1))
+   q.setAttribute('aHair',l.hair?new T.BufferAttribute(l.hair,4,true):q.getAttribute('aG'))
+   q.setIndex(new T.BufferAttribute(show||dressed?l.i:pk.get(l.i),1))
    const ar=new Float32Array(256),ia=new T.InstancedBufferAttribute(ar,1)
    ia.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',ia)
    const slot=new T.InstancedBufferAttribute(new Float32Array(256).fill(-1),1)
@@ -414,7 +541,18 @@ export function buildCrowd(pk,faces,get,U,n){
  const sm_=new T.Mesh(sq,new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:S,vertexShader:SHV(get),fragmentShader:SHF,side:T.DoubleSide,transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.ZeroFactor,blendDst:T.SrcColorFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-5}));sm_.frustumCulled=false;sm_.matrixAutoUpdate=false;sm_.renderOrder=1;g.add(sm_);let sn=0,s0=0;const HGT=A.map(a=>/^dog|^cat/.test(a.n)?.30:/^sit/.test(a.n)?.0:/^ride/.test(a.n)?-1:1.70*(a.n==='child'?.72:1)),shade=(i,a,d2)=>{if(d2<6400&&HGT[a]>=0&&sn<SN){sa[sn]=i;sh_[sn++]=HGT[a]}},sup=()=>{sq.instanceCount=sn;sm_.visible=sn>0;if(sn)for(const t of[sA,sH]){t.clearUpdateRanges();t.addUpdateRange(0,sn);t.needsUpdate=true}};
  const by={};A.forEach((a,i)=>by[a.n]=i)
  return{group:g,by,A,arms,party,perform,st:{t:0,n:0},
-  /** who this one is. a: index of the cast; r: a number of its own; face: this one and no other */set(i,a,r,free=0,face=-1){const c=A[a],R=k=>{const x=Math.sin((r+1)*12.9898+k*78.233)*43758.5453;return x-Math.floor(x)};const o=i*4;who[o]=Math.floor(R(1)*4);who[o+1]=face<0?c.face[Math.floor(R(2)*c.face.length)]:face;let hr=c.hair;if(hr===0&&R(5)<.18)hr=1;who[o+2]=c.skin[Math.floor(R(3)*c.skin.length)]+8*hr;who[o+3]=free},
+  /** A stable seed for each resident. An event may request a particular expression. */
+  set(i,a,r,free=0,face=-1){
+   const c=A[a],options=streetFaces(c)
+   const R=k=>{const x=Math.sin((r+1)*12.9898+k*78.233)*43758.5453;return x-Math.floor(x)}
+   const o=i*4
+   who[o]=Math.floor(R(1)*4)
+   who[o+1]=face<0?options[Math.floor(R(2)*options.length)]:face
+   let hr=c.hair
+   if(hr===0&&R(5)<.18)hr=1
+   who[o+2]=c.skin[Math.floor(R(3)*c.skin.length)]+8*hr
+   who[o+3]=free
+  },
   ready(){S.uWho.value.needsUpdate=true},
   begin(){sn=0;for(const k of K)for(const l of k)l.n=0},
   /** those who move about, counted anew for every picture. d2: how far off */more(i,a,d2){shade(i,a,d2);const l=bucket(i,a,d2);if(l.n<256){l.ar[l.n++]=i;l.late=true}},
@@ -422,7 +560,7 @@ export function buildCrowd(pk,faces,get,U,n){
   late(){sup();for(const k of K)for(const l of k)if(l.late||l.was){l.was=false;l.q.instanceCount=l.qs.instanceCount=l.n;for(const o of l.o)o.visible=l.n>0;if(l.n){if(l.slot)l.slot.needsUpdate=true;l.ia.clearUpdateRanges();l.ia.addUpdateRange(0,l.n);l.ia.needsUpdate=true}}},
   put(i,a,d2,k=1){shade(i,a,d2);const l=bucket(i,a,d2/k);if(l.n<256)l.ar[l.n++]=i},
   end(){s0=sn;sup();let t=0,c=0;for(const k of K)for(const l of k){l.n0=l.n;l.late=false;l.q.instanceCount=l.qs.instanceCount=l.n;l.o[0].visible=l.n>0;if(l.o[1])l.o[1].visible=l.n>0;if(l.n){if(l.slot)l.slot.needsUpdate=true;l.ia.clearUpdateRanges();l.ia.addUpdateRange(0,l.n);l.ia.needsUpdate=true;t+=l.n*(l.t+(l.o[1]?l.ts:0));c+=l.n}}this.st.t=t;this.st.n=c},
-  dispose(){party.uPose.value?.dispose();S.uWho.value.dispose();S.uPal.value.dispose();g.traverse(m=>{m.geometry&&m.geometry.dispose();m.material&&m.material.dispose()})}}
+  dispose(){S.uFabric.value?.dispose();party.uPose.value?.dispose();S.uWho.value.dispose();S.uPal.value.dispose();g.traverse(m=>{m.geometry&&m.geometry.dispose();m.material&&m.material.dispose()})}}
 }
 /** who might stand here. kind: 0..6 from the tools (man, man in a cap, woman, woman in a skirt, man and woman on a stool, rider); job: what the tools know about the spot */
 const POOL=[['uncle',2,'boy',2,'courier',2,'tourist',2,'clerk',3,'grandpa',2,'child',.4],['fisher',2,'fishman',1.4,'courier',3,'grandpa',2.4,'porter',1.2,'uncle',1],['auntie',3,'lady',2,'granny',2.4,'girl',1.6,'fishwife',1],['girl',2,'lady',3,'auntie',1.6,'tourist',.6],['sitman',3,'situncle',2.4,'sitclerk',2.4],['sitlady',3,'sitgranny',2,'sitgirl',2.4],['rideM',1]]

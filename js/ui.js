@@ -32,7 +32,7 @@ export class UI{
   // --- garage ---
   A('garage','');/* builds itself: garage.js */
   A('how',`<div class="paper"><div class="hd"><h2>山道走法</h2></div><div class="body">${HOW.map(([a,b])=>`<div class="tip"><b>${a}</b><p>${b}</p></div>`).join('')}<div class="keys"><b>鍵盤</b>　<kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> 或 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 開車　<kbd>空白鍵</kbd> 手煞　<kbd>E</kbd> 升檔　按住 <kbd>Q</kbd> 補油、放開降檔　<kbd>C</kbd> 視角　<kbd>R</kbd> 拉回路上　<kbd>Esc</kbd> 暫停<br><b>手把</b>　RT 油門、LT 煞車、A 手煞、RB 升檔、按住 LB 補油降檔、Y 視角<br><small class="cred">北宜公路的道路形狀參考 © OpenStreetMap 貢獻者。素材：樹木、岩石、地面、天空取自 Poly Haven 與 ambientCG（CC0）。分鏡裡的運動鞋改自 Shopify 的模型（CC BY 4.0），手部模型來自 WebXR Input Profiles（MIT）。引擎聲、輪胎聲與〈虎口 156〉為本作自製；蟲鳴、鳥聲、按鍵、關門與撞擊錄音取自 OpenGameArt（CC0）。</small></div></div></div>`).querySelector('.hd').append(this.back(()=>this.cb.home()));
-  A('set',`<div class="paper"><div class="hd"><h2>設定</h2></div><div class="body rows"></div></div>`).querySelector('.hd').append(this.back(()=>this.cb.setdone()));
+  A('set',`<div class="paper"><div class="hd"><h2>設定</h2><output class="tune" aria-live="polite"></output></div><div class="body rows"></div></div>`).querySelector('.hd').append(this.back(()=>this.cb.setdone()));
   A('pause',`<div class="paper"><div class="hd"><h2>暫停</h2></div><div class="lst"><button data-a="resume">繼續開</button><button data-a="vent">開側窗</button><button data-a="retry">重來一次</button><button data-a="pset">設定</button><button data-a="quit">回山頂</button></div><p class="pn">兩個人的比賽停不下來。<br>放開手，車子就自己滑，回來再踩油門。<br>按「回山頂」會離開頻道，電腦會接手你的車陪朋友跑完。</p><div class="box"><h3>行車紀錄　剛才 <i></i> 秒</h3><canvas></canvas><p></p></div></div>`).querySelectorAll('.lst button').forEach(b=>b.addEventListener('click',()=>{this.cb.sfx('tick');this.cb[b.dataset.a]();}));this.s.pause.classList.add('sheet');this.s.how.classList.add('sheet');this.s.set.classList.add('sheet');
   // --- hud ---
   const U=A('hud',`<canvas id="map" width="220" height="220"></canvas><div class="gap"><div class="w"></div><div class="v"></div></div><div class="lap" hidden><b></b><span></span><em></em></div><div class="nerve"><span>動搖</span><i></i></div><canvas id="tach" width="380" height="380"></canvas><div class="spd"><b>0</b><i>km/h</i></div><div class="say"><span></span></div><div class="dr"></div><div class="bend"></div><div class="dl"><button data-a="dprev" aria-label="上一個彎"><b>◀</b></button><span></span><button data-a="dnext" aria-label="下一個彎"><b>▶</b></button><button data-a="dquit"><b>回路書</b></button></div><div class="tipbar"></div><div class="pop"></div><div class="count"></div>
@@ -114,8 +114,25 @@ export class UI{
  duel(){const S=this.g.S,D=this.s.duel,R=D.querySelector('.rows'),N=D.querySelector('.note');D.querySelector('.no i').textContent=String(120+S.wins.reduce((a,b)=>a+b,0)*3+S.level).padStart(4,'0');R.innerHTML='';const T=['day','dusk','night'],K=duels(TRACKS,!!this.g.duel),M=['easy','normal','expert'],C=Object.keys(CARS);const sync=()=>{};
   const say=t=>{N.textContent=t;};R.append(this.row('賽道',K.map(k=>TRACKS[k].n),K.indexOf(S.track),i=>{if(S.track!==K[i])this.cb.road(K[i]);else say(TRACKS[K[i]].say);},7),this.row('時段',T.map(t=>this.tn(t)[0]),T.indexOf(S.tod),i=>{S.tod=T[i];say(this.tn(S.tod)[1]+'。');this.cb.change('tod');},1),this.row('對手',RIVALS.map(r=>r.n),S.level,i=>{S.level=i;S.rival=RIVALS[i].car;say(RIVALS[i].who+(S.wins[i]?`　你贏過他 ${S.wins[i]} 次。`:''));this.cb.change('rival');},2),this.row('我的車',C.map(c=>CARS[c].name.split(' ')[0]),C.indexOf(S.car),i=>{S.car=C[i];say(CARS[S.car].blurb);this.cb.change('car');},4),this.row('開法',M.map(m=>MODEN[m][0]),M.indexOf(S.mode),i=>{S.mode=M[i];S.asst=null;S.auto=null;say(MODEN[S.mode][1]);this.cb.change('mode');},5),this.row('視角',['第一人稱','車後','遠一點','引擎蓋'],['cockpit','chase','far','hood'].indexOf(S.cam),i=>{S.cam=['cockpit','chase','far','hood'][i];say(['坐進駕駛座：手、儀表、後照鏡都是活的。','貼在車後，路看得最清楚。','拉遠一點，看得到整台車甩出去。','貼著引擎蓋，速度感最重。'][i]);this.cb.change('cam');},6));say(MODEN[S.mode][1]);}
  rowCar(C,S,say){return this.row('他的車',C.map(c=>CARS[c].name.split(' ')[0]),C.indexOf(S.rival),i=>{S.rival=C[i];say(CARS[S.rival].cls+'。'+(i===0?'輕，彎裡很黏。':i===1?'出彎後直線會衝出去。':'出彎牽引力最好。'));this.cb.change('rival');},3);}
- settings(){const O=this.g.S.opt,B=this.s.set.querySelector('.body');B.innerHTML='';const ch=k=>()=>this.cb.opt(k);const pick=(l,k,vals,names,i0)=>B.append(this.row(l,names,Math.max(0,vals.indexOf(O[k])),i=>{O[k]=vals[i];this.cb.opt(k);},i0));
-  pick('音樂','station',STATIONS.map(s=>s.id),STATIONS.map(s=>s.n.replace('Speedier Than ','')),40);const vol=(l,k)=>{const r=H(`<div class="row"><label>${l}</label><div class="rng"><input type="range" min="0" max="100" value="${Math.round(O[k]*100)}" aria-label="${l}"><span>${Math.round(O[k]*100)}</span></div></div>`);const i=r.querySelector('input');i.addEventListener('input',()=>{O[k]=i.value/100;r.querySelector('span').textContent=i.value;this.cb.opt(k);});B.append(r);};vol('音樂音量','vmus');vol('車聲音量','vcar');
+ musicLabel(){
+  const o=this.g.S.opt,out=this.s.set.querySelector('.tune')
+  const title=o.vmus&&o.station==='auto'?this.g.music?.():''
+  const line=o.station==='off'||!o.vmus?'音樂已關閉':o.station!=='auto'?'固定曲目':
+   title?'♫　'+title:'依場景與天氣切換'
+  if(out.textContent!==line)out.textContent=line
+ }
+ settings(){this.musicLabel();const O=this.g.S.opt,B=this.s.set.querySelector('.body');B.innerHTML='';const ch=k=>()=>this.cb.opt(k);const pick=(l,k,vals,names,i0)=>B.append(this.row(l,names,Math.max(0,vals.indexOf(O[k])),i=>{O[k]=vals[i];this.cb.opt(k);},i0));
+  pick('音樂','station',STATIONS.map(s=>s.id),STATIONS.map(s=>s.n.replace(/^(Speedier Than |Pure )/,'')),40)
+  const row=B.lastElementChild
+  row.classList.add('music')
+  const buttons=row.querySelectorAll('.op')
+  const mark=()=>buttons.forEach((b,i)=>{
+   b.setAttribute('aria-label',STATIONS[i].n)
+   b.setAttribute('aria-pressed',O.station===STATIONS[i].id)
+  })
+  row.addEventListener('click',mark)
+  mark()
+  const vol=(l,k)=>{const r=H(`<div class="row"><label>${l}</label><div class="rng"><input type="range" min="0" max="100" value="${Math.round(O[k]*100)}" aria-label="${l}"><span>${Math.round(O[k]*100)}</span></div></div>`);const i=r.querySelector('input');i.addEventListener('input',()=>{O[k]=i.value/100;r.querySelector('span').textContent=i.value;this.cb.opt(k);});B.append(r);};vol('音樂音量','vmus');vol('車聲音量','vcar');
   pick('方向操作','steer',['slide','btn','tilt'],['拇指滑動','左右大箭頭','傾斜手機'],41);pick('靈敏度','sens',[.75,1,1.3],['鈍','中','利'],42);pick('畫質','qual',['auto','high','mid','low'],['自動','高','中','省電'],43);pick('對手保險','rubber',[1,0],['會等你也會追你','全憑實力'],44);pick('漫畫效果','comic',[2,1,0,-1],['全部','甩尾超車','起跑終點','全關'],47);pick('動態模糊','mb',[1,0],['開','關'],45);pick('震動','vib',[1,0],['開','關'],46);}
  // ---------- hud ----------
  startHud(car,desk){const w=Math.min(2.5,(devicePixelRatio||1)*(this.scaleK||1));const s=Math.round((desk?190:156)*(this.u||1)*w);this.tc.width=this.tc.height=Math.min(560,s);this.car=car;this.mkFace(car);this.mkMap();this.s.hud.classList.toggle('desk',desk);this.last={};this.q['.nerve'].style.opacity=0;this.sayT=0;this.q['.say'].classList.remove('on');this.q['.tipbar'].classList.remove('on');this.q['.dr'].style.opacity=0;this.plate.clear();}

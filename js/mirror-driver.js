@@ -3,6 +3,7 @@
 import * as T from '../lib/three.module.min.js'
 import {fetchBuf,parsePack} from './pack.js'
 import {loadActor,portraitVS,lipShape} from './driver-model.js'
+import {windowDraft} from './driver-response.js'
 import {HEAD} from './glsl.js'
 
 const roles=['tsubame','shihu','kitsune','mikado','rusa','okami']
@@ -148,6 +149,7 @@ export function expression(o,cab={}){
  const lid=sat(shut+reaction(0))
  const free=1-Math.max(sip,bite,puff,spit,cab.toLips||0)
  return {
+  draft:windowDraft(car?.spd||0,cab.U?.uWindow?.value||0),ventTime:t,
   blink:lid+(1-lid)*blink,attention:surprise*(1-blink),
   brow:Math.max(-1,Math.min(1,1.15*surprise+.31*glance+reaction(1)-(id==='kitsune'?.37*(r.drift||0):0)-.71*focus+.12*Math.sin(t*2.73))),
   gaze:Math.tanh(.83*leanEyes+1.1*glance+3.4*(p.anticipate||0)+.34*(o.steer||0)+.08*Math.sin(t*2.1)+.7*reach+.74*pick-.48*rest-.42*button),
@@ -167,7 +169,7 @@ export function expression(o,cab={}){
 function material(){
  return new T.RawShaderMaterial({
   glslVersion:T.GLSL3,side:T.DoubleSide,
-  uniforms:{fit:{value:new T.Vector2(1,0)},face:{value:new T.Vector4()},pose:{value:new T.Vector4()},light:{value:new T.Vector3()}},
+  uniforms:{fit:{value:new T.Vector2(1,0)},face:{value:new T.Vector4()},pose:{value:new T.Vector4()},light:{value:new T.Vector3()},ventTime:{value:0}},
   vertexShader:HEAD+portraitVS+`
   uniform mat4 modelViewMatrix,projectionMatrix;
   uniform vec2 fit;
@@ -329,7 +331,8 @@ export class DriverReflection{
   head.geometry=mesh
   u.fit.value.fromArray(mesh.userData.driver?mirrorFit[id]:[1,0])
   u.face.value.set(f.blink,f.brow,f.gaze,f.jaw)
-  u.pose.value.set(cab.U.uWindow.value*Math.min(1,(o.car.spd||0)/32),lipShape(id,f.smile,f.jaw),f.down,f.attention)
+  u.ventTime.value=f.ventTime
+  u.pose.value.set(f.draft,lipShape(id,f.smile,f.jaw),f.down,f.attention)
   const night=cab.U.uNight.value
   u.light.value.set(.29+.35*cab.U.uSunL.value.x,(.79-.49*night)*(o.rain?.83:1),0)
   this.meal(cab,o,f)

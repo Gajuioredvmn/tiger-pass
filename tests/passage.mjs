@@ -293,30 +293,42 @@ for(const id of ids){
   assert.ok(links.length>40)
   for(const i of links)assert.equal(partner[partner[i]],i)
   for(const a of f.C.A.slice(0,21))assert.ok(habitOf(a.n)[4])
-  const x=base[8*ref]+dx*Math.cos(angle)-dz*Math.sin(angle)
-  const z=base[8*ref+2]+dx*Math.sin(angle)+dz*Math.cos(angle)
-  const w=new OnFoot(view,actor,()=>{},{car:player,folk:f})
-  assert.equal(w.land,t.land.feet)
-  const pos=w.local(x,z,{})
-  assert.ok(w.stood([pos.x,pos.z,w.psi-angle]))
-  let painted=0,small=9
-  for(let i=0;i<255;i++){
-   w.move(i>222?0:.84,0,0);w.step(dt);sh.uTime.value+=dt
-   w.people.present()
-   for(const p of w.people.near){
-    small=Math.min(small,gap(w.body,p))
-    if(!p.active)continue
-    painted++
-    const j=p.key*8
-    close(pa[j],p.x);close(pa[j+2],p.z)
-    assert.ok(pa[j+4]>0&&pa[j+4]<=.1)
+  // On the outer line a partition used to stop the driver until a
+  // passer-by caught up. Require progress there, and test an actual
+  // close pass on a direct line to the same vendor at the same time.
+  const start=sh.uTime.value
+  for(const offset of key==='tp'?[dz,0]:[dz]){
+   const arcade=key==='tp'&&offset===dz
+   sh.uTime.value=start
+   const x=base[8*ref]+dx*Math.cos(angle)-offset*Math.sin(angle)
+   const z=base[8*ref+2]+dx*Math.sin(angle)+offset*Math.cos(angle)
+   const w=new OnFoot(view,actor,()=>{},{car:player,folk:f})
+   assert.equal(w.land,t.land.feet)
+   const pos=w.local(x,z,{})
+   assert.ok(w.stood([pos.x,pos.z,w.psi-angle]))
+   let painted=0,small=9
+   for(let i=0;i<255;i++){
+    w.move(i>222?0:.84,0,0);w.step(dt);sh.uTime.value+=dt
+    w.people.present()
+    for(const p of w.people.near){
+     small=Math.min(small,gap(w.body,p))
+     if(!p.active)continue
+     painted++
+     const j=p.key*8
+     close(pa[j],p.x);close(pa[j+2],p.z)
+     assert.ok(pa[j+4]>0&&pa[j+4]<=.1)
+    }
    }
+   assert.ok(painted>50&&small>=-.002,id+' street '+key+' '+small)
+   if(arcade){
+    const along=(w.body.x-x)*Math.cos(angle)+(w.body.z-z)*Math.sin(angle)
+    assert.ok(along>5.1&&small>.4,id+' blocked at partition '+along+' m, gap '+small)
+   }else assert.ok(small<(key==='tp'?.15:.4),id+' missing encounter '+key+' '+small)
+   gaps.push(small.toFixed(3))
+   w.dispose()
+   for(const {a,m} of f.street.groups)
+    assert.deepEqual(pa.slice(a*8,(a+m)*8),base.slice(a*8,(a+m)*8),'restore GPU paths')
   }
-  assert.ok(small>=-.002&&small<.4&&painted>50,id+' street '+key+' '+small)
-  gaps.push(small.toFixed(3))
-  w.dispose()
-  for(const {a,m} of f.street.groups)
-   assert.deepEqual(pa.slice(a*8,(a+m)*8),base.slice(a*8,(a+m)*8),'restore GPU paths')
   const i=links.find(j=>family[j]<0),other=partner[i]
   assert.ok(f.take(i))
   assert.equal(partner[other],-1)
