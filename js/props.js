@@ -94,7 +94,7 @@ export const PROPF=`uniform sampler2D uSg,uSkyT;uniform sampler2DArray uA,uN;uni
     vec3 tile=dot(dx,dx)+dot(dy,dy)>1e-16?
       textureGrad(uA,vec3(u,0.),dx,dy).rgb:textureLod(uA,vec3(u,0.),6.).rgb;
     a*=tile*3.3;ro=.9;
-    a=mix(a,vec3(.035,.045,.018),smoothstep(.55,.85,n1*.7+n2*.4)*.55*step(.2,n.y+.6));
+    /* where rain can rest it turns green in patches, down a wall it runs in streaks */a=mix(a,vec3(.035,.045,.018),smoothstep(.55,.85,mix(vns(vec2((vW.x+vW.z)*1.6,vW.y*.17))*.68+n2*.26,n1*.7+n2*.4,smoothstep(.3,.7,n.y)))*.55*step(.2,n.y+.6));
    }
    else if(vM==6){a*=.55+.7*vns(vec2(vW.y*14.,(vW.x+vW.z)*1.3));ro=.85;}
    else if(vM>=10){vec3 dx=dFdx(vW),dy=dFdy(vW);vec2 ux=dFdx(vU),uy=dFdy(vU);float dt=ux.x*uy.y-ux.y*uy.x;dt=abs(dt)<1e-12?1e-12:dt;vec3 tu=normalize((dx*uy.y-dy*ux.y)/dt+vec3(1e-6)),tv=normalize((dy*ux.x-dx*uy.x)/dt+vec3(1e-6));vec2 fw=abs(ux)+abs(uy);
@@ -123,7 +123,7 @@ export const PROPF=`uniform sampler2D uSg,uSkyT;uniform sampler2DArray uA,uN;uni
    vec3 c=a*shI(N)*ao*mix(.85,1.,sat(n.y*.5+.6));c+=uSunCol*sn*lit(uSunDir,N,V,a,max(ro,.2),f0);float fr=f0+(1.-f0)*pow(1.-sat(dot(N,V)),5.);if(ro<.6)c+=skyR(reflect(-V,N))*fr*ao*(1.-ro)*.8;
    c+=vE*vE*uLampK*a/PI*2.2;c+=beams(vW,N,V,a,max(ro,.25))+tails(vW,N,a);fin(c+em,vW);}`;
 /** the same painter with the surfaces of a town added */
-const TOWNF=PROPF.replace('  void main(){if(beyondRange',()=>TOWNH+'  void main(){if(beyondRange').replace('else{// tea:',()=>TOWN+'else{// tea:').replace('mix(.35,16.,uEmis*uEmis)',()=>'mix(.30,5.,uEmis*uEmis)').replace('if(ro<.6)c+=skyR(reflect(-V,N))*fr*ao*(1.-ro)*.8;',()=>'if(ro<.6)c+=(vM>=19?streetR(reflect(-V,N),vW,vM==23?1.:0.)*(1.-ro):skyR(reflect(-V,N))*(1.-ro)*.8)*fr*ao;');
+const TOWNF=PROPF.replace('  void main(){if(beyondRange',()=>TOWNH+'  void main(){if(beyondRange').replace('else{// tea:',()=>TOWN+'else{// tea:').replace('mix(.35,16.,uEmis*uEmis)',()=>'mix(.30,5.,uEmis*uEmis)').replace('vec3 c=a*shI(N)*ao*mix(.85,1.,sat(n.y*.5+.6));',()=>'vec3 am=shI(N);/* what lies under a ledge in town is tarmac, not a meadow */am=mix(am,vec3(dot(am,vec3(.34)))*vec3(1.04,1.,.95),.85*sat(-N.y*1.5));vec3 c=a*am*ao*mix(.85,1.,sat(n.y*.5+.6));').replace('if(ro<.6)c+=skyR(reflect(-V,N))*fr*ao*(1.-ro)*.8;',()=>'if(ro<.6)c+=(vM>=19?streetR(reflect(-V,N),vW,vM==23?1.:0.)*(1.-ro):skyR(reflect(-V,N))*(1.-ro)*.8)*fr*ao;');
 export function buildProps(pk,sh,tex){const city=!!tex.city;
  const U=Object.assign({},sh,{uSg:tex.sg,uA:{value:tex.arrA},uN:{value:tex.arrN},uSkyT:tex.sky.uSkyT,uSkyR:tex.sky.uSkyR,uSkyK:tex.sky.uSkyK,uShift:tex.sky.uShift,uScr:{value:tex.scr??13}});
  const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,side:T.DoubleSide,vertexShader:VCOM+`in vec4 position;in vec4 aN;in vec4 aC;in vec2 aU;in vec4 aL;in vec4 aE;out vec4 vN;out vec3 vC;out vec2 vU;out vec4 vL;out vec3 vE;flat out int vM;${city?'flat out vec2 vH;flat out float vP;':''}

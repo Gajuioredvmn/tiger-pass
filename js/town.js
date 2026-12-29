@@ -42,11 +42,11 @@ export const TOWN=`else if(vM==19){// walls. vP: 0 long tiles in bond, 1 upright
     else if(vM==22){// inside a shop. The room is real; how bright every corner of it is was worked out from its own tubes when it was built (tools3/arcade.py). vP: how far behind the street, 5 cm a step; 255: a lamp
      vec3 t=vec3(1.);if(vU.x>=0.){vec4 q=texture(uSg,vU);if(q.a<.5)discard;t=q.rgb*q.rgb;}bool lp=vP>254.5;vec3 L=lp?vec3(mix(1.3,5.,uEmis)):vec3(mix(.62,1.42,uEmis))+(1.-uEmis)*vec3(.95,1.,1.08)*exp(-vP*.05*.9)*.55;fin(a*t*1.8*L,vW);return;}
     else if(vM==23){// a building nobody comes near: its whole face is worked out here. vP: 0-3 the grid of its windows, +4 bands, +8 fins
-     int st=int(vP+.5),k=st&3,v=st>>2;vec2 sz=k==0?vec2(2.7,3.3):k==1?vec2(1.55,3.3):k==2?vec2(3.5,3.3):vec2(5.2,3.3),hw=k==0?vec2(.86,.72):k==1?vec2(.70,1.30):k==2?vec2(1.35,.78):vec2(2.40,.86);vec2 g=vU/sz,id=floor(g),f=(fract(g)-.5)*sz,w=fw+1e-4;float far=sat(max(w.x/sz.x,w.y/sz.y)*2.2-.5),nr=1.-far;
+     int st=int(vP+.5),k=st&3,v=st>>2;vec2 sz=k==0?vec2(2.7,3.3):k==1?vec2(1.55,3.3):k==2?vec2(3.5,3.3):vec2(5.2,3.3),hw=k==0?vec2(.86,.72):k==1?vec2(.70,1.30):k==2?vec2(1.35,.78):vec2(2.40,.86);bool cur=v==4;/* 4: a skin of coated glass, pane against pane, the floors behind it no more than a band */if(cur)hw=sz*.5-vec2(.04,.05);vec2 g=vU/sz,id=floor(g),f=(fract(g)-.5)*sz,w=fw+1e-4;float far=sat(max(w.x/sz.x,w.y/sz.y)*2.2-.5),nr=1.-far;
      vec3 vt=vec3(dot(V,tu),dot(V,tv),max(dot(V,N),.12));vec2 sh=vt.xy/vt.z;float tone=floor(vC.xy*97.).x*3.1+floor(vC.y*97.)*1.7;
      // some columns of a block of flats are balconies: a dark room without a front, a wall to lean on, a pipe along the top
      float cr=h21(vec2(id.x,tone+7.)),bal=(k==0||k==2)&&v==0?step(cr,.42):0.;if(bal>.5)hw=vec2(sz.x*.5-.13,1.34);
-     float D=bal>.5?1.15:v==1?.42:.26,r=h21(id+tone),lt=mix(step(r,.36),.36,far);
+     float D=bal>.5?1.15:v==1?.42:cur?.04:.26,r=h21(id+tone),lt=mix(step(r,.36),.36,far);
      /* the pane sits back in the wall */vec2 q=mix(f-sh*D,f,far);float hole=mix(min(ed(hw.x-abs(f.x),w.x),ed(hw.y-abs(f.y),w.y)),4.*hw.x*hw.y/(sz.x*sz.y),far),in_=hole*mix(min(ed(hw.x-abs(q.x),w.x),ed(hw.y-abs(q.y),w.y)),1.,far);
      vec3 wc=a*(.84+.24*n1);if(v==1)wc*=mix(1.,.72,ed(.30-abs(f.y+1.3),w.y)*nr);if(v==2)wc*=mix(1.,1.18,ed(.22-abs(abs(f.x)-sz.x*.5),w.x)*nr);wc*=1.-.34*smoothstep(.5,.86,vns(vec2(vU.x*.7,vU.y*.06)));
      /* every floor ends in a slab that stands out a hand: light on its edge, its shadow on the wall below */float upw=sz.y*.5-abs(f.y),edge=f.y>0.?sz.y*.5-f.y:9.;wc*=1.+nr*(.16*ed(.10-upw,w.y)-.42*(1.-sat((edge-.10)/.34))*step(.10,edge)*sat(uSunDir.y*3.));
@@ -57,13 +57,15 @@ export const TOWN=`else if(vM==19){// walls. vP: 0 long tiles in bond, 1 upright
      glz=mix(glz,mix(vec3(.030,.036,.044)*(1.+.5*li),vec3(.26,.25,.23),bl*nr),(1.-mu)*nr);if(bal>.5)glz=mix(glz,wc*.36,nr*step(.30,abs(q.x/hw.x))*.8);
      /* the shadow the edge of the wall throws on the glass */float lz=dot(uSunDir,N);if(lz>.03&&uSunDir.y>0.){vec2 r2=abs(q+vec2(dot(uSunDir,tu),dot(uSunDir,tv))*(D/lz))-hw;glz*=mix(1.,.45,smoothstep(-.03,.03,max(r2.x,r2.y))*nr);}
      a=mix(wc,mix(rv,glz,mix(min(in_/max(hole,.01),1.),1.,far)),hole);
-     float gz=in_*(1.-mu);
+     float gz=in_*(1.-mu);if(cur){float sp=ed(-sz.y*.5+.95-f.y,w.y);a=mix(wc*.55,vC*vC*mix(vec3(.10),vec3(.17),sp)*(.8+.4*r3),max(in_,far*.92));gz=max(in_,far*.92);lt*=1.-.85*sp;}
      if(bal>.5){/* in front of it, flush with the wall */float par=ed(-hw.y+1.02-f.y,w.y)*ed(f.y+hw.y,w.y)*ed(hw.x-abs(f.x),w.x)*nr,rail=ed(.030-abs(f.y+hw.y-1.12),w.y)*ed(hw.x-abs(f.x),w.x)*nr;vec3 pc=mix(wc*1.04,vec3(h21(vec2(id.x,3.+tone)),.42,.45)*.55,.30);a=mix(a,pc*(1.-.22*step(.5,fract(f.x/.24))),par);a=mix(a,vec3(.44),rail);gz*=(1.-par)*(1.-rail);}
-     em+=gz*lt*lc*uEmis*uEmis*(.20+.45*fract(r*31.))*li;N=normalize(N+(tu*(r3-.5)+tv*(r4-.5))*.050*gz*nr);ro=mix(.86,.07,gz*(1.-far*.7));f0=.06;ao*=mix(.62,1.,smoothstep(-1.,16.,vU.y))*mix(1.,.8,gz*nr);}
+     em+=gz*lt*lc*uEmis*uEmis*(.20+.45*fract(r*31.))*li;N=normalize(N+(tu*(r3-.5)+tv*(r4-.5))*.050*gz*nr);ro=mix(.86,.07,gz*(1.-far*.7));f0=.06;if(cur){ro=mix(.5,.045,gz);f0=mix(.10,.36,gz);}ao*=mix(.62,1.,smoothstep(-1.,16.,vU.y))*mix(1.,.8,gz*nr);}
     else if(vM==24){// metal in strips. vP 0: roll-down shutter, 1: a cage seen from the side, 2: the face of an air conditioner
      int st=int(vP+.5);if(st==2){float d=length(vU-vec2(-.10,0.));float g=per(d,.028,.0045,max(fw.x,fw.y));float in_=ed(.225-d,max(fw.x,fw.y));a=mix(a,mix(vec3(.022),vec3(.36),g),in_);a=mix(a,vec3(.05),ed(.05-d,fw.x));a*=1.-.3*ed(.006-abs(vU.x-.20),fw.x);ro=.6;}
      else if(st==1){float g=max(per(vU.x,.115,.007,fw.x),per(vU.y-.02,.56,.010,fw.y));a=mix(vec3(.05,.048,.044),vec3(.48),g);ro=.6;}else{float g=fract(vU.y/.078);a*=.80+.30*g;N=normalize(N+tv*(g-.5)*.7*(1.-sat(fw.y*20.)));ro=.5;}a*=.85+.25*n1;}
-    else if(vM==25){em+=a*mix(.25,3.4,uEmis*uEmis);a*=.3;ro=.4;}
+    else if(vM==25){float k=1.;
+     /* the tall tower: light climbs its slots, gold most of the evening, then jade, then rose; its lantern breathes */if(vP>39.5&&vP<40.5){float h=(vW.y-20.)/370.,c=fract(uTime/96.),j=smoothstep(.60,.64,c)*(1.-smoothstep(.78,.82,c)),o=smoothstep(.80,.84,c)*(1.-smoothstep(.96,1.,c));k=.50+.75*pow(.5+.5*sin(h*11.-uTime*.62),2.);a*=mix(mix(vec3(1.),vec3(.34,1.25,1.55),j),vec3(1.05,.52,1.10),o);k=mix(1.,k,uEmis);}else if(vP>40.5&&vP<41.5)k=.92+.10*sin(uTime*.8+vW.y*.05)+.05*vns(vec2(uTime*2.3,3.));
+     em+=a*k*mix(.25,3.4,uEmis*uEmis);a*=.3;ro=.4;}
     else if(vM==26){// paving. vP 0: grey slabs, 1: red tiles laid square, 2: long grey stones as in the market street
      int st=int(vP+.5);vec2 sz=st==0?vec2(.30):st==1?vec2(.20):vec2(.60,.30),q=vU/sz;if(st==2)q.x+=.5*mod(floor(q.y),2.);vec2 id=floor(q),f=.5-abs(fract(q)-.5),w=fw/sz+1e-4,j=vec2(.0045)/sz;float k=1.-sat(max(w.x,w.y)*1.25-.25),jo=mix(min(1.,2.*(j.x+j.y)),1.-min(sat((f.x-j.x)/w.x+.5),sat((f.y-j.y)/w.y+.5)),k),r=h21(id);a*=1.+(r-.5)*.34*k;a=mix(a,a*.42,jo*.8);a*=.72+.5*vns(vU*.8);a=mix(a,a*.55,smoothstep(.58,.84,vns(vU*2.1+7.)));/* what fell on it and was trodden in */float gm=smoothstep(.80,.86,vns(vU*9.3));a=mix(a,vec3(.05),gm*.5*k);ro=mix(.62,.9,jo);}
     else if(vM==27){// tarmac of the side streets: the same stone as the road itself

@@ -14,7 +14,10 @@ export function armsOf(pk,a){const m=a.l[0],P=pk.get(m.p),G=pk.get(m.g),J=[],W=[
   let u=1,w=1;for(let i=0;i<P.length;i+=4)if(G[i]===g){u=Math.max(u,G[i+1]);w=Math.max(w,G[i+2])}W.push(255/u,255/w)
   S[0]=near(S[1],S[2],.09)??s*.17;E[0]=near(E[1],E[2],.05)??s*.2
   /* the far end of the lower arm, without what it carries */const L=[];for(let i=0;i<P.length;i+=4){if(G[i]!==g||G[i+2]<.9*w||CARRIED.includes(P[i+3]))continue;const x=P[i]*m.sc,y=P[i+1]*m.sc,z=P[i+2]*m.sc,d=Math.hypot(x-E[0],y-E[1],z-E[2]);if(d<.36)L.push([d,x,y,z])}L.sort((p,q)=>q[0]-p[0]);const k=L.slice(0,Math.max(1,L.length*.3|0)),H=L.length?[1,2,3].map(j=>k.reduce((q,p)=>q+p[j],0)/k.length):[E[0],E[1]-.24,E[2]+.03]
-  /* how far a short sleeve may slip: the arm in it is not there all the way up */{const l=Math.hypot(...S.map((v,j)=>E[j]-v)),d=S.map((v,j)=>(E[j]-v)/l);let hem=0,skin=9;for(let i=0;i<P.length;i+=4){if(G[i]!==g)continue;const x=(P[i]*m.sc-S[0])*d[0]+(P[i+1]*m.sc-S[1])*d[1]+(P[i+2]*m.sc-S[2])*d[2];if(P[i+3]===3)hem=Math.max(hem,x);else if(P[i+3]===0)skin=Math.min(skin,x)}slip=Math.min(slip,hem?Math.max(0,1-(skin+.035)/hem):0)}
+  /* how far a short sleeve may slip: the arm in it is not there all the way up. Looked at from every side, at every distance he is drawn at: skin counts only where it goes round the bone (a collar or a cheek may carry a little of the same weight) */
+  {const l=Math.hypot(...S.map((v,j)=>E[j]-v)),d=S.map((v,j)=>(E[j]-v)/l),X=[d[1],-d[0],0],n=Math.hypot(...X)||1;X[0]/=n;X[1]/=n;const Y=[d[1]*X[2]-d[2]*X[1],d[2]*X[0]-d[0]*X[2],d[0]*X[1]-d[1]*X[0]]
+   for(const M of a.l){const p=pk.get(M.p),q=pk.get(M.g),hem=Array(8).fill(0),sk=Array(8).fill(9);let any=0;for(let i=0;i<p.length;i+=4){if(q[i]!==g||p[i+3]!==3&&p[i+3]!==0)continue;const c=[0,1,2].map(j=>p[i+j]*M.sc-S[j]),x=c[0]*d[0]+c[1]*d[1]+c[2]*d[2],y=c[0]*X[0]+c[1]*X[1]+c[2]*X[2],z=c[0]*Y[0]+c[1]*Y[1]+c[2]*Y[2],k=((Math.atan2(z,y)/Math.PI*4+8.5)|0)%8;if(p[i+3]===3){hem[k]=Math.max(hem[k],x);any=1}else if(q[i+1]>.6*u&&Math.hypot(y,z)<.062&&x<l+.03)sk[k]=Math.min(sk[k],x)}
+if(!any)continue;for(let k=0;k<8;k++){if(hem[k]<.08)continue;const t=Math.max(...[7,0,1].map(j=>sk[(k+j)%8]));slip=Math.min(slip,t>8?0:Math.max(0,1-(t+.022)/hem[k]))}}}
   J.push(S,E,H)}return{J,W,F:[...(HELD[a.n]||[1,1]),slip]}}
 /** in the vertex shader of crowd.js */
 export const PARTY=`

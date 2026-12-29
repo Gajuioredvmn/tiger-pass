@@ -4,8 +4,10 @@ import * as T from '../lib/three.module.min.js'
 import {VCOM,FCOM} from './glsl.js'
 import {PROPF} from './props.js'
 const SKYR=PROPF.slice(PROPF.indexOf('  vec3 skyR('),PROPF.indexOf('  float retro('))
-const VERT=VCOM+`in vec4 position,aN;in vec3 aC,aE;in vec2 aU;uniform float uSc,uTime,uYard;uniform vec4 uWind;out vec3 vO,vN,vC,vE;out vec2 vU;out vec3 vT;flat out int vM;
+const VERT=VCOM+`in vec4 position,aN;in vec3 aC,aE;in vec2 aU;uniform float uSc,uTime,uYard,uFold;uniform vec4 uWind;out vec3 vO,vN,vC,vE;out vec2 vU;out vec3 vT;flat out int vM;
  void main(){int w=int(position.w+.5);vM=w>>4;vT=vec3(float(w&15)/15.,max(aN.w,0.),0.);vec3 p=position.xyz*uSc;vO=p;vN=mat3(modelMatrix)*aN.xyz;vC=aC*aC;vE=aE*aE*16.;vU=aU;
+  /* a parasol that is shut: the cloth hangs down the pole in eight folds, tied with a strap. set.py: 2.42 m high, 1.38 m from the pole to the edge, 1.47 m along a rib */
+  if(uFold>.5&&p.y>1.70&&p.y<2.46){float r=length(p.xz);if(r>.032){float t=min(r/1.38,1.),an=atan(p.z,p.x),l=1.47*t+max(0.,2.42-.50*pow(t,1.35)-p.y),pl=.5+.5*cos(an*8.),q=.030+(.026+.050*pl)*smoothstep(0.,.30,l)*(1.-.42*exp(-pow((l-1.02)/.07,2.)));vec2 d=vec2(cos(an),sin(an));p=vec3(d.x*q,2.41-l*.94,d.y*q);float w=.9*sin(an*8.);vN=normalize(mat3(modelMatrix)*vec3(d.x-d.y*w,.12,d.y+d.x*w));vT.y=.55+.45*pl;vO=p;}}
   /* what stands outside stands on the ground there */if(p.z>1.33&&(p.y<1.05||p.x<-2.2))p.y+=uYard;
   if(vM==9){float k=clamp((p.x+2.50)/.53,0.,1.);float a=uTime*(2.2+2.4*uWind.z);p.z+=k*(.05+.10*uWind.z)*sin(a-k*3.1+p.y*1.3);p.x-=k*k*.05*uWind.z*(.5+.5*sin(a*.7));}
   place((modelMatrix*vec4(p,1.)).xyz);}`
@@ -39,10 +41,10 @@ const GROUND=FCOM+HEAD+`in vec3 vO,vN,vC,vE;in vec2 vU;in vec3 vT;flat in int vM
  /* the light from the hatch, as a share of what lies there already: grass stays green under it */vec3 c=vE*mix(.10,.85,uEmis)/PI/(I+S/PI+vec3(.004))*edge;oC=vec4(min(c,vec3(30.)),k);}`
 /** pk: data/cafe.png, tx: tex/cafe.webp, places (tracks.js): {s, d, f: 1 the hatch looks to the right of the road, -1 to the left, yaw, h: a level place so much above the middle of the road}; m:'set' is a table with its parasol and three chairs instead of the van. ground(x,z): how high it is there */
 export class Cafe{
- constructor(pk,tx,sh,sky,track,places,ground){this.sh=sh;this.g=new T.Group();this.g.name='cafe';this.L=[];this.rts=[]
+ constructor(pk,tx,sh,sky,track,places,ground){this.sh=sh;/* 1: the parasols are shut */this.fold={value:0};const OPEN={value:0};this.g=new T.Group();this.g.name='cafe';this.L=[];this.rts=[]
   let h;const geo=o=>{const g=new T.BufferGeometry(),at=(n,a,k,z)=>g.setAttribute(n,new T.BufferAttribute(pk.get(a),k,z));at('position',o.p,4,false);at('aN',o.nn,4,true);at('aC',o.c,4,true);at('aE',o.e,4,true);at('aU',o.u,2,true);g.setIndex(new T.BufferAttribute(pk.get(o.i),1));g.boundingSphere=new T.Sphere(new T.Vector3(0,1.3/(o.sc||h.sc),.6/(o.sc||h.sc)),(o===h.ground?7:4.4)/(o.sc||h.sc));return g}
   const made={},model=n=>{if(made[n])return made[n];h=pk.h[n];return made[n]={h,G:h.lod.map(geo),glass:h.glass&&geo(h.glass)}}
-  for(const p of places){const set=p.m==='set',D=model(p.m||'van'),{G,glass}=D;h=D.h;const gr=h.ground,U={...sh,uTx:{value:tx},uSkyT:sky.uSkyT,uSkyR:sky.uSkyR,uSkyK:sky.uSkyK,uShift:sky.uShift,uSc:{value:h.sc},uYard:{value:0},uGlass:{value:0},uVan:{value:new T.Matrix4()},uVanT:{value:null},uVanL:{value:new T.Vector4()},uVanF:{value:p.f<0?-1:1}}
+  for(const p of places){const set=p.m==='set',D=model(p.m||'van'),{G,glass}=D;h=D.h;const gr=h.ground,U={...sh,uTx:{value:tx},uSkyT:sky.uSkyT,uSkyR:sky.uSkyR,uSkyK:sky.uSkyK,uShift:sky.uShift,uSc:{value:h.sc},uYard:{value:0},uFold:set?this.fold:OPEN,uGlass:{value:0},uVan:{value:new T.Matrix4()},uVanT:{value:null},uVanL:{value:new T.Vector4()},uVanF:{value:p.f<0?-1:1}}
    /* where: the four wheels on the ground */const q=track.pos(p.s,p.d,0,{}),th=q.th??track.th_(p.s),a=th+(p.f<0?Math.PI:0)+(p.yaw||0)*Math.PI/180,C=Math.cos(a),S=Math.sin(a),at=(x,z)=>{const X=q.x+C*x-S*z,Z=q.z+S*x+C*z;return new T.Vector3(X,p.h!==undefined?track.pos(p.s,0,0,{}).y+p.h:ground(X,Z),Z)},A=[at(1.5,-.8),at(1.5,.8),at(-1.38,-.8),at(-1.38,.8)],X=A[0].clone().add(A[1]).sub(A[2]).sub(A[3]),Zv=A[1].clone().add(A[3]).sub(A[0]).sub(A[2]);if(set)X.y=Zv.y=0;X.normalize();Zv.normalize();const Y=Zv.clone().cross(X).normalize();Zv.crossVectors(X,Y).normalize()
    const o=A[0].clone().add(A[1]).add(A[2]).add(A[3]).multiplyScalar(.25).addScaledVector(X,set?0:-.06);if(set)o.copy(at(0,0));const M=new T.Matrix4().makeBasis(X,Y,Zv).setPosition(o),inv=M.clone().invert();U.uYard.value=set?0:at(-.6,2.2).applyMatrix4(inv).y
    const uv=(s,d)=>{const t=track.raw?track.raw(s):s,r=Math.floor(t/512);return[(t-r*512)/512,(r*113+56.5+Math.max(-13.8,Math.min(13.8,d))*4)*sh.uTk.value.w]};U.uVanL.value.set(...uv(p.s,Math.sign(p.d)*Math.min(Math.abs(p.d),12)),...uv(p.s,p.d))
