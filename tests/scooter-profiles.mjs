@@ -8,8 +8,9 @@ const variants=[ // code, trim, wheelbase (mm), radii (mm), headlamp
  ['scB',0,1250,208,208,40],['scA',1,1290,229.4,236.4,48],['scC',0,1390,217,217,47]
 ]
 const close=(a,b,e,msg)=>assert.ok(Math.abs(a-b)<=e,msg+' '+a+' vs '+b)
+const instruments=new Set()
 for(const [id,t,base,fr,rr,lamp] of variants){
- const {name,lean}=scooterSpec(id,t)
+ const {name,lean,disc}=scooterSpec(id,t)
  const levels=parkedScooters(id,t)
  for(const [j,l]of levels.entries()){
   const {p,n,c,i}=l
@@ -41,6 +42,23 @@ for(const [id,t,base,fr,rr,lamp] of variants){
   if(j<2)close(centres[1]-centres[0],base,.2,name+' wheelbase')
   if(j===0){
    assert.ok(shells.has(lamp),name+' headlamp')
+   const dial=[],rotor=shells.get(41)
+   for(let k=0;k<p.length;k+=4)if(p[k+3]===39){
+    const x=at(k)*Math.cos(lean)+at(k+1)*Math.sin(lean)
+    dial.push([x,l.u[k/2]/32000])
+    instruments.add(c[k])
+   }
+   assert.ok(dial.length>=10)
+   for(const [x,u] of dial)assert.ok(Math.abs(x)<.2||x*(.5-u)>0,name+' scale mirrored from saddle')
+   assert.ok(rotor.length>=40)
+   const radii=rotor.map(([,y,z])=>Math.hypot(y-fr,z-base*.5)/disc/1000)
+   close(Math.min(...radii),.731,.002,name+' rotor aperture')
+   close(Math.max(...radii),1,.002,name+' rotor diameter')
+   for(let k=0;k<i.length;k+=3)if(p[i[k]*4+3]===41){
+    const a=i[k]*4,b=i[k+1]*4,d=i[k+2]*4
+    assert.ok(Math.max(Math.abs(at(a+2)-at(b+2)),Math.abs(at(b+2)-at(d+2)),
+     Math.abs(at(d+2)-at(a+2)))<disc*440,name+' disc covering spokes')
+   }
    const [a,b]=range(shells.get(4),0)
    assert.ok(a<-240&&b>240,name+' mirrors')
    const seat=shells.get(31)
@@ -56,3 +74,4 @@ for(const [id,t,base,fr,rr,lamp] of variants){
  }
  console.log(name,base+' mm',levels.map(l=>l.i.length/3).join(' / '))
 }
+assert.deepEqual([...instruments].sort((a,b)=>a-b),[32,64,96,128,160])

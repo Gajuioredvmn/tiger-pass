@@ -52,9 +52,16 @@ export function running(f,b){
   if(lead){
    const d=b.disc
    const uv=v=>[.5+.5*(v[1]-r)/d,.5+.5*(v[2]-z)/d]
-   const outside=ring(.052,d),inside=ring(.052,d*.52)
+   // The track is an open annulus. Narrow offset carriers sit
+   // inboard of it; never cap the space between the hub and the ring.
+   const outside=ring(.052,d),inside=ring(.052,d*.731)
    skin([outside,inside],disk,true,uv)
-   cap(inside,rim)
+   const carriers=sport||tour?6:4
+   for(let k=0;k<carriers;k++){
+    const t=turn*k/carriers+.17
+    const tab=(a,radius,w,x)=>[-w,w].map(e=>[x,r+radius*Math.cos(a+e),z+radius*Math.sin(a+e)])
+    skin([tab(t,.041,.21,.043),tab(t+.15,d*.607,.132,.047),tab(t+.21,d*.775,.174,.051)],sport?gold:brushed)
+   }
    // Twin-piston caliper, hose, axle and cast upper lug.
    tube([.058,r+.038,z-d*.95],[.058,r+.093,z-d*.51],.026,sport?[169,45,29,0,.33,38]:tour?gold:rim,6,.022,3)
    bead([[.065,r+.088,z-d*.54],[.088,r+.147,z-.083],[.096,r+.23,z-.101],[.075,.59,z-.124]],.005,seam,4)

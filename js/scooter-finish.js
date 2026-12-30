@@ -117,25 +117,63 @@ void main(){
  }else if(vM==38){
   f0=.112;
  }else if(vM==39){
-  // A small dial, etched arc and orange needle visible from the road.
-  vec2 q=uv*vec2(.91,.86)+vec2(0.,-.3);
-  float d=length(q),t=atan(q.y,q.x);
-  float tick=step(.64,cos(21.*t))*beadLine(d-.76,.064,.031);
-  float needle=beadLine(q.y-.43*q.x,.016,.047)*smoothstep(-.84,-.63,q.x)*step(q.x,.09);
-  a+=k*(vec3(.49,.53,.54)*(tick+.62*beadLine(d-.9,.019,.033))+vec3(.69,.073,.012)*needle);
-  f0=.124;
+  // A parked LCD is dark, even at night. Distinguish the five
+  // cutouts by their bezel, scale, annunciator positions and glass.
+  int model=int(vC.r*7.96875+.5);
+  vec2 q=uv;
+  a=vec3(.008,.012,.017);
+  float w=.009+px*.59;
+  if(model<3){
+   vec2 s=(q+vec2(model==1?.258:.417,.018))*vec2(model==1?1.98:2.25,1.11);
+   float d=length(s),t=atan(s.y,s.x);
+   float arc=smoothstep(-.74,-.68,s.y);
+   float tick=max(step(.64,cos(51.*t))*beadLine(d-.84,.032,w),
+    step(.81,cos(17.*t))*beadLine(d-.80,.092,w))*arc;
+   float needle=beadLine(s.y-.62*s.x,.019,w)*smoothstep(-.77,-.62,s.x)*step(s.x,.14);
+   a+=k*(vec3(.36,.4,.41)*(tick+.66*beadLine(d-.945,.013,w))+
+    vec3(.008,.28,.23)*beadLine(d-.70,.009,w)*arc+vec3(.79,.08,.008)*needle);
+   a+=vec3(.057)*beadLine(d,.084,w);
+   if(model==1){
+    float panel=max(abs(s.x+.03)/.32,abs(s.y+.43)/.11);
+    a+=vec3(.081,.089,.087)*(1.-smoothstep(.94,1.02,panel));
+    vec2 fuel=(q-vec2(.549,.12))*vec2(3.48,1.94);
+    float fd=length(fuel);
+    a+=k*(vec3(.26)*beadLine(fd-.93,.024,w)*step(-.54,fuel.y)+
+     vec3(.78,.054,.01)*beadLine(fuel.y+.65*fuel.x,.038,w)*step(-.72,fuel.x)*step(fuel.x,.08));
+   }else{
+    float lcd=max(abs(q.x-.455)/.412,abs(q.y-.09)/.366);
+    a+=vec3(.064,.076,.08)*(1.-smoothstep(.90,.98,lcd));
+    a+=vec3(.091)*beadLine(lcd-1.,.015,w);
+   }
+  }else{
+   vec2 span=abs(q)*vec2(model==5?1.47:1.58,model==4?1.66:1.49);
+   float d=model==3?length(q*vec2(1.116,1.11)):max(max(span.x,span.y),dot(span,vec2(.58)));
+   a+=vec3(.028,.043,.054)*(1.-smoothstep(.89,1.,d));
+   a+=vec3(.13)*beadLine(d-1.,.011,w)*k;
+   if(model==3)a+=vec3(.041,.08,.076)*(1.-smoothstep(.63,.69,max(span.x,span.y)));
+  }
+  vec2 lamps=q;
+  if(model<3)lamps=vec2(q.y*.63+.37,q.x-.36);
+  float icon=beadLine(abs(lamps.x)-.75,.044,w)*beadLine(abs(fract(lamps.y*3.4)-.5),.141,w)*step(abs(lamps.y),.48);
+  a+=vec3(.09,.074,.057)*icon*k;
+  a+=vec3(.023,.034,.037)*smoothstep(.38,.47,q.y-.32*q.x);
+  f0=.074;
  }else if(vM==41){
-  float d=length(uv);
-  float groove=beadLine(d-.956,.006,.016)+beadLine(d-.666,.006,.018);
-  float holes=step(.53,cos(14.*atan(uv.y,uv.x)))*beadLine(d-.823,.043,.016);
-  a*=mix(.195,.84,smoothstep(.52,.67,d))+k*(.078*cos(62.*d)-.3*groove-.63*holes);
-  f0=.15;
+  float d=length(uv),w=.008+px*.35,t=atan(uv.y,uv.x);
+  float groove=beadLine(d-.971,.002,w)+beadLine(d-.766,.003,w);
+  float slots=beadLine(fract(t*3.81972+.54*d)-.5,.033,.036+px)*beadLine(d-.845,.043,w);
+  float holes=beadLine(fract(t*3.81972+.98)-.5,.044,.05+px)*beadLine(d-.919,.012,w);
+  a*=.87+k*(.078*cos(113.*d)-.22*groove-.775*max(slots,holes));
+  f0=.108;
  }else if(vM==8){
   vec4 col=texture(uSg,vU);if(col.a<.5)discard;
   a*=col.rgb*.85;ro=.48;
  }else if(vM==4){
-  a=mix(vec3(.047,.061,.07),vec3(.186,.231,.295),smoothstep(-.32,.16,R.y));
-  f0=.47;
+  // A soft horizon, interrupted by darker shop-front silhouettes.
+  float horizon=R.y+.09*sin(R.x*11.)-.032*cos(R.z*29.);
+  a=mix(vec3(.035,.047,.055),vec3(.247,.304,.376),smoothstep(-.10,.08,horizon));
+  a+=vec3(.036,.037,.044)*beadLine(horizon+.23,.01,.042);
+  f0=.253;
  }else if(vM==42){
   // Two narrow non-slip grooves along each side of the foot well.
   float row=fract(6.*abs(uv.x));

@@ -17,7 +17,7 @@ export function optic(f,x,y,z,w,h,col,shape,options={}){
   skin([ring(1.11,-depth),lip],seam,true)
   skin([lip,ring(1.045,.004),face],metal,true)
  }else skin([ring(1.095,-depth),face],trim,true)
- cap(face,col,v=>[.5+.5*(v[0]-x)/w,.5+.5*(v[1]-y-(v[0]-x)*tilt/w)/h])
+ cap(face,col,v=>[.5+.5*(v[0]-x)/w*(options.rider?-1:1),.5+.5*(v[1]-y-(v[0]-x)*tilt/w)/h])
 }
 function head(f,b){
  const {skin,volume,panel,tube,bead,lathe,near}=f
@@ -66,14 +66,25 @@ function head(f,b){
    const trimPath=[[-.115,h+.037,bar+.128],[0,h+.006,bar+.141],[.115,h+.037,bar+.128]]
    bead(trimPath,.0046,brushed,4)
   }
-  // Inclined analogue or digital binnacle with a black instrument bezel.
-  volume([[h-.021,bar-.032,.093,.046],[h+.053,bar-.039,.124,.052,.015],
-   [h+.084,bar-.014,.104,.044,.014]],boot,.76,8)
-  optic(f,0,h+.049,bar-.092,.086,.032,clocks,oval(10,box||sport?.39:.90),
-   {rake:.029,dir:-1,metal:rim})
-  for(const s of [-1,1]){
-   const x=.094*s
-   panel(x,h+.023,bar-.089,.007,.005,s>0?amber:ivory,.46,-1)
+  // Inclined rider-facing console. The surround and glass use the
+  // same section, so the lip stays clear of the dial at grazing angles.
+  const frame=box?[[-1,.19],[-.91,.65],[-.65,.96],[.82,.96],[1,.58],[1,-.39],[.86,-.59],[.05,-.59],[-.14,-.96],[-.62,-.96],[-.9,-.64]]:
+   sport?[[-1,.26],[-.86,.74],[-.48,1],[.48,1],[.86,.74],[1,.26],[.87,-.47],[.51,-.94],[-.51,-.94],[-.87,-.47]]:
+   commute?[[-1,.21],[-.91,.74],[-.51,.93],[-.24,1],[.34,.87],[.92,.68],[1,.22],[.86,-.44],[.26,-.83],[-.28,-1],[-.69,-.82],[-.91,-.46]]:
+   tour?steps:oval(14,.82)
+  const w=sport?.120:commute?.105:box?.103:tour?.095:.083
+  const height=classic?.035:sport?.043:.041
+  const depth=box?.110:classic?.090:.102
+  const dial=commute?1:box?2:classic?3:tour?4:5
+  const glass=[...clocks]
+  glass[0]=dial*32
+  volume([[h-.023,bar-.032,w*.97,.041],[h+.025,bar-.036,w*1.14,.049,.012],
+   [h+.079,bar-.008,w*.96,.035,.009]],boot,classic?.79:.52,8)
+  optic(f,0,h+.054,bar-depth,w,height,glass,frame.map(([x,y])=>[-x,y]),
+   {rider:true,rake:height*1.06,dir:-1,depth:.061,metal:classic?chrome:tour?brushed:rim})
+  if(sport||box)for(const s of [-1,1]){
+   const x=box?-.051+.021*s:.014*s
+   panel(x,h+.021,bar-depth-.021,.024,.009,black,1.06,-1)
   }
  }
  const high=box?.221:tour?.181:classic?.204:.165
