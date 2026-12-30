@@ -134,7 +134,9 @@ export class UI{
   row.addEventListener('click',mark)
   mark()
   const vol=(l,k)=>{const r=H(`<div class="row"><label>${l}</label><div class="rng"><input type="range" min="0" max="100" value="${Math.round(O[k]*100)}" aria-label="${l}"><span>${Math.round(O[k]*100)}</span></div></div>`);const i=r.querySelector('input');i.addEventListener('input',()=>{O[k]=i.value/100;r.querySelector('span').textContent=i.value;this.cb.opt(k);});B.append(r);};vol('音樂音量','vmus');vol('車聲音量','vcar');
-  pick('方向操作','steer',['slide','btn','tilt'],['拇指滑動','左右大箭頭','傾斜手機'],41);pick('靈敏度','sens',[.75,1,1.3],['鈍','中','利'],42);pick('畫質','qual',['auto','high','mid','low'],['自動','高','中','省電'],43);pick('對手保險','rubber',[1,0],['會等你也會追你','全憑實力'],44);pick('漫畫效果','comic',[2,1,0,-1],['全部','甩尾超車','起跑終點','全關'],47);pick('動態模糊','mb',[1,0],['開','關'],45);pick('震動','vib',[1,0],['開','關'],46);
+  pick('方向操作','steer',['slide','btn','tilt'],['拇指滑動','左右大箭頭','傾斜手機'],41);pick('靈敏度','sens',[.75,1,1.3],['鈍','中','利'],42);
+  pick('市區操駕','drive',['flow','direct','ease'],['自然','直接','緩行'],49);
+  pick('畫質','qual',['auto','high','mid','low'],['自動','高','中','省電'],43);pick('對手保險','rubber',[1,0],['會等你也會追你','全憑實力'],44);pick('漫畫效果','comic',[2,1,0,-1],['全部','甩尾超車','起跑終點','全關'],47);pick('動態模糊','mb',[1,0],['開','關'],45);pick('震動','vib',[1,0],['開','關'],46);
   const meter=this.row('顯示幀率',['關','FPS','FPS ＋ P95'],this.frameMode??O.fps??0,
    i=>{O.fps=i;this.cb.opt('fps');},48);
   meter.querySelector('.op:last-child').title='顯示最近兩秒的平均幀率，以及其中 95% 的畫面在多少毫秒內更新。開啟 FPS ＋ P95 後，可在暫停時查看第一人稱轉向紀錄。';

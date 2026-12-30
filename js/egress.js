@@ -135,7 +135,13 @@ export class Alight{
   }else if(id==='tsubame'){
    head.multiply(Q(-.052*tilt,.244*tilt,-.168*tilt))
   }
-  if(id==='shihu')head.premultiply(Q(0,0,-.298*P(1.349,1.89,2.023,2.356)))
+  if(id==='shihu'){
+   // Duck before the high bun reaches the gutter. Keep the outside
+   // foot planted, then rise as the head clears the side of the car.
+   const tuck=P(1.432,1.769,1.926,2.277)
+   head.premultiply(Q(0,0,-.298*P(1.349,1.89,2.023,2.356)-.046*tuck))
+   center.y-=.009*tuck
+  }
   for(const [i,q]of [[0,hip],[2,chest],[4,head]])q.slerp(this.rotation[i],1-E(i===4?.015:i===2?.08:.71,i===0?1.31:.66))
   f.spine(center,hip,chest,head)
   const top=f.actor.centre.clone().applyMatrix4(f.m[4])

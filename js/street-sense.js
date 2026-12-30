@@ -1,6 +1,7 @@
-// 街上的分寸：主角自己知道什麼時候該快、什麼時候該慢。方向和煞車永遠是玩家的，他只管自己那隻右腳踩多深、手腕給多少——玩家只會覺得今天開得特別順
-// What a good driver does without thinking, in a street. The foot: held down, the speed climbs step by step, slower the faster it gets; it waits behind a slow car and
-// before a bend, eases for a red light, and comes back as the way opens. The wrist: quiet on a straight, generous where the road turns. It never brakes and never steers by itself. On the pass none of this exists
+// 市區一般操駕只看手指和車速。前車、紅燈和導航的建議速度
+// 只供玩家主動選用的緩行模式判斷，不能扣住正常超車的油門。
+// The hydraulic rack already limits slew. Never queue up a second
+// delayed turn, or change the driver's steering ratio with traffic.
 import{lightAt,stopAt}from'./traffic.js'
 const cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x)},mix=(a,b,t)=>a+(b-a)*t,wrap=a=>{a=(a+Math.PI)%(2*Math.PI);return a<0?a+Math.PI:a-Math.PI}
 /** foot 腳多急　wrist 直線上手多穩（越大越不敏感）　gap 跟車留幾秒　bend 進彎前留幾成 */
@@ -17,7 +18,7 @@ const CLIMB=[[0,4.3],[8,4.0],[12,2.9],[17,1.95],[22,1.35],[28,1.0],[36,.8],[50,.
 export const climb=v=>{let i=1;while(i<CLIMB.length-1&&v>CLIMB[i][0])i++;const a=CLIMB[i-1],b=CLIMB[i];return mix(a[1],b[1],cl((v-a[0])/(b[0]-a[0]),0,1))}
 /** how fast he still rolls when he gets to a red light with the foot down, m/s */const RED=7.6,CAR={two:0}
 export class StreetSense{
- constructor(id){this.k=TOUCH[id]||TOUCH.tsubame;this.J={st:0,thr:0,brk:0,hb:0};this.va=0;this.thr=0;this.st=0;this.full=0;this.look=0;this.cap=99;this.near=0;this.turn=0;this.exit=0;this.was=0;this.red=this.skip=null}
+ constructor(id,mode='flow'){this.mode=mode;this.k=TOUCH[id]||TOUCH.tsubame;this.J={st:0,thr:0,brk:0,hb:0};this.va=0;this.thr=0;this.st=0;this.full=0;this.look=0;this.cap=99;this.near=0;this.turn=0;this.exit=0;this.was=0;this.red=this.skip=null}
  /** what lies ahead, thirty times a second: how fast that lets him go, and how much the road turns */
  see(p,R,tf){const t=R.t,v=p.spd,s=p.s,k=this.k;let cap=99,turn=0,near=0
   const along=t&&!p.offR&&Math.abs(wrap(p.psi-t.th_(s)))<.75
@@ -30,6 +31,16 @@ export class StreetSense{
   this.cap=cap;this.near=near;this.turn=turn}
  /** I: what the player does; place: how much of a street this is (mood.js streetly); feet: false in a race, where only the wrist helps */
  step(dt,I,p,place,R,tf,feet=true){const J=this.J,k=this.k;J.steeringHeld=I.steeringHeld??!!I.touch?.on;J.brk=I.brk;J.hb=I.hb;if(!(place>0)){J.st=this.st=I.st;J.thr=this.thr=I.thr;this.va=p.spd;this.full=0;return J}
+  // A light thumb correction on a fast straight has a little more
+  // travel. The end stops and centre stay put. Lifting and reversing
+  // are seen on this physics tick. Full manual travel stays linear.
+  if(this.mode!=='ease'){
+   const fine=this.mode==='direct'?0:place*.28*k.wrist*sm(5,24,p.spd)*(1-sm(.1,.45,p.kd||0))
+   J.st=this.st=I.st*(1-fine*(1-I.st*I.st))
+   J.thr=this.thr=I.thr
+   return J
+  }
+  // Opt-in slow cruising. Never write the brake or turn the car.
   const v=p.spd,slide=sm(.12,.4,p.kd||0);if((this.look-=dt)<=0){this.look=1/30;this.see(p,R,tf)}
   // ---- the wrist
   const a=Math.abs(I.st),sg=I.st<0?-1:1;this.full=a>.86?this.full+dt:Math.max(0,this.full-dt*3)
@@ -42,6 +53,9 @@ export class StreetSense{
   this.exit=this.turn>.02?1:Math.max(0,this.exit-dt/1.6)
   const cap=this.cap;let r=climb(v)*k.foot*(1+2.4*(1-place))*(1+.30*this.exit*(this.turn<.012?1:0))*(1-.45*sm(.45,.95,Math.abs(this.st))*sm(8,14,v))*Math.min(1,I.thr/.9)
   if(cap<this.va)this.va=Math.max(cap,this.va-dt*7);else this.va=Math.min(this.va+r*dt,cap)
+  // Do not bank an ever larger speed deficit behind a queue. Once
+  // the obstacle is gone the car can start pulling again at once.
+  if(cap>=v&&this.va<v)this.va=v
   this.va=Math.min(this.va,v+1.7);const to=cl((.10+.0042*v+(this.va-v)*.46)*1,0,I.thr);this.thr+=cl(to-this.thr,-dt*7,dt*2.6)
   /* sliding on purpose he needs all of it */const full=Math.max(this.thr,I.thr*slide*.8);J.thr=mix(I.thr,full,sm(0,.45,place));return J}
 }

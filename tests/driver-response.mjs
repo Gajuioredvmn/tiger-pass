@@ -190,10 +190,21 @@ for(const rain of [false,true]){
  assert.deepEqual(cars.map(physics),snapshot)
 }
 {
- const c=vehicle('mikado'),step=run([c])
- c.w[0].floatK=.82
- step(2,[{t:'surface',part:'joint',pan:-.76,v:24,w:0}])
- assert.ok(c.response.left>1.1&&Math.abs(c.response.right)<.5)
+ // A level expansion joint should not kick both wrists like a hit.
+ // Isolate the seam from the engine and the independent water impulse.
+ const sample=(part,pool)=>{
+  const c=vehicle('mikado')
+  c.w[0].floatK=pool
+  run([c])(2,part?[{t:'surface',part,pan:-.76,v:24,w:0}]:[])
+  return c.response
+ }
+ const flat=sample(null,0),dry=sample('joint',0),water=sample('joint',.82)
+ const grate=sample('grate',0)
+ const left=dry.left-flat.left,right=dry.right-flat.right
+ assert.ok(left>.08&&left<.14&&right>0&&right<.024&&left>6*right)
+ assert.ok(grate.left-flat.left>4*left)
+ assert.ok(water.left-dry.left>.6&&water.left<.8)
+ near(water.right,dry.right)
 }
 {
  const t=vehicle('tsubame'),peer=vehicle('rusa',393)

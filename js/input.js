@@ -23,6 +23,25 @@ export function thumbOffset(axis,sens){
 }
 /** how far down a pedal is when the thumb has been drawn back by u (0..1): fine near the top, where a tyre is at its limit */
 export const travel=u=>u<=0?1:Math.max(.10,1-.90*Math.pow(Math.min(1,u),1.15))
+// Android commonly reports 0.5, 1 or no pressure for the entire
+// contact. A measured rise can make a press quicker, never take power
+// away. Do not infer force from finger size, which also varies by angle.
+function push(foot,e){
+ const v=e?.pressure
+ if(!Number.isFinite(v)||v<=0||v>1||e.pointerType==='mouse')return
+ if(!foot.samples){foot.base=foot.prev=v;foot.samples=1;return}
+ if(Math.abs(v-foot.prev)<.018)return
+ foot.prev=v
+ foot.samples++
+ foot.base=Math.min(foot.base,v)
+ if(foot.samples>=3)foot.boost=Math.max(foot.boost,band(.115,.34,v-foot.base))
+}
+function demand(f){
+ // A deliberately lighter position is held indefinitely. Once the
+ // thumb rolls back up the pedal it stays down without another tap.
+ if(!f.adapt||f.manual||f.key==='brk')return f.level
+ return Math.max(f.start+(1-f.start)*band(0,f.rise,f.age),f.boost)
+}
 // A thumb can travel past the painted ring. Leave flat spots wide
 // enough to hold each pace, with a continuous ramp on both edges.
 function band(start,end,d){
@@ -55,7 +74,7 @@ function walkingStick(el,p,x,y,origin){
  return s
 }
 export class Input{
- constructor(root,onFoot=()=>false){this.root=root;this.st=0;this.thr=0;this.brk=0;this.hb=0;this.k={};this.act=[];this.kind='touch';this.touch={st:0,on:false,thr:0,brk:0,hb:0};this.gp=null;this.tilt={on:false,v:0,z:0};this.o={steer:'slide',autoThr:false,sens:1,rot:false,full:true};this.ks=0;this.bs=0;this.last=0;
+ constructor(root,onFoot=()=>false){this.root=root;this.st=0;this.thr=0;this.brk=0;this.hb=0;this.k={};this.act=[];this.kind='touch';this.touch={st:0,on:false,thr:0,brk:0,hb:0};this.gp=null;this.tilt={on:false,v:0,z:0};this.o={steer:'slide',drive:'flow',autoThr:false,sens:1,rot:false,full:true};this.ks=0;this.bs=0;this.last=0;
   addEventListener('keydown',e=>{if(e.repeat){if(/Arrow|Space/.test(e.code))e.preventDefault();return;}this.kind='key';this.k[e.code]=1;if((e.code==='ShiftLeft'||e.code==='ShiftRight')&&onFoot())return;const m={KeyE:'up',ShiftLeft:'up',ShiftRight:'up',KeyQ:'heel1',ControlLeft:'heel1',KeyC:'cam',KeyR:'reset',Escape:'pause',KeyP:'pause',KeyG:'vent',Enter:'ok',KeyV:'look',KeyM:'music',KeyF:'foot',ControlRight:'nos'};if(m[e.code])this.act.push(m[e.code]);if(/Arrow|Space/.test(e.code))e.preventDefault();});
   addEventListener('keyup',e=>{this.k[e.code]=0;if(e.code==='KeyQ'||e.code==='ControlLeft')this.act.push('heel0');});addEventListener('blur',()=>{this.k={};});
   // two thumbs on the glass must never be read as a pinch or a page swipe
@@ -68,7 +87,7 @@ export class Input{
  /** local coordinates even when the page is shown rotated in portrait */
  pt(e){const w=innerWidth;return this.o.rot?{x:e.clientY,y:w-e.clientX}:{x:e.clientX,y:e.clientY};}
  pad(el,fn,single=false){// every control tracks its own finger
-  const h=e=>{e.preventDefault();e.stopPropagation();};el.addEventListener('pointerdown',e=>{h(e);if(single&&el._id!=null)return;this.kind=e.pointerType==='mouse'?this.kind:'touch';try{el.setPointerCapture(e.pointerId);}catch(_){}el._id=e.pointerId;el._tp=e.pointerType==='touch';fn('down',this.pt(e),el);});el.addEventListener('pointermove',e=>{if(el._id===e.pointerId){h(e);fn('move',this.pt(e),el);}});const up=e=>{if(el._id===e.pointerId){h(e);el._id=null;fn('up',this.pt(e),el);}};this.pads=this.pads||[];const off=()=>{if(el._id!=null){el._id=null;fn('up',{x:0,y:0},el);}};off.el=el;this.pads.push(off);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);el.addEventListener('lostpointercapture',up);el.addEventListener('contextmenu',h);}
+  const h=e=>{e.preventDefault();e.stopPropagation();};el.addEventListener('pointerdown',e=>{h(e);if(single&&el._id!=null)return;this.kind=e.pointerType==='mouse'?this.kind:'touch';try{el.setPointerCapture(e.pointerId);}catch(_){}el._id=e.pointerId;el._tp=e.pointerType==='touch';fn('down',this.pt(e),el,e);});el.addEventListener('pointermove',e=>{if(el._id===e.pointerId){h(e);fn('move',this.pt(e),el,e);}});const up=e=>{if(el._id===e.pointerId){h(e);el._id=null;fn('up',this.pt(e),el);}};this.pads=this.pads||[];const off=()=>{if(el._id!=null){el._id=null;fn('up',{x:0,y:0},el);}};off.el=el;this.pads.push(off);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);el.addEventListener('lostpointercapture',up);el.addEventListener('contextmenu',h);}
  box(el){const r=el.getBoundingClientRect();return this.o.rot?{x:r.top,y:innerWidth-r.right,w:r.height,h:r.width}:{x:r.left,y:r.top,w:r.width,h:r.height};}
  stickEdges(x,y,r){
   const w=this.o.rot?innerHeight:innerWidth,h=this.o.rot?innerWidth:innerHeight
@@ -171,15 +190,101 @@ export class Input{
    T.st=d/R;
   }else{T.on=false;T.st=0;}T.x0=T.steerX-(T.bx||0);
  },true);}
- /** one thumb works both pedals: whichever of the two lies under it is down, no need to lift. A tap is a dab, holding it floors it.
-  *  Only the expert's pedals have travel: keep the thumb there and draw it down, the foot comes off as far as the thumb went; push it up and the foot goes
-  *  down again, from wherever it is. In the expert's car a roll toward the gas and back drops the gear, heel and toe */
- bindPedals(bEl,tEl){const T=this.touch,E={brk:bEl,thr:tEl};
-  const press=(k,p,first)=>{const el=E[k],b=this.box(el),R=Math.max(38,Math.min(b.h*.60,96)),dead=R*.10;if(first||el._y===undefined)el._y=p.y;let d=p.y-el._y;if(d<0){el._y=p.y;d=0}if(d>R+dead){el._y+=d-R-dead;d=R+dead}T[k]=this.o.full?1:travel((d-dead)/R);el.style.setProperty('--v',T[k].toFixed(2));el.classList.add('on');el.classList.toggle('soft',T[k]<.97);};
-  const lift=k=>{T[k]=0;E[k].style.setProperty('--v',0);E[k].classList.remove('on','soft');E[k]._y=undefined;};const heel=(el,on)=>{if(!!el._h===on)return;el._h=on?1:0;this.act.push(on?'heel1':'heel0');bEl.classList.toggle('heel',on);};
-  for(const k0 of['brk','thr']){const el=E[k0];this.pad(el,(t,p)=>{if(t==='down'){el._k=k0;el._x=p.x;press(k0,p,true);return;}if(t==='up'){heel(el,false);lift(el._k||k0);el._k=null;return;}
-   const B=this.box(bEl),G=this.box(tEl);let k=el._k||k0;if(G.w>0&&B.w>0){const mid=(B.x+B.w+G.x)/2;if(k==='brk'&&p.x>mid+G.w*.10){heel(el,false);lift('brk');k='thr';E.thr._y=undefined;}else if(k==='thr'&&p.x<mid-B.w*.06){lift('thr');k='brk';el._x=p.x;E.brk._y=undefined;}}
-   el._k=k;press(k,p);if(k==='brk'&&!this.o.full){const d=(p.x-el._x)/B.w;if(!el._h){if(p.x<el._x)el._x+=(p.x-el._x)*.25;if(d>.34){el._m=d;heel(el,true);}}else{el._m=Math.max(el._m,d);if(d<.15||d<el._m-.26){el._x=p.x;heel(el,false);}}}});}}
+ // Keep a separate contact per pointer. One thumb can roll across the
+ // gap. Two thumbs never cancel or take over one another's pedal.
+ bindPedals(bEl,tEl){
+  const T=this.touch,E={brk:bEl,thr:tEl},feet=[]
+  const heel=(f,on)=>{
+   if(f.heel===on)return
+   f.heel=on;this.act.push(on?'heel1':'heel0');bEl.classList.toggle('heel',on)
+  }
+  const update=f=>{
+   const v=demand(f),k=f.key,el=E[k]
+   if(T[k]===v)return
+   T[k]=v
+   el.style.setProperty('--v',v.toFixed(2))
+   el.classList.add('on');el.classList.toggle('soft',v<.97)
+  }
+  const lift=f=>{
+   const k=f.key
+   if(!k)return
+   heel(f,false)
+   T[k]=0;E[k].style.setProperty('--v',0);E[k].classList.remove('on','soft')
+   f.key=null
+  }
+  const down=(f,key,p,e)=>{
+   const fast=band(1,27,this.speed||0)
+   Object.assign(f,{key,x:p.x,y:p.y,rot:this.o.rot,samples:0,boost:0,
+    level:1,travel:0,manual:false,age:0,stamp:e?.timeStamp,start:.25+.23*fast,rise:.22-.09*fast,
+    adapt:this.o.street&&this.o.full&&this.o.drive==='flow'&&(e?.pointerType==='touch'||e?.pointerType==='pen')})
+   push(f,e);update(f)
+  }
+  this.stepPedals=dt=>{
+   for(const f of feet)if(f.key==='thr'&&f.adapt&&!f.manual&&f.age<f.rise){
+    // At low refresh rates the press may be newer than the last frame.
+    // Some WebViews use epoch time instead of the performance clock.
+    const elapsed=(performance.now()-f.stamp)*.001
+    f.age+=elapsed>=0?Math.min(elapsed,dt):dt
+    f.stamp=undefined
+    update(f)
+   }
+  }
+  for(const home of ['brk','thr']){
+   const f={key:null,heel:false}
+   feet.push(f)
+   this.pad(E[home],(t,p,el,e)=>{
+    if(t==='up'){lift(f);return}
+    if(t==='down'){
+     if(!feet.some(q=>q.key===home))down(f,home,p,e)
+     return
+    }
+    if(!f.key)return
+    const B=this.box(bEl),G=this.box(tEl)
+    const k=f.key,brake=k==='brk',b=brake?B:G
+    if(f.rot!==this.o.rot){
+     // Keep partial travel if the phone's axes change mid-press.
+     f.x=p.x;f.y=p.y-(f.travel||0);f.rot=this.o.rot;return
+    }
+    if(G.w>0&&B.w>0){
+     const mid=(B.x+B.w+G.x)*.5,next=brake?'thr':'brk'
+     const crossed=brake?p.x>mid+G.w*.10:p.x<mid-B.w*.06
+     if(crossed){
+      if(feet.some(q=>q.key===next))return
+      lift(f);down(f,next,p,e);return
+     }
+    }
+    if(f.adapt||!this.o.full){
+     const range=cl(b.h*.60,38,96),dead=range*(f.adapt?.16:.10)
+     let d=p.y-f.y
+     if(d< -dead)f.manual=true
+     if(d<0&&(f.manual||!f.adapt)){f.y=p.y;d=0}
+     // Rolling back during the first fraction of a press must not
+     // send full power. Enter manual travel at the CURRENT position.
+     if(!f.manual&&d>dead){
+      const start=(1-demand(f))/.9
+      f.y-=range*Math.pow(start,1/1.15)
+      d=p.y-f.y
+      f.manual=true
+     }
+     if(d>range+dead){f.y+=d-range-dead;d=range+dead}
+     f.travel=d
+     f.level=travel((d-dead)/range)
+     if(!f.manual)push(f,e)
+     update(f)
+    }
+    if(brake&&!this.o.full&&B.w){
+     const d=(p.x-f.x)/B.w
+     if(!f.heel){
+      if(p.x<f.x)f.x+=(p.x-f.x)*.25
+      if(d>.34){f.far=d;heel(f,true)}
+     }else{
+      f.far=Math.max(f.far,d)
+      if(d<.15||d<f.far-.26){f.x=p.x;heel(f,false)}
+     }
+    }
+   },true)
+  }
+ }
  bindHold(el,key){const T=this.touch;this.pad(el,t=>{T[key]=t==='up'?0:1;el.classList.toggle('on',t!=='up');});}
  /** press, hold, release: two actions */
  bindPress(el,a,b){this.pad(el,t=>{if(t==='down'){this.act.push(a);el.classList.add('on');}else if(t==='up'){this.act.push(b);el.classList.remove('on');}});}
@@ -194,6 +299,7 @@ export class Input{
   this.fullRun=this.trigger=this.walkX=this.walkY=this.lookX=this.lookY=0;
   let gs=[];if(!this.noPad&&navigator.getGamepads)try{gs=navigator.getGamepads();}catch(e){this.noPad=1;}let g=null;for(const q of gs)if(q&&q.connected&&q.axes.length>=2){g=q;break;}if(g){const dz=(v,d)=>Math.abs(v)<d?0:Math.sign(v)*(Math.abs(v)-d)/(1-d);const x=dz(g.axes[0],.10);this.walkX=x;this.walkY=-dz(g.axes[1],.10);this.lookX=g.axes.length>3?dz(g.axes[2],.14):0;this.lookY=g.axes.length>3?dz(g.axes[3],.14):0;const b=i=>g.buttons[i]?g.buttons[i].value||(g.buttons[i].pressed?1:0):0;const act=Math.abs(x)>.2||Math.abs(this.walkY)>.2||b(3)||b(7)>.2||b(6)>.2||b(0)||b(1);if(act)this.kind='pad';if(this.kind==='pad'){this.trigger=band(.16,.94,b(7));this.fullRun=b(10);st+=Math.sign(x)*Math.pow(Math.abs(x),1.35);thr=Math.max(thr,b(7));brk=Math.max(brk,b(6));hb=Math.max(hb,b(0)>.5?1:0);const e=(i,n)=>{const v=b(i)>.5,o=this.pb&&this.pb[i];if(v&&!o)this.act.push(n);else if(!v&&o&&n==='heel1')this.act.push('heel0');return v;};const pb={};for(const[i,n]of[[5,'up'],[4,'heel1'],[2,'heel1'],[1,'nos'],[3,'cam'],[9,'pause'],[8,'reset'],[0,'ok']])pb[i]=e(i,n);this.pb=pb;}}
   // touch
+  this.speed=spd;this.stepPedals?.(dt)
   if(T.on||T.thr||T.brk||T.hb||this.kind==='touch'){st+=slideAxis(T.st,this.o.sens);const bd=T.dir||0,br=bd?(bd*this.bs<0?14:5.2*this.o.sens):10;this.bs+=cl(bd-this.bs,-dt*br,dt*br);if(this.o.steer==='btn')st+=Math.sign(this.bs)*Math.pow(Math.abs(this.bs),1.2);thr=Math.max(thr,T.thr);brk=Math.max(brk,T.brk);hb=Math.max(hb,T.hb);}
   if(this.o.steer==='tilt'&&this.tilt.on&&!T.on&&this.kind==='touch'){const v=steeringAxis((this.tilt.raw-this.tilt.z)/24,this.o.sens);const q=Math.abs(v)<.05?0:v;st+=Math.sign(q)*Math.pow(Math.abs(q),1.4);}
   // A touch held at centre remains a command. Arrow controls can

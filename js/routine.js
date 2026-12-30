@@ -1,3 +1,4 @@
+import {shiftCalm} from './mood.js'
 import {steeringAngle} from './steering.js';
 // Simulation-clock gestures. Replay stores the action and its local
 // time, including the interrupted part, so a camera cut cannot restart it.
@@ -80,7 +81,7 @@ function canLift(c,s,t,exchange,meal=false){
  const horizon=(exchange?1.45:short?(meal?1.02:1.15):1.22)+(1-ready)*(exchange?.77:.22);
  if(c.sp.eng&&c.gear<c.sp.gears?.length&&c.thr>.4){
   const easy=(c.easeUp||.45)+.2*c.thr;
-  const up=c.asst?.arc===0?.985*(c.thr>.8?1:.80+.12*c.thr):.975+(easy-.975)*(c.calm||0);
+  const up=c.asst?.arc===0?.985*(c.thr>.8?1:.80+.12*c.thr):.975+(easy-.975)*shiftCalm(c,c.thr);
   if(c.rpm*(1+horizon*a/v)>up*c.sp.eng.red)return false;
  }
  const tr=c.tr;
@@ -185,7 +186,7 @@ export function routine(c,t,h){
  if(!c.activity&&c.response&&(t-c.response.pressAt<.84||c.response.button>.01))return;
  const active=c.activity,kind=active||list[s.i%list.length];
  const held=active==='pop'&&c.actTime>=1.1&&c.actTime<=popPickup;
- const urgent=c.scr||c.hs||c.shT>0||c.brk>.22||Math.abs(c.beta)>.115||
+ const urgent=c.passing||c.scr||c.hs||c.shT>0||c.brk>.22||Math.abs(c.beta)>.115||
   Math.abs(c.steerA)>.151||Math.abs(c.r||0)>.52;
  const steady=!urgent&&c.spd>7&&Math.abs(c.steerA)<.078&&c.brk<.10&&Math.abs(c.r||0)<.27;
  const exchange=transferTimes[id]&&!c.relight;

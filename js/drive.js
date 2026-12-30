@@ -193,7 +193,10 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
   C.nd=nd;if(nd>0)bg=Math.max(bg,Math.min(A.bh*DR.bh,nd/G*DR.bf));else if(nr)bg*=mix(DR.bs,1,sm(1.6,2.8,C.bkT));}
  // Project normal load onto the incline. Gravity along it is applied by roll().
  const grade=t.at(t.g,S),normal=1/Math.hypot(1,grade);
- const ab=normal*H.stop*C.sb*(C.brk*bg*(.45-.12*cm+(.55+.12*cm)*sm(0,.26+.16*cm,C.bkT))+(C.hb||0)*.22)*G*Math.sqrt(1-(.50*load)**2)*(1-(1-mix(DR.brL,mix(DR.brS,DR.brO,sm(1.04,1.22,V/vb)),C.bm))*sm(.15,.6,C.kd));
+ // A relaxed driver's posture must not take away wheel torque or
+ // delay a requested stop. Keep the softer pedals for 緩行 only.
+ const foot=C.streetDrive?0:cm
+ const ab=normal*H.stop*C.sb*(C.brk*bg*(.45-.12*foot+(.55+.12*foot)*sm(0,.26+.16*foot,C.bkT))+(C.hb||0)*.22)*G*Math.sqrt(1-(.50*load)**2)*(1-(1-mix(DR.brL,mix(DR.brS,DR.brO,sm(1.04,1.22,V/vb)),C.bm))*sm(.15,.6,C.kd));
  const scrub=V>3?.28*load*load*sm(12,30,V)*(1-K)+(C.sd||0)+3.2*C.gu*sm(-.5,2.5,V-vb*.86)+C.kd*H.cost*(1-LOOSE.cost*LS)*(DR.c0*sm(.06,.20,b)+DR.c1*sm(.30,.80,b)+DR.c2*sm(.72,.95,b)+C.bm*sm(.08,.30,b)*Math.min(DR.cm,Math.max(0,V-vb)*DR.ck))+DR.hs*ov+(rough>0?rough*2.4*H.bump:0)+(C.gl>0?DR.wf*C.gl*sm(5,13,V)*(A.wl||1)*sm(0,5,V-C.floorV()):0):0;
  const lowK=sm(1.5,5.5,V);C.over=0;
- return roll(C,dt,I,{V,hv,back,ob:b,thr,aF:(C.fd*(1-.20*cm)*(H.low+(H.high-H.low)*sm(18,42,V))*Math.cos(b)-drag-eb)/m+(C.exT>0&&thr>.5?[0,DR.x1,DR.x2][C.exK]*H.out*Math.min(1,C.exT*3):0),aB:ab+scrub,ag:gx*Math.cos(hv)+gz*Math.sin(hv),lowK,sp:.26*C.kd*thr*sm(.12,.30,b)});}
+ return roll(C,dt,I,{V,hv,back,ob:b,thr,aF:(C.fd*(1-.20*foot)*(H.low+(H.high-H.low)*sm(18,42,V))*Math.cos(b)-drag-eb)/m+(C.exT>0&&thr>.5?[0,DR.x1,DR.x2][C.exK]*H.out*Math.min(1,C.exT*3):0),aB:ab+scrub,ag:gx*Math.cos(hv)+gz*Math.sin(hv),lowK,sp:.26*C.kd*thr*sm(.12,.30,b)});}

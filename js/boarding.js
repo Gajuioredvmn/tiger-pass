@@ -49,6 +49,7 @@ const shoulderRoom={tsubame:.33,shihu:0,kitsune:0,mikado:1,rusa:.61,okami:.25}
 // header, in metres. The front of the seat sits higher than its centre.
 const railSpace={tsubame:.010,shihu:.006,kitsune:.016,mikado:.017,rusa:.016,okami:.012}
 const headroom={tsubame:.017,shihu:.013,kitsune:.024,mikado:.036,rusa:.016,okami:.008}
+const crownPassByCar={tsubame:.012,shihu:.026,kitsune:.018,mikado:.017}
 // Vertical travel from standing, measured as the shoe clears the sill,
 // weight shifts to the cushion and the trailing leg starts to follow.
 const sitArc={
@@ -750,6 +751,18 @@ export class Boarding{
   center.z+=rest*(shift.z+.008)-.034*take
   center.z-=(.125+.011*recline-.049*narrow)*sitEdge
   center.x+=narrow*(.013*sitEdge+.034*e(3.038,3.424)*(1-e(3.699,4.146)))
+  // The ribs straighten while the driver scoots off the outer edge
+  // of the cushion. Recover inside the roof rail, then lift the chin.
+  // The early tuck cleared the brow, but the bun and outer locks used
+  // to sweep the sloping underside on this second part of the slide.
+  const crownPass=crownPassByCar[id]
+  if(crownPass){
+   const settle=e(2.56,2.937)*(1-e(3.466,3.775))
+   const tuck=crownPass*settle
+   head.premultiply(q(0,0,-3.4*tuck))
+   center.y-=tuck*.69
+   center.z+=tuck*.85
+  }
   // Let the neck uncurl last under the coupé's lower headliner.
   if(id==='mikado'){
    const duck=.68*e(1.367,1.825)*(1-e(1.932,2.465))+e(2.703,3.024)*(1-e(3.15,3.53))

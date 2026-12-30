@@ -33,9 +33,22 @@ export function bridgeSpans(t){
  }
  return spans
 }
-export function fitting(s,d,edge,spans){
+// A long viaduct is continuous across several piers. Only movement
+// joints cross the whole lane. The road material uses this same pitch.
+export const JOINT_WIDTH=.44
+export const jointPitch=(a,b)=>b-a>=182?104:26
+export function fitting(s,d,edge,spans,contact){
  for(const [a,b] of spans){
-  if(s>=a&&s<b)return (s-a)%26<.58?'joint':''
+  if(s<a||s>=b)continue
+  const phase=(s-a)%jointPitch(a,b)
+  if(phase>=JOINT_WIDTH)return ''
+  if(contact){
+   contact.seam=Math.round(s-phase)
+   // Flush rubber nosing rather than an abrupt raised metal strip.
+   const f=phase/JOINT_WIDTH
+   contact.dip=.0025*16*f*f*(1-f)*(1-f)
+  }
+  return 'joint'
  }
  if(Math.abs(edge+.28)<.24&&Math.abs(s%47-19)<.42)return 'grate'
  const lateral=Math.floor(s/113)%2?1.14:-1.14

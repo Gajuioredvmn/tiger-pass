@@ -6,6 +6,22 @@ import {fetchBuf,parsePack} from './pack.js';import {Earth} from './earth.js';im
 const cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};
 /** rubber only cries on something hard: how much of it is left on what lies under these two wheels */
 function squeal(a,p,q){const t=a.tr;if(!t||!t.pa)return 1;let h=0;for(const w of[p,q]){const o=patchAt(t,w.s||a.s,w.d??a.d),k=o?o.k:0;h+=KICK[k]?.cover?.12:WATER[k]?.45:1;}return h/2;}
+// Tyres rolling over a sealed gap. Reuse a short band-limited noise
+// bed with a slow attack. No impact or gearbox samples, no sharp click.
+export function tyreSeam(rate){
+ const buf=new Float32Array(Math.ceil(.118*rate))
+ const pole=hz=>1-Math.exp(-Math.PI*2*hz/rate)
+ const low=pole(66),high=pole(265),mid=pole(440)
+ let a=0,b=0,c=0,seed=751
+ for(let i=0;i<buf.length;i++){
+  seed=(Math.imul(1664525,seed)+1013904223)>>>0
+  const x=seed/2147483648-1,t=i/rate
+  a+=mid*(x-a);b+=high*(a-b);c+=low*(b-c)
+  const env=sm(0,.012,t)*(1-sm(.012,.118,t))*Math.exp(-19*t)
+  buf[i]=cl(4.4*(b-c)*env,-1,1)
+ }
+ return buf
+}
 export class Sound{
  constructor(){this.ok=false;this.vol={master:.9,car:1,sfx:1,music:.55};this.buf={};this.wet=0;this.muffle=0;this.t=0;this.scr=0;this.on=[0,0];this.eng=new Map();}
  /** crashes, clicks and scrapes for everybody, and the engines of the cars about to race; any other engine is fetched when its car is chosen */
@@ -27,6 +43,9 @@ export class Sound{
    b.copyToChannel(d,0);
    this.buf[k]=b;
   }
+  const pad=tyreSeam(this.pk.h.fs)
+  this.buf.tyreSeam=c.createBuffer(1,pad.length,this.pk.h.fs)
+  this.buf.tyreSeam.copyToChannel(pad,0)
   this.effectsReady=true;
  }
  motor(id){id=voiceOf(id);if(!CARS[id])return null;let p=this.eng.get(id);if(!p){p=fetchBuf(`data/snd/${id}.png`).then(b=>{const k=parsePack(b);this.eng.set(id,k);return k;}).catch(e=>{this.eng.delete(id);throw e;});this.eng.set(id,p);}return p;}
@@ -430,7 +449,7 @@ export class Sound{
   if(e.t==='surface'){
    const strength=k*cl(e.v/32,.25,1),side=own?e.pan:0;
    const tap=(name,level,rate,delay=0)=>emit(name,{v:level*strength,r:rate,pan:side,d:delay,bus:this.car});
-   if(e.part==='joint'){tap('thud',.43,.84);tap('metal',.13,.68,.012);}
+   if(e.part==='joint')tap('tyreSeam',.088,.84+.23*sm(4,47,e.v));
    else if(e.part==='grate'){for(let j=0;j<3;j++)tap('clink',.22-j*.035,1.1+j*.17,.017*j);}
    else {tap('bong',.24,1.42);tap('thud',.31,1.3,.009);}
    return;

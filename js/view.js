@@ -80,7 +80,7 @@ export class View{
   if(needScree(K))for(const[t,u]of[[vt.arrA,SCREE[0]],[vt.arrN,SCREE[1]]]){const b=await bm(u);setLayers(ren,t,16,[b]);b.close();}
   sh.uRange.value.set(this.q.prop,this.q.far,K.rf||950,K.sf||950);
   const rest=this.rest_||(()=>{});await rest();
-  const world=this.world=buildWorld(ren,wp,sh,vt.arrA,vt.arrN,{hgt:vt.hgt,surf:K.surf,scree:needScree(K)?16:13,bridges:this.track.bridges,s:sh.uLMs,a:sh.uLMa,l:sh.uLM2,tea,sg:this.sg,pl:pt,ld,wide:K.city?2:1},fx);Object.values(world.g).forEach(g=>scene.add(g));
+  const world=this.world=buildWorld(ren,wp,sh,vt.arrA,vt.arrN,{hgt:vt.hgt,taipei:K.id==='tp',surf:K.surf,scree:needScree(K)?16:13,bridges:this.track.bridges,s:sh.uLMs,a:sh.uLMa,l:sh.uLM2,tea,sg:this.sg,pl:pt,ld,wide:K.city?2:1},fx);Object.values(world.g).forEach(g=>scene.add(g));
   await rest();
   const vv=K.leaf?{...vt,leaf:await t2(d+'leaf.webp',1,1,0,4),leafN:await t2(d+'leaf_n.webp',0,1),imp:await t2(d+'imp.webp',1,1,0,2),impN:await t2(d+'imp_n.webp',0,1)}:vt;/* the town below (vista.js) */const vp=K.vista?pk(d+'vista.png'):null,vg=pk(d+'veg.png');this.vista=null;const veg=this.veg=buildVeg(ren,vp?graft(vg,vp):vg,sh,vp?{...vv,vis:vg.h.count-vp.h.trees.n}:vv);veg.nk=K.leaf?2.6:1;veg.U.uDry.value=K.dry||0;veg.U.uMoss.value=K.moss||0;scene.add(veg.group);veg.U.uFade.value.fromArray(this.q.fade);if(K.tree){veg.U.uFade.value.x*=K.tree;veg.U.uFade.value.y*=K.tree;}// Allow time for trees to crossfade even on the fastest downhill sections.
   const fade=veg.U.uFade.value;

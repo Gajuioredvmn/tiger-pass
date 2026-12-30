@@ -42,6 +42,15 @@ export const PHASE=[15,3,1.6,8.5,3,1.6],CYCLE=PHASE.reduce((a,b)=>a+b,0)
 export function lightAt(time,off,side){let x=((time+off)%CYCLE+CYCLE)%CYCLE,i=0;while(x>=PHASE[i]){x-=PHASE[i];i++}const left=PHASE[i]-x;if(!side)return i===0?[0,left]:i===1?[1,left]:[2,left+PHASE.slice(i+1).reduce((a,b)=>a+b,0)];return i===3?[0,left]:i===4?[1,left]:[2,i<3?left+PHASE.slice(i+1,3).reduce((a,b)=>a+b,0):left+PHASE[0]+PHASE[1]+PHASE[2]]}
 const BRAKE=3.2,GAP=2.1,LOOK=46,FLAG={brake:1,left:2,right:4,head:8,back:16,roof:32,beacon:64}
 export {FLAG}
+// Start a planned turn with a visible flash, including in daylight.
+// Keep the left and right hazard lamps together. The car's number
+// sets their phase if a collision took the car off its planned route.
+export function lampFlags(b,time){
+ const flags=b.flags,signal=flags&(FLAG.left|FLAG.right)
+ if(!signal)return flags
+ const age=b.mode==='road'&&b.signal!=null?b.t-b.signal:time+(b.no%23)*(.84/23)
+ return age%.84<.44?flags:flags&~(FLAG.left|FLAG.right)
+}
 let seq=1
 /** how far before the middle of a junction the bumper stops at red */
 export const stopAt=(m,dir,K)=>m.own?m.u+(K.two?.35:.6):m.h+(dir>0?m.x0:m.x1)+(K.two?5.4:8.9)
@@ -52,7 +61,7 @@ class Body{
 }
 /** the streets as those see them who live there */
 export class Streets{
- constructor(t){this.t=t;const P=this.P=(t.P||[[0,t.L]]).map(([a,b],i)=>i?[a,b]:[a,b+(t.ext||0)]).map(([a,b],i)=>({i,a,b,len:b-a,hw:(t.hl[(a+b)/2|0]+t.hr[(a+b)/2|0])/2,out:[],dead:false}));for(const q of P)q.thin=!!q.i&&q.hw<2.95/* an alley: only two wheels come through here */
+ constructor(t){this.t=t;this.taipei=t.kit?.id==='tp';const P=this.P=(t.P||[[0,t.L]]).map(([a,b],i)=>i?[a,b]:[a,b+(t.ext||0)]).map(([a,b],i)=>({i,a,b,len:b-a,hw:(t.hl[(a+b)/2|0]+t.hr[(a+b)/2|0])/2,out:[],dead:false}));for(const q of P)q.thin=!!q.i&&q.hw<2.95/* an alley: only two wheels come through here */
   this.M=(t.info&&t.info.mouths||[]).map(([s,sd,h,p,u=3.0,x0=0,x1=0])=>{/* u: from the end of the side street back to its stop line; x0, x1: how much further its corners reach along the main road, before and behind */const m={s:t.far(s),sd,h,p:t.far(p),u,x0,x1};m.on=t.P?t.pi[m.s|0]:0;m.of=t.pi[m.p|0];m.end=Math.abs(m.p-P[m.of].a)<4?0:1;return m});
   for(const m of this.M){P[m.on].out.push(m);P[m.of].out.push({...m,own:1})}
   for(const q of P)if(q.i)q.dead=q.out.filter(m=>m.own).length<2
@@ -61,10 +70,50 @@ export class Streets{
   // where lights hang: [chainage of the main road (as the file counts), offset of the cycle]
   this.S=((t.info&&t.info.lights)||(t.kit&&t.kit.lights)||[]).map(([s,off])=>{const S=t.far(s);let m=null,b=14;for(const q of this.M){const d=Math.abs(q.s-S);if(q.on===t.pi?.[S|0]||!t.pi){if(d<b){b=d;m=q}}}return{s:S,off,m}});for(const l of this.S)if(l.m)l.m.light=l}
  /** how far right of the middle one drives */
- off(j,s,K){const t=this.t,w=(t.at(t.hl,s)+t.at(t.hr,s))/2,one=w>4.2?Math.min(w-1.7,w*.5):Math.max(.95,Math.min(w-1.15,w*.49));if(this.oneway(j,s))return K&&K.two?w-.95:K&&K.quick?-w*.22:w*.34;const k=sm(5.9,6.7,w),m=k?/* two lanes: who is in a hurry takes the inner one; where the road opens they draw apart */one+((w-.27)*(K&&K.quick?.25:.75)-one)*k:one;/* two wheels keep to the edge */return K&&K.two?Math.max(m,Math.min(m+1.25,w-(k>.5?.95:.62))):m}
+ off(j,s,K){
+  const t=this.t,w=(t.at(t.hl,s)+t.at(t.hr,s))/2
+  const one=w>4.2?Math.min(w-1.7,w*.5):Math.max(.95,Math.min(w-1.15,w*.49))
+  if(this.oneway(j,s))return K?.two?w-.95:K?.quick?-w*.22:w*.34
+  // Keep right on clear, broad stretches of Taipei's quay and on
+  // the last straight. No invitation to pass in the market, at the
+  // temple junction, or where the kerb runs into a crossing.
+  if(this.taipei&&!j&&K&&w>5.2){
+   const quay=sm(874,919,s)*(1-sm(1196,1242,s))
+   const straight=sm(4440,4480,s)*(1-sm(4590,4634,s))
+   const share=Math.max(quay,straight)
+   if(share){
+    const start=K.two?Math.min(one+1.25,w-.62):one
+    const right=K.two?w-.94:w-K.W*.5-(quay?.81:1.04)
+    return start+(right-start)*share
+   }
+  }
+  // The 7 m pinch at the foot of the Taipei flyover still fits
+  // two lanes. Don't sweep both streams into the same slot there.
+  const through=this.taipei&&!j&&s>=2820&&s<=2890
+  if(through){
+   // Ease the path in before the kerb pinches. Front wheels steer,
+   // but the rear axle of a bus still takes another 5.4 m to follow.
+   const blend=sm(2843,2862,s)*(1-sm(2868,2886,s))
+   const width=w+(6.16-w)*blend
+   return K?.two?width-.95:(width-.27)*(K?.quick?.25:.75)
+  }
+  const k=sm(5.9,6.7,w)
+  const m=one+((w-.27)*(K?.quick?.25:.75)-one)*k
+  return K?.two?Math.max(m,Math.min(m+1.25,w-(k>.5?.95:.62))):m
+ }
  /** may one only drive onward here, never back? */
  oneway(j,s){const R=this.ring;return!!R&&(j===R.j||j===0&&s>R.a&&s<R.b)}
  limit(j,s){if(j)return this.P[j].thin?5.4:7.6;const t=this.t,ty=t.typeAt(s,true),tl=t.typeAt(s,false);return ty==='street'||tl==='street'?10.8:ty==='curb'||tl==='curb'?12.2:13.4}
+ // Road speed, m/s. The same target is used at spawn and in motion.
+ // Do not read the player's controls, distance or time to collision.
+ pace(j,s,K){
+  const base=this.limit(j,s)*K.v
+  if(j||!this.taipei||K.two)return base
+  const express=sm(1324,1588,s)*(1-sm(2585,2798,s))
+  if(!express)return base
+  const target=K.quick?20.5:K.big?16.8:16.3
+  return base+(target*K.v-base)*express
+ }
  /** the lane: place and heading of somebody who drives at s in direction dir */
  lane(j,s,dir,o,d0){const t=this.t,d=dir*(d0??this.off(j,s)),q=t.pos(s,d,0,o);o.psi=q.th+(dir<0?PI:0);return o}
 }
@@ -77,7 +126,7 @@ export class Traffic{
  local(j,s){for(const[a,b,m]of this.areas)if(typeof a==='number'?j===0&&s>=a&&s<b:j>0)return m;return this.mix}
  pick(big,j=0,s=0){const thin=this.net.P[j]?.thin;const m=this.areas?this.local(j,s):this.mix,E=Object.entries(KIND).filter(([k,K])=>(big||!K.big)&&(!thin||K.two)&&(m[k]??(K.wild?0:1))>0);let w=this.rnd()*E.reduce((a,[k,K])=>a+K.n*(m[k]??(K.wild?0:1)),0);for(const[k,K]of E)if((w-=K.n*(m[k]??(K.wild?0:1)))<=0)return k;return'sedan'}
  /** put one on the road */
- add(kind,j,s,dir,v){const b=new Body(kind,this.rnd),K=b.K,o=this.net.lane(j,s,dir,A,this.net.off(j,s,K));b.seg={j,dir,s};b.d=this.net.off(j,s,K);b.v=v??this.net.limit(j,s)*.8*K.v;/* the light ahead is not green: he is braking for it already */if(v===undefined)for(const m of this.net.P[j].out){const l=m.light;if(!l||m.own&&(m.end?1:-1)!==dir)continue;const d=dir*((m.own?m.p:m.s)-s)-stopAt(m,dir,K)-(K.L/2-K.f);if(d>-3&&d<60&&lightAt(this.time,l.off,m.own)[0])b.v=Math.min(b.v,Math.sqrt(5*Math.max(0,d-1)))}const r=s-dir*K.wb,q=this.net.lane(j,r,dir,Bq,b.d);b.rx=q.x;b.rz=q.z;this.pose(b,o,1e-3);b.y=this.ground(b);b.fresh=1;this.lit(b);this.L.push(b);return b}
+ add(kind,j,s,dir,v){const b=new Body(kind,this.rnd),K=b.K,o=this.net.lane(j,s,dir,A,this.net.off(j,s,K));b.seg={j,dir,s};b.d=this.net.off(j,s,K);b.v=v??this.net.pace(j,s,K)*.8;/* the light ahead is not green: he is braking for it already */if(v===undefined)for(const m of this.net.P[j].out){const l=m.light;if(!l||m.own&&(m.end?1:-1)!==dir)continue;const d=dir*((m.own?m.p:m.s)-s)-stopAt(m,dir,K)-(K.L/2-K.f);if(d>-3&&d<60&&lightAt(this.time,l.off,m.own)[0])b.v=Math.min(b.v,Math.sqrt(5*Math.max(0,d-1)))}const r=s-dir*K.wb,q=this.net.lane(j,r,dir,Bq,b.d);b.rx=q.x;b.rz=q.z;this.pose(b,o,1e-3);b.y=this.ground(b);b.fresh=1;this.lit(b);this.L.push(b);return b}
  /** the body hangs between the front wheels, which follow the lane, and the back wheels, which are dragged along */
  pose(b,o,dt){const K=b.K;let dx=o.x-b.rx,dz=o.z-b.rz;const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;b.rx=o.x-dx*K.wb;b.rz=o.z-dz*K.wb;const p=Math.atan2(dz,dx);b.r=dt>0?cl(wrap(p-b.psi)/dt,-2,2):0;b.psi=p;b.x=o.x-dx*K.f;b.z=o.z-dz*K.f;b.vx=dx*b.v;b.vz=dz*b.v;b.steer+=(cl(wrap(o.psi-p),-.62,.62)-b.steer)*Math.min(1,dt*8);b.th=o.th??b.th??0}
  ground(b){const t=this.t,j=b.seg?b.seg.j:0;if(this.land&&!(t.deck&&t.deck[b.s0|0])&&(b.mode!=='road'||b.turn))return this.land.y(b.x,b.z);const o=t.locate(b.x,b.z,b.s0??(b.seg?b.seg.s:0),C);b.s0=o.s;b.d0=o.d;return t.pos(o.s,cl(o.d,-t.at(t.hl,o.s),t.at(t.hr,o.s)),0,Bq).y}
@@ -98,7 +147,7 @@ export class Traffic{
    const q=N.P[m.of];b.last=m.s+m.of*1e5;if(q.dead||big&&q.hw<4.3||q.thin&&!b.K.two||this.rnd()>(g.j?.45:this.t.at(this.t.hl,m.s)+this.t.at(this.t.hr,m.s)>12.2?.46:.24))continue;const left=g.dir*m.sd<0;if(left&&b.K.two)continue;/* two wheels do not cut across from the kerb */if(!g.j&&this.t.at(this.t.hl,m.s-g.dir*20)+this.t.at(this.t.hr,m.s-g.dir*20)>12.2&&left!==!!b.K.quick)continue;/* two lanes: left from the inner one, right from the outer */b.plan=this.curve(b,m,{j:g.j,s:m.s,dir:g.dir,hw:m.h},{own:1,j:m.of,s:m.p,dir:m.end?-1:1});b.plan.cross=left?1:0;return}}
  // ---- one step of thought and driving --------------------------------------------------------------------------------------------------
  drive(b,dt,all){const N=this.net,K=b.K,t=this.t,g=b.seg;b.t+=dt;this.think(b)
-  let vmax=N.limit(g.j,g.s)*K.v*b.temper,a=1e9;const W=this.W||(this.W=[]),n=this.ahead(b,W)
+  let vmax=N.pace(g.j,g.s,K)*b.temper,a=1e9;const W=this.W||(this.W=[]),n=this.ahead(b,W)
   // bends
   for(let i=1;i<n;i++){const k=Math.abs(wrap(W[i][2]-W[i-1][2]))/Math.max(1,W[i][3]-W[i-1][3]);if(k>.004){const v=Math.sqrt((K.big?1.5:2.3)/k+2*BRAKE*.6*Math.max(0,W[i][3]));if(v<vmax)vmax=v}}
   if(b.plan&&!b.turn){const d=g.dir*(b.plan.s0-g.s),v=Math.sqrt((K.big?9:16)+2*1.9*Math.max(0,d));vmax=Math.min(vmax,v)}if(b.turn)vmax=Math.min(vmax,K.big?3.4:4.9)
@@ -127,17 +176,32 @@ export class Traffic{
   if(b.over&&(b.turn||b.wait>16))b.over=null;else if(b.over&&g.dir*(g.s-b.over.s)>0){/* back to the right only when there is room */if(b.over.own&&!b.plan&&!this.beside(b,null,N.off(g.j,g.s,K),9+b.v*.8,all))b.over.s=g.s+g.dir*2;else b.over=null}
   // along the way
   let ds=b.v*dt;if(b.turn){b.turn.u+=ds;if(b.turn.u>=b.turn.len){const T=b.turn.to;b.seg={j:T.j,dir:T.dir,s:T.s+T.dir*(b.turn.u-b.turn.len)};b.last=b.turn.m.s+b.turn.m.of*1e5;b.turn=b.plan=null;b.d=N.off(b.seg.j,b.seg.s,K);b.s0=b.seg.s}}
-  else{const k=t.at(t.k,g.s)*b.d*g.dir;g.s+=g.dir*ds/cl(1-k,.4,1.8);{const w=N.off(g.j,g.s,K)+(b.over?b.over.k:0)+(b.halt&&b.halt.go?b.halt.k:0),q=w-b.d;const mv=.34*b.v*dt+Math.min(.002,b.v*.004);let e=cl(q*Math.min(1,dt*1.6),-mv,mv);if(Math.abs(q)>.06)for(const o of all){if(o===b||o.gone)continue;const dx=o.x-b.x,dz=o.z-b.z;if(dx*dx+dz*dz>90)continue;const c=Math.cos(b.psi),s=Math.sin(b.psi),u=dx*c+dz*s,y=dz*c-dx*s;if(Math.abs(u)<(o.sp.L+K.L)/2+.5&&y*e>0&&Math.abs(y)<(o.sp.W+K.W)/2+.45){e=0;break}}b.d+=e}if(b.plan&&g.dir*(g.s-b.plan.s0)>=0){b.turn=b.plan;b.turn.u=g.dir*(g.s-b.plan.s0)}}
+  else{const k=t.at(t.k,g.s)*b.d*g.dir;g.s+=g.dir*ds/cl(1-k,.4,1.8);{// Anticipate the narrowing at the foot of the flyover. The
+    // change of lateral position is filtered below and the rear wheels
+    // trail the front axle, especially on the city buses.
+    const preview=N.taipei&&!g.j&&g.s>2816&&g.s<2908?
+     Math.min(10,b.v*.43+K.wb*.25)*sm(2816,2835,g.s)*(1-sm(2890,2908,g.s)):0
+    const w=N.off(g.j,g.s+g.dir*preview,K)+(b.over?b.over.k:0)+(b.halt&&b.halt.go?b.halt.k:0),q=w-b.d;const mv=.34*b.v*dt+Math.min(.002,b.v*.004);let e=cl(q*Math.min(1,dt*1.6),-mv,mv);if(Math.abs(q)>.06)for(const o of all){if(o===b||o.gone)continue;const dx=o.x-b.x,dz=o.z-b.z;if(dx*dx+dz*dz>90)continue;const c=Math.cos(b.psi),s=Math.sin(b.psi),u=dx*c+dz*s,y=dz*c-dx*s;if(Math.abs(u)<(o.sp.L+K.L)/2+.5&&y*e>0&&Math.abs(y)<(o.sp.W+K.W)/2+.45){e=0;break}}b.d+=e}if(b.plan&&g.dir*(g.s-b.plan.s0)>=0){b.turn=b.plan;b.turn.u=g.dir*(g.s-b.plan.s0)}}
   const o=b.turn?along(b.turn,b.turn.u,A):N.lane(b.seg.j,b.seg.s,b.seg.dir,A,b.d);if(b.turn)o.th=b.th;this.pose(b,o,dt)
   b.spin=(b.spin+ds/K.R)%(2*PI)
   // lamps
-  let f=0;if(b.acc<-.55||b.v<.2)f|=FLAG.brake;const tn=b.turn||b.plan&&g.dir*(b.plan.s0-g.s)<30&&b.plan;if(tn)f|=tn.turn>0?FLAG.right:FLAG.left;if(b.halt)f|=b.v<.3?FLAG.right|FLAG.left:g.dir*(b.halt.s-g.s)<30?FLAG.right:0;b.flags=f
+  let f=b.acc<-.55||b.v<.2?FLAG.brake:0
+  const tn=b.turn||b.plan&&g.dir*(b.plan.s0-g.s)<34&&b.plan
+  if(tn?.turn)f|=tn.turn>0?FLAG.right:FLAG.left
+  if(b.halt)f|=b.v<.3?FLAG.right|FLAG.left:g.dir*(b.halt.s-g.s)<36?FLAG.right:0
+  if((f^b.flags)&(FLAG.left|FLAG.right))b.signal=b.t
+  b.flags=f
   this.lean(b,dt,b.acc,b.v*b.r)}
  busy(b){const m=b.plan.m,k=m.s+m.of*1e5;for(const q of this.L)if(q!==b&&q.turn&&q.turn.m&&q.turn.m.s+q.turn.m.of*1e5===k&&!(q.turn.from.j===b.plan.from.j&&q.turn.from.dir===b.plan.from.dir&&q.turn.to.j===b.plan.to.j&&q.turn.to.dir===b.plan.to.dir))return true;return false}
  /** may he leave his street now? Nobody close on the road he wants */
  clear_(b,m,all){for(const q of all){if(q===b||q.gone)continue;const t=this.t,x=t.at(t.x,m.s),z=t.at(t.z,m.s),dx=x-q.x,dz=z-q.z,d=Math.hypot(dx,dz);if(d>70||Math.abs((q.yb??q.y)-b.y)>2.6)continue;const v=((q.vx||0)*dx+(q.vz||0)*dz)/Math.max(d,1);if(q.seg&&q.seg.j===b.seg.j&&!q.turn&&!q.me)continue;if(d<9&&!(q.seg&&q.seg.j===b.seg.j)&&(q.spd||0)>.6)return false;if(v>1&&(d-q.sp.L/2)/v<(b.K.big?7:5.6))return false}return true}
  /** room to pass at that distance from the middle of the road? */
- beside(b,who,D,gap,all,more=0){const c=Math.cos(b.psi),s=Math.sin(b.psi),L=b.K.L/2,far=L+gap+(who?who.sp.L+5:0);for(const q of all){if(q===b||q===who||q.gone)continue;const dx=q.x-b.x,dz=q.z-b.z,u=dx*c+dz*s,y=dz*c-dx*s;if(Math.abs(b.d+y-D)>(q.sp.W+b.K.W)/2+.3)continue;const v=(q.vx||0)*c+(q.vz||0)*s,l=q.sp.L/2;if(v<-.5){if(u>-L&&u-l<far-v*4)return false;continue}if(u+l>L?u-l<far&&v<2.5:u+l>-L-2.5-more-Math.max(0,v-b.v)*2.2)return false}return true}
+ beside(b,who,D,gap,all,more=0){const c=Math.cos(b.psi),s=Math.sin(b.psi),L=b.K.L/2,far=L+gap+(who?who.sp.L+5:0);for(const q of all){if(q===b||q===who||q.gone)continue;const dx=q.x-b.x,dz=q.z-b.z,u=dx*c+dz*s,y=dz*c-dx*s;const d=b.d+y
+   const margin=(q.sp.W+b.K.W)/2+.3
+   if(!who&&b.over){
+    if(d<Math.min(b.d,D)-margin||d>Math.max(b.d,D)+margin)continue
+   }else if(Math.abs(d-D)>margin)continue
+   const v=(q.vx||0)*c+(q.vz||0)*s,l=q.sp.L/2;if(v<-.5){if(u>-L&&u-l<far-v*4)return false;continue}if(u+l>L?u-l<far&&v<2.5:u+l>-L-2.5-more-Math.max(0,v-b.v)*2.2)return false}return true}
  /** is the other lane empty far enough to go round him? */
  free(b,g,all,who){const t=this.t,o=t.pos(g.s,0,0,C),h=o.th+(g.dir<0?PI:0),c=Math.cos(h),s=Math.sin(h);for(const q of all){if(q===b||q===who||q.gone)continue;const dx=q.x-o.x,dz=q.z-o.z,l=dx*c+dz*s,w=-dx*s+dz*c;if(l<-6||l>62||w>.8||w<-7)continue;return false}return true}
  /** left across the other lane */
@@ -179,7 +243,12 @@ export class Traffic{
  // ---- who is there at all ----------------------------------------------------------------------------------------------------------------
  /** once every frame. p: {x,y,z,psi,vx,vz,spd,sp} the player as an obstacle; eye: where one looks from */
  step(dt,p,eye){this.time+=dt;this.ev.length=0;const all=this.all||(this.all=[]);all.length=0;const me=this.meB||(this.meB={me:1,sp:p.sp});me.sp=p.sp;me.x=p.x;me.z=p.z;me.y=p.y;me.yb=p.y-(p.zcg||.5);me.psi=p.psi;me.vx=p.vx;me.vz=p.vz;me.spd=p.spd;all.push(me,...this.L);/* his owner has got out and walks about: the car stands there with its hazard lights on, and nobody runs him over */if(this.foot){all.push(this.foot);const t=this.t,o=t.locateFull(me.x,me.z,this.fo_||(this.fo_={})),dir=Math.cos(me.psi-t.th_(o.s))>=0?1:-1;me.halt=me.halt||{};me.seg=me.seg||{j:0};me.seg.dir=dir;me.seg.s=o.s;me.d=dir*o.d;me.K={W:p.sp.W,L:p.sp.L};me.empty=1}else if(me.halt)me.halt=me.seg=null;if(this.walk){all.push(...this.walk.step(dt,this.time,me,this.L,eye||p));if(this.walk.ev.length){this.ev.push(...this.walk.ev);this.walk.ev.length=0}}if(this.err)for(const p of this.err.P)if(!(p.c>.05))all.push(p)
-  const E=eye||p;for(const b of this.L){if(b.mode==='road'){const d=Math.hypot(b.x-p.x,b.z-p.z);/* far away it is enough to think now and then */b.lag=(b.lag||0)+dt;if(d<90||((this.tick+b.id)&3)===0){const T=Math.min(.12,b.lag);b.lag=0;for(let q=T;q>1e-4;){const h=Math.min(q,.05);this.drive(b,h,all);q-=h}const y=this.ground(b);b.y=b.fresh?y:b.y+(y-b.y)*Math.min(1,T*14);if(b.seg&&!b.turn){const t=this.t,g=b.seg,f=t.at(t.g,g.s-g.dir*b.K.f)*g.dir;b.gr=(b.gr||0)+(Math.atan(f)-(b.gr||0))*(b.fresh?1:Math.min(1,T*8))}b.fresh=0}}else if(b.mode==='dodge')this.dodged(b,dt,p);else if(!this.near.includes(b))this.slide(b,dt);
+  const E=eye||p;for(const b of this.L){if(b.mode==='road'){const d=Math.hypot(b.x-p.x,b.z-p.z);
+    // Stagger distant traffic on phones but never discard an ordinary
+    // frame at 20 or 30 Hz. Two substeps at most for the usual rates.
+    b.lag=(b.lag||0)+dt
+    if(d<90||b.lag>=.09999||((this.tick+b.id)&3)===0){
+     const T=Math.min(.2,b.lag);b.lag=0;for(let q=T;q>1e-4;){const h=Math.min(q,.05);this.drive(b,h,all);q-=h}const y=this.ground(b);b.y=b.fresh?y:b.y+(y-b.y)*Math.min(1,T*14);if(b.seg&&!b.turn){const t=this.t,g=b.seg,f=t.at(t.g,g.s-g.dir*b.K.f)*g.dir;b.gr=(b.gr||0)+(Math.atan(f)-(b.gr||0))*(b.fresh?1:Math.min(1,T*8))}b.fresh=0}}else if(b.mode==='dodge')this.dodged(b,dt,p);else if(!this.near.includes(b))this.slide(b,dt);
    if(b.mode!=='road'){const y=this.ground(b);b.y+=(y-b.y)*Math.min(1,dt*14)}}
   for(const b of this.L)this.lit(b)
   this.near.length=0;for(const b of this.L)if(Math.hypot(b.x-p.x,b.z-p.z)<22+p.spd*.4||b.mode==='free'&&Math.hypot(b.x-p.x,b.z-p.z)<80)this.near.push(b)
@@ -190,7 +259,24 @@ export class Traffic{
  lit(b){const t=this.t,g=b.turn;if(g){const far=g.u>g.len*.5,h=far?g.to.s:g.s0;if(b.lk!==h){b.lk=h;b.s1=h}}else if(b.mode==='road'&&b.seg){b.s1=b.seg.s;b.lk=null}const o=t.locate(b.x,b.z,b.s1??b.s0??0,C);b.s1=o.s;b.ls=t.raw(o.s);/* in the tunnel at the end: the light of the one at the beginning */if(t.ext&&b.seg&&b.seg.j===0&&b.seg.s>t.L)b.ls=30+b.seg.s%24;b.ld=o.d;b.lth=t.th_(o.s)}
  unseen(b,E){return!!(this.hide&&this.hide.on&&this.hide.spot(b.x,b.y+b.K.H,b.z,b.K.L/2))}
  /** somebody new, where nobody is looking. first: at the very beginning also in plain sight */
- bring(p,E,first){const t=this.t,N=this.net,R=this.rnd;for(let k=0;k<10;k++){const W=N.P.filter(q=>!q.dead);/* a narrow street gets one now and then */const lot=q=>q.len*(q.i?q.thin?.12:q.hw<4.3?.35:.8:1);let w=R()*W.reduce((a,q)=>a+lot(q),0),q=W[0];for(q of W)if((w-=lot(q))<=0)break;let s;if(q.i===0){/* near him on the long road */const c=t.pi&&p.s0===undefined?null:p.s0;s=c!==null&&c!==undefined&&c<=t.L?c+(R()<(first?.66:p.spd>6?.8:.6)?1:-1)*(first?25+R()*240:55+R()*225)*(p.dir||1):q.a+R()*q.len}else s=q.a+8+R()*(q.len-16);if(s<q.a+45||s>q.b-(q.i?8:60))continue;const x=t.at(t.x,s),z=t.at(t.z,s),d=Math.hypot(x-E.x,z-E.z);const back=!first&&((x-E.x)*Math.cos(p.psi)+(z-E.z)*Math.sin(p.psi))<-.35*d;/* behind his back nobody notices; far ahead a car fades in as small as a match */if(d<(first?24:back?48:95)||d>285||back&&p.spd>10)continue;const y=t.at(t.y,s);if(!first&&!back&&d<190&&!(this.hide&&this.hide.on&&this.hide.spot(x,y+2,z,4)))continue;const along=Math.cos(p.psi-t.th_(s))>=0?1:-1,dir=N.oneway(q.i,s)?1:back?along:q.i===0&&p.spd>4?along*(R()<.64?-1:1):R()<.5?1:-1;/* nobody starts a few steps before the round with his nose the wrong way: there would be no time to turn off */if(N.ring&&q.i===0&&dir<0&&s>=N.ring.b&&s<N.ring.b+48)continue;/* with room between them: there must always be a way past */if(this.L.some(b=>Math.hypot(b.x-x,b.z-z)<(this.want>16?17:b.seg&&b.seg.j===q.i&&b.seg.dir===dir?55:24)))continue;const big=q.hw>=4.3&&this.L.filter(b=>b.K.big).length<3;return this.add(this.pick(big,q.i,s),q.i,s,dir)}return null}
+ arriving(road,s,dir){
+  for(const m of road.out){
+   const dist=((m.own?m.p:m.s)-s)*dir
+   if(dist< -5||dist>60)continue
+   // No new car may appear in the junction or beyond its stop line.
+   // An already moving car must still judge its own braking distance.
+   if(m.light&&dist<stopAt(m,dir,{two:false})+2)return true
+   if(dist<9)return true
+   for(const q of this.L){
+    const path=q.turn||q.plan
+    if(path?.m?.of===m.of&&path.m.s===m.s&&
+     (q.turn||path.cross&&q.seg.dir*(path.s0-q.seg.s)<7))return true
+   }
+  }
+  return false
+ }
+ bring(p,E,first){const t=this.t,N=this.net,R=this.rnd;for(let k=0;k<10;k++){const W=N.P.filter(q=>!q.dead);/* a narrow street gets one now and then */const lot=q=>q.len*(q.i?q.thin?.12:q.hw<4.3?.35:.8:1);let w=R()*W.reduce((a,q)=>a+lot(q),0),q=W[0];for(q of W)if((w-=lot(q))<=0)break;let s;if(q.i===0){/* near him on the long road */const c=t.pi&&p.s0===undefined?null:p.s0;s=c!==null&&c!==undefined&&c<=t.L?c+(R()<(first?.66:p.spd>6?.8:.6)?1:-1)*(first?25+R()*240:55+R()*225)*(p.dir||1):q.a+R()*q.len}else s=q.a+8+R()*(q.len-16);if(s<q.a+45||s>q.b-(q.i?8:60))continue;const x=t.at(t.x,s),z=t.at(t.z,s),d=Math.hypot(x-E.x,z-E.z);const back=!first&&((x-E.x)*Math.cos(p.psi)+(z-E.z)*Math.sin(p.psi))<-.35*d;/* behind his back nobody notices; far ahead a car fades in as small as a match */if(d<(first?24:back?48:95)||d>285||back&&p.spd>10)continue;const y=t.at(t.y,s);if(!first&&!back&&d<190&&!(this.hide&&this.hide.on&&this.hide.spot(x,y+2,z,4)))continue;const along=Math.cos(p.psi-t.th_(s))>=0?1:-1,dir=N.oneway(q.i,s)?1:back?along:q.i===0&&p.spd>4?along*(R()<.64?-1:1):R()<.5?1:-1;/* nobody starts a few steps before the round with his nose the wrong way: there would be no time to turn off */if(N.ring&&q.i===0&&dir<0&&s>=N.ring.b&&s<N.ring.b+48)continue;if(this.arriving(q,s,dir))continue
+   /* with room between them: there must always be a way past */if(this.L.some(b=>Math.hypot(b.x-x,b.z-z)<(this.want>16?17:b.seg&&b.seg.j===q.i&&b.seg.dir===dir?55:24)))continue;const big=q.hw>=4.3&&this.L.filter(b=>b.K.big).length<3;return this.add(this.pick(big,q.i,s),q.i,s,dir)}return null}
  fill(p,E){for(let i=0;i<this.want*3&&this.L.length<this.want;i++)this.bring(p,E||p,true)}
 }
 function along(g,u,o){let i=1;while(i<g.n-1&&g.U[i]<u)i++;const a=g.U[i-1],b=g.U[i],f=cl((u-a)/Math.max(b-a,1e-4),0,1),dx=g.X[i]-g.X[i-1],dz=g.Z[i]-g.Z[i-1];o.x=g.X[i-1]+dx*f;o.z=g.Z[i-1]+dz*f;o.psi=Math.atan2(dz,dx);o.y=0;return o}

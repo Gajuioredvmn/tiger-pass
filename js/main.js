@@ -6,8 +6,10 @@ import {steeringPulse} from './steering.js';import {Notches,NOTCH} from './notch
 // Glue: boot, loop, menus, race presentation, saving
 import {Game,DEF} from './game.js';import {UI,fmt} from './ui.js';import {Input,thumbOffset} from './input.js';import {Sound,Song} from './audio.js';import {Footsteps} from './footsteps.js';import {MODES} from './race.js';import {LEVELS} from './ai.js';import {RIVALS,TIPS,KEYTIPS,MODEN,VER} from './story.js';import {Box} from './box.js';import {TRACKS} from './tracks.js';import {note} from './gates.js';import {CARS,AR} from './cars.js';import {Select} from './select.js';import {Duel} from './duel.js';import {SITE,shut} from './radio.js';import {Garage} from './garage.js';import {Comic} from './comic.js';import {HuntUI} from './huntui.js';import {StreetSound} from './street-sound.js';import {Earshot} from './earshot.js';import {Siren} from './siren.js';import {CASES,WHO} from './cases.js';import {Saga} from './saga.js';import {Night} from './night.js';import {PEOPLE} from './people.js';
 const KEY='ichizan-niko-1';const $=q=>document.querySelector(q);const cl=(v,a,b)=>v<a?a:v>b?b:v;const pick=a=>a[(Math.random()*a.length)|0];
-const OPT={station:'auto',vmus:.55,vcar:1,steer:'slide',sens:1,qual:'auto',rubber:1,mb:1,vib:1,comic:2,fps:0};
-const copy=o=>JSON.parse(JSON.stringify(o));let S=copy(DEF);try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&!(j.ver>=2)){j.mode='normal';j.asst=j.auto=null;}/* the first version drove itself in its default mode */if(j&&!(j.ver>=3)){j.cam='chase';j.seen=0;}/* new driving feel: start from behind the car, where the slide shows; the camera button goes back to the seat */if(j&&!(j.ver>=7))j.seen=0;/* the slide works differently now: show the hints again */if(j&&!(j.ver>=8)){const w=j.wins||[];j.wins=[w[0]||0,0,w[1]||0,0,0,w[2]||0];j.level=[0,2,5][j.level]??0;j.rival=RIVALS[j.level].car;}/* three rivals became six: the old ones keep their wins in their new places */if(j)S={...S,...j,look:{...S.look,...j.look},tune:{...j.tune}};}catch(e){}S.opt={...OPT,...(S.opt||{})};// Upgrade only the previous default. Keep explicit alternatives and engine-only mode.
+const OPT={station:'auto',vmus:.55,vcar:1,steer:'slide',sens:1,drive:'flow',qual:'auto',rubber:1,mb:1,vib:1,comic:2,fps:0};
+const copy=o=>JSON.parse(JSON.stringify(o));let S=copy(DEF);try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&!(j.ver>=2)){j.mode='normal';j.asst=j.auto=null;}/* the first version drove itself in its default mode */if(j&&!(j.ver>=3)){j.cam='chase';j.seen=0;}/* new driving feel: start from behind the car, where the slide shows; the camera button goes back to the seat */if(j&&!(j.ver>=7))j.seen=0;/* the slide works differently now: show the hints again */if(j&&!(j.ver>=8)){const w=j.wins||[];j.wins=[w[0]||0,0,w[1]||0,0,0,w[2]||0];j.level=[0,2,5][j.level]??0;j.rival=RIVALS[j.level].car;}/* three rivals became six: the old ones keep their wins in their new places */if(j)S={...S,...j,look:{...S.look,...j.look},tune:{...j.tune}};}catch(e){}S.opt={...OPT,...(S.opt||{})};
+if(!['flow','direct','ease'].includes(S.opt.drive))S.opt.drive=OPT.drive;
+// Upgrade only the previous default. Keep explicit alternatives and engine-only mode.
 if(!S.opt.sceneMusic&&(S.opt.station==='apex'||!S.opt.musicV10&&S.opt.station==='koguchi'))S.opt.station='auto';
 S.opt.sceneMusic=true;
 S.opt.musicV10=true;S.ver=8;if(!RIVALS[S.level])S.level=0;while(S.wins.length<RIVALS.length)S.wins.push(0);
@@ -85,7 +87,7 @@ Object.assign(ui.cb,{sfx:k=>sfx[k]&&sfx[k](),
     if(song.station===id&&(g.state==='race'||g.state==='grid'))return song.play({from:'riff'})
    }).catch(()=>{})
    ui.musicLabel()
-  }else if(k==='steer'){inp.o.steer=O.steer;$('#steer').classList.toggle('btn',O.steer==='btn');if(O.steer==='tilt')inp.askTilt().then(ok=>{if(!ok){O.steer='slide';inp.o.steer='slide';ui.settings();}});}else if(k==='sens')inp.o.sens=O.sens;else if(k==='mb')g.o.mb=O.mb;else if(k==='comic')g.v.panels.on=O.comic;else if(k==='rubber'){S.rubber=O.rubber;if(g.race)g.race.o.rubber=O.rubber;}else if(k==='qual'&&O.qual!=='auto'&&g.v.setQuality)g.v.setQuality(O.qual);save();},
+  }else if(k==='steer'){inp.o.steer=O.steer;$('#steer').classList.toggle('btn',O.steer==='btn');if(O.steer==='tilt')inp.askTilt().then(ok=>{if(!ok){O.steer='slide';inp.o.steer='slide';ui.settings();}});}else if(k==='drive'){inp.free();inp.o.drive=O.drive;}else if(k==='sens')inp.o.sens=O.sens;else if(k==='mb')g.o.mb=O.mb;else if(k==='comic')g.v.panels.on=O.comic;else if(k==='rubber'){S.rubber=O.rubber;if(g.race)g.race.o.rubber=O.rubber;}else if(k==='qual'&&O.qual!=='auto'&&g.v.setQuality)g.v.setQuality(O.qual);save();},
  sky(){pause(false);night.rise();},
  start(walk=false){pal.vs=null;save();unlock();S.seen++;
   let figure=null;
@@ -213,7 +215,7 @@ function pause(p){// two phones: the race goes on for the other one, so the shee
   (windowRequested(g.race.p)?'關側窗':'開側窗')+(desk?'  G':'');
  ui.s.pause.classList.toggle('free',!!g.ro);ui.s.pause.querySelector('[data-a=retry]').textContent=g.ro?'車子擺正':'重來一次';ui.s.pause.querySelector('[data-a=quit]').textContent=g.ro?'看地圖':g.dr?'回路書':g.hu?'回桌邊':'回地圖';snd.pause(p);if(p){ui.show('hud','pause');ui.notebook(box,`第 ${VER} 版｜${MODEN[S.mode][0]}｜${CARS[S.car].name.split(' ')[0]}｜${{cockpit:'第一人稱',chase:'車後',far:'遠一點',hood:'引擎蓋'}[g.cam.mode]}｜${inp.kind==='key'?'鍵盤':inp.kind==='pad'?'手把':{slide:'滑動',btn:'左右鍵',tilt:'傾斜'}[S.opt.steer]}`,ui.frameMode===2&&!g.foot&&!g.board?framesLog:null);}else{ui.logbook.history=null;ui.logbook.showing=false;ui.show('hud');last=performance.now();}}
 document.addEventListener('visibilitychange',()=>{framesLog?.reset();if(document.hidden){if((g.state==='race'||g.state==='grid')&&!g.race.net)pause(true);else snd.pause(true);}else if(!paused)snd.pause(false);});
-function modeSetup(){const m=S.mode,M=MODES[m];const auto=S.auto??M.auto;inp.o.autoThr=M.autoThr;inp.o.full=m!=='expert';$('#steer').classList.toggle('btn',S.opt.steer==='btn');ui.s.hud.classList.remove('m-easy','m-normal','m-expert');ui.s.hud.classList.add('m-'+(M.autoThr?'easy':auto?'normal':'expert'));const t=$('#touch');t.classList.toggle('on',coarse||inp.kind==='touch');t.classList.toggle('at',M.autoThr);t.classList.toggle('auto',auto&&!M.autoThr);inp.o.sens=S.opt.sens;inp.o.steer=S.opt.steer;if(S.opt.steer==='tilt'){inp.tilt.z=inp.tilt.raw||0;}
+function modeSetup(){const m=S.mode,M=MODES[m];const auto=S.auto??M.auto;inp.o.autoThr=M.autoThr;inp.o.full=m!=='expert';inp.o.drive=S.opt.drive;$('#steer').classList.toggle('btn',S.opt.steer==='btn');ui.s.hud.classList.remove('m-easy','m-normal','m-expert');ui.s.hud.classList.add('m-'+(M.autoThr?'easy':auto?'normal':'expert'));const t=$('#touch');t.classList.toggle('on',coarse||inp.kind==='touch');t.classList.toggle('at',M.autoThr);t.classList.toggle('auto',auto&&!M.autoThr);inp.o.sens=S.opt.sens;inp.o.steer=S.opt.steer;if(S.opt.steer==='tilt'){inp.tilt.z=inp.tilt.raw||0;}
  // where a small panel may sit without covering a control: between the steering thumb and the pedals
  const on=t.classList.contains('on');g.v.panels.room=on?[.245,M.autoThr?.822:.742]:[.03,.97];}
 // Let the recorded driver finish the pre-start gesture before the
@@ -344,7 +346,10 @@ function frame(t){requestAnimationFrame(frame);if(!running)return;const ms=t-las
   }else if(framesLog.car)framesLog.reset();
  }
  if(!calm&&st!=='garage'&&!g.book){const p=g.race.p;const Z=g.v.sized;if(g.v.adapt(ms,ms<34&&(p.kd>.2||p.brk>.05||p.wallT>0))){S.size={q:Q,k:+Z.next.toFixed(3)};save();}}}
-function tick(dt){const st=g.state,a=g.src[0];inp.poll(dt,a.spd||0);for(const c of inp.take())act(c);const I=g.I;I.st=inp.st;I.steeringHeld=inp.steeringHeld;I.thr=inp.thr;I.brk=inp.brk;I.hb=inp.hb;if(g.race&&g.race.p){feet(g.race.p,dt);feelWheel();}
+function tick(dt){const st=g.state,a=g.src[0];
+ const city=g.ro&&g.t?.kit
+ inp.o.street=!!(city&&(city.city||city.open||city.town)&&st==='race'&&!g.foot)
+ inp.poll(dt,a.spd||0);for(const c of inp.take())act(c);const I=g.I;I.st=inp.st;I.steeringHeld=inp.steeringHeld;I.thr=inp.thr;I.brk=inp.brk;I.hb=inp.hb;if(g.race&&g.race.p){feet(g.race.p,dt);feelWheel();}
  if(g.foot&&!paused){const l=inp.looking(dt);if(l[0]||l[1])g.foot.look(l[0],l[1]);g.foot.move(...inp.walking());}
  if(g.board){g.board.move(...inp.walking());ui.walkHint(g.board,inp.kind==='touch'&&desk?'key':inp.kind);}
  g.step(dt,I);

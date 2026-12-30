@@ -88,7 +88,7 @@ function motor(s,c,now,dt,rain){
  // A driver resting an elbow on a lowered window has to bring it in
  // before touching the switch. Record that intent for both cameras.
  if(!closing&&s.open&&s.pos>.6&&(c.cruise||c.calm>.5||c.flick))s.elbowUntil=now+.27
- const calm=!danger&&handsSafe&&!(closing&&now<s.elbowUntil)
+ const calm=!danger&&(!c.passing||request||tapping)&&handsSafe&&!(closing&&now<s.elbowUntil)
  // Wait for a hand, even after a string of hairpins. The only
  // motor-only close is the anti-splash response. Manual taps queue
  // the same hand movement while the race continues.
@@ -230,7 +230,7 @@ function response(c,other,i,events,now,dt,rain){
   }
   if(e.t==='surface'||e.t==='plate'){
    s.seamAt=now
-   s.seam=(e.part==='joint'?1:e.part==='grate'?.74:e.t==='plate'?.57:.40)*rise(2,23,e.v??speed)
+   s.seam=(e.part==='joint'?.16:e.part==='grate'?.74:e.t==='plate'?.57:.40)*rise(2,23,e.v??speed)
    s.pan=e.pan||0
   }
   if(e.t==='grip'){s.gripAt=now;s.force=sat(e.force);s.side=e.side||1}

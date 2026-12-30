@@ -2,7 +2,7 @@
 // How the traffic looks. One mesh per kind in three sizes, drawn wherever one of them drives; paint, lamps, dents and the light it stands in come from a small table of numbers, one row for each car.
 import * as T from '../lib/three.module.min.js'
 import {VCOM,FCOM} from './glsl.js'
-import {FLAG} from './traffic.js'
+import {FLAG,lampFlags} from './traffic.js'
 import {DOOR,cut} from './street-door.js'
 import {lookOutside,seatedBatch,busFrame,localBoard,driverSeat,driverStyle,driverBatches,driverTones} from './bus-crew.js'
 import {roadGrip,column} from './street-grip.js'
@@ -526,7 +526,7 @@ export class TrafficView{
    sphere.center.set(b.x,b.y+K.H*.5,b.z)
    sphere.radius=q.radius
    const visible=!clip||clip.intersectsSphere(sphere)
-   let f=P_?0:b.flags
+   let f=P_?0:lampFlags(b,time)
    // Beyond the crowd range or budget the scooter keeps its built-in
    // rider. Never remove the passenger while waiting for crowd.png.
    const replace=visible&&K.two&&!P_&&this.men&&!b.gone&&!b.empty&&riders<26&&
@@ -558,8 +558,6 @@ export class TrafficView{
    if(!P_&&(dark||wet>.38))f|=FLAG.head
    if(!P_&&b.kind==='taxi')f|=FLAG.roof
    if(!P_&&(b.kind==='garbage'||b.kind==='police'||(b.kind==='amb'&&b.no%3===0)))f|=FLAG.beacon
-   // The two sides of one hazard switch agree. Other cars are independent.
-   if((time+(b.no%23)*(.84/23))%.84>=.44)f&=~(FLAG.left|FLAG.right)
    const plane=contactPlane(this.v.track,b,P[b.kind].c.ax,d,this.plane,c,s)
    D[o]=b.x-c*K.x0;D[o+1]=plane.y;D[o+2]=b.z-s*K.x0;D[o+3]=b.psi;D[o+4]=b.pit+plane.pitch;D[o+5]=b.rol+plane.bank;D[o+6]=b.ls||0;D[o+7]=b.ld||0;D[o+8]=Math.cos(b.lth||0);D[o+9]=Math.sin(b.lth||0);D[o+10]=f;D[o+11]=plane.pitch;D[o+12]=b.paint[0];D[o+13]=b.paint[1];D[o+14]=b.paint[2];D[o+15]=plane.bank
    for(let k=0;k<3;k++){const q=b.dents[k];D[o+16+k*4]=q?q[0]+K.x0:0;D[o+17+k*4]=q?q[1]:0;D[o+18+k*4]=q?q[2]:0;D[o+19+k*4]=k===0?this.no(b):k===1?b.say_:b.no%256}if(P_){D[o+11]+=10;D[o+20]=b.lr;D[o+21]=b.lg;D[o+22]=b.lb;D[o+24]=b.sun;D[o+25]=b.sky}
@@ -653,7 +651,9 @@ export class TrafficView{
      if((b.lamp&(two?12:rb))&&(braking||dark))add(i,lens,3,sg,two?.235:braking?.36:.25,1,.05,.03,braking?(dark?.94:.42):.52*night)
     }
     if(f&(sg>0?FLAG.right:FLAG.left)){
-     const size=two?.16:.245,glare=dark?1.3:.76
+     // Maintain legibility at a few pixels across on phones.
+     const far=Math.min(1,Math.max(0,(d-12)/30))
+     const size=(two?.16:.245)*(1+.34*far),glare=dark?1.3:.88+.15*far
      if(b.lamp&fb)add(i,lens,6,sg,size,1,.37,.04,glare)
      if(b.lamp&rb)add(i,lens,9,sg,size,1,.37,.04,glare)
     }

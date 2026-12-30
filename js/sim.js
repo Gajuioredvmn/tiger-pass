@@ -18,7 +18,7 @@ export class Car{
   const dx=x-this.x,dz=z-this.z,s=Math.sin(this.psi),c=Math.cos(this.psi);
   this.damage={x:cl(dx*c+dz*s,-1.98,1.98),z:cl(-dx*s+dz*c,-.82,.82),k:Math.min(1,strength)};
  }
- reset(s,d,v0=0){this.free=this.offR=this.low=this.turnT=this.rev=this.rvT=0;this.powerSlide=false;this.axleShift=this.pushWide=this.trailLoad=this.gravelWait=this.swingBack=this.slidePeak=this.catchWait=0;this.surfaceSlip=0;this.hydro=0;this.pullWater=0;this.damage=null;this.resetId=(this.resetId||0)+1;const o=this.tr.pos(s,d);this.x=o.x;this.z=o.z;this.psi=o.th;this.y=o.y+this.zcg;this.vx=Math.cos(o.th)*v0;this.vz=Math.sin(o.th)*v0;this.vy=v0*this.tr.at(this.tr.g,s);this.r=0;this.pit=Math.atan(this.tr.at(this.tr.g,s));this.rol=0;this.pv=this.rv=0;this.s=s;this.d=d;this.loc={s,d};this.gear=1;this.rpm=this.sp.eng.idle;this.we=this.rpm*PI/30;this.boost=0;this.shT=0;this.shTo=0;this.shLen=.2;this.clutch=1;this.cut=0;this.steerA=0;this.wheelA=0;this.wheelV=0;this.thr=0;this.brk=0;this.hb=0;this.beta=0;this.u=0;this.v=0;this.spd=0;this.ax=0;this.ay=0;this.drift=0;this.driftT=0;this.slip=0;this.wallT=0;this.hook=0;this.hookL=0;this.hookR=0;this.time=0;this.launch=1;this.hs=null;arcReset(this);this.wait=0;this.da=null;this.shH=0;this.folT=0;this.di=0;this.tcf=1;this.perfT=0;this.draft=0;this.w.forEach(w=>{w.om=v0/this.sp.Rw;w.lo=null;w.yr=undefined;w.fitting='';w.pool=w.floatK=0;w.T=v0>0||!this.asst.lim?62:44;w.Fx=w.Fy=0;w.sl=0;w.wear=0;});this.brkT=[180,180];this.fwd=0;this.latA=0;this.lastG=0;this.air=0;this.bump=0;this.thR=0;this.wr=v0/this.sp.Rw;if(v0>2){let g=1;while(g<this.sp.gears.length&&this.rpmIn(g)>this.sp.eng.red*.9)g++;this.gear=g;this.we=this.wr*this.ratio();this.rpm=this.we*30/PI;this.launch=0;}feelReset(this);}
+ reset(s,d,v0=0){this.lastSeam=null;this.streetDrive=this.passing=false;this.pullTime=this.lastPedal=this.upWait=0;this.free=this.offR=this.low=this.turnT=this.rev=this.rvT=0;this.powerSlide=false;this.axleShift=this.pushWide=this.trailLoad=this.gravelWait=this.swingBack=this.slidePeak=this.catchWait=0;this.surfaceSlip=0;this.hydro=0;this.pullWater=0;this.damage=null;this.resetId=(this.resetId||0)+1;const o=this.tr.pos(s,d);this.x=o.x;this.z=o.z;this.psi=o.th;this.y=o.y+this.zcg;this.vx=Math.cos(o.th)*v0;this.vz=Math.sin(o.th)*v0;this.vy=v0*this.tr.at(this.tr.g,s);this.r=0;this.pit=Math.atan(this.tr.at(this.tr.g,s));this.rol=0;this.pv=this.rv=0;this.s=s;this.d=d;this.loc={s,d};this.gear=1;this.rpm=this.sp.eng.idle;this.we=this.rpm*PI/30;this.boost=0;this.shT=0;this.shTo=0;this.shLen=.2;this.clutch=1;this.cut=0;this.steerA=0;this.wheelA=0;this.wheelV=0;this.thr=0;this.brk=0;this.hb=0;this.beta=0;this.u=0;this.v=0;this.spd=0;this.ax=0;this.ay=0;this.drift=0;this.driftT=0;this.slip=0;this.wallT=0;this.hook=0;this.hookL=0;this.hookR=0;this.time=0;this.launch=1;this.hs=null;arcReset(this);this.wait=0;this.da=null;this.shH=0;this.folT=0;this.di=0;this.tcf=1;this.perfT=0;this.draft=0;this.w.forEach(w=>{w.om=v0/this.sp.Rw;w.lo=null;w.yr=undefined;w.fitting='';w.pool=w.floatK=0;w.T=v0>0||!this.asst.lim?62:44;w.Fx=w.Fy=0;w.sl=0;w.wear=0;});this.brkT=[180,180];this.fwd=0;this.latA=0;this.lastG=0;this.air=0;this.bump=0;this.thR=0;this.wr=v0/this.sp.Rw;if(v0>2){let g=1;while(g<this.sp.gears.length&&this.rpmIn(g)>this.sp.eng.red*.9)g++;this.gear=g;this.we=this.wr*this.ratio();this.rpm=this.we*30/PI;this.launch=0;}feelReset(this);}
  ratio(g=this.gear){return g>0?this.sp.gears[g-1]*this.sp.fd:0;}
  // rpm the engine would have in gear g at the present road speed
  rpmIn(g){return this.wr*this.ratio(g)*30/PI;}
@@ -57,7 +57,12 @@ export class Car{
    const wet=rainTime!=null&&!(tunnel&&w.s>=tunnel[0]&&w.s<=tunnel[1])&&w.sf.edge<.16;
    // gravel, concrete rings, steel plates and the ford have no manholes, no drains and no paint
    const patch=t.pa?patchAt(t,w.s,w.d):null,bare=!!patch&&!patch.q.skin;
-   const part=bare?'':fitting(w.s,w.d,w.sf.edge,t.bridges||[]);
+   // The strip is drawn on the forward map. Drive back across the
+   // same seam even when the road has been turned around in free roam.
+   const reversed=t.up&&t.fwd,map=reversed||t
+   const roadS=reversed?t.mir(w.s):w.s
+   const part=bare?'':fitting(roadS,reversed?-w.d:w.d,w.sf.edge,map.bridges||[],w)
+   if(i===0&&this.lastSeam!==null&&Math.abs(roadS-this.lastSeam)>p.wb+2)this.lastSeam=null
    const moisture=wet?waterLevel(w.s,rainTime)*(this.wl??1):0;
    w.pool=wet?puddle(w.s,w.d,moisture):0;
    if(this.sky){const f=flood(t,w.s,this.sky.q.g);if(f>w.pool)w.pool=f;}
@@ -71,10 +76,18 @@ export class Car{
     const dz=(w.s%83-40.8)/.8,dx=(w.d-side*1.42)/.54;
     yr-=.019*Math.max(0,1-dz*dz-dx*dx)**2;
    }
-   if(part){
-    yr+=part==='joint'?.009:part==='grate'?-.008:-.005;
+   if(part==='joint'){
+    yr-=w.dip
+    // All four springs see the road. Only the first loaded tyre starts
+    // the cabin cue, including at an oblique angle or in reverse.
+    if(w.seam!==this.lastSeam&&spd>3&&w.Fz>150){
+     this.lastSeam=w.seam
+     this.ev.push({t:'surface',part,v:spd,pan:0})
+    }
+   }else if(part){
+    yr+=part==='grate'?-.008:-.005;
     if(part!==w.fitting&&spd>3&&w.Fz>150&&!(i%2&&W[i-1].fitting===part))
-     this.ev.push({t:'surface',part,v:spd,pan:part==='joint'?0:Math.sign(w.y)*.42});
+     this.ev.push({t:'surface',part,v:spd,pan:Math.sign(w.y)*.42});
    }
    if(patch)yr+=ground(patch,w.s,w.d,spd);
    w.fitting=part;w.slipLoss=wet&&!bare?sm(0,.45,moisture)*slippery(w.s,w.d,w.sf.edge,part,t.kit?.dir):0;

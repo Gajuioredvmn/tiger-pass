@@ -1,3 +1,4 @@
+import {shiftCalm} from './mood.js'
 // Rival driver: follows a solved racing line with the same physics, pedals and gearbox the player has. Pure logic.
 import {shower,waterLevel,puddle} from './weather.js';
 import {flood} from './climate.js';import {wrap} from './sim.js';import {ARC} from './arc.js';import {gripAt,span,trail,RUT,follow} from './surface.js';
@@ -40,11 +41,24 @@ export class Line{
 /** automatic gearbox logic shared by the rival and the player's AT mode */
 export class Auto{
  constructor(grace=0){this.t=0;this.hold=0;this.grace=grace;this.bt=0;}
- step(dt,c,thr,brk,q=1){this.t-=dt;this.bt=brk>.15?this.bt+dt:0;if(c.shT>0||this.t>0)return 0;const e=c.sp.eng,r=c.rpm;const g=c.gear;const slip=Math.max(c.w[2].kap,c.w[3].kap);
+ step(dt,c,thr,brk){
+  // Let a committed press ask for a lower gear before the gesture
+  // changes. Hold through small thumb corrections, release on braking.
+  if(c.streetDrive){
+   // A thumb passes through part throttle on its way down. Hold the
+   // current gear briefly on a rising edge so the relaxed upshift
+   // doesn't immediately have to be undone. Never wait at redline.
+   const prev=c.lastPedal||0
+   c.upWait=thr-prev>.11||thr>.04&&prev<=.04?.19:Math.max(0,(c.upWait||0)-dt)
+   c.lastPedal=thr
+   c.pullTime=brk>=.1?0:thr>=.88?.46:Math.max(0,(c.pullTime||0)-dt)
+  }else if(c.pullTime||c.lastPedal||c.upWait)c.pullTime=c.lastPedal=c.upWait=0
+  this.t-=dt;this.bt=brk>.15?this.bt+dt:0;if(c.shT>0||this.t>0)return 0;const e=c.sp.eng,r=c.rpm;const g=c.gear;const slip=Math.max(c.w[2].kap,c.w[3].kap);
   if(c.asst.arc>0){// always in the meat of the engine: up at the red line, straight down to the right gear when it is not
    // in the street he changes up early and lets it pull; when he gets serious the same line brings the revs back (mood.js)
-   const cm=c.calm||0,ease=(c.easeUp||.45)+.20*thr;
-   if(g<c.sp.gears.length&&r>e.red*(.975+(ease-.975)*cm)&&brk<.1){this.t=.16+.24*cm;return 1;}
+   const cm=shiftCalm(c,thr),ease=(c.easeUp||.45)+.20*thr;
+   if(g<c.sp.gears.length&&r>e.red*(.975+(ease-.975)*cm)&&brk<.1&&
+    !(c.upWait>0&&r<e.red*.975)){this.t=.16+.24*cm;return 1;}
    if(g>1&&!(this.bt>0&&this.bt<this.grace)){let n=0;const lim0=brk>.15?.86:thr>.2?.80:.70,lim=e.red*(lim0+(ease-.12-lim0)*cm);while(g-n>1&&c.rpmIn(g-n-1)<lim)n++;if(n){this.t=.20;return brk>.15?-1:-n;}}
    return 0;}
   const up=(e.red*(.985))*(thr>.8?1:.80+.12*thr);if(g<c.sp.gears.length&&r>up&&slip<.22&&brk<.1&&!(c.drift>.5&&c.rpmIn(g+1)<e.red*.52)){this.t=.42;return 1;}

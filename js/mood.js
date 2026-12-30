@@ -21,3 +21,13 @@ export class Mood{
   else{/* slow for a while, or simply rolling along again */const at=thr>.88||hb>.3||c.kd>.2?-2:v<brisk*.92?1:v<brisk*1.55&&thr<.7?.4:-1;this.slow=Math.max(0,this.slow+dt*at);if(this.slow>m.cool){this.wild=false;this.heat=0;this.slow=0}}
   const to=this.wild?0:place*m.ease;if(this.k===null)this.k=to;/* waking up takes a moment, settling down takes longer */const d=to-this.k;this.k+=cl(d,-dt*2.6,dt*.8);c.calm=this.k<.004?0:this.k;c.easeUp=m.up;c.easeBack=m.back;this.turned=place<=0||was===this.wild?0:this.wild?1:-1;return this.turned}
 }
+
+// The gear selector and a hand about to leave the rim must agree
+// about the next shift, even before the driver's posture changes.
+const rise=(a,b,x)=>{const u=cl((x-a)/(b-a),0,1);return u*u*(3-2*u)}
+export function shiftCalm(c,thr){
+ const calm=c.calm||0
+ if(!calm||!c.streetDrive)return calm
+ const demand=c.pullTime>0?rise(.22,.67,thr):rise(.57,.94,thr)
+ return calm*(1-demand)
+}

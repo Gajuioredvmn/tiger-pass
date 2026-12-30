@@ -1,5 +1,5 @@
 // Static world: road, roadside strip, terrain. Geometry comes quantised from data/world.png
-import {roadWater} from './weather.js';import {paving} from './paving.js';
+import {roadWater,jointPitch,JOINT_WIDTH} from './weather.js';import {paving} from './paving.js';
 import * as T from '../lib/three.module.min.js';
 import {VCOM,FCOM} from './glsl.js';import {PLF} from './plain.js';import {LAND,TERR,floodU} from './land.js';
 export const LAYERS=['conc','leaves','moss','grass','rock','block','stone','lining','asph','asph2','barkA','barkB','litter'];
@@ -43,7 +43,7 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
  const U=Object.assign({},sh,{uA:{value:arrA},uN:{value:arrN},uLMs:lm.s,uLMa:lm.a,uLM2:lm.l,uFx:{value:fx},uTea:{value:lm.tea},uSg:lm.sg},lm.hgt?{uHt:{value:lm.hgt}}:{},lm.pl?{uPl:{value:lm.pl.map},uGl:{value:lm.pl.glow},uSkyT:lm.pl.sky.uSkyT,uSkyR:lm.pl.sky.uSkyR,uSkyK:lm.pl.sky.uSkyK,uShift:lm.pl.sky.uShift,uF0:{value:new T.Vector4(...lm.pl.f0)}}:{},lm.ld?{uNd:{value:lm.ld.nd},uGm:{value:lm.ld.gm},uNr:{value:new T.Vector4(...lm.ld.nr,0)}}:{},lm.ld?floodU(lm.ld.flood):{});const J=!!(pack.h.track&&pack.h.track.mouths);/* streets that open into each other: the tarmac of a mouth carries, instead of the half width, how far away the kerb is (below nought; tools: corner.py) *//* what is not tarmac: paving.js */const SF=paving(lm.surf,{land:lm.ld?.kind,scree:lm.scree});const ld=lm.ld,AUT=ld&&ld.kind==='bh',GRD=ld?LAND[ld.kind]:GROUND,MUD=ld&&ld.kind==='mn',DAMP=ld&&ld.kind==='al';
  const VS=VCOM+`in vec4 position;in vec4 aN;in vec2 aS;out vec3 vN;out vec3 vSD;flat out int vM;
  void main(){vec3 w=(modelMatrix*vec4(position.xyz,1.)).xyz;float s0=modelMatrix[0][3];vN=aN.xyz;vM=int(aN.w*127.+.5);vSD=vec3(s0+aS.x*.004,aS.y*.004,position.w*.004);place(w);}`;
- const spans=(lm.bridges||[]).map(([a,b])=>`if(s>=${a}.&&s<${b}.)deck=s-${a}.;`).join('');
+ const spans=(lm.bridges||[]).map(([a,b])=>`if(s>=${a}.&&s<${b}.)deck=mod(s-${a}.,${jointPitch(a,b)}.);`).join('');
  const road=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:VS,fragmentShader:FCOM+SURF+roadWater+`uniform vec2 uTide;${SF?SF.head:''}uniform vec2 uWeather;uniform vec4 uTracks[12],uFlood;uniform float uFloodK;
 /* the low places of the road in a typhoon: a brown sheet with a ragged edge */float standing(float s,float d){vec4 q=abs(vec4(s)-uFlood)/34.;float m=min(min(q.x,q.y),min(q.z,q.w));m+=(vns(vec2(s*.21,d*.55))-.5)*.34+.030*abs(d);return uFloodK*(1.-smoothstep(.42,1.,m));}
 uniform sampler2D uSg;in vec3 vN;in vec3 vSD;flat in int vM;
@@ -92,7 +92,32 @@ uniform sampler2D uSg;in vec3 vN;in vec3 vSD;flat in int vM;
   float ow=0.;/* everybody goes the same way there: the line in the middle is white */
   ${J?'/* no line along the edge where a street opens */{vec4 f0=texture(uFx,vec2(s*uTk.z,.25));ed*=1.-step(.5,d<0.?f0.g:f0.b);ow=step(.5,f0.a);}ce*=(1.-jn)*step(2.95,hw);/* an alley has no line in the middle */':''}vec3 pc=vec3(.60,.60,.57);float pw=ed;// rumble bars: six white stripes of 10 cm, 20 cm between them, in groups
   float gz=mod(s,12.),bz=fract(gz/.30)*.30,bw=max(dv.y,.004);float zb=fx.b*step(gz,1.72)*mix(smoothstep(-bw,bw,.10-bz)*smoothstep(-bw,bw,bz),.36,smoothstep(.05,.28,dv.y))*smoothstep(hw-.55,hw-.6,ad)*smoothstep(.32,.37,ad);pw=max(pw,zb);
-  ${lm.wide>1?'/* two lanes each way: the broken line between them */pw=max(pw,step(6.45,hw)*smoothstep(aa,-aa,abs(ad-(hw-.27)*.5)-.05)*smoothstep(0.,.12,.4-abs(fract(s/10.+.35)-.5)-.2));':''}
+  ${lm.wide>1?`// Keep two streams through the short pinch at the bottom of the ramp.
+  float split=step(6.45,hw);
+  ${lm.taipei?'if(s>=2820.&&s<=2890.)split=1.;':''}
+  float lineD=abs(ad-(hw-.27)*.5),dashD=abs(fract(s*.1+.35)-.5);
+  float dashAA=clamp(dv.y*.06,.016,.18);
+  float dashed=(1.-smoothstep(.20-dashAA,.20+dashAA,dashD));
+  dashed=mix(dashed,.4,smoothstep(3.,9.,dv.y));
+  float midLine=(1.-smoothstep(.065-aa,.065+aa,lineD))*min(1.,.125/aa);
+  pw=max(pw,split*midLine*dashed*(1.-lay));
+  ${lm.taipei?`// Narrow white bars at the outer edges of the lanes give a
+  // stationary reference for speed and close up before the bend.
+  // Positive d travels with increasing s. Read backwards on return.
+  if(lay<.5&&split>.5){
+   float distB=d>=0.?min(abs(s-2781.),abs(s-3135.)):min(abs(s-1640.),abs(s-1398.));
+   float u=d>=0.?(s<2950.?2827.:3177.)-s:s-(s<1510.?1357.:1600.);
+   if(distB<47.&&u>0.&&u<84.){
+    float spacing=7.+.065*u;
+    float beat=abs(fract(u*(.17-.00058*u)+.22)-.5)*spacing;
+    float aaY=max(.04,.65*dv.y);
+    float tick=(1.-smoothstep(.16-aaY,.16+aaY,beat))*min(1.,.21/aaY);
+    float inLane=abs(abs(ad-.5*(hw-.27))-.25*(hw-.27));
+    float shoulder=.25*(hw-.27)-inLane;
+    float bars=smoothstep(.17-aa,.17+aa,shoulder)*(1.-smoothstep(.46-aa,.46+aa,shoulder));
+    pw=max(pw,tick*bars*.86*smoothstep(0.,7.,min(u,84.-u)));
+   }
+  }`:''}`:''}
   // words on the tarmac, for both directions: r carries how far along the word we are
   float yk=0.;int i2=int(s*.5);float r0=texelFetch(uFx,ivec2(i2,1),0).r,r1=texelFetch(uFx,ivec2(i2+1,1),0).r;if(r0>.03&&r1>.03&&abs(r0-r1)<.12){float wr=mix(r0,r1,fract(s*.5));float ty=step(.5,wr),q0=(wr-(ty>.5?.54:.04))/.42*12.-4.;if(q0>0.&&q0<4.){vec2 wq=vec2((ad-1.86)/1.62+.5,1.-q0/4.);if(d<0.)wq.y=1.-wq.y;if(wq.x>0.&&wq.x<1.){vec2 a0=(ty>.5?vec2(790.,518.):vec2(716.,518.))+wq*vec2(72.,144.);float k=textureGrad(uSg,a0/vec2(${1280*(lm.wide||1)}.,1280.),vec2(dFdx(d)/1.62*72.,dFdx(s)/4.*144.)/vec2(${1280*(lm.wide||1)}.,1280.),vec2(dFdy(d)/1.62*72.,dFdy(s)/4.*144.)/vec2(${1280*(lm.wide||1)}.,1280.)).r;k=smoothstep(.35,.62,k);if(k>pw){pw=k;yk=ty;}}}}
   ${SF?'pw*=paint;ce*=paint;':''}pw=max(pw,step(abs(s-uTs.x),.22)*smoothstep(hw-.3,hw-.35,ad));pw=max(pw,step(abs(s-uTs.y),.6)*smoothstep(hw-.3,hw-.35,ad)*step(.5,fract((floor(d/.6)+floor(s/.6))*.5)));${J?`/* an alley in Taipei: on one side a green strip for those who walk, on the other a red line where nobody may stop */
@@ -101,12 +126,12 @@ uniform sampler2D uSg;in vec3 vN;in vec3 vSD;flat in int vM;
   float deck=-1.;
   ${spans}
   if(lay<.5&&vZ<70.${SF?'&&(kd==0||kd==2||kd==9||kd==15||kd==19)&&loose<.3&&water<.5':''}){
-   float seam=mod(deck,26.);
+   float seam=deck;
    float radius=length(vec2(d-mix(-1.14,1.14,mod(floor(s/113.),2.)),mod(s,113.)-52.));
    float fade=1.-smoothstep(26.,70.,vZ);
    float metal=-1.;
    if(deck>=0.){
-    if(seam<.58)metal=.015+.065*step(.36,fract(seam*9.));
+    if(seam<${JOINT_WIDTH})metal=.019+.042*step(.39,fract(seam*9.));
    }else if(abs(ad-hw+.28)<.24&&abs(mod(s,47.)-19.)<.42){
     metal=.009+.075*step(.47,fract(s*13.));
    }else if(radius<.34){

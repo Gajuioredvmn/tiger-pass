@@ -93,7 +93,7 @@ export function roadHands(c,now,dt,dry=true){
  // during the reach, rather than needing a long straight after every bend.
  const committed=!smoke&&active&&!c.roadExit;
  const lifting=committed&&c.roadGesture>=.44&&c.roadGesture<BETEL.bite;
- const calm=c.spd>(cup?5:8)&&!c.scr&&(!c.shT||lifting)&&!c.hs&&
+ const calm=!c.passing&&c.spd>(cup?5:8)&&!c.scr&&(!c.shT||lifting)&&!c.hs&&
   c.brk<(smoke?.14:committed?.55:.26)&&Math.abs(c.beta)<(smoke?.085:committed?.155:.13)&&
   Math.abs(c.r||0)<(smoke?.32:committed?.68:.58)&&Math.abs(c.steerA)<(smoke?.09:committed?.169:.152);
  if(calm&&now>=h.check){
@@ -245,10 +245,17 @@ export class Game{
  /** 路上有別人的車（traffic.js）。車的模型第一次用到才去拿，拿到之前路上先空著 */
  /** 觀景台停的車：有人在那裡逛的時候換成仔細的 */
  lookout(on){const v=this.v,id=v.track&&v.track.kit&&v.track.kit.id;if(!on||!LOTS[id]){v.lots&&v.lots.show(false);return}const O=this.ro;v.street().then(q=>{if(!q||this.ro!==O||v.track.kit.id!==id||!v.props)return;(v.lots||(v.lots=new Lots(id,v.props.group,v.track))).show(true)})}
- streets(){this.tf=null;this.lookout(!!this.ro);const O=this.ro,v=this.v;const w=(v.track.kit||{}).crowd??(v.track.kit&&(v.track.kit.open?1:v.track.kit.city?.9:0));/* 山路上的車等兩邊接起來再放 */if(!O||this.noTraffic||!w)return;v.street().then(q=>{if(!q||this.ro!==O||this.tf)return;const B=v.track,K=B.kit||{},n=w,T=this.tf=new Traffic(B,{n:Math.round({high:9,mid:8,low:6}[v.qn]*n)||0,hide:v.hide,land:B.land,mix:K.mix,areas:K.areas});T.fill(this.me_(),this.cam.p);if(B.land&&v.folk&&v.folk.C)T.err=new Errands(T,{folk:v.folk});});}
+ streets(){this.tf=null;this.lookout(!!this.ro);const O=this.ro,v=this.v;const w=(v.track.kit||{}).crowd??(v.track.kit&&(v.track.kit.open?1:v.track.kit.city?.9:0));/* 山路上的車等兩邊接起來再放 */if(!O||this.noTraffic||!w)return;v.street().then(q=>{if(!q||this.ro!==O||this.tf)return;const B=v.track,K=B.kit||{},n=w,T=this.tf=new Traffic(B,{n:Math.round({high:9,mid:8,low:6}[v.qn]*n)||0,hide:v.hide,land:B.land,mix:K.mix,areas:K.areas});const me=this.me_();T.fill(me,this.streetEye(me));if(B.land&&v.folk&&v.folk.C)T.err=new Errands(T,{folk:v.folk});});}
  me_(){const p=this.race.p,t=this.t,m=this.tm||(this.tm={});for(const k of['x','y','z','psi','vx','vz','spd','zcg','sp'])m[k]=p[k];const on=p.s<=t.L+1;m.s0=on?(t.up?t.L-p.s:p.s):undefined;if(this.pass.on)m.s0=this.pass.there(m.s0);m.dir=t.up?-1:1;return m;}
+ // After a road change, the renderer still holds the last picture until
+ // the first draw. Don't populate or cull a corridor around the old car.
+ // On foot the driver may really have walked far from the parked car.
+ streetEye(me){
+  const eye=this.cam.p
+  return this.foot||Math.hypot(eye.x-me.x,eye.z-me.z)<50?eye:me
+ }
  /** 車流的每一格：剛才撞到的先算，再讓大家往前開 */
- flow(d){const T=this.tf,E=T.ev;for(const e of E)if(e.t==='crash'&&e.me)this.pev.push({t:'hit',v:e.v,x:e.x,z:e.z,m:e.m,kind:e.kind});if(E.length)this.emit('street',E);T.step(d,this.me_(),this.cam.p);if(T.err){const E=this.eye_||(this.eye_={}),e=this.v.cam.matrixWorld.elements,l=Math.hypot(e[8],e[10])||1;E.x=this.cam.p.x;E.z=this.cam.p.z;E.fx=-e[8]/l;E.fz=-e[10]/l;T.err.step(d,T.meB,E);if(T.err.ev.length){T.ev.push(...T.err.ev);T.err.ev.length=0}}if(T.ev.length){this.emit('street',T.ev);T.ev.length=0;}}
+ flow(d){const T=this.tf,E=T.ev;for(const e of E)if(e.t==='crash'&&e.me)this.pev.push({t:'hit',v:e.v,x:e.x,z:e.z,m:e.m,kind:e.kind});if(E.length)this.emit('street',E);const me=this.me_();T.step(d,me,this.streetEye(me));if(T.err){const E=this.eye_||(this.eye_={}),e=this.v.cam.matrixWorld.elements,l=Math.hypot(e[8],e[10])||1;E.x=this.cam.p.x;E.z=this.cam.p.z;E.fx=-e[8]/l;E.fz=-e[10]/l;T.err.step(d,T.meB,E);if(T.err.ev.length){T.ev.push(...T.err.ev);T.err.ev.length=0}}if(T.ev.length){this.emit('street',T.ev);T.ev.length=0;}}
  /** 掉頭：車子不動，路換一個方向算 */
  about(keep=true){const R=this.race,p=R.p,M=this.t;this.way(!this.t.up);const T=this.t;R.t=T;R.line=this.line;R.vSafe=this.line.profile(p.sp,.96,null,!!R.o.rain);R.ai.t=T;R.ai.line=this.line;if(R.two)R.pairs();if(R.surge)R.surge.to(T);for(const c of R.cars){c.tr=c===p&&T.land&&this.ro?hand(T,c):T;c.loc.s=M.mir(c.loc.s);c.loc.d=-c.loc.d;c.s=c.loc.s;c.d=c.loc.d;for(const w of c.w){if(w.s!==undefined)w.s=M.mir(w.s);if(w.d!==undefined)w.d=-w.d;}c.stk=0;}R.trial=[new Trial(T.kit?.gates),new Trial(T.kit?.gates)];if(keep){this.cam.yaw=null;this.emit('about',T.up);}}
  /** the same place on another track: a road, or the tunnel that lies over its end (through.js). f: from the metres of the one to those of the other, both counted forwards */
@@ -498,9 +505,56 @@ export class Game{
   /* 起點是觀景台，有人站在那裡看風景：霧只留在最後那幾十公尺，掉頭往回開才慢慢濃起來 */const f1=!main?0:Math.max(O.holes[e1]||j1?0:sm(L-270,L-88,p.s),O.holes[e0]||j0?0:sm(88,46,p.s)),fg=O.fg=O.fg===undefined?f1:O.fg+(f1-O.fg)*Math.min(1,dt*1.1),F=this.v.sh.uFog.value;F.x=this.v.P.fog[0]+fg*fg*.042;this.mist=fg;
   if(main&&!j1&&!O.end&&!O.lift&&O.t>2.5&&p.s>L-(O.holes[e1]?64:78)){O.end=1;this.emit('edge',e1);}}
  /** 市區一種開法、山路一種開法，他自己看著辦（mood.js） */
- manners(d){const p=this.race.p,on=this.ro&&this.state==='race';if(!on){if(p.calm)p.calm=0;this.mood=null;return}const T=this.t;let M=this.mood;if(!M||M.c!==p){M=this.mood=new Mood(p.sp.id);M.c=p}const k=M.step(d,p,streetly(T.kit,T.up?T.mir(p.s):p.s));if(k)this.emit('mood',k,p.sp.id)}
- /** 街上的分寸：腳慢慢加、手穩穩轉（street-sense.js）；山路上原封不動 */
- sensed(I,st){const p=this.race.p,T=this.t;if(st!=='race'||this.foot||this.book)return I;const q=streetly(T.kit,T.up?T.mir(p.s):p.s);if(!q&&!this.sn)return I;let N=this.sn;if(!N||N.c!==p){N=this.sn=new StreetSense(p.sp.id);N.c=p;N.va=p.spd}return N.step(DT,I,p,q,this.race,this.tf,!!this.ro)}
+ manners(d){
+  const p=this.race.p,T=this.t
+  p.passing=false
+  if(!this.ro||this.state!=='race'){
+   if(p.calm)p.calm=0
+   this.mood=null
+   return
+  }
+  let M=this.mood
+  if(!M||M.c!==p){M=this.mood=new Mood(p.sp.id);M.c=p}
+  const k=M.step(d,p,streetly(T.kit,T.up?T.mir(p.s):p.s))
+  if(k)this.emit('mood',k,p.sp.id)
+  // Keep the driver's hands available whilst closing on or alongside
+  // another vehicle. This only controls gestures, never the pedals.
+  if(!this.foot&&p.spd>8&&T.kit?.city){
+   const c=Math.cos(p.psi),s=Math.sin(p.psi)
+   p.passing=p.thr>.89&&p.spd>15
+   if(!p.passing&&this.tf?.L)for(const other of this.tf.L){
+    if(other.gone||Math.abs(other.y-p.y)>2.6)continue
+    const dx=other.x-p.x,dz=other.z-p.z
+    const forward=dx*c+dz*s,side=dz*c-dx*s
+    if(forward< -5||forward>55||Math.abs(side)>4.6)continue
+    const speed=c*other.vx+s*other.vz
+    if(speed< -1&&Math.abs(side)>2.3)continue
+    if(forward<8+Math.max(0,p.spd-speed)*1.55){
+     p.passing=true
+     break
+    }
+   }
+  }
+ }
+ // During a free drive only the optional slow cruise considers traffic.
+ // The landing/departure autopilot and the player's pedals never mix.
+ sensed(I,st){
+  const p=this.race.p,T=this.t
+  p.streetDrive=false
+  if(st!=='race'||this.foot||this.book||I===this.sI)return I
+  const q=streetly(T.kit,T.up?T.mir(p.s):p.s)
+  if(!q){this.sn=null;return I}
+  const selected=this.S?.opt?.drive
+  const mode=!this.ro||this.S?.mode==='expert'?'direct':
+   selected==='ease'||selected==='direct'?selected:'flow'
+  p.streetDrive=!!this.ro&&mode!=='ease'
+  let n=this.sn
+  if(!n||n.c!==p||n.mode!==mode||n.resetId!==p.resetId){
+   n=this.sn=new StreetSense(p.sp.id,mode)
+   n.c=p;n.resetId=p.resetId;n.va=p.spd
+  }
+  return n.step(DT,I,p,q,this.race,this.tf,!!this.ro)
+ }
  /** 剛落地、要離開的那幾秒，方向和油門由車子自己來 */
  steady(I){if(this.foot)return this.sH||(this.sH={st:0,thr:0,brk:0,hb:1});const O=this.ro,p=this.race.p,T=this.t,k=Math.max(O.fly>.22?1:0,O.lift>0?1:0);if(!k)return I;const v=Math.max(p.spd,4),cap=Math.min(p.sp.aM*9.81/v,v/4.6),s=p.s+v*.3,want=Math.min(this.race.t.at(this.race.vSafe,p.s+v*.6)*.8,O.end?19:16),lane=Math.max(0,Math.min(1.7,T.at(T.hr,s)-1.15)),J=this.sI||(this.sI={st:0,thr:0,brk:0,hb:0});J.st=cl((v*T.at(T.k,s)-wrap(p.psi-T.th_(s))*2.4-cl(p.d-lane,-2,2)*.25)/cap,-.7,.7);J.thr=cl((want-v)*.35+.12,0,.75);J.brk=cl((v-want-1.5)*.12,0,.5);J.hb=0;return J;}
  bore(s){const t=this.t,k=t.kit,L=t.L;if(s>L+1)return;const f=t.up?L-s:s,q=k.tuns.reduce((a,b)=>Math.abs((a[0]+a[1])/2-f)<=Math.abs((b[0]+b[1])/2-f)?a:b);if(k.bored===q)return;k.bored=q;k.tun=t.up?[L-q[1],L-q[0]]:q;this.v.sh.uTk.value.x=q[0];this.v.sh.uTk.value.y=q[1];}
@@ -513,7 +567,8 @@ export class Game{
    this.cam.recoil=e.side*e.force;this.cam.gripAt=this.cam.time;
    this.cam.hit(.095*e.force);
   }
-  if(!e.w&&e.t==='surface')this.cam.hit((e.part==='joint'?.095:e.part==='grate'?.14:.065)*cl(e.v/26,.35,1));
+  // The springs already carry bridge movement to the body and eyes.
+  if(!e.w&&e.t==='surface'&&e.part!=='joint')this.cam.hit((e.part==='grate'?.14:.065)*cl(e.v/26,.35,1));
   if(!e.w&&e.t==='gutin')this.cam.hit(.13);
   if(!e.w&&e.t==='plate')this.cam.hit(e.k===7?.12*cl(e.v/20,.3,1.1):e.k===4?.050:.018);
   if(e.t==='onto'&&c){if(!e.w)this.cam.hit((JOLT[e.k]??(e.from===4?.17:.04))*cl(e.v/22,.3,1.1));if(e.k)v.fx.plunge(e.w||0,c,v.cars[e.w??0],e.k,e.v);if(e.k===5&&e.v>=4)c.douse={at:this.sinceGo(),reset:c.resetId,power:.33+.64*sm(4,26,e.v),pan:0,sea:false};}
