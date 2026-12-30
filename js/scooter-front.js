@@ -82,13 +82,18 @@ function head(f,b){
    [h+.079,bar-.008,w*.96,.035,.009]],boot,classic?.79:.52,8)
   optic(f,0,h+.054,bar-depth,w,height,glass,frame.map(([x,y])=>[-x,y]),
    {rider:true,rake:height*1.06,dir:-1,depth:.061,metal:classic?chrome:tour?brushed:rim})
+  // Taper the rear of the pressed console into the switch housing.
+  // The watch face is tilted towards the rider. Its lower edge sits
+  // further back than the handlebar clamps.
+  const rear=frame.map(([x,y])=>[-x*w*1.097,h+.054+y*height*1.097,bar-depth+.060+y*height*1.164])
+  skin([rear,rear.map(([x,y,z])=>[x*.82,h+.014+(y-h)*.45,bar+.008])],boot,true)
   if(sport||box)for(const s of [-1,1]){
    const x=box?-.051+.021*s:.014*s
    panel(x,h+.021,bar-depth-.021,.024,.009,black,1.06,-1)
   }
  }
- const high=box?.221:tour?.181:classic?.204:.165
- const width=(box?.351:classic?.331:tour?.343:commute?.345:.334)
+ const high=box?.21:tour?.191:classic?.195:sport?.187:.164
+ const width=box?.3555:classic?.343:tour?.3455:commute?.348:.338
  for(const s of [-1,1]){
   const q=(x,y,z)=>[s*x,h+y,bar+z]
   if(box||near)tube(q(.072,-.013,.012),q(.202,0,0),.014,box?rim:chrome)
@@ -103,8 +108,8 @@ function head(f,b){
    tube(q(.196,.013,-.023),q(.203,.01,-.044),.012,s>0?red:brushed,5,.012,2)
    tube(q(.174,.008,.015),q(.178,.057,.023),.014,trim,6,.01)
   }
-  const span=box?.312:classic?.305:tour?.315:.301
-  const arm=[q(.178,.025,.02),q(.187,.099,.011),q(span,high-.025,-.041)]
+  const span=box?.302:classic?.289:tour?.294:sport?.263:.273
+  const arm=[q(.178,.025,.02),q(.187,.099,.011),q(span,high-.025,-.032)]
   if(near)bead(arm,.007,stem,5)
   else tube(arm[0],arm[2],.008,stem,4)
   const rounded=classic||tour||box
@@ -125,24 +130,24 @@ function head(f,b){
 // Heights, outer half widths and the z positions of the ridge, flank,
 // rear lip. A dark inner shield returns to the footboard at each side.
 const commuter=[
- [.395,.149,.473,.437,.397,.232],[.508,.216,.711,.671,.588,.246],
- [.561,.223,.765,.723,.597,.257],[.634,.219,.696,.646,.555,.281],
- [.789,.201,.541,.505,.43,.271],[.893,.151,.408,.384,.306,.2],
+ [.334,.145,.31,.318,.328,.247],[.487,.206,.435,.432,.475,.259],
+ [.553,.213,.795,.739,.595,.27],[.628,.222,.716,.666,.562,.267],
+ [.788,.198,.555,.513,.439,.261],[.893,.151,.408,.384,.306,.2],
  [.924,.116,.356,.327,.286,.204]]
 const round=[
- [.325,.162,.428,.386,.365,.227],[.482,.187,.547,.536,.448,.298],
- [.567,.205,.654,.615,.524,.287],[.667,.211,.603,.584,.526,.285],
- [.789,.203,.536,.519,.442,.234],[.901,.175,.435,.398,.321,.205],
+ [.313,.159,.298,.309,.327,.231],[.475,.19,.371,.392,.426,.285],
+ [.59,.203,.664,.604,.523,.299],[.663,.216,.605,.574,.52,.281],
+ [.798,.207,.528,.512,.445,.242],[.901,.175,.435,.398,.321,.205],
  [.946,.121,.354,.316,.273,.208]]
 const delivery=[
- [.307,.166,.417,.41,.39,.234],[.478,.18,.50,.471,.439,.258],
- [.583,.218,.679,.657,.537,.267],[.744,.214,.666,.635,.556,.278],
- [.818,.209,.616,.59,.487,.263],[.925,.179,.476,.463,.397,.235],
+ [.307,.166,.361,.37,.38,.241],[.478,.18,.399,.401,.435,.273],
+ [.617,.218,.69,.663,.545,.289],[.744,.214,.666,.635,.556,.279],
+ [.818,.209,.616,.59,.487,.239],[.925,.179,.476,.463,.397,.235],
  [.953,.129,.428,.414,.354,.233]]
 const racer=[
- [.313,.155,.405,.384,.344,.216],[.519,.192,.611,.592,.535,.245],
- [.622,.237,.726,.703,.641,.272],[.702,.246,.703,.686,.604,.292],
- [.807,.22,.629,.605,.493,.264],[.894,.186,.493,.464,.381,.222],
+ [.313,.155,.325,.339,.344,.216],[.508,.192,.457,.457,.474,.245],
+ [.623,.237,.713,.682,.641,.278],[.702,.246,.704,.686,.605,.293],
+ [.807,.22,.629,.605,.493,.24],[.894,.186,.493,.464,.381,.222],
  [.938,.149,.38,.329,.294,.208]]
 export function apron(f,b,shape=null){
  const {skin,volume,tube,bead,panel,near,far}=f
@@ -175,6 +180,18 @@ export function apron(f,b,shape=null){
    const r=k.map(t=>v.map(u=>pos(t,u,offset)))
    skin(r,m)
    return r
+  }
+  // Close the top edge over the neck and radius the front lip of the
+  // commuter. A steerable fork occupies the space below this return.
+  if(near&&!b.traffic){
+   f.cap(half[6].map(([x,y,z])=>[s*x,y,z]),classic||tour?shade:trim)
+   if(commute){
+    const a=[0,1,2,3].map(v=>pos(2,v,.001))
+    const roll=a.map(([x,y,z],k)=>[x,y-[.014,.012,.009,.004][k],z+[.025,.019,.013,0][k]])
+    const sill=roll.map(([x,y,z],k)=>[x,y-[.025,.022,.019,.009][k],z-[.026,.024,.022,.013][k]])
+    skin([a,roll],paint)
+    skin([roll,sill, [0,1,2,3].map(v=>pos(1.45,v,-.006))],trim)
+   }
   }
   const start=commute?2:1,flank=commute?2:sport?2:3
   if(near){
@@ -237,18 +254,20 @@ export function apron(f,b,shape=null){
   }
   if(b.traffic)continue // Different lamps and contact points on the rider rig.
   if(sport){
-   const slant=[[.016,.661,.728],[.116,.712,.697],[.177,.764,.635],[.204,.803,.541]]
+   const slant=[[.015,.659,.738],[.116,.702,.712],[.177,.746,.667],[.209,.793,.564]]
    const border=(d,z)=>slant.map(([x,y,t])=>[x*s,y+d,t+z])
-   skin([border(-.057,-.03),border(-.019,.009),border(.049,.017)],seam)
-   skin([border(-.021,.018),border(.019,.021)],[155,168,186,0,.23,48],false,(_,i,j)=>[i/3,j])
+   skin([border(-.059,-.018),border(-.029,.019),border(.049,.017)],seam)
+   skin([border(-.029,.025),border(.016,.026)],[155,168,186,0,.23,48],false,(_,i,j)=>[i/3,j])
    if(near){
-    skin([border(.028,.021),border(.04,.021)],chrome)
-    skin([border(-.04,.005),border(-.024,.005)],rim)
+    skin([border(.025,.024),border(.036,.023)],chrome)
+    skin([border(-.044,.013),border(-.035,.016)],rim)
     bead(border(.046,.014),.007,black,5)
     // A deep divider socket closes the outer corner of each cluster.
     const corners=[border(-.051,-.017).at(-1),border(.045,.017).at(-1),pos(4.55,2.43,.005),pos(3.65,2.39,.004)]
     f.cap(corners,boot)
-    skin([border(-.053,-.026),[pos(1.88,.1,.002),pos(2.45,.92,.002),pos(2.66,1.446,.004),pos(3.22,2.018,.002)]],trim)
+    skin([border(-.059,-.018),[pos(1.71,.14,.005),pos(1.91,1.06,.005),pos(2.33,1.66,.005),pos(2.88,2.021,.005)]],trim)
+    skin([border(.049,.017),border(.061,-.016)],boot)
+    f.cap([border(.047,.016)[0],border(-.059,-.018)[0],pos(1.72,.036,.008)],trim)
    }
   }else{
    const t=box?2.865:commute?3.49:tour?3.03:3.21,u=box?1.58:commute?1.39:tour?1.69:1.57
@@ -270,7 +289,7 @@ export function apron(f,b,shape=null){
   }
  }
  if(box){
-  volume([[.549,.636,.119,.051],[.625,.646,.14,.052],[.769,.612,.133,.063]],boot,.48,8)
+  volume([[.595,.636,.119,.051],[.625,.646,.14,.052],[.769,.612,.133,.063]],boot,.48,8)
   optic(f,0,.666,.704,.097,.097,[148,172,184,0,.24,47],oval(near?16:8),{depth:.103,metal:brushed})
  }else if(classic||tour){
   if(near)for(let k=0;k<5;k++){
@@ -289,15 +308,27 @@ export function apron(f,b,shape=null){
    volume([[.523,.306,.107,.038],[.655,.298,.138,.052]],boot,.55,8)
    panel(0,.663,.259,.208,.013,seam,1.74,-1)
   }else{
-   volume([[.534,.289,.135,.057],[.669,.254,.162,.065]],classic||tour?shade:boot,.61,8)
-   panel(0,.67,.221,.22,.028,seam,1.74,-1)
+   // Moulded pocket. The upper rim has a real hollow lip with
+   // a dark inner wall instead of a floating black cover.
+   const y=box?.668:commute?.632:.647
+   const z=sport?.248:classic?.251:.242
+   const color=tour?shade:boot
+   const lo=volume([[y-.158,z+.074,.141,.043],[y-.032,z+.01,.154,.05],
+    [y,z,.161,.058]],color,.52,8,1)
+   const inside=lo[2].map(([x,v,u])=>[x*.907,v+.003,z+(u-z)*.79])
+   skin([lo[2],inside],trim,true)
+   skin([inside,inside.map(([x,v,u])=>[x*.83,v-.05,u+.024])],seam,true,null,2)
   }
   tube([.086,.793,.33],[.086,.793,.226],.035,brushed,10,.031,2)
   tube([.086,.793,.226],[.086,.793,.215],.019,black,7,.020,2)
-  bead([[0,.809,.258],[0,.77,.19],[0,.753,.176],[0,.779,.165]],.009,trim,5,3)
+  bead([[0,.805,.282],[0,.784,.226],[0,.768,.209],[0,.795,.197]],.008,trim,5,3)
  }
  if(classic)basket(f)
- if(!b.traffic)head(f,b)
+ if(!b.traffic){
+  f.bars=f.vertices()
+  head(f,b)
+  f.barsEnd=f.vertices()
+ }
 }
 
 

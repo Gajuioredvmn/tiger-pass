@@ -5,39 +5,39 @@ import {optic} from './scooter-front.js'
 // rib is [fore/aft, lower return, upper shoulder, widest point].
 // The finest details follow strips of the loft, not free-floating signs.
 const bodies={
- city:[[-.861,.621,.719,.089],[-.791,.545,.762,.168],[-.676,.516,.753,.217],[-.354,.401,.698,.208],[-.16,.399,.655,.173],[-.062,.487,.641,.115]],
- sport:[[-.862,.722,.819,.073],[-.79,.661,.817,.148],[-.562,.616,.754,.199],[-.305,.49,.678,.211],[-.144,.422,.637,.161],[-.046,.511,.634,.102]],
- tour:[[-.912,.565,.661,.041],[-.822,.491,.701,.149],[-.62,.498,.705,.224],[-.439,.472,.667,.236],[-.199,.504,.63,.174],[-.066,.566,.628,.125]],
- classic:[[-.894,.47,.537,.091],[-.82,.458,.607,.173],[-.677,.48,.669,.213],[-.407,.41,.653,.218],[-.232,.415,.606,.178],[-.099,.523,.596,.116]],
- van:[[-.905,.496,.584,.138],[-.793,.487,.623,.188],[-.526,.497,.629,.196],[-.404,.424,.625,.215],[-.23,.376,.61,.204],[-.112,.424,.599,.147]]
+ city:[[-.874,.621,.716,.083],[-.786,.573,.747,.169],[-.637,.518,.723,.209],[-.337,.413,.671,.203],[-.167,.403,.636,.172],[-.074,.472,.603,.106]],
+ sport:[[-.866,.741,.831,.073],[-.803,.692,.826,.148],[-.551,.604,.739,.199],[-.323,.498,.635,.211],[-.143,.429,.59,.159],[-.052,.481,.574,.107]],
+ tour:[[-.916,.571,.675,.05],[-.818,.495,.717,.15],[-.635,.503,.728,.223],[-.449,.465,.669,.226],[-.215,.488,.632,.175],[-.074,.562,.607,.129]],
+ classic:[[-.872,.469,.545,.082],[-.802,.449,.606,.166],[-.619,.441,.686,.218],[-.416,.388,.649,.207],[-.235,.396,.603,.17],[-.156,.501,.58,.113]],
+ van:[[-.905,.496,.584,.138],[-.793,.49,.625,.186],[-.511,.464,.626,.194],[-.419,.403,.627,.212],[-.243,.373,.621,.202],[-.117,.425,.601,.132]]
 }
 // [z, lower seam, top pad, half width]. A saddle has a long narrow
 // nose over the storage bucket. The step-through in front is reserved
 // for the feet and must stay clear of the projecting lower cubby.
 const saddles={
- city:[[-.803,.739,.781,.092],[-.742,.714,.825,.146],[-.578,.668,.81,.177],[-.36,.652,.755,.165],[-.137,.644,.765,.143],[-.037,.638,.749,.117],[.009,.635,.678,.075]],
- sport:[[-.805,.838,.862,.07],[-.736,.799,.885,.139],[-.561,.753,.858,.177],[-.39,.689,.797,.18],[-.205,.648,.788,.152],[-.083,.63,.781,.119],[.012,.618,.658,.068]],
- tour:[[-.776,.75,.777,.106],[-.703,.732,.839,.151],[-.531,.705,.819,.178],[-.314,.651,.789,.17],[-.16,.637,.785,.148],[-.047,.622,.767,.117],[.015,.605,.678,.065]],
- classic:[[-.746,.691,.747,.093],[-.669,.652,.805,.148],[-.531,.628,.798,.174],[-.294,.609,.778,.158],[-.154,.59,.782,.149],[-.064,.585,.773,.111],[.012,.576,.658,.059]],
- van:[[-.494,.643,.712,.119],[-.432,.637,.77,.166],[-.362,.609,.774,.181],[-.277,.61,.77,.182],[-.174,.604,.781,.159],[-.09,.597,.753,.117],[-.033,.577,.668,.076]]
+ city:[[-.81,.727,.783,.092],[-.733,.687,.822,.151],[-.55,.661,.795,.177],[-.36,.633,.755,.165],[-.152,.623,.766,.145],[-.037,.613,.741,.113],[.013,.609,.653,.067]],
+ sport:[[-.8,.836,.862,.07],[-.73,.787,.905,.142],[-.545,.715,.861,.174],[-.39,.629,.795,.18],[-.205,.582,.794,.159],[-.088,.568,.77,.129],[.008,.557,.615,.066]],
+ tour:[[-.754,.723,.791,.095],[-.686,.707,.842,.146],[-.49,.658,.803,.173],[-.302,.619,.779,.173],[-.157,.61,.789,.151],[-.047,.601,.76,.119],[.012,.589,.647,.068]],
+ classic:[[-.75,.686,.747,.089],[-.673,.651,.804,.148],[-.544,.633,.792,.171],[-.282,.589,.772,.162],[-.146,.57,.778,.147],[-.064,.563,.752,.115],[.009,.56,.618,.061]],
+ van:[[-.503,.643,.749,.106],[-.451,.624,.79,.154],[-.334,.607,.78,.181],[-.244,.591,.763,.176],[-.167,.59,.769,.157],[-.099,.589,.751,.111],[-.036,.583,.636,.07]]
 }
 export function deck(f,b){
  const {loft,skin,quad,near,far}=f
  const {box,classic,tour,sport,commute}=b
- const low=b.traffic?.352:box?.348:classic?.329:tour?.346:sport?.349:.328
+ const low=b.traffic?.352:box?.327:classic?.307:tour?.328:sport?.355:.315
  const wide=box?.225:sport?.185:.194
  if(far){
   loft([[-.36,.179,.343,.143],[.373,.228,.387,.162]],boot,.54,5)
   return
  }
- const deck=[[-.462,.267,.37,.119],[-.282,.177,.3,.145],[-.152,.162,low-.021,wide*.945],
-  [.196,.164,low-.023,wide],[.271,.18,.314,wide*.978],[b.traffic?.395:.423,.292,.394,.146]]
+ const deck=[[b.traffic?-.397:b.rear+b.rr+.024,.267,.37,.119],[-.282,.177,.3,.145],[-.152,.162,low-.021,wide*.945],
+  [.196,.164,low-.023,wide],[.271,.18,.314,wide*.978],[b.traffic?.395:box?.369:.307,.292,.394,.146]]
  loft(deck,sport?boot:classic||box?shade:trim,.34,near?8:6,0)
- const mid=box?-.513:-.38
- loft([[mid,.219,.292,.099],[-.201,.138,.221,.156],[.206,.135,.198,.152],[.337,.193,.279,.134]],black,.51,near?8:6)
+ const mid=box?-.46:-.38
+ loft([[mid,.219,.292,.099],[-.201,.157,.223,.156],[.206,.158,.211,.149],[.337,.193,.279,.134]],black,.51,near?8:6)
  // The floor turns up into the inner leg shield. Mat and lower
  // kick moulding occupy separate physical layers.
- const z=b.traffic?.292:commute?.24:.26
+ const z=b.traffic?.292:commute?.247:.27
  const mat=[[-.222,low+.032,.163],[-.133,low-.007,wide*.943],[.185,low-.009,wide*.946],
   [z,low+(b.traffic?-.007:.019),.19],[.34,.488,.181],[.314,.521,.169]]
  const rows=mat.map(([z,y,w])=>[-1,1].map(s=>[s*w,y,z]))
@@ -50,6 +50,13 @@ export function deck(f,b){
    const s=j?1:-1
    const lower=rows.map(([a,[x,y,z]],i)=>[s*x*1.025,y-(i<4?.081:.06),z+(i>=3?.063:.002)])
    skin([lips.map(q=>q[j]),lower],classic?paint:sport?shade:boot)
+   if(!b.traffic){
+    const a=[lower[0],lower[1],lower[2],lower[3],lower[4]]
+    const strip=a.map(([x,y,z],i)=>[x*1.004,y-(i===4?.01:.033),z+.011])
+    const c=strip.map(([x,y,z],i)=>[x*.86,y-.01,z-.004])
+    skin([a,strip],box||tour||commute?shade:boot)
+    skin([strip,c],trim)
+   }
    if(sport||classic||tour)skin([lower,lower.map(([x,y,z])=>[x,y-.012,z])],sport?[194,55,42,0,.37,30]:brushed)
    for(let k=0;k<4;k++){
     const x=s*(.07+.026*k)
@@ -67,14 +74,21 @@ function seat(f,b){
  // over the axle. Keep a narrow shadow below the seat on all five bikes.
  const p=saddles[name]
  const welt=classic||tour?fade(ivory,.82):sport?[158,45,33,0,.57,31]:rim
- const rows=near?p:[p[0],p[2],p[4],p[6]]
- loft(rows,fabric,.71,near?12:6,3,(v,j,k)=>[k/(rows.length-1),Math.max(0,Math.min(1,(v[1]-rows[k][1])/(rows[k][2]-rows[k][1])))])
- if(far)return
- loft(rows.map(([z,y,t,w])=>[z,y-(sport?.062:.066),y+.02,w*.98]),black,.52,near?8:6,0)
+ // Round both bolsters. Keep the sitting pocket and the top of
+ // the pillion in place rather than smoothing away the saddle step.
+ const rows=near?[p[0],slide(p[0],p[1],.45),...p.slice(1,6),slide(p[5],p[6],.5),p[6]]:[p[0],p[2],p[4],p[6]]
  if(near){
-  const path=s=>p.map(([z,y,t,w])=>[s*w*.912,y+(t-y)*.194,z])
+  rows[1][2]+=.012
+  rows[7][2]+=.028
+  rows[7][3]+=.008
+ }
+ loft(rows,fabric,.90,near?10:6,3,(v,j,k)=>[k/(rows.length-1),Math.max(0,Math.min(1,(v[1]-rows[k][1])/(rows[k][2]-rows[k][1])))])
+ if(far)return
+ loft((near?p:rows).map(([z,y,t,w])=>[z,y-(sport?.057:.061),y+.019,w*.97]),black,.52,6,0)
+ if(near){
+  const path=s=>rows.map(([z,y,t,w])=>[s*w*.836,y+(t-y)*.198,z])
   const nose=p.at(-1)
-  bead([...path(-1),[0,nose[1]+.012,nose[0]+.002],...path(1).reverse()],.0039,welt,4)
+  bead([...path(-1),[0,nose[1]+.009,nose[0]+.002],...path(1).reverse()],.0039,welt,4)
  }
  if(box)loft([[-.87,.638,.73,.133],[-.78,.634,.761,.174],[-.59,.626,.752,.171],[-.505,.624,.706,.152]],fabric,.59,near?10:6)
 }
@@ -83,22 +97,34 @@ export function side(f,b,ribs=bodies[b.name]){
  const {box,classic,sport,commute,tour}=b
  // Underseat bucket. The front rises out of the floor instead of a
  // single barrel connecting the saddle to the rear wheel.
- const foot=box?-.373:sport?-.295:commute?-.298:-.31
+ const foot=box?-.373:sport?-.357:commute?-.314:-.32
  loft([[foot-.093,.533,.644,.136],[foot,.357,.641,.153],[-.235,.271,.623,.148],
   [-.12,.287,.615,.143],[-.082,.403,.57,.126]],boot,.54,near?8:6)
- const t=box?-.048:classic?-.011:-.006
+ const t=box?-.067:classic?-.023:-.017
  if(near){
   // Close the front of the bucket with a rounded knee panel, a short
   // transverse hinge and recessed seam above the foot board.
   loft([[-.215,.34,.611,.149],[t-.043,.32,.615,.141],[t-.003,.345,.632,.122],
    [t+.024,.40,.598,.107],[t+.031,.468,.548,.081]],boot,.5,10)
-  f.volume([[.576,t+.008,.073,.017],[.594,t+.01,.086,.02]],black,.53,8)
-  f.tube([-.05,.582,t+.029],[.05,.582,t+.029],.006,rim,5)
+  f.volume([[.53,t+.008,.073,.017],[.545,t+.01,.086,.02]],black,.53,6,0)
+  f.tube([-.05,.538,t+.029],[.05,.538,t+.029],.006,rim,5)
   for(const s of [-1,1]){
    bead([[s*.153,.601,-.11],[s*.125,.579,t-.016],[s*.105,.495,t+.018],[s*.101,.369,t-.004]],.005,trim,4)
   }
  }
- if(near)loft(ribs.map(([z,l,h,w])=>[z,l-.019,h,w*.925]),black,.76,8,0)
+ if(sport&&!b.traffic){
+  // The deep forward glove compartment and the airbox fill the space
+  // immediately ahead of the rear wheel. The shock stays exposed.
+  loft([[-.64,.492,.622,.103],[-.52,.465,.661,.156],[-.413,.37,.651,.169],
+   [-.318,.312,.574,.173],[-.229,.333,.487,.141]],black,.62,near?8:5)
+  if(near)for(const s of [-1,1]){
+   const r=(k,y,z)=>[s*k,y,z]
+   skin([[r(.162,.438,-.505),r(.186,.394,-.361),r(.164,.352,-.189)],
+    [r(.18,.521,-.463),r(.211,.465,-.341),r(.169,.403,-.195)]],shade)
+   bead([r(.165,.436,-.496),r(.192,.394,-.361),r(.165,.349,-.195)],.008,rim,4)
+  }
+ }
+ if(near)loft(ribs.map(([z,l,h,w])=>[z,l-.019,h,w*.925]),black,.76,6,0)
  else loft([ribs[0],ribs[3],ribs[5]].map(([z,l,h,w])=>[z,l-.016,h,w*.895]),black,.76,4,0)
  for(const s of [-1,1]){
   const section=ribs.map(([z,l,h,w],j)=>{
@@ -163,10 +189,10 @@ function tail(f,b){
  const {volume,tube,panel,skin,bead,near,far}=f
  const {rear,rr,commute,classic,sport,tour,box}=b
  const z=bodies[b.name][0][0]
- const h=box?.557:classic?.533:sport?.762:tour?.619:.642
+ const h=box?.557:classic?.533:sport?.788:tour?.624:.641
  // Mud flap and plate are raked as a unit. The bracket tucks under
  // the lamp so the underside is attached even in direct side view.
- const end=rear-(sport?.238:tour?.265:box?.255:classic?.253:.254)
+ const end=rear-(sport?.233:tour?.276:box?.249:classic?.241:.273)
  const y=box?.368:classic?.344:sport?.446:tour?.389:.399
  const slope=sport?.456:.387
  const at=a=>end+slope*(a-y)
@@ -230,9 +256,9 @@ function tail(f,b){
   }
   // Rear grab or parcel rail rises with the passenger pad.
   if(!box)for(const s of [-1,1]){
-   const path=classic?[[.151,.638,-.566],[.177,.682,-.682],[.151,.704,-.747],[.092,.732,-.778],[.062,.746,-.799],[0,.746,-.804]]:
-    sport?[[.174,.741,-.539],[.174,.812,-.676],[.113,.887,-.871]]:
-    [[.175,.703,-.55],[.181,.754,-.697],[.163,commute?.778:.761,-.771],[.105,commute?.785:.763,-.828],[0,commute?.793:.767,-.838]]
+   const path=classic?[[.162,.631,-.5],[.177,.675,-.64],[.159,.709,-.746],[.114,.76,-.784],[.074,.787,-.805],[0,.792,-.81]]:
+    sport?[[.169,.712,-.539],[.178,.794,-.693],[.134,.878,-.873]]:
+    [[.175,.703,-.55],[.181,.754,-.697],[.163,commute?.778:.761,-.771],[.105,commute?.801:.769,-.848],[0,commute?.805:.774,-.858]]
    bead((near?path:path.filter((v,k)=>k===0||k===1||k===path.length-1)).map(([x,y,z])=>[s*x,y,z]),sport?.017:classic?.011:.015,classic?chrome:rim,near?6:4,sport?2:0)
   }
   panel(0,y-.118,at(y-.118)-.005,.104,.019,red,slope,-1)

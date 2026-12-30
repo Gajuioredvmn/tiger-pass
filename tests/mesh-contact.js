@@ -161,3 +161,6 @@ export function contactProbe(w,shops){
   return result
  }
 }
+
+// Also used by the parking test. The two meshes share a position array.
+export {tree as faceTree,overlap as treeOverlap,hit as faceHit}

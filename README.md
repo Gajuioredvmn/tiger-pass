@@ -160,6 +160,7 @@
 | `js/town-head.js`、`js/town-tailor.js`、`js/town-ink.js` | 路人的側臉、領口、袖口和衣物上的筆觸 |
 | `js/town-fit.js`、`js/street-floor.js`、`js/walk-lens.js` | 路人的頭身比例、騎樓地面與天花板、步行跟拍鏡頭 |
 | `js/foot-traffic.js`、`js/street-encounter.js` | 路人避讓、視線與招呼 |
+| `js/parked-scooters.js`、`js/scooter-*.js` | 台北與南方澳街邊的五款機車。按台灣車廠公布的尺寸建模，車殼、燈形和裝飾另行設計。行駛中的兩款車沿用路車的座位、軸心和騎士動作。 |
 | `js/way-back.js` | 下車後按「回車上」：在地面圖上找出繞過攤子、機車和牆角的路 |
 | `js/daylight.js`、`js/day-shadow.js` | 自由行駛的時鐘、日月星空與陰影 |
 | `js/driver-model.js`、`js/seated-driver.js`、`js/driver-response.js` | 六位駕駛的動作、表情，以及車內外視角與重播的同步 |
@@ -209,6 +210,9 @@ python3 -m http.server 8000   # 然後打開 http://localhost:8000/
 | `node tests/frame-budget.mjs`、`node tests/turn-log.mjs` | 檢查幀時間統計、轉向紀錄和不在方向盤上的手如何顯示 |
 | `node tests/static-spans.mjs --full`、`node tests/reflection-detail.mjs` | 九條路線逐三角形驗證主視角的可見範圍，確認後照鏡、車身反射與陰影使用的資料正確還原 |
 | `node tests/transit.mjs` | 檢查市區公車和遊覽車座位，讓靠窗乘客在慢車、視線沒被擋住時短暫回望行人，核對路邊機車的造型與遠近切換 |
+| `node tests/scooter-profiles.mjs` | 量測五款機車匯出的軸距、輪胎、碟盤及儀表方向，檢查三種顯示距離的網格 |
+| `node tests/parked-clearance.mjs` | 旋轉五款車的龍頭各 39 個角度，核對前後輪胎與車身間隙，再按台北、南方澳實際車位檢查相鄰車體 |
+| `node tests/scooter-fork.mjs` | 檢查行駛機車前輪、前叉、土除與煞車組的相對位置，含懸吊俯仰、側傾及轉向極限 |
 | `node tests/rider-contact.mjs` | 檢查路車司機握盤、騎士握把及乘客拿手機、扶包包和放在腿上的手 |
 | `node tests/arcade.mjs`、`node tests/street-encounter.mjs` | 檢查騎樓遮雨範圍與路人招呼玩家避雨的時機 |
 | `node tests/town-fit.mjs` | 以六位主角的頭寬、肩寬和身高為基準，檢查路人模型及各距離的版本 |

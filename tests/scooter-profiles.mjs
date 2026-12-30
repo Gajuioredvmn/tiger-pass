@@ -42,7 +42,17 @@ for(const [id,t,base,fr,rr,lamp] of variants){
   if(j<2)close(centres[1]-centres[0],base,.2,name+' wheelbase')
   if(j===0){
    assert.ok(shells.has(lamp),name+' headlamp')
-   const dial=[],rotor=shells.get(41)
+   const dial=[],rotor=shells.get(41).filter(v=>v[2]>0)
+   const [len,dia]=({city:[1795,190],tour:[1850,226],classic:[1780,180],sport:[1815,268],van:[1910,205]})[name]
+   const extent=range([...shells.values()].flat(),2)
+   close(extent[1]-extent[0],len,2.5,name+' length')
+   close(2000*disc,dia,.01,name+' nominal front disc')
+   const rearDisc=shells.get(41).filter(v=>v[2]<0)
+   if(name==='sport'){
+    const d=rearDisc.map(([,y,z])=>2*Math.hypot(y-rr,z+base*.5))
+    close(Math.max(...d),220,.3,'rear brake rotor diameter')
+    assert.ok(Math.min(...d)>155)
+   }else assert.equal(rearDisc.length,0)
    for(let k=0;k<p.length;k+=4)if(p[k+3]===39){
     const x=at(k)*Math.cos(lean)+at(k+1)*Math.sin(lean)
     dial.push([x,l.u[k/2]/32000])

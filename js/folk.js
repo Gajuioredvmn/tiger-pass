@@ -1,7 +1,7 @@
 // Street life: scooters, parked cars, people, folding tables. Every kind is one mesh per distance band, drawn wherever one of them stands; those who walk are moved and swung by the graphics chip alone, so a full street costs the phone next to nothing
 import {conversations,leaveConversation} from './street-talk.js'
 import {TownLife} from './town-life.js'
-import {parkedScooters,numberScooters} from './parked-scooters.js'
+import {parkedScooters,numberScooters,parkedTurn} from './parked-scooters.js'
 import {scooterFinish} from './scooter-finish.js'
 import {actingStrip} from './street-scenes.js'
 import {arrangeStreet} from './street-space.js'
@@ -20,6 +20,9 @@ vec3 stand(){fI=int(aI+.5);ivec2 q=ivec2(fI&${W-1},fI/${W});fP=texelFetch(uPos,i
 `;
 const VS=(main)=>VCOM+GET(false)+main;
 const MAIN=`in vec4 position;in vec4 aN;in vec4 aC;in vec2 aU;in vec4 aG;uniform vec4 uSwell;uniform float uSc,uWalk;uniform vec2 uPl;out vec4 vN;out vec3 vC;out vec2 vU;out vec4 vL;out vec3 vE;flat out int vM;flat out vec2 vH;flat out float vP;
+ #ifdef TURN_STAND
+ ${parkedTurn}
+ #endif
  void bend(inout vec3 p,inout vec3 n,float y,float z,float a){float c=cos(a),s=sin(a);vec2 q=vec2(p.y-y,p.z-z);p.y=y+q.x*c+q.y*s;p.z=z+q.y*c-q.x*s;q=n.yz;n.y=q.x*c+q.y*s;n.z=q.y*c-q.x*s;}
  void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;int sl=int(aC.a*255.+.5),g=int(aG.x*255.+.5);vM=int(position.w+.5);vU=aU/32000.;
   if(uWalk>1.5){float t=uTime*(1.+.5*uSwell.y)+fW.z*40.,g=1.+2.6*uSwell.y,r=(.016*sin(t*.9)+.008*sin(t*1.7+1.))*g,q=.008*sin(t*.7+2.)*g;p.y+=.05*sin(t*.8)*(1.+3.*uSwell.y)+uSwell.x+p.x*r+p.z*q;}else if(uWalk>.5){float t=uTime*1.1+fW.z*40.,k=fK,f=fU+(g==1||g==5||g==4||g==8?0.:PI);
@@ -28,6 +31,9 @@ const MAIN=`in vec4 position;in vec4 aN;in vec4 aC;in vec2 aU;in vec4 aG;uniform
    if(g==7||g==8)bend(p,n,1.10,-.004,k*(.42+.22*sin(f))+(1.-k)*(.10+.05*sin(t)));
    if(g==3||g==7||g==4||g==8)bend(p,n,1.34,0.,k*.42*sin(f)+(1.-k)*.03*sin(t*.7));
    p.y+=k*.022*cos(fU*2.);if(k<.5&&g<1)p.x+=.006*sin(t*.6)*p.y;}
+  #ifdef TURN_STAND
+  if(aG.x>.5)turnedFork(p,n,fW.y);
+  #endif
   p*=fW.w;float c=cos(fA_),s=sin(fA_);p=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);n=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);vN=vec4(n,aN.w);
   vC=aC.rgb;int k4=int(fA.a*255.+.5),k5=int(fB.a*255.+.5);if(sl==1)vC*=fA.rgb;else if(sl==2)vC*=fB.rgb;else if(sl==3)vC*=k4==0?vec3(.847,.659,.533):k4==1?vec3(.784,.596,.470):k4==2?vec3(.878,.706,.580):vec3(.722,.533,.408);else if(sl==4)vC*=k5==0?vec3(.078,.063,.055):k5==1?vec3(.110,.082,.070):k5==2?vec3(.165,.110,.078):k5==3?vec3(.29,.19,.125):vec3(.46,.45,.44);else if(sl==9||sl==10){int tag=sl==10?int(fW.z+.5):fI;vU+=uPl*vec2(float(tag&3),float((tag>>2)&1));}
   if(vM==36)vC.b=float((fI*73+int(vC.b*255.))&255)/255.;
@@ -35,7 +41,8 @@ const MAIN=`in vec4 position;in vec4 aN;in vec4 aC;in vec2 aU;in vec4 aG;uniform
   place(o+p);}`;
 const SHADE=`in vec2 position;uniform vec3 uSh;out vec2 vQ;flat out float vK;void main(){vec3 o=stand();vec2 q=position*(uSh.xy+.34);float c=cos(fA_),s=sin(fA_);vQ=q;vK=uSh.z;place(o+vec3(q.x*c+q.y*s,.022,q.y*c-q.x*s));}`;
 export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n+FREE+BEAST,h=Math.ceil(N/W),f=pk.get(H.f),d=pk.get(H.d),pa=new Float32Array(W*2*h*4),da=new Uint8Array(W*4*h*4);pa.set(f);da.set(d);
- numberScooters(H.r.filter((_,i)=>/^sc[ABC]$/.test(H.k[i]?.n)),pa);
+ const off=new Uint8Array(N)
+ numberScooters(H.r.map(([a,n],j)=>[a,n,H.k[j]?.n]).filter(([,,id])=>/^sc[ABC]$/.test(id)),pa,off);
  const tx=(a,w,t)=>{const x=new T.DataTexture(a,w,h,T.RGBAFormat,t);x.needsUpdate=true;return x;},U=Object.assign({},props.U,{uPos:{value:tx(pa,W*2,T.FloatType)},uDat:{value:tx(da,W*4,T.UnsignedByteType)}});
  if(cp){
   const {data,width,height}=actingStrip()
@@ -78,7 +85,12 @@ export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n
     q.setAttribute('aU',new T.BufferAttribute(uv,2))
    }
    q.setIndex(new T.BufferAttribute(get(l.i),1));const ar=new Float32Array(m),ia=new T.InstancedBufferAttribute(ar,1);ia.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',ia);q.instanceCount=0;
-   const u=Object.assign({},U,{uSc:{value:l.sc},uWalk:{value:i<4?1:k.sea?2:0},uPl:{value:new T.Vector2(...H.pl)},uRange:{value:new T.Vector4(k.far,k.far,k.far,k.far)}}),t=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:u,side:T.DoubleSide,vertexShader:VS(MAIN),fragmentShader:scooters&&props.common?props.common+scooterFinish:props.mat.fragmentShader}),o=new T.Mesh(q,t);q.boundingSphere=new T.Sphere(new T.Vector3(),1e5);o.frustumCulled=false;o.matrixAutoUpdate=false;g.add(o);return{q,ar,ia,n:0};});
+   const u=Object.assign({},U,{uSc:{value:l.sc},uWalk:{value:i<4?1:k.sea?2:0},uPl:{value:new T.Vector2(...H.pl)},uRange:{value:new T.Vector4(k.far,k.far,k.far,k.far)}}),t=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:u,side:T.DoubleSide,vertexShader:VS(l.axis?`#define TURN_STAND 1\n`+MAIN:MAIN),fragmentShader:scooters&&props.common?props.common+scooterFinish:props.mat.fragmentShader}),o=new T.Mesh(q,t);
+   if(l.axis){
+    u.uFork={value:new T.Vector3(...l.axis)}
+    u.uSteerer={value:new T.Vector3(...l.pivot)}
+   }
+   q.boundingSphere=new T.Sphere(new T.Vector3(),1e5);o.frustumCulled=false;o.matrixAutoUpdate=false;g.add(o);return{q,ar,ia,n:0};});
   let S=null;if(k.sh[2]>0&&!cr){const q=new T.InstancedBufferGeometry();q.setAttribute('position',quad);q.setIndex([0,2,1,1,2,3]);q.boundingSphere=new T.Sphere(new T.Vector3(),1e5);const ar=new Float32Array(m),ia=new T.InstancedBufferAttribute(ar,1);ia.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',ia);q.instanceCount=0;
    const t=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:Object.assign({},U,{uSh:{value:new T.Vector3(...k.sh)}}),transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.ZeroFactor,blendDst:T.SrcColorFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,vertexShader:VS(SHADE),fragmentShader:`precision highp float;in vec2 vQ;flat in float vK;in highp float vZ;uniform vec3 uSh;layout(location=0) out highp vec4 oC;void main(){vec2 d=max(abs(vQ)-uSh.xy+vec2(.10),0.);oC=vec4(vec3(1.-vK*exp(-dot(d,d)*22.)*smoothstep(75.,45.,vZ)),1.);}`}),o=new T.Mesh(q,t);o.frustumCulled=false;o.matrixAutoUpdate=false;o.renderOrder=1;g.add(o);S={q,ar,ia,n:0};}
   // Keep a bound for the entire kit, the shadow pad and both ends
@@ -113,7 +125,7 @@ export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n
    pa[j]=base[j]+m.x;pa[j+2]=base[j+2]+m.z;const u=m.h/.34;pa[j+1]=base[j+1]+.34*4*u*(1-u);put=true;if(m.on<0&&Math.hypot(m.x,m.z)<.01){pa[j]=base[j];pa[j+1]=base[j+1];pa[j+2]=base[j+2];moved.delete(i)}}
   if(put)U.uPos.value.needsUpdate=true;return moved.size};
  /* who is out at this hour: at night the children and the trippers have gone home and the street has thinned, at sunrise it belongs to those who work */
- const off=new Uint8Array(N),STAY={night:[.62,1,.95,.10,.22,.25,.0,.12,.9,.7],dawn:[.62,1,1,.75,.30,.95,.35,1,.7,.9]};
+ const STAY={night:[.62,1,.95,.10,.22,.25,.0,.12,.9,.7],dawn:[.62,1,1,.75,.30,.95,.35,1,.7,.9]};
  const freeSlots=new Array(FREE),zoo=[];let away=false,again=false;/* parked cars close by are drawn as the ones that drive (traffic-view.js) */const CARK={c_sedan:'sedan',c_hatch:'hatch',c_suv:'suv',c_van:'van'},stand_=[],cars_=[];const OUT=c=>/^(man|wom|ride|table|dog|cat)/.test(c.k.n||'');
  /** somebody who stands within r metres of p */
  const beside=(p,r)=>{for(const w of D)if(w.cr&&H.k.indexOf(w.k)!==6)for(let i=w.a+((p.x*7|0)%Math.max(1,w.m)+w.m)%Math.max(1,w.m),n=0;n<w.m;n++,i=i+1<w.a+w.m?i+1:w.a){if(off[i])continue;const j=i*8,x=pa[j]-p.x,z=pa[j+2]-p.z;if(x*x+z*z<r*r&&Math.abs(pa[j+1]-p.y)<3)return{x:pa[j],y:pa[j+1]+1.4,z:pa[j+2]}}return null};

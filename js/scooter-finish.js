@@ -28,12 +28,12 @@ void main(){
   ro=max(.22,ro-.05*uRain);
  }else if(vM==31){
   // Saddle panels. Let the seam and piping survive as the grain recedes.
-  float g=vns(vec2(vW.x+vW.z,vW.y-vW.x)*158.);
+  float g=vns(vec2(vW.x+vW.z,vW.y-vW.x)*99.);
   float edge=beadLine(vU.y-.104,.007,.005+px*.42);
   float stitch=beadLine(vU.y-.148,.003,.007+px*.36)*smoothstep(.07,.25,abs(fract(vU.x*36.)-.5));
-  a*=.9+.4*sat(n.y)+k*(.32*(g-.5)-.61*edge);
+  a*=.9+.4*sat(n.y)+k*(.24*(g-.5)-.61*edge);
   a+=vec3(.072,.059,.046)*stitch*k;
-  ro+=m*.13*(g-.5);
+  ro=.625+k*.04*(g-.5);
  }else if(vM==32){
   // Staggered chevrons around the contact surface, raised rim protector.
   float f=vU.x*27.-.44*abs(uv.y)+.33*step(0.,uv.y);
@@ -67,7 +67,8 @@ void main(){
    // Two dark, swept LED housings under a thin luminous eyebrow.
    g.x=fract(vU.x*2.0)*2.-1.;
    float d1=length(g*vec2(1.3,.82));
-   light=.095+.18*sat(-g.y)+.32*beadLine(d1-.55,.08,w)+.28*beadLine(g.y-.78,.059,w);
+   light=.21+.31*sat(-g.y)+.51*beadLine(d1-.55,.09,w)+.41*beadLine(g.y-.78,.069,w);
+   light+=.18*(1.-smoothstep(.42,.62,d1));
   }else if(vM==44){
    float side=beadLine(abs(g.x)-.636,.033,w);
    float bar=beadLine(g.y-.07,.08,.014+w);
@@ -87,8 +88,8 @@ void main(){
   }
   float edge=1.-smoothstep(.92,1.03,d);
   float reflect=smoothstep(-.21,.29,g.y-.07*g.x+.36*R.y);
-  a*=mix(.21,shell*.27+light*(.74-.35*reflect),k);
-  a+=k*edge*vec3(.049,.065,.085)*beadLine(g.y-.515+.19*g.x*g.x,.033,w+.043);
+  a*=mix(.30,shell*.32+light*(.89-.28*reflect),k);
+  a+=k*edge*vec3(.11,.136,.154)*beadLine(g.y-.515+.19*g.x*g.x,.033,w+.043);
   ro=.275;f0=.045;
  }else if(vM==45){
   vec2 p=vU*vec2(44.,12.);
