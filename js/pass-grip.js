@@ -25,17 +25,25 @@ function project(h,r,upper,lead,fit){
  if(!h.over){
   const room=l*ease((lead-2.26)/.70)*ease((2.64-h.phi)/.82)
   h.x-=h.side*(h.fromGrip?.072:.061)*room
+  // Lower the free palm as it passes inside the
+  // arc of the opposite cuff. Both offsets vanish at contact.
+  const roll=l*ease((lead-1.26)/.54)*ease((h.phi-.52)/1.25)
+  h.x-=h.side*.017*roll
+  h.y-=.018*roll
   // When the palm rolls free, carry the knuckles UNDER the opposite
   // cuff before coming back up. Bank progressively into that arc.
   if(h.fromGrip){
+   const sweep=l*ease((lead-1.16)/.48)*ease((h.phi-.76)/1.11)
+   h.y-=.065*sweep
+   h.x+=h.side*.005*sweep
    const clearance=fit?clamp(fit.cuff+fit.width*.5+fit.pad-.064,.022,.037):.027
    h.y-=clearance*room*ease((h.reverse-.08)/.36)
   }
  }
  if(h.scoop){
-  h.x=h.side*Math.cos(h.phi)*(r-.034*l)
-  h.y=Math.sin(a)*(r-.028*l)-.168*l
-  h.z=.097*l
+  h.x=h.side*(Math.cos(h.phi)*(r-.034*l)-.055*l)
+  h.y=Math.sin(a)*(r-.028*l)-.194*l
+  h.z=.084*l
  }
 }
 // The two palms meet across the top with space for the cuffs. Use a
@@ -103,7 +111,7 @@ function move(q,h,other,dt,loose,d){
  }
  const through=q.cross
  const extra=h.fromGrip?.24*ease((high-1.47)/.74):0
- const landing=through?clamp(crossArc-high,1.98,2.35):clamp(Math.min(upper?.24:.39,gap-1.20-extra),minHeight,maxHeight)
+ const landing=through?clamp(crossArc-high,1.89,2.35):clamp(Math.min(upper?.24:.39,gap-1.20-extra),minHeight,maxHeight)
  const from=clamp(q.start+(upper?-1:1)*clamp(travel,h.fromGrip?-.68:-.26,.28),minHeight,maxHeight)
  const aim=mix(from,landing,ease(p))
  // Move the airborne palm on a continuous arc. Follow a changing

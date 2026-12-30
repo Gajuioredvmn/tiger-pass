@@ -94,6 +94,15 @@ export function guideGrip(cab,m,u,lever=0){
   const r=Math.hypot(a.x,a.y)||1
   tmp.set(-a.x/r,-a.y/r,-.26).normalize()
  }
+ // Roll the knuckles about the tangent when the palm comes over
+ // the crown. A pinched prop still follows the original hand frame.
+ if(face>0&&cab.passHold&&r>1e-5){
+  const roll=smoothstep(tmp.z,.50,.97)*(1-smoothstep(d,0,.042))
+    *(1-(u.pinch?.value||0))*(1-(u.candy?.value||0))
+  tmp.x+=.22*roll*e[12]/r
+  tmp.y+=.22*roll*e[13]/r
+  tmp.normalize()
+ }
  dir.set(tmp.x,tmp.y,tmp.z,palmRoll(cab))
  placeThumb(cab,u,e,d)
  placeTips(cab,u,e,d)
@@ -163,10 +172,23 @@ function placeThumb(cab,u,e,d){
   const v=[x.y*t.z-x.z*t.y,x.z*t.x-x.x*t.z,x.x*t.y-x.y*t.x]
   seatThumb(set,[bx,by,bz],[m(x.x,e[0]),m(x.y,e[1]),m(x.z,e[2])],[m(t.x*s,l*e[4]),m(t.y*s,l*e[5]),m(t.z*s,l*e[6])],[m(v[0],e[8]),m(v[1],e[9]),m(v[2],e[10])],cab.h.RR,.0163)
  }
+ // The thumb wraps around the inside of the rim only when clear of a spoke.
+ if(near>0&&x.z>.04&&p<.01&&cab.passHold){
+  const angle=Math.asin(Math.min(1,x.z))
+  const c=u.spokeTurn.value
+  const tx=a.x+.074*s*t.x,ty=a.y+.074*s*t.y
+  const ly=c.y*tx+c.x*ty,lx=c.x*tx-c.y*ty
+  const room=smoothstep(Math.min(Math.abs(ly),ly<0?Math.abs(lx):.2),.037,.104)
+  const curl=.92*room*smoothstep(angle,.16,.55)*(1-smoothstep(d,.002,.036))
+    *(1-smoothstep(u.releaseGrip?.value||0,.15,.8))*(1-(u.candy?.value||0))
+  set[0]+=(Math.max(.47,.99-.47*angle)-set[0])*curl
+  set[1]+=(Math.max(-.39,.03-.59*angle)-set[1])*curl
+  set[2]+=(Math.min(.76,.34+.63*angle)-set[2])*curl
+ }
  // while the rim runs through the hand the pad lifts, a loose hand bends its last joint more
  const lift=.5*Math.max(0,(u.thumb?.value||0)-.07),loose=.22*(u.relaxed?.value||0)
  const at=i=>{const r=m(rest[i],smoker[i]);return r+(set[i]-r)*near}
- k.lerp(want.set(at(0),at(1)-lift,at(2)+loose),cab.thumbStep??1)
+ k.lerp(want.set(at(0),Math.max(-.49,at(1)-lift),Math.min(.785,at(2)+loose)),cab.thumbStep??1)
 }
 
 // Align the flexion plane with the wheel instead of using a projection
@@ -234,6 +256,11 @@ vec3 guidePads(vec3 w, inout vec3 normal, mat3 frame, vec2 spread,
  float level=mix(-.0092-.36*(.163-r),-.0014-.245*(.168-r),outside);
  float brace=spoke*inner*(1.-smoothstep(.065,.088,a));
  if(transfer<.5){
+  // Seat the thumb web as a patch. Projecting just the vertices let
+  // an edge between two clear points cut into the leather on return.
+  float web=smoothstep(.028,.044,spread.x)*smoothstep(-.056,-.029,spread.y);
+  w.z+=web*seam*max(0.,.012-w.z);
+  leather+=.0025*web;
   w.z-=brace*tips*max(0.,w.z-level+.003)*(1.-smoothstep(.005,.025,w.z));
   return w;
  }
@@ -249,7 +276,10 @@ vec3 guidePads(vec3 w, inout vec3 normal, mat3 frame, vec2 spread,
  leather+=.0025*smoothstep(.023,.042,spread.x);
  float web=smoothstep(.033,.043,spread.x)*smoothstep(-.048,-.030,spread.y);
  w.z+=web*seam*max(0.,.012-w.z);
- float clear=smoothstep(.020,.041,a);
+ // When the palm turns inside, the little finger sweeps past the
+ // spoke first. Lift the whole pad before the edge of the insert
+ // can get between its triangles. At contact both offsets are zero.
+ float clear=mix(smoothstep(.020,.041,a),smoothstep(.006,.013,a),inside);
  float ring=1.-smoothstep(.027,.062,abs(r-R));
  w.z+=clear*ring*max(0.,.021-w.z);
  w.z-=(1.-inside)*brace*tips*max(0.,w.z-level+.003)*(1.-smoothstep(.005,.025,w.z));

@@ -1,4 +1,4 @@
-import {frameLog} from './frame-log.js';
+import {frameLog,recordTurn} from './frame-log.js';
 import {wxOf,setWx} from './climate.js';import {toggleWindow,windowRequested} from './driver-response.js';
 import {loadActor} from './driver-model.js';import {EveUI} from './eve-ui.js';
 import {project} from './space.js';
@@ -342,8 +342,7 @@ function frame(t){requestAnimationFrame(frame);if(!running)return;const ms=t-las
  const dt=cl(ms/1000,.001,timed?.10:.05);try{tick(dt);}catch(e){if(errs++<3)console.error(e);}if(st==='race')box.push(dt,g.race.p,inp,ms,AR.show);
  if(framesLog){
   if(st==='race'&&g.state==='race'){
-   const cab=g.cam.mode==='cockpit'&&!g.foot&&!g.board?g.v.cabin:null;
-   framesLog.frame(ms,inp.st,g.race.p,cab,inp.steeringHeld);
+   recordTurn(framesLog,g,ms,inp);
   }else if(framesLog.car)framesLog.reset();
  }
  if(!calm&&st!=='garage'&&!g.book){const p=g.race.p;const Z=g.v.sized;if(g.v.adapt(ms,ms<34&&(p.kd>.2||p.brk>.05||p.wallT>0))){S.size={q:Q,k:+Z.next.toFixed(3)};save();}}}

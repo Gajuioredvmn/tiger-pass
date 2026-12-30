@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {FrameLog} from '../js/frame-log.js'
+import {FrameLog,recordTurn} from '../js/frame-log.js'
 import {Box} from '../js/box.js'
 import {turnHistory,closestFrame,gripState,turnLabel} from '../js/turn-log.js'
 
@@ -135,4 +135,39 @@ for(const side of [-1,1]){
  assert.deepEqual([roll.transfer,grip.transfer,rest.transfer],[1,1,0])
  assert.equal(gripState(roll),name+'翻掌')
  assert.equal(gripState(grip),name+'反握')
+}
+
+// Keep recording the same player's real grip when the camera changes.
+// A missing seat, walking and a mismatched kit must leave gaps.
+{
+ const car={sp:{id:'okami'},wheelA:.1,steerA:.06}
+ const seat={kit:{id:'okami'},st:.81,p:{handL:hand(-1,.1),handR:hand(1,.1)}}
+ const g={cam:{mode:'cockpit',inside:true},race:{p:car},v:{seats:[seat],cabin:{st:-.9}}}
+ const input={st:.28,steeringHeld:true},log=new FrameLog()
+ const tick=()=>recordTurn(log,g,17,input)
+ tick();tick()
+ for(const mode of ['chase','hood','cockpit']){
+  g.cam.mode=mode
+  g.cam.inside=false
+  tick()
+ }
+ g.cam.inside=true
+ tick()
+ g.foot={}
+ tick()
+ g.foot=null
+ g.board={}
+ tick()
+ g.board=null
+ seat.kit.id='kitsune'
+ tick()
+ g.v.seats=null
+ tick()
+ const {rows}=turnHistory(log)
+ assert.deepEqual(rows.map(r=>r.view),[1,2,3,2,1,0,0,0,0])
+ for(const q of rows.slice(0,5)){
+  assert.ok(Math.abs(q.wheel-180*.81/Math.PI)<.0001)
+  assert.ok(q.left>170&&q.right>5&&q.held)
+ }
+ for(const q of rows.slice(5))assert.ok([q.wheel,q.left,q.right].every(Number.isNaN))
 }

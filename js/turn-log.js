@@ -101,7 +101,8 @@ function drawTurn(c,W,H,h,i){
  }
  line(cursor,H*.178,cursor,H*.85,'#19323bc0',1.5)
  lane(.293,'input',q.held?'操控・按住':q.input?'操控・回正':'操控・放開',blue,1,turnLabel(q.input*100,'%'))
- lane(.715,'wheel','方向盤',red,scale,turnLabel(q.wheel,'°'))
+ const view=['','・車內','・車外','・車頭'][q.view]||''
+ lane(.715,'wheel','方向盤'+view,red,scale,turnLabel(q.wheel,'°'))
  text((span/1000).toFixed(1)+' 秒前',left,H*.936,.84)
  text('拖動查看',.5*(left+right),H*.936,.85,sea,'center')
  text('現在',right,H*.936,.84,ink,'right')
@@ -110,7 +111,7 @@ function drawTurn(c,W,H,h,i){
  // infer one by rotating the wheel or mirroring the other hand.
  const rightText=(s,ty,tone=ink)=>text(s,cx,H*ty,.95,tone,'center')
  if(!finite(q.wheel)){
-  rightText('未在座艙',.45)
+  rightText('未在駕駛',.45)
   rightText('無手位紀錄',.59)
   return
  }

@@ -21,7 +21,8 @@ const cab=new Cabin({},await read('cabin'),{})
 const eye=new PerspectiveCamera(48,2.22,.12,9000)
 const step=x=>{const u=Math.min(1,Math.max(0,x));return u*u*(3-2*u)}
 const profiles=new Set(),sizes=new Set()
-let frames=0,catches=0,held=0
+let frames=0,catches=0,held=0,loaded=0
+const seated=new Set()
 const peaks=new Map()
 function peak(name,n,where){
  assert.ok(Number.isFinite(n),where)
@@ -78,6 +79,18 @@ for(const id of Object.keys(CARS)){
     last[k]=spin
     if(hand.lift>0)continue
     peak('seatedBend',bend,label)
+    // At steady full lock the upper arm used to line up with the
+    // forearm in the driver's view. Verify the elbow, not just the
+    // wrist. A turning hand in transit is not a held posture.
+    if(hand.over&&hand.phi>1.5&&hand.phi<2.25&&Math.abs(cab.st)>2.68&&
+       q.next?.reverse&&Math.abs(car.wheelV)<.4){
+     const angle=shoulder.clone().sub(elbow).angleTo(wrist.clone().sub(elbow))*180/Math.PI
+     peak('upperElbow',angle,label)
+     peak('upperWrist',bend,label)
+     assert.ok(angle>90,label+' cramped grip')
+     seated.add(id)
+     loaded++
+    }
     const at=u.wheelAt.value
     peak('pivot',at.w,label)
     if(hand.reverse){
@@ -97,9 +110,12 @@ for(const id of Object.keys(CARS)){
   if(!flip)assert.ok(saw,'missed reverse catch '+[id,hz,sign])
  }
 }
-console.log({frames,catches,held,profiles:profiles.size,...Object.fromEntries(peaks)})
+console.log({frames,catches,held,loaded,profiles:profiles.size,...Object.fromEntries(peaks)})
 assert.equal(sizes.size,6)
 assert.equal(profiles.size,6)
+assert.equal(seated.size,6)
+assert.ok(peaks.get('upperElbow').value<117)
+assert.ok(peaks.get('upperWrist').value<14)
 // Thresholds include the shortest 20 Hz handoff. Keep the original
 // .32/.28 metre bones and a relaxed wrist through the actual catch.
 assert.ok(peaks.get('boneError').value<1e-7)

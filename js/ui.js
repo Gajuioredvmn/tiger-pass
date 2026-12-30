@@ -139,7 +139,7 @@ export class UI{
   pick('畫質','qual',['auto','high','mid','low'],['自動','高','中','省電'],43);pick('對手保險','rubber',[1,0],['會等你也會追你','全憑實力'],44);pick('漫畫效果','comic',[2,1,0,-1],['全部','甩尾超車','起跑終點','全關'],47);pick('動態模糊','mb',[1,0],['開','關'],45);pick('震動','vib',[1,0],['開','關'],46);
   const meter=this.row('顯示幀率',['關','FPS','FPS ＋ P95'],this.frameMode??O.fps??0,
    i=>{O.fps=i;this.cb.opt('fps');},48);
-  meter.querySelector('.op:last-child').title='顯示最近兩秒的平均幀率，以及其中 95% 的畫面在多少毫秒內更新。開啟 FPS ＋ P95 後，可在暫停時查看第一人稱轉向紀錄。';
+  meter.querySelector('.op:last-child').title='顯示最近兩秒的平均幀率，以及其中 95% 的畫面在多少毫秒內更新。開啟 FPS ＋ P95 後，在暫停頁可逐格查看車內、車外與車頭視角的轉向紀錄。';
   B.append(meter);
  }
  // ---------- hud ----------

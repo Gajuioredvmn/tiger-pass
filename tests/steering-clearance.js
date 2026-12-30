@@ -12,9 +12,23 @@ import {buildSpec} from '../js/cars.js'
 import {MODES,DT} from '../js/race.js'
 import {Vector3,PerspectiveCamera} from '../lib/three.module.min.js'
 
-function surfaces(cab,gl,fb){
- const keys=['handL','handR','slL','slR','wheel']
- const pairs=[[0,1],[0,3],[2,1],[2,3],[0,4],[1,4],[2,4],[3,4]]
+// A tight bend can fold one sleeve back into itself even though it
+// clears the other arm. Isolate the elbow in the undeformed garment
+// (the elbow ring is at z = .15), then test the deformed triangles.
+function elbowFaces(geo,sc){
+ const {position}=geo.attributes,faces=[]
+ for(let i=0;i<geo.index.count;i+=3){
+  for(let j=i;j<i+3;j++){
+   const z=position.getZ(geo.index.array[j])*sc
+   if(z>=.095&&z<=.200){faces.push(i);break}
+  }
+ }
+ if(!faces.length)throw Error('missing elbow rings')
+ return faces
+}
+function surfaces(cab,gl,fb,elbows){
+ const keys=elbows?['slL','slR']:['handL','handR','slL','slR','wheel']
+ const pairs=elbows?[[0,0],[1,1]]:[[0,1],[0,3],[2,1],[2,3],[0,4],[1,4],[2,4],[3,4]]
  const parts=[],bindings=new Map()
  let n=0
  for(const key of keys){
@@ -51,7 +65,7 @@ function surfaces(cab,gl,fb){
      v.fromBufferAttribute(geo.attributes.position,i).multiplyScalar(sc).applyMatrix4(mesh.matrix).toArray(out,3*i)
    }
    part.fit??=faceTree({index:geo.index,attributes:{position:{array:out}}},
-    Array.from({length:geo.index.count/3},(_,i)=>3*i),out)
+    elbows?elbowFaces(geo,mesh.material.uniforms.sc.value):Array.from({length:geo.index.count/3},(_,i)=>3*i),out)
    part.tree=part.fit()
   }
   const error=gl.getError()
@@ -64,12 +78,23 @@ function surfaces(cab,gl,fb){
   return faceHit(p,a,b,d,e,f)||faceHit(p,b,c,d,e,f)||faceHit(p,c,a,d,e,f)||
    faceHit(p,d,e,a,b,c)||faceHit(p,e,f,a,b,c)||faceHit(p,f,d,a,b,c)
  }
+ function folded(idx,s,t){
+  if(s>=t)return false
+  // Neighbours share a vertex, including the duplicated UV seam.
+  for(let a=s;a<s+3;a++)for(let b=t;b<t+3;b++)if(idx[a]===idx[b])return false
+  if(!intersect(idx,idx,s,t))return false
+  for(let a=s;a<s+3;a++)for(let b=t;b<t+3;b++){
+   const i=idx[a],j=idx[b]
+   if(Math.hypot(p[i]-p[j],p[i+1]-p[j+1],p[i+2]-p[j+2])<.00006)return false
+  }
+  return true
+ }
  return {
   check(report){
    pose()
    for(const [u,j] of pairs){
     const a=parts[u],b=parts[j]
-    if(treeOverlap(a.tree,b.tree,(s,t)=>intersect(a.idx,b.idx,s,t)))report(a.key,b.key)
+    if(treeOverlap(a.tree,b.tree,(s,t)=>elbows?folded(a.idx,s,t):intersect(a.idx,b.idx,s,t)))report(a.key,b.key)
    }
   },
   dispose(){
@@ -86,7 +111,7 @@ const actions={
  s:t=> t<.20?0:t<1.45?Math.sin((t-.20)*Math.PI*3.2)*.91:0
 }
 export async function steeringClearance({drivers=['tsubame','shihu','kitsune','mikado','rusa','okami'],
- cases=Object.keys(actions),sides=[-1,1],hz=60,detail=false}={}){
+ cases=Object.keys(actions),sides=[-1,1],hz=60,detail=false,city=false,elbows=false}={}){
  const pack=async name=>parsePack(await fetchBuf(new URL('../data/'+name+'.png',import.meta.url).href))
  const cab=new Cabin({},await pack('cabin'),{})
  await loadGrips()
@@ -98,11 +123,11 @@ export async function steeringClearance({drivers=['tsubame','shihu','kitsune','m
  for(const id of drivers){
   const pk=await pack('cab/'+id)
   cab.dress({pk,h:pk.h,id,face:{id}})
-  const car={s:3511,tr:{kit:{id:'suhua'}},sp:buildSpec(id,{}),asst:MODES.normal.asst,
+  const car={s:3511,tr:{kit:city?{id:'kh',city:true}:{id:'suhua'}},sp:buildSpec(id,{}),asst:MODES.normal.asst,
     fwd:13,spd:13,ax:0,ay:0,aS:16,wheelA:0,wheelV:0,steerA:0,beta:0}
   cab.pose({habit:id,dt:0,resetHands:true,car,steer:0,ax:0,ay:0,a:0,b:0,reach:0})
   if(!cab.p.handL.geometry.userData.driverStyle)throw Error('missing driver geometry '+id)
-  const test=surfaces(cab,gl,fb)
+  const test=surfaces(cab,gl,fb,elbows)
   for(const key of cases)for(const sign of sides){
    const v=key==='counter'&&id==='kitsune'?46:13
    Object.assign(car,{fwd:v,spd:v,wheelA:0,wheelV:0,steerA:0})
@@ -130,11 +155,12 @@ export async function steeringClearance({drivers=['tsubame','shihu','kitsune','m
     })
     frames++
    }
-   if(key==='turn'&&!backhand)throw Error('absent backhand '+[id,sign])
+   if(city&&backhand)throw Error('unexpected street backhand '+[id,sign])
+   if(!city&&key==='turn'&&!backhand)throw Error('absent backhand '+[id,sign])
    if(detail)console.log('checked',id,key,v,sign,frames,hits.length)
   }
   test.dispose()
  }
  if(hits.length)throw Error(hits.length+' intersections in '+frames+' frames '+JSON.stringify(hits.slice(0,8)))
- return {frames,holds,pairs:frames*8}
+ return {frames,holds,pairs:frames*(elbows?2:8)}
 }

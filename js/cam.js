@@ -12,8 +12,9 @@ export const EYE={
 /* the driver's eyes. go: how far they turn from the nose to the way the car really moves; w: how quickly they come round; ff: how soon they turn along with a steady bend; st: how much of the dive they take out */
 // The view pivots between the eyes. Acceleration moves the neck and
 // shoulder assembly, not the focal length or the scale of the cabin.
-/* The view from the driver's seat as the big open-world racers have it, and as our first mountain races did: a long lens (f0, opening to f1 with the speed) that leaves the road its size, eyes almost level, so that the windscreen takes the upper half of the picture. The head is far back against the rest: that, and the lower edge gathering in (eyelens.js), is how the whole wheel and the gear lever still fit. Never widen the lens to make room for them: V118 to V127 did, and the road shrank to a strip */
-export const FP={x:-.34,y:.066,z:-.004,lp:-.12,yw:.045,f0:52,f1:62,go:.36,w:11,ff:7,st:.65};
+// Sit 81 mm closer. Keep the same road lens and eye height. Limit
+// the eye relative to each car's dash, including the shorter cabins.
+export const FP={x:-.259,y:.066,z:-.004,lp:-.12,yw:.045,f0:52,f1:62,go:.36,w:11,ff:7,st:.65};
 // On a shorter display the car still has to fit between touch controls.
 // Preserve the width of a 19.35:9 windscreen, with an 81° tablet limit.
 export function cabinLens(fov,aspect){
@@ -22,8 +23,13 @@ export function cabinLens(fov,aspect){
 }
 /** who already sits high keeps his eyes where they are: above him is the roof */
 export const headUp=E=>FP.y*cl((1.212-E[1])/.06,.28,1);
-/** where the head is in this car: nobody sits so close to his wheel, or so high above it, that he loses sight of its lower half */
-const AT_=[0,0];export function seated(E,geo){const c=geo&&geo.cab,x=E[0]+FP.x,y=E[1]+headUp(E);AT_[0]=c?Math.min(x,c[0]-1.256):x;AT_[1]=c?Math.min(y,c[1]+.312):y;return AT_}
+const AT_=[0,0]
+export function seated(E,geo){
+ const c=geo?.cab,x=E[0]+FP.x,y=E[1]+headUp(E)
+ AT_[0]=c?Math.min(x,c[0]-1.175):x
+ AT_[1]=c?Math.min(y,c[1]+.312):y
+ return AT_
+}
 export const SEAT=-.360; // centre line of the steering column
 // Extra peripheral motion, using the same filtered speed as the camera.
 export function roadSpan(speed){

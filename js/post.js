@@ -473,14 +473,18 @@ export class Post{
       v*=mix(.78,1.06,edge)*mix(1.,flow,inside*smoothstep(7.,36.,weather.z));
     }
     float vl=length(v*vec2(asp,1.));float limit=.075;if(vl>limit)v*=limit/vl;
-    float co=dof.x*clamp((z-dof.y)/max(z,.3),-1.,1.);if(s0.a<0.&&dof.w<.5)co*=.0+abs(co)/(abs(co)+.0001);float ab=abs(co);
+    // A near miss pulls focus up the road. Keep the grip readable, using
+    // the signed cockpit depth and the same cut-off as the rain pass.
+    float cockpit=s0.a<0.?inside*(1.-smoothstep(1.18,1.65,z)):0.;
+    float co=dof.x*(1.-cockpit)*clamp((z-dof.y)/max(z,.3),-1.,1.);
+    float ab=abs(co);
     if(vl*float(textureSize(tS,0).x)>1.6||ab>.0012){c=S(u);float w=1.;for(int i=0;i<8;i++){float t=(float(i)+n)/8.-.5;vec2 o2=v*t;if(ab>.0012){float an=(float(i)+n)*2.39996;float rr=sqrt((float(i)+.5)/8.)*ab;o2+=vec2(cos(an)/asp,sin(an))*rr;}vec2 q=u+o2;vec4 k=texture(tS,q);float kz=1./max(abs(k.a),1.5e-4);float ok=(s0.a>=0.&&k.a<0.&&dof.x<=0.)?0.:1.;if(ab>.0012&&kz<z*.8&&dof.x*clamp((kz-dof.y)/max(kz,.3),-1.,1.)<.001)ok=.15;vec3 tap=clamp(k.rgb,0.,30.);c+=tap*(ok/(1.+max(tap.r,max(tap.g,tap.b))*.25));w+=ok;}c/=w;}
     else if(s0.a<0.){
      c=bow>.5?crisp(u):S(u);
      vec2 dx=vec2(px.x,0.),dy=vec2(0.,px.y);
      vec3 detail=.25*(carDetail(u-dx,c,s0.a)+carDetail(u+dx,c,s0.a)
                     +carDetail(u-dy,c,s0.a)+carDetail(u+dy,c,s0.a));
-     float gain=shp*(1.+.68*smoothstep(.85,1.65,z)*(1.-smoothstep(19.,55.,z)));
+     float gain=shp*(1.+.20*cockpit+.68*smoothstep(.85,1.65,z)*(1.-smoothstep(19.,55.,z)));
      vec3 bound=min(vec3(.135),.018+.42*c);
      c=max(c+clamp(detail*gain,-bound,bound),0.);
     }

@@ -16,6 +16,10 @@ for(const id of ids){
  cab.dress({pk,h:pk.h,id,face:{}})
  const m=locateCabin(new T.Matrix4(),cv,base.h,V(1,0,0),V(0,1,0),V(0,0,1))
  const eye=V(...seated(EYE[id],cv.geo),SEAT+FP.z)
+ // The eye and column are in the car's frame. Keep the driver's
+ // reach consistent across different dashboards and windshields.
+ const reach=cv.parts.steer.position.x-eye.x
+ assert.ok(reach>.65&&reach<.72,id+' longitudinal eye to column '+reach)
  cab.place(m)
  for(const [weight,key] of [[0,'soft'],[2,'race']]){
   cab.tune({weight})

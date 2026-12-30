@@ -15,8 +15,12 @@ import {steeringAngle} from '../js/steering.js'
 import {fetchBuf,parsePack} from '../js/pack.js'
 import {PerspectiveCamera,Vector3} from '../lib/three.module.min.js'
 import {readFile} from 'node:fs/promises'
+import {gunzipSync} from 'node:zlib'
+import {decodeHands} from '../js/hand-mesh.js'
 const read=f=>readFile(new URL('../data/'+f,import.meta.url))
 const pack=parsePack(await fetchBuf('data:image/png;base64,'+(await read('cabin.png')).toString('base64')))
+const actual=gunzipSync(await read('driver-hands.bin'))
+decodeHands(actual.buffer.slice(actual.byteOffset,actual.byteOffset+actual.length))
 const grips=await read('grips77.bin')
 decodeGrips(grips.buffer.slice(grips.byteOffset,grips.byteOffset+grips.length))
 
@@ -56,7 +60,7 @@ for(const hz of rates){
     // lever request to test arbitrary shifts on every chassis.
     const automatic=!shift&&id==='okami'&&!rain
     const world=automatic?{v:{cabin:cab},cam:{mode:'cockpit'},lev:[{}],state:'race',emit(){}}:null
-    let contact=false,lowered=false
+    let contact=false,lowered=false,atCrown=0
     const ticks=automatic?880:640
     const name=id+(rain?' wet':' dry')+' '+gain+' at '+hz+' Hz'
     let support=null,lever=false,marks=null,crossed=false,under=false,planted=0
@@ -102,6 +106,19 @@ for(const hz of rates){
      // rotating rim's frame. At least one grip is fixed on the leather
      // through the pull and the handover. The exception is a free slide.
      const grip=cab.passHold
+     // Measure the driver's posted Suhua bend during the real
+     // crossover, including the moment the lower palm starts to roll.
+     const top=grip?.left
+     if(top?.over&&!top.lift&&top.phi>1.5&&top.phi<2.25&&cab.st< -2.66){
+      const j=cab.p.slL.material.uniforms.pickupArm.value.elements
+      const w=new Vector3().fromArray(j),e=new Vector3().fromArray(j,3),s=new Vector3().fromArray(j,6)
+      const fore=e.clone().sub(w)
+      const angle=fore.angleTo(e.clone().sub(s))*180/Math.PI
+      const wrist=fore.angleTo(new Vector3().fromArray(cab.p.handL.matrix.elements,8))*180/Math.PI
+      assert.ok(angle>88&&angle<121,name+' elbow '+angle+' at '+i)
+      assert.ok(wrist<16,name+' wrist '+wrist+' at '+i)
+      atCrown++
+     }
      const now=[cab.p.handL,cab.p.handR].map((mesh,j)=>{
       const u=mesh.material.uniforms
       const {x,y,z}=u.wheelAt.value
@@ -173,6 +190,7 @@ for(const hz of rates){
     if(rebound)assert.ok(low<-.16&&high>.16,name+' two distinct breakaways')
     assert.equal(grabs,rebound?2:1,name+' catch count')
     assert.ok(crossed&&under&&planted>hz*.15,name+' missed handover '+[crossed,under,planted])
+    if(id==='okami'&&!rain)assert.ok(atCrown>0,name+' missed the top of the wheel')
     if(shift)assert.ok(lever,name+' missed gear lever')
     if(automatic)assert.ok(lever&&contact&&lowered&&c.gear===3,name+' incomplete shift and switch')
     runs++

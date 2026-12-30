@@ -1,7 +1,7 @@
 // A short, local record of actual animation callbacks. This is separate
 // from the 20 Hz pedal plot. One row per rendered frame, irrespective of
 // physics substeps, recording speed or the display's nominal refresh rate.
-const fields=['ms','input','tyre','front','wheel','left','right','leftOpen','rightOpen','glide','grab','lean','eyes','held','transfer','unwind','lever','lap','button','hook'];
+const fields=['ms','input','tyre','front','wheel','left','right','leftOpen','rightOpen','glide','grab','lean','eyes','held','transfer','unwind','lever','lap','button','hook','view'];
 const N=fields.length,capacity=12*240;
 const deg=180/Math.PI;
 function openness(u){
@@ -16,6 +16,15 @@ function angle(u){
  if(u?.hiddenHand?.value>.5||p?.w>.055||(p?.w>.004&&u?.releaseGrip?.value>.22))return NaN;
  return p?Math.atan2(p.y,p.x)*deg:NaN;
 }
+// The player's seat continues to pose the arms in chase view. During
+// a kit swap there may be no matching seat. Don't log a stale pose or
+// the other driver's cabin in its place.
+export function recordTurn(log,g,ms,input){
+ const car=g.race.p,seat=g.v.seats?.[0];
+ const driver=!g.foot&&!g.board&&seat?.kit?.id&&seat.kit.id===car?.sp?.id?seat:null;
+ const view=g.cam.inside?1:g.cam.mode==='hood'?3:2;
+ log.frame(ms,input.st,car,driver,input.steeringHeld,view);
+}
 export class FrameLog{
  constructor(tag=null,detail=true){
   this.detail=detail;
@@ -29,15 +38,15 @@ export class FrameLog{
  }
  // A frame interval belongs to this run only if both its endpoints
  // are in the same race. Do not count a loading screen or an app resume.
- frame(ms,input,car,cab,held=false){
+ frame(ms,input,car,cab,held=false,view=0){
   if(!car||this.car!==car){
    if(this.car||this.count)this.reset();
    this.car=car;
    return;
   }
-  this.push(ms,input,car,cab,held);
+  this.push(ms,input,car,cab,held,view);
  }
- push(ms,input,car,cab,held=false){
+ push(ms,input,car,cab,held=false,view=0){
   if(!Number.isFinite(ms)||ms<=0)return;
   const l=cab?.p?.handL?.material?.uniforms,r=cab?.p?.handR?.material?.uniforms;
   const a=this.data,i=N*(this.count++%capacity),p=car.posture;
@@ -62,6 +71,7 @@ export class FrameLog{
   a[i+16]=lever;a[i+17]=lap;a[i+18]=button;
   // The sign names the hand, the magnitude the phase of the turn.
   a[i+19]=pass?.moving?.scoop?2*pass.moving.side:pass?.next?.reverse?pass.next.side:0;
+  a[i+20]=cab?view:0;
   this.elapsed+=ms;
   if(this.tag&&this.elapsed-this.redraw>=500){
    const q=this.stats(2000);
