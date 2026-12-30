@@ -288,6 +288,7 @@ g.hooks={state(s,p){if(menu_&&s!=='race'&&s!=='grid'){menu_=false;ui.s.pause.cla
  ev(e){const st=g.state;const view=st==='race'||st==='grid'?g.cam.mode:st==='replay'&&g.rin?'cockpit':'cine';if(st!=='title')snd.event(e,g.src,g.cam,view);if(e.t==='hunt'){hunt.ev(e);return;}if(st!=='race')return;const R=g.race;
   // the bends that have to be conquered: written down, stamped on the plate, felt in the hand
   if(e.t==='gate'&&!e.w&&e.st==='out'){const up=note(S,S.track,e.g.i??e.i,e.q,e.sec,R.o.rain);save();ui.plate.done(e,up);if(e.q>1){sfx.stamp();if(e.q>2)setTimeout(()=>snd.play('clink',{v:.2,r:1.5}),120);buzz(e.q>2?[24,40,60]:34);}else snd.play('tok',{v:.16,r:e.q?1:.7});return;}
+  if(e.t==='leap'&&!e.w&&e.air>.5){/* 右昌大怒神：飛了多遠，記下來 */const n=g.t.kit.leap?.find(q=>e.s>=q[0]&&e.s<q[1])?.[2],k=n||'一路',L=S.leap||(S.leap={}),old=L[k]||0,len=Math.round(e.len*10)/10;if(len>old){L[k]=len;save();}ui.tip(`${n||'飛起來了'}　騰空 ${e.air.toFixed(1)} 秒，飛了 ${len.toFixed(1)} 公尺`+(old?len>old?'　新紀錄！':`　最遠 ${old.toFixed(1)} 公尺`:''),4200);if(len>old&&old)sfx.stamp();buzz([36,30,60]);return;}
   if(e.t==='rogue'){/* 海先退下去，低低地響 */ui.tip('瘋狗浪來了！快靠內側',3400);buzz([30,60,30]);snd.play('wave',{v:.42,r:.45,pan:.6*e.sd});return;}
   if(e.t==='surf'&&!e.w&&e.v>.35){buzz(e.big?[70,30,50]:30);if(e.big)ui.pop('被浪掃到！','bad');}
   if(e.t==='gatevs'){ui.plate.versus(e);return;}

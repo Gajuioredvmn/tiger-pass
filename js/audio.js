@@ -466,6 +466,7 @@ export class Sound{
   }
   else if(e.t==='wall'){const v=cl(e.v/7,.12,1.2)*k;const st=e.ty==='rail'||e.ty==='pipe'||e.ty==='bridge';if(st){emit('bong',{v:.75*v,r:.62+.2*Math.random()});emit('metal',{v:.8*v,r:.8});}else{emit('stone',{v:1*v,r:.7});emit('thud',{v:.9*v,r:.8});}if(e.v>2.5)emit('crash',{v:.9*v,r:.85+.2*Math.random()});}
   else if(e.t==='hit'){const v=cl(e.v/5,.15,1.1);emit('thud',{v:.8*v*k});emit('metal',{v:.6*v*k,r:1.1});if(e.v>2)emit('crash',{v:.7*v*k});}
+  else if(e.t==='leap'){const v=cl(.35+.6*e.k,.3,1)*k;emit('thud',{v:.95*v,r:.62});emit('bong',{v:.34*v,r:.5});if(e.k>.45)emit('metal',{v:.42*v,r:.7});emit('stone',{v:.30*v,r:.55});}
   else if(e.t==='gutin'){emit('thud',{v:.6*k,r:.75});emit('stone',{v:.35*k,r:.6});}
   else if(e.t==='cut'){// foley for the comic cuts: [sample, level, rate] layers, C = gearbox clack from the synth
    const q={brake:[['thud',.30,.95],['scrape1',.11,1.8]],stomp:[['thud',.50,1.28],['wood',.12,1.5]],click:[['C',.55,.95],['clink',.13,.95],['thud',.16,2.1]],gear:[['C',.85,.80],['thud',.62,1.0],['clink',.13,1.25],['wood',.16,.9]],boom:[['thud',.34,.72]],roar:[['thud',.40,.62]],squeal:[],whoosh:[['W',.16,1]],drop:[['stone',.40,.7]],eyes:[['wood',.22,1.1]]}[e.k]||[];emit('wood',{v:.09,r:2.7});for(const[n,v,r]of q)n==='C'?this.send({t:'clack',i:this.seat>=0?this.seat:i,a:v,k:r}):n==='W'?this.whoosh(v):emit(n,{v,r,at:ear(e.k==='brake'?-.12:.24,-.38,-.38)});}

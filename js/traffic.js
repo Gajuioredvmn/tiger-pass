@@ -98,7 +98,9 @@ export class Streets{
    return K?.two?width-.95:(width-.27)*(K?.quick?.25:.75)
   }
   const k=sm(5.9,6.7,w)
-  const m=one+((w-.27)*(K?.quick?.25:.75)-one)*k
+  // The wide boulevards in Kaohsiung have a separate scooter lane.
+  const boulevard=sm(9,9.6,w)
+  const m=one+((w-.27)*(K?.quick?.25:.75)*(1-boulevard)+(K?.quick?2.6:5.75)*boulevard-one)*k
   return K?.two?Math.max(m,Math.min(m+1.25,w-(k>.5?.95:.62))):m
  }
  /** may one only drive onward here, never back? */

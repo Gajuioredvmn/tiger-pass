@@ -43,10 +43,13 @@ export function buildWorld(ren,pack,sh,arrA,arrN,lm,fx){
  const U=Object.assign({},sh,{uA:{value:arrA},uN:{value:arrN},uLMs:lm.s,uLMa:lm.a,uLM2:lm.l,uFx:{value:fx},uTea:{value:lm.tea},uSg:lm.sg},lm.hgt?{uHt:{value:lm.hgt}}:{},lm.pl?{uPl:{value:lm.pl.map},uGl:{value:lm.pl.glow},uSkyT:lm.pl.sky.uSkyT,uSkyR:lm.pl.sky.uSkyR,uSkyK:lm.pl.sky.uSkyK,uShift:lm.pl.sky.uShift,uF0:{value:new T.Vector4(...lm.pl.f0)}}:{},lm.ld?{uNd:{value:lm.ld.nd},uGm:{value:lm.ld.gm},uNr:{value:new T.Vector4(...lm.ld.nr,0)}}:{},lm.ld?floodU(lm.ld.flood):{});const J=!!(pack.h.track&&pack.h.track.mouths);/* streets that open into each other: the tarmac of a mouth carries, instead of the half width, how far away the kerb is (below nought; tools: corner.py) *//* what is not tarmac: paving.js */const SF=paving(lm.surf,{land:lm.ld?.kind,scree:lm.scree});const ld=lm.ld,AUT=ld&&ld.kind==='bh',GRD=ld?LAND[ld.kind]:GROUND,MUD=ld&&ld.kind==='mn',DAMP=ld&&ld.kind==='al';
  const VS=VCOM+`in vec4 position;in vec4 aN;in vec2 aS;out vec3 vN;out vec3 vSD;flat out int vM;
  void main(){vec3 w=(modelMatrix*vec4(position.xyz,1.)).xyz;float s0=modelMatrix[0][3];vN=aN.xyz;vM=int(aN.w*127.+.5);vSD=vec3(s0+aS.x*.004,aS.y*.004,position.w*.004);place(w);}`;
- const spans=(lm.bridges||[]).map(([a,b])=>`if(s>=${a}.&&s<${b}.)deck=mod(s-${a}.,${jointPitch(a,b)}.);`).join('');
+ const spans=(lm.bridges||[]).map(([a,b])=>`if(s>=${a}.&&s<${b}.){deckPitch=${jointPitch(a,b)}.;deck=mod(s-${a}.,deckPitch);}`).join('');
  const road=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:VS,fragmentShader:FCOM+SURF+roadWater+`uniform vec2 uTide;${SF?SF.head:''}uniform vec2 uWeather;uniform vec4 uTracks[12],uFlood;uniform float uFloodK;
 /* the low places of the road in a typhoon: a brown sheet with a ragged edge */float standing(float s,float d){vec4 q=abs(vec4(s)-uFlood)/34.;float m=min(min(q.x,q.y),min(q.z,q.w));m+=(vns(vec2(s*.21,d*.55))-.5)*.34+.030*abs(d);return uFloodK*(1.-smoothstep(.42,1.,m));}
 uniform sampler2D uSg;in vec3 vN;in vec3 vSD;flat in int vM;
+
+ /* the share of a footprint w wide, x in its middle, that lies between a and b */float within(float x,float a,float b,float w){return clamp((min(x+w*.5,b)-max(x-w*.5,a))/w,0.,1.);}
+ /* a comb: 1 where fract(x) lies above t */float teeth(float x,float t,float w){float f=fract(x);return mix(min(clamp((f-t)/w+.5,0.,1.),clamp((1.-f)/w+.5,0.,1.)),1.-t,smoothstep(.4,.95,w));}
  void main(){if(beyondRange(vW,uRange.z))discard;vec2 vL=lmUV(vSD.xy);float s=vSD.x,d=vSD.y,hw=vSD.z;vec2 p=vec2(d,s);vec4 fx=texture(uFx,vec2(s*uTk.z,.75));float ad=abs(d);
   vec2 dv=fwidth(p);float lay=step(hw+.16,ad);if(lay>.5)p=vW.xz;vec3 a=texture(uA,vec3(p.x/2.6,p.y/2.6,8.)).rgb;vec3 q=texture(uN,vec3(p/2.6,8.)).rgb;vec3 m=texture(uA,vec3(p/11.+.3,9.)).rgb;float mg=m.g*9.;
   ${J?'float jn=step(hw,-.5),kq=max(0.,-1.-hw);':''}float n1=vns(p*${J?'mix(vec2(.6,.09),vec2(.27),jn)':'vec2(.6,.09)'}),n2=vns(p*${J?'mix(vec2(3.,.8),vec2(1.6),jn)':'vec2(3.,.8)'}+3.),n3=vns(p*vec2(9.,7.));
@@ -95,12 +98,15 @@ uniform sampler2D uSg;in vec3 vN;in vec3 vSD;flat in int vM;
   ${lm.wide>1?`// Keep two streams through the short pinch at the bottom of the ramp.
   float split=step(6.45,hw);
   ${lm.taipei?'if(s>=2820.&&s<=2890.)split=1.;':''}
-  float lineD=abs(ad-(hw-.27)*.5),dashD=abs(fract(s*.1+.35)-.5);
+  float lineD=abs(ad-mix((hw-.27)*.5,4.15,smoothstep(9.,9.6,hw))),dashD=abs(fract(s*.1+.35)-.5);
   float dashAA=clamp(dv.y*.06,.016,.18);
   float dashed=(1.-smoothstep(.20-dashAA,.20+dashAA,dashD));
   dashed=mix(dashed,.4,smoothstep(3.,9.,dv.y));
   float midLine=(1.-smoothstep(.065-aa,.065+aa,lineD))*min(1.,.125/aa);
   pw=max(pw,split*midLine*dashed*(1.-lay));
+  // Kaohsiung keeps a continuous line outside the two fast lanes.
+  float sideLine=(1.-smoothstep(.05-aa,.05+aa,abs(ad-7.35)))*min(1.,.10/aa);
+  pw=max(pw,smoothstep(9.2,9.5,hw)*sideLine);
   ${lm.taipei?`// Narrow white bars at the outer edges of the lanes give a
   // stationary reference for speed and close up before the bend.
   // Positive d travels with increasing s. Read backwards on return.
@@ -122,20 +128,26 @@ uniform sampler2D uSg;in vec3 vN;in vec3 vSD;flat in int vM;
   ${SF?'pw*=paint;ce*=paint;':''}pw=max(pw,step(abs(s-uTs.x),.22)*smoothstep(hw-.3,hw-.35,ad));pw=max(pw,step(abs(s-uTs.y),.6)*smoothstep(hw-.3,hw-.35,ad)*step(.5,fract((floor(d/.6)+floor(s/.6))*.5)));${J?`/* an alley in Taipei: on one side a green strip for those who walk, on the other a red line where nobody may stop */
   float al=step(0.,hw)*step(hw,2.95)*step(2.62,hw)*(1.-lay);if(al>.5){float op=step(.5,texture(uFx,vec2(s*uTk.z,.25)).b),e1=max(dv.x,.004),gw=smoothstep(-e1,e1,d-(hw-1.58))*smoothstep(-e1,e1,(hw-.35)-d)*(1.-op),wl=smoothstep(e1,-e1,abs(d-(hw-1.63))-.05)*(1.-op);float worn=smoothstep(.10,.34,.5*n2+.5*n3+.06)*(1.-.30*smoothstep(.5,.8,vns(p*vec2(1.1,.35)+5.)));a=mix(a,vec3(.040,.150,.082)*(.72+.45*n3+.25*n1),gw*worn*.90);ro=mix(ro,.72,gw*.6);pw=max(pw,wl);pc=mix(pc,vec3(.46,.040,.022),step(d,-hw*.5));}`:''}vec3 cc=mix(vec3(.62,.38,.035),pc,ow);vec3 pt=pw>ce?mix(pc,cc,yk):cc;pw=max(pw,ce)*wear*(1.-.35*wt)*(1.-.5*sk);a=mix(a,pt*(.75+.35*n3),pw*.92);ro=mix(ro,.55,pw*.6);
   // Match the contact shapes in weather.fitting, antialiased at distance.
-  float deck=-1.;
+  float deck=-1.,deckPitch=26.;
   ${spans}
   if(lay<.5&&vZ<70.${SF?'&&(kd==0||kd==2||kd==9||kd==15||kd==19)&&loose<.3&&water<.5':''}){
    float seam=deck;
    float radius=length(vec2(d-mix(-1.14,1.14,mod(floor(s/113.),2.)),mod(s,113.)-52.));
    float fade=1.-smoothstep(26.,70.,vZ);
    float metal=-1.;
+   // How much of the point a plate covers, and the mean of its teeth where they are finer than a point: nothing glitters in the distance.
+   vec2 fp=max(dv,vec2(.0005));float cover=0.;
    if(deck>=0.){
-    if(seam<${JOINT_WIDTH})metal=.019+.042*step(.39,fract(seam*9.));
-   }else if(abs(ad-hw+.28)<.24&&abs(mod(s,47.)-19.)<.42){
-    metal=.009+.075*step(.47,fract(s*13.));
-   }else if(radius<.34){
-    metal=.024+.025*step(0.,cos(d*78.)*cos(s*78.))+.046*step(.285,radius);
+    cover=within(seam>deckPitch*.5?seam-deckPitch:seam,0.,${JOINT_WIDTH},fp.y);
+    if(cover>0.)metal=.019+.042*teeth(seam*9.,.39,fp.y*9.);
+   }else if(abs(ad-hw+.28)<.24+fp.x&&abs(mod(s,47.)-19.)<.42+fp.y){
+    cover=within(ad-hw+.28,-.24,.24,fp.x)*within(mod(s,47.)-19.,-.42,.42,fp.y);
+    metal=.009+.075*teeth(s*13.,.47,fp.y*13.);
+   }else if(radius<.34+max(fp.x,fp.y)){
+    float fr=max(fp.x,fp.y);cover=min(within(radius,-.34,.34,fr),1.);
+    metal=.024+.025*mix(step(0.,cos(d*78.)*cos(s*78.)),.5,smoothstep(.25,.8,fr*25.))+.046*smoothstep(.285-fr*.5,.285+fr*.5,radius);
    }
+   if(cover<=0.)metal=-1.;
    // The shallow depressions use the same tyre coordinates as sim.js.
    if(metal<0.&&ad<hw-.39){
     float lane=mix(-1.42,1.42,mod(floor(s/83.),2.));
@@ -146,8 +158,8 @@ uniform sampler2D uSg;in vec3 vN;in vec3 vSD;flat in int vM;
     ro=mix(ro,.74,worn);
    }
    if(metal>=0.){
-    a=mix(a,metal*vec3(.91,1.,1.08),fade);
-    ro=mix(ro,.29,fade);
+    a=mix(a,metal*vec3(.91,1.,1.08),fade*cover);
+    ro=mix(ro,.29,fade*cover);
    }
   }
   // dirt and leaves gathered at the edge
