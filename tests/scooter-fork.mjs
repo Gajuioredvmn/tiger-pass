@@ -90,7 +90,7 @@ for(const id of ['moto','scoot']){
    turns.push([Math.sin(b.steer),Math.cos(b.steer)])
   }
   const at=i=>[P.getX(i)*S,P.getY(i)*S,P.getZ(i)*S]
-  const upper=new Map()
+  const upper=new Map(),outlet=[]
   const fixed=[],fork=[],materials=new Set(),used=new Set()
   for(let k=0;k<index.count;k+=3){
    const a=I[k],j=I[k+1],t=I[k+2],tag=P.getW(a)
@@ -104,6 +104,7 @@ for(const id of ['moto','scoot']){
    assert.ok(mat&&(!(tag&128))&&tag<384)
    materials.add(mat)
    const tri=[at(a),at(j),at(t)]
+   if(mat==='gap'&&tri.every(([x,y])=>x<-.636&&y<.48))outlet.push(...tri)
    // A mixed triangle would stretch from the yoke to the fixed
    // apron during a turn. Inspect the exported, quantized positions.
    const movable=tri.map(([x,y])=>x>.055&&(y>.944||mat==='film'||mat==='chrome'&&y>.92))
@@ -125,6 +126,8 @@ for(const id of ['moto','scoot']){
   // not extend past the trailing edge, even on the low mesh.
   const round=id==='scoot'
   if(!lod){
+   // The road pack uses +X forward and +Z to the rider's right.
+   assert.ok(outlet.length>=12&&outlet.every(v=>v[2]>.134),label+' right-side exhaust')
    const face=upper.get(round?'scope':'gauge')
    assert.ok(face?.length>=24,label+' instrument glass')
    assert.ok(face.every(p=>p[0]<.303&&p[1]>1.02&&p[1]<1.12),label+' console')

@@ -157,7 +157,7 @@ export function apron(f,b,shape=null){
   volume([rows[0],rows[2],rows[5]].map(([y,w,z,a,d,l])=>[y,(z+l)*.5,w,(z-l)*.5]),paint,.52,5)
   volume([[h-.082,bar,.118,.059],[h+.059,bar+.031,.18,.108]],sport?boot:paint,.55,5)
   panel(0,box||sport?.696:h,box||sport?.701:bar+.148,.19,.086,reflector)
-  for(const s of [-1,1])tube([.15*s,h,bar],[.29*s,h+.22,bar],.014,black,3,.037)
+  for(const s of [-1,1])tube([.15*s,h,bar],[.268*s,h+.206,bar-.04],.014,black,3,.032)
   return
  }
  // Piecewise bilinear coordinates. Lines and indicator lenses use the

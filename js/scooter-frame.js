@@ -1,4 +1,4 @@
-// One indexed surface per design at each viewing distance. Right is +X,
+// One indexed surface per design at each viewing distance. Rider-left is +X,
 // up +Y and the front wheel points towards +Z. All coordinates in m.
 // No scene graph per parked vehicle. Slot 1 tints the factory paint,
 // slot 10 inherits the town's plate atlas and space-specific plate ID.
@@ -20,9 +20,10 @@ export const disk=[125,131,136,0,.35,41]
 export function chassis(lean,detail){
  const near=detail===0,far=detail===2,cos=Math.cos(lean),sin=Math.sin(lean)
  const p=[],n=[],c=[],u=[],i=[]
+ let side=1
  const vertex=(v,N,m,s=.5,t=.5)=>{
   const k=p.length/4
-  const [x,y,z]=v,[a,b,d]=N
+  const [l,y,z]=v,[r,b,d]=N,x=l*side,a=r*side
   p.push(Math.round((cos*x-sin*y)*1e4),Math.max(0,Math.round((sin*x+cos*y)*1e4)),Math.round(z*1e4),m[5])
   n.push(Math.round((cos*a-sin*b)*127),Math.round((sin*a+cos*b)*127),Math.round(d*127),Math.round(m[4]*127))
   c.push(m[0],m[1],m[2],m[3])
@@ -116,5 +117,17 @@ export function chassis(lean,detail){
  function finalize(){
   return {sc:.0001,p:new Int16Array(p),n:new Int8Array(n),c:new Uint8Array(c),u:new Int16Array(u),g:new Uint8Array(p.length),i:new Uint16Array(i)}
  }
- return {near,far,vertices:()=>p.length/4,skin,cap,quad,panel,volume,loft,lathe,tube,bead,finalize}
+ // Work from the other side of the YZ plane for one subassembly.
+ // Reflect its normals and winding together, before stand lean is baked in.
+ function reflected(emit){
+  const start=i.length
+  side=-1
+  emit()
+  side=1
+  for(let k=start;k<i.length;k+=3){
+   const b=i[k+1]
+   i[k+1]=i[k+2];i[k+2]=b
+  }
+ }
+ return {near,far,reflected,vertices:()=>p.length/4,skin,cap,quad,panel,volume,loft,lathe,tube,bead,finalize}
 }

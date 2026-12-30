@@ -17,14 +17,21 @@ for(const [id,t,base,fr,rr,lamp] of variants){
   assert.equal(p.length,n.length)
   assert.equal(c.length,p.length)
   assert.equal(l.u.length*2,p.length)
-  const shells=new Map(), axles=[[],[]]
+  const shells=new Map(), axles=[[],[]],foot=[],outlet=[]
   const at=k=>p[k]*l.sc*1000
   for(let k=0;k<p.length;k+=4){
    const type=p[k+3],x=at(k),y=at(k+1),z=at(k+2)
    assert.ok(Math.hypot(n[k],n[k+1],n[k+2])>=123)
    const v=[x*Math.cos(lean)+y*Math.sin(lean),y*Math.cos(lean)-x*Math.sin(lean),z]
    if(type===(j?35:32))axles[+(z>0)].push(v)
-   if(type===8)assert.equal(c[k+3],10,name+' plate')
+   if(type===8){
+    assert.equal(c[k+3],10,name+' plate')
+    assert.ok(v[0]*(.5-l.u[k/2]/32000)>0,name+' reversed number plate')
+   }
+   // +Z points forward. Looking past the rear tyre the rider's left
+   // is +X. Height Y is in world space for contact with the road.
+   if(v[0]>230&&v[1]<60&&z<0)foot.push(y)
+   if(type===43&&c[k]<10&&z<-base*.5-62)outlet.push(v[0])
    if(!shells.has(type))shells.set(type,[])
    shells.get(type).push(v)
   }
@@ -42,6 +49,9 @@ for(const [id,t,base,fr,rr,lamp] of variants){
   if(j<2)close(centres[1]-centres[0],base,.2,name+' wheelbase')
   if(j===0){
    assert.ok(shells.has(lamp),name+' headlamp')
+   assert.ok(lean<0&&foot.length>0,name+' leans onto left stand')
+   close(Math.min(...foot),0,.25,name+' stand foot')
+   assert.ok(outlet.length>=8&&Math.max(...outlet)<-140,name+' silencer on right')
    const dial=[],rotor=shells.get(41).filter(v=>v[2]>0)
    const [len,dia]=({city:[1795,190],tour:[1850,226],classic:[1780,180],sport:[1815,268],van:[1910,205]})[name]
    const [width,fore,back]=({city:[700,88.9,88.9],tour:[695,110,120],classic:[690,90,90],sport:[680,110,120],van:[715,100,100]})[name]

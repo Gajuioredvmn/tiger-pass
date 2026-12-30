@@ -171,6 +171,15 @@ export function running(f,b){
   }
   f.forkEnd()
  }else f.forkEnd=f.vertices()
+ // Parked bikes face +Z, so the rider's right is -X. The road
+ // pack swaps X and Z. Use rider-right as positive in the powertrain
+ // only. The instrument scales and number plate keep their original UVs.
+ if(b.traffic)drive(f,b)
+ else f.reflected(()=>drive(f,b))
+}
+function drive(f,b){
+ const {skin,quad,tube,lathe,bead,loft,near}=f
+ const {rear,rr,sport,classic,tour,box,commute}=b
  // Tyre hugger, suspension and crankcase. The belt housing on the left
  // is a wide, oblong casting. The separate muffler is on the right.
  // Radius plus chord tolerance: the wide rear tyre must still have
@@ -195,7 +204,7 @@ export function running(f,b){
   const y=rr+.022,z=rear+.307
   for(const s of [-1,1]){
    tube([s*.131,y,z],[s*.18,y,z],.094,trim,10,.081,2)
-   tube([s*.18,y,z],[s*.184,y,z],.066,black,10,.066,2)
+   tube([s*.18,y,z],[s*.184,y,z],.066,black,8,.066,2)
    for(let j=0;j<7;j++){
     const t=j*turn/7
     const q=(a,r)=>[s*.1845,y+Math.cos(a)*r,z+Math.sin(a)*r]
@@ -209,16 +218,35 @@ export function running(f,b){
    [p+.107,rr+.061,rr+.182,.052,-.125],[p+.17,rr+.115,rr+.187,.048,-.131]],trim,.53,6)
   for(let k=0;k<4;k++)tube([-.179,rr+.100+k*.020,rear+.033],[-.183,rr+.100+k*.020,rear+.161],.005,rim,4)
  }
+ // Single-shock town bikes carry the spring on the transmission side.
+ // The right-hand hanger is a dark folded casting behind the exhaust.
  for(const s of [-1,1]){
-  const A=[s*.114,rr-.009,rear],B=[s*.13,.605,rear+(sport?.161:box?.104:.118)]
+  if(s===1&&!b.traffic&&!sport&&!box){
+   if(near){
+    const ridge=[[.097,rr+.046,rear+.01],[.141,rr+.122,rear+.085],[.15,rr+.142,rear+.263]]
+    const inner=ridge.map(([x,y,z])=>[x-.038,y+.026,z])
+    const lower=[[.094,rr-.048,rear-.033],[.124,rr-.05,rear+.104],[.128,rr+.011,rear+.307]]
+    skin([lower,ridge,inner],trim)
+    skin([inner,lower],boot)
+    tube([.075,rr,rear],[.135,rr,rear],.038,rim,8,.03,2)
+    tube([.136,rr,rear],[.145,rr,rear],.018,black,6,.014,2)
+    bead([[.132,rr+.06,rear+.027],[.158,rr+.113,rear+.10],[.161,rr+.126,rear+.186]],.008,rim,4)
+   }
+   continue
+  }
+  const A=[s*.114,rr-.009,rear],B=[s*.13,sport?.635:.605,rear+(sport?.161:box?.104:.118)]
   tube(A,B,.022,brushed)
   if(near){
    const coils=classic?20:28
    const p=Array.from({length:coils+1},(_,k)=>{
-    const [x,y,z]=slide(A,B,.218+.61*k/coils)
+    const [x,y,z]=slide(A,B,.19+.62*k/coils)
     return [x+.026*Math.cos(k*turn/4),y,z+.026*Math.sin(k*turn/4)]
    })
-   bead(p,.008,sport&&s===1?[135,45,34,0,.48,30]:fade(trim,.81),3)
+   bead(p,.008,sport&&s===1?[149,47,36,0,.48,30]:fade(trim,.66),3)
+   if(!b.traffic){
+    tube(A,slide(A,B,.21),.025,boot,6,.033)
+    tube(slide(A,B,.18),slide(A,B,.215),.037,brushed,6,.035)
+   }
   }
  }
  if(!b.traffic&&near){
@@ -234,46 +262,82 @@ export function running(f,b){
    bead([p,q],.005,trim,4)
   }
  }
- const h=sport?.419:box?.302:commute?.288:classic?.271:.275
+ // Silencer and shield have separate profiles. Measure the offsets
+ // perpendicular to the pipe; the sport exhaust climbs steeply.
+ const h=sport?.427:box?.339:commute?.326:classic?.278:.296
  const first=[.148,rr-(sport?.058:.042),rear+(commute?.327:.303)],end=[.173,h,rear-(box?.162:classic?.109:sport?.194:.145)]
  const pt=t=>slide(first,end,t)
- lathe(first,end,near?[[0,.038],[.22,.083],[.82,.086],[1,.069]]:[[0,.048],[1,.08]],boot,near?10:5,1)
- const finish=classic?fade(brushed,1.05):sport?fade(brushed,.62):box?rim:tour?fade(brushed,.69):fade(brushed,.87)
+ const barrel=sport?[[0,.03],[.26,.061],[.87,.094],[1,.079]]:
+  classic?[[0,.027],[.19,.071],[.88,.077],[1,.062]]:
+  box?[[0,.043],[.25,.079],[.76,.079],[1,.056]]:
+  commute?[[0,.03],[.18,.061],[.72,.083],[1,.058]]:
+   [[0,.038],[.24,.068],[.86,.078],[1,.065]]
+ lathe(first,end,near?barrel:[[0,.048],[1,barrel[3][1]]],boot,near?10:5,1)
+ const tip=barrel[3][1]
  if(!near){
-  tube(pt(.98),pt(1.04),.061,seam,6,.046,2)
+  tube(pt(.98),pt(1.04),tip,seam,6,.046,2)
   return
  }
- // Stamped, stepped heat shield following the outside of the exhaust.
- const shield=[[.119,.074,.004],[.238,.089,.044],[.69,.089,.049],[.877,.086,.037],[.933,.078,.014]]
- const strips=[-1,0,1].map(s=>shield.map(([t,x,w])=>{
-  const [xx,y,z]=pt(t)
-  return [xx+x+.012-.014*s*s,y+w*s,z+.014*s]
- }))
- skin(strips,finish)
- const slat=(z,w)=>[.353,.388,.66,.706].map((t,k)=>{
-  const [x,y,a]=pt(t)
-  return [x+.103,y+z+(k===0||k===3?.45*w:w),a]
- })
- skin([slat(.007,.001),slat(.007,.014)],black)
- skin([slat(-.004,-.002),slat(-.004,-.011)],trim)
- skin([strips[0],strips[0].map(([x,y,z])=>[x-.017,y,z])],seam)
- for(const t of [.31,.76]){
+ const dz=first[2]-end[2],dy=end[1]-first[1],len=Math.hypot(dz,dy)
+ const at=(t,u,X)=>{
   const [x,y,z]=pt(t)
-  tube([x+.093,y,z],[x+.106,y,z],.011,black,6,.01,2)
-  tube([x+.104,y,z],[x+.109,y,z],.007,chrome,6,.006,2)
+  return [x+X,y+u*dz/len,z+u*dy/len]
  }
- tube(pt(.98),pt(1.036),.071,rim,10,.053)
- tube(pt(1.036),pt(1.042),.053,trim,10,.029)
- tube(pt(1.042),pt(1.051),.029,brushed,9,.020)
- tube(pt(1.051),pt(1),.02,[4,5,6,0,.91,43],9,.019,2)
+ // Stamp each cover with its own silhouette, ridge and fixings. The
+ // upper/lower contours are measured relative to the can, not its AABB.
+ const shell=classic?
+  [[.11,-.008,.006,.051],[.217,-.037,.045,.079],[.486,-.046,.065,.087],[.78,-.044,.062,.088],[.915,-.027,.04,.084],[.958,-.006,.009,.071]]:
+  sport?[[.192,-.012,.004,.059],[.378,-.032,.055,.082],[.56,-.047,.026,.089],[.648,-.079,.011,.096],[.903,-.035,.055,.104],[.97,.011,.024,.1]]:
+  box?[[.136,-.017,.009,.059],[.272,-.043,.056,.087],[.771,-.051,.062,.09],[.91,-.018,.042,.082],[.943,-.01,.013,.068]]:
+  commute?[[.058,-.021,-.012,.035],[.278,-.035,.054,.079],[.651,-.014,.069,.094],[.878,-.041,.054,.091],[.938,-.036,-.003,.077]]:
+  [[.086,.014,.02,.046],[.228,-.051,.035,.077],[.48,-.052,.065,.086],[.788,-.044,.058,.092],[.926,-.026,.035,.08],[.956,-.007,.013,.067]]
+ const strips=[0,.56,1].map((r,j)=>shell.map(([t,a,b,x])=>
+  at(t,a+(b-a)*r,x+(j===1?.012:-.005))))
+ const finish=sport?fade(brushed,.58):box?fade(rim,.9):classic?fade(rim,1.28):tour?fade(rim,1.18):fade(brushed,.83)
+ skin(strips,finish)
+ for(const edge of [strips[0],strips[2]])skin([edge,edge.map(([x,y,z])=>[x-.023,y,z])],seam)
+ const band=(curve,r,m)=>{
+  const lines=[-1,1].map(q=>curve.map(([t,h,x,k=1])=>at(t,h+q*r*k,x)))
+  skin(lines,m)
+ }
+ if(classic){
+  const c=[[.191,.009,.091,.24],[.323,.019,.096],[.712,.02,.102],[.85,.014,.101],[.886,.004,.099,.34]]
+  band(c,.017,seam)
+  band(c.map(([t,h,x,k])=>[t,h-.009,x+.002,k]),.0038,brushed)
+ }else if(tour){
+  band([[.246,-.039,.082,.4],[.363,-.019,.089],[.758,-.009,.107],[.912,.012,.096,.12]],.0063,seam)
+  band([[.294,.004,.092,.1],[.418,.026,.099],[.651,.024,.104],[.783,.015,.109,.1]],.0035,brushed)
+ }else if(sport){
+  const c=[[.25,.007,.076,.12],[.374,.03,.095],[.578,-.004,.103],[.69,-.043,.111,.21]]
+  band(c,.012,black)
+  band(c.map(([t,u,x,k])=>[t,u+.006,x+.004,k]),.0047,brushed)
+  band([[.631,-.065,.101,.2],[.774,-.028,.112],[.92,-.024,.114,.1]],.007,seam)
+ }else if(box){
+  for(const u of [-.024,0,.024])band([[.349,u,.102,.28],[.398,u,.103],[.707,u,.105],[.769,u,.105,.33]],.005,black)
+ }else{
+  band([[.136,-.018,.064,.1],[.341,-.011,.1],[.654,.001,.109],[.877,-.02,.104,.06]],.013,boot)
+  band([[.225,.008,.087,.17],[.33,.031,.096],[.72,.045,.107],[.854,.022,.103,.12]],.004,brushed)
+ }
+ const fixings=sport?[[.431,.004,.098],[.816,.005,.114]]:
+  classic?[[.287,-.016,.092],[.787,-.019,.099]]:
+  box?[[.303,.013,.101],[.829,.018,.105]]:
+  commute?[[.328,.014,.094],[.798,.019,.106]]:[[.31,-.003,.096],[.791,.036,.101]]
+ for(const [t,h,x]of fixings){
+  tube(at(t,h,x-.02),at(t,h,x+.003),.012,black,6,.011,2)
+  tube(at(t,h,x+.002),at(t,h,x+.006),.0065,brushed,5,.006,2)
+ }
+ // Recess the dark bore inside the tapered end cap.
+ const lip=sport?.035:classic?.021:.027
+ tube(pt(.98),pt(1.026),tip+.002,box?trim:rim,10,tip*.84)
+ tube(pt(1.026),pt(1.033),tip*.84,boot,10,lip)
+ tube(pt(1.033),pt(1.059),lip,classic?brushed:rim,8,lip*.79)
+ tube(pt(1.059),pt(1.008),lip*.79,[4,5,6,0,.91,43],8,lip*.62,2)
  if(b.traffic)return
  // Pipe from the exhaust port below the flywheel to the muffler.
- if(!classic){
-  bead([[.118,rr+.011,rear+.376],[.129,rr-.054,rear+.421],
-   [.143,rr-.083,rear+.388],[.149,rr-.076,rear+.313],pt(.13)],.018,rim,5)
- }
+ bead([[.118,rr+.011,rear+.376],[.129,rr-.054,rear+.421],
+  [.143,rr-.083,rear+.388],[.149,rr-.076,rear+.313],pt(.13)],.018,rim,5)
  // Rubber feet at pavement level. Plane correction is applied by chassis().
- const rest=.0101+.266*Math.tan(b.lean)
+ const rest=.0101-.266*Math.tan(b.lean)
  tube([-.143,.24,-.186],[-.266,rest,-.279],.012,rim)
  tube([-.266,rest,-.31],[-.266,rest,-.238],.012,seam,5)
  for(const s of [-1,1]){

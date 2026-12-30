@@ -60,7 +60,9 @@ const sizes={
 }
 export function scooterSpec(kind,alt=0){
  const name=kind==='scA'?(alt?'sport':'city'):kind==='scB'?(alt?'tour':'classic'):'van'
- const [wheelbase,fr,rr,disc,h,bar,lean]=sizes[name]
+ const [wheelbase,fr,rr,disc,h,bar,angle]=sizes[name]
+ // With +Z forward, a scooter on its left stand leans towards +X.
+ const lean=-angle
  const front=wheelbase*.5
  return {name,front,rear:-front,fr,rr,disc,h,bar,lean,small:fr<.22,
   commute:name==='city',sport:name==='sport',box:name==='van',classic:name==='classic',tour:name==='tour'}
@@ -121,9 +123,9 @@ function footprint(b,x,y,z,yaw,scale){
  part(-.208,.215,rear-.129,.283,.148,.765)
  part(-.185,.193,rear-.25,-.234,.403,b.sport?.912:.842)
  part(-.141,.155,rear-.302,rear+.072,.178,.493)
- part(-.187,.244,rear-.177,rear+.324,.136,.415)
+ part(-.27,.191,rear-.211,rear+.324,.108,.479)
  part(-.218,.224,.203,front+.064,.45,.884)
- part(-.277,-.14,-.323,-.133,0,.239)
+ part(.14,.277,-.323,-.133,0,.239)
  if(b.box)part(-.232,.232,-.923,-.484,.69,1.16)
  if(b.classic)part(-.186,.186,.534,.863,.57,.84)
  return angle=>{
