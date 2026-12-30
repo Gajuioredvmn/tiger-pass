@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {parsePack,fetchBuf} from '../js/pack.js'
 import {numberScooters,parkedScooters} from '../js/parked-scooters.js'
+import {Feet} from '../js/feet.js'
 import {faceTree,treeOverlap,faceHit} from './mesh-contact.js'
 const {cos,sin,abs,hypot}=Math
 const max=20000*3,xyz=new Float64Array(max*2)
@@ -56,34 +57,60 @@ function clash(L,R,a,b){
 // tyres must be completely free of the surrounding surfaces, at every
 // steering angle (including the fixed rear wheel vs the drive case).
 for(const [id,t] of [['scA',0],['scB',1],['scB',0],['scA',1],['scC',0]]){
- const mesh=parkedScooters(id,t)[0], tyre=[],body=[],mask=mesh.g
+ const mesh=parkedScooters(id,t)[0], tyre=[],body=[],mask=mesh.g,rotors=[],rest=[]
  let fixed=0,moving=0
  for(let j=0;j<mesh.i.length;j+=3){
   const k=4*mesh.i[j],rubber=mesh.p[k+3]===32
   if(rubber)mask[k]?moving++:fixed++
   const group=rubber?tyre:body
   group.push(mesh.i[j],mesh.i[j+1],mesh.i[j+2])
+  const part=mesh.p[k+3]===41?rotors:rest
+  part.push(mesh.i[j],mesh.i[j+1],mesh.i[j+2])
   for(let d=1;d<=2;d++)assert.equal(mask[k],mask[4*mesh.i[j+d]],'split steering triangle')
  }
  assert.ok(moving>300&&fixed>300)
+ // Pads straddle each disc. No part of the housing or spokes should
+ // run through its swept braking surface, even on the two-disc model.
+ assert.ok(rotors.length>0)
+ const disc=prep({...mesh,i:new Uint16Array(rotors)},0),assembly=prep({...mesh,i:new Uint16Array(rest)},1)
  const L=prep({...mesh,i:new Uint16Array(tyre)},0),R=prep({...mesh,i:new Uint16Array(body)},1)
  for(let tick=-19;tick<=19;tick++){
   const pose={x:0,y:0,z:0,scale:1,yaw:0,angle:tick*.02}
+  const contact=clash(disc,assembly,disc.pose(pose),assembly.pose(pose))
+  assert.ok(!contact,id+t+' brake contact at '+pose.angle+' rad '+contact)
   const hit=clash(L,R,L.pose(pose),R.pose(pose))
   assert.ok(!hit,id+t+' tyre contact at '+pose.angle+' rad '+hit)
  }
 }
-console.log('Tyres clear, 5 scooters × 39 steering angles')
+console.log('Tyres and rotors clear, 5 scooters × 39 steering angles')
 const failures=[]
 for(const city of ['tp','nfa']){
  const pk=parsePack(await fetchBuf('data:image/png;base64,'+(await readFile(new URL('../data/'+city+'/folk.png',import.meta.url))).toString('base64')))
  const slots=pk.h.r.slice(7,10).map(([a,n],j)=>[a,n,pk.h.k[7+j].n]),p=pk.get(pk.h.f).slice(),off=new Uint8Array(pk.h.n)
  numberScooters(slots,p,off)
  const total=slots.reduce((n,v)=>n+v[1],0)
- const bikes=[]
+ const original=pk.get(pk.h.f),bikes=[]
+ let ground
+ if(off.includes(2)){
+  const cells=parsePack(await fetchBuf('data:image/png;base64,'+(await readFile(new URL('../data/'+city+'/ground.png',import.meta.url))).toString('base64')))
+  ground=new Feet(cells,{})
+ }
  for(const [j,[a,n]]of slots.entries())for(let i=a;i<a+n;i++){
-  if(off[i])continue
   const k=8*i,id=pk.h.k[j+7].n
+  // Rendering and the 25 cm map must still agree. Test the envelope
+  // of every omitted bike, not just its centre. An empty, reachable
+  // space with a solid patch in the middle would snag a pedestrian.
+  if(off[i]){
+   assert.equal(off[i],2)
+   const c=cos(p[k+3]),s=sin(p[k+3])
+   for(let x=-.45;x<=.46;x+=.05)for(let z=-1.05;z<=1.06;z+=.05)
+    assert.ok(ground.sd(p[k]+c*x+s*z,p[k+2]-s*x+c*z)<-.35,
+     city+' omitted street-facing stall '+i)
+   continue
+  }
+  assert.ok(hypot(p[k]-original[k],p[k+2]-original[k+2])<.05)
+  assert.ok(abs(p[k+3]-original[k+3])<.226)
+  assert.equal(p[k+7],original[k+7])
   bikes.push({i,id,model:parkedScooters(id,i&1),x:p[k],y:p[k+1],z:p[k+2],yaw:p[k+3],angle:p[k+5],scale:p[k+7]})
  }
  assert.ok(bikes.length>.98*total,'too many vacant stalls')

@@ -1,7 +1,7 @@
 // The road packs have separate hubs, a seated rider and a brake-light rig.
 // Fit the same family of pressed panels to their shorter (1190 mm) chassis.
 // All dimensions here are metres. As in scooter-frame, +Z is forward.
-import {chassis,turn,paint,black,trim,chrome,brushed,rim,seam,boot,red} from './scooter-frame.js'
+import {chassis,turn,paint,black,trim,chrome,brushed,rim,seam,boot,red,mirror} from './scooter-frame.js'
 import {running} from './scooter-running.js'
 import {apron,optic} from './scooter-front.js'
 import {side,deck} from './scooter-rear.js'
@@ -20,7 +20,7 @@ const arc=[
  [.336,.163,.391,.378,.355,.286],[.495,.176,.458,.452,.431,.305],
  [.596,.207,.648,.607,.521,.318],[.7,.211,.606,.579,.506,.3],
  [.793,.207,.556,.531,.461,.285],[.888,.181,.501,.476,.38,.28],
- [.942,.119,.464,.437,.35,.29]]
+ [.939,.119,.464,.437,.35,.29]]
 const wedge=[
  [.332,.165,.392,.378,.34,.285],[.498,.191,.479,.469,.442,.296],
  [.614,.214,.659,.638,.59,.296],[.715,.224,.602,.574,.54,.302],
@@ -29,7 +29,10 @@ const wedge=[
 
 // Map the common geometry to the traffic paint / lighting atlas. Keep
 // independent signal lenses. Rear lighting remains original to the pack.
-function finish(m,c,r,g,b){
+function finish(m,c,r,g,b,round){
+ if(m===4)return 'mirror'
+ if(m===39)return round?'scope':'gauge'
+ if(m===40)return 'film'
  if(m===30)return c?'paint':r>g?'red':'white'
  if(m===33)return 'turnf'
  if(m===34)return g<75?'red':'reflr'
@@ -44,6 +47,7 @@ function roadPanels(near,round){
  let limit
  f.forkEnd=()=>{limit=f.vertices()}
  running(f,b)
+ steeringHead(f,round)
  deck(f,b)
  side(f,b,round?flared:swept)
  apron(f,b,round?arc:wedge)
@@ -73,10 +77,10 @@ function roadPanels(near,round){
  }
  // Bridge the low front of the original seat to the under-seat bin.
  f.loft([[-.403,.638,.755,.132],[-.235,.589,.737,.116],[-.117,.57,.704,.109],[-.048,.621,.694,.065]],trim,.55,near?10:5)
- f.volume([[.913,.371,.097,.067],[.941,.396,.08,.065]],black,.61,near?8:5)
+ f.volume([[.913,.371,.097,.067],[.9439,.395,.082,.071]],black,.61,near?8:5)
  // Top yoke is part of the moving stem. Leave no untagged interpolation
  // between the steering bearing and the fixed upper shield.
- f.volume([[.946,.395,.071,.064],[.983,.398,.075,.063]],black,.61,near?8:5)
+ f.volume([[.9441,.395,.071,.064],[.983,.398,.075,.063]],black,.61,near?8:5)
  f.volume([[.622,-.901,.117,.044],[.676,-.923,.131,.038],[.725,-.927,.087,.042]],trim,.69,near?8:5)
  // Wrap the plate light and complete the raked rear mudflap.
  f.loft([[-.966,.553,.67,.063],[-.893,.558,.659,.088],[-.786,.551,.636,.068]],boot,.53,near?8:4)
@@ -97,10 +101,6 @@ function roadPanels(near,round){
  }
  if(round)caseShell(f)
  else{
-  if(near)for(const s of [-1,1]){
-   f.tube([s*.074,.96,.46],[s*.096,1.132,.369],.008,trim,5)
-   f.tube([s*.085,1.038,.435],[s*.085,1.039,.451],.009,brushed,6,.008,2)
-  }
   // Split passenger rails angled away from the raised pillion.
   for(const s of [-1,1]){
    const rail=[[s*.124,.782,-.589],[s*.149,.826,-.73],[s*.135,.841,-.87],[s*.098,.863,-.946]]
@@ -138,17 +138,98 @@ function caseShell(f){
  }
 }
 
-// The packs retain the seat, controls, tinted windscreen, rear bulbs,
-// license plate and articulated rider. Each is separate from the new
-// panels. Select complete pieces using the pack's material and bounds.
+// A round light grows out of the delivery bike's pressed housing.
+// The street bike has a shallow nose and a curved smoked deflector.
+// Both steer about the original bearing, carrying the two hand controls.
+// Keep every vertex above the rigid yoke split in the traffic shader.
+function steeringHead(f,round){
+ const {volume,lathe,bead,cap,near,tube,skin}=f
+ const lip=[81,88,89,0,.23,39],smoked=[53,59,63,0,.12,40]
+ const n=near?12:7
+ if(round){
+  volume([[.953,.397,.08,.069],[.998,.404,.168,.093],[1.053,.404,.18,.095],
+   [1.097,.416,.111,.071]],paint,.65,n)
+  // Return the top of the lamp seat to a narrower throat under the bezel.
+  f.loft([[.413,.961,1.101,.072],[.467,.95,1.119,.095],[.503,.959,1.111,.079]],paint,.92,n,0)
+ }else{
+  volume([[.952,.384,.084,.056],[.997,.369,.16,.061],[1.04,.367,.187,.061],
+   [1.075,.352,.145,.044]],black,.52,n)
+  // Front cowl folds over the yoke. The screen supports meet the
+  // screen at a common sampled contour so neither end sticks out.
+  const belt=(l,y,z,slope,curve)=>[-1,-.65,0,.65,1].map(i=>[l*i,y+Math.abs(i)*slope,z-curve*Math.abs(i)**1.65])
+  const bottom=belt(.088,.955,.451,.011,.044)
+  const nose=belt(.179,1.005,.503,.023,.088)
+  const shoulder=belt(.159,1.067,.468,-.011,.059)
+  const rear=row=>row.map(([x,y,z])=>[x*.97,y-.003,z-.041])
+  skin([bottom,nose,shoulder],paint)
+  skin([rear(bottom),bottom],black)
+  skin([shoulder,rear(shoulder)],trim)
+  for(const i of [0,4]){
+   const side=[bottom[i],nose[i],shoulder[i]]
+   skin([side,rear(side)],paint)
+  }
+  const screen=[belt(.126,1.044,.491,.003,.051),belt(.139,1.097,.463,-.015,.05),
+    belt(.128,1.156,.402,-.022,.045)]
+  skin(screen,smoked)
+  if(near){
+   bead([screen[0][0],screen[1][0],...screen[2],screen[1][4],screen[0][4]],.004,black,4)
+   bead([[-.117,1.027,.468],[0,1.006,.508],[.117,1.027,.468]],.004,brushed,5)
+   for(const i of [1,3]){
+    const anchor=screen[1][i]
+    const [x,y,z]=anchor
+    tube([x,1.019,.416],[x,y,z-.004],.009,trim,5)
+    tube([x,y,z-.01],[x,y,z+.008],.008,brushed,6,.006,2)
+   }
+  }
+ }
+ const w=round?.09:.117
+ volume([[.991,.339,w*.89,.04],[1.051,.335,w*1.16,.046,.009],
+  [1.102,.357,w,.037,.007]],boot,round?.76:.51,near?10:5)
+ if(near){
+  const frame=Array.from({length:round?12:10},(_,i)=>{
+   const t=turn*i/(round?12:10),e=round?.82:.54
+   return [Math.sign(Math.cos(t))*Math.pow(Math.abs(Math.cos(t)),e),
+    Math.sign(Math.sin(t))*Math.pow(Math.abs(Math.sin(t)),e)]
+  })
+  optic(f,0,1.067,.281,w,.041,lip,frame,{dir:-1,rake:.022,depth:.049,metal:round?brushed:trim})
+ }
+ for(const s of [-1,1]){
+  const at=(x,y,z)=>[s*x,y,z]
+  if(near){
+   lathe(at(.135,1.032,.357),at(.224,1.046,.334),
+    [[0,.032],[.51,.036],[.89,.033],[1,.025]],boot,7)
+   tube(at(.189,1.052,.313),at(.19,1.053,.304),.012,s<0?red:brushed,6,.01,2)
+   tube(at(.216,1.047,.336),at(.223,1.048,.334),.032,trim,6)
+  }
+  const lensY=round?1.244:1.236,span=round?.287:.283
+  const path=[at(.17,1.047,.354),at(.184,1.129,.367),at(span-.019,lensY-.028,.33)]
+  if(near){
+   tube(path[0],at(.178,1.099,.362),.017,trim,6,.011)
+   bead(path,.0075,round?brushed:black,5)
+  }else tube(path[0],path[2],.008,round?brushed:black,4)
+  // A continuous lip follows the tilt of the mirror. The glass sits
+  // inside it and is slightly toed in, not perpendicular to the road.
+  const contour=round||!near?Array.from({length:near?12:6},(_,i)=>{
+   const a=turn*i/(near?12:6)
+   return [Math.cos(a),Math.sin(a)]
+  }):[[-1,.17],[-.77,.56],[-.13,.81],[.66,.88],[.95,.74],[1,.43],[.83,-.39],[.59,-.64],[-.17,-.83],[-.8,-.52]]
+  const face=(r,d)=>contour.map(([x,y])=>at(span+(round?.055:.076)*x*r,
+   lensY+((round?.055:.052)*y+(round?.005:.022)*x)*r,.323+d-.019*x*r))
+  const back=face(1,-.016),glass=face(.86,-.017)
+  skin(near?[face(.085,.034),face(.64,.026),face(1,.001),back]:
+   [face(.71,.016),back],round?brushed:boot,true,null,1)
+  skin([back,glass],black,true)
+  cap(s<0?glass.reverse():glass,mirror)
+ }
+}
+
+// Keep the grips, lever seats, instrument switches and brake blades,
+// along with the original seat, rear bulbs and license plate. Replace
+// the cast cowl and the old mirror assemblies as complete components.
 function keep(mat,x,y,z){
- if(mat==='plate'||mat==='leather'||mat==='taill'||mat==='turnr'||
-    mat==='film'||mat==='mirror'||mat==='chrome')return true
- if(mat==='turnf'||mat==='headp')return false
- if(mat==='paint')return x>0&&y>.944
- // Old windscreen stays straddled the fork joint. Keep the narrow gauge
- // face and controls. The new windscreen stays pivot with the bars.
- if(x>0)return y>.944&&(mat!=='black'||x<.372||z<.052||z>.138)
+ if(mat==='plate'||mat==='leather'||mat==='taill'||mat==='turnr')return true
+ if(mat==='paint'||mat==='mirror'||mat==='chrome'||mat==='turnf'||mat==='headp'||mat==='film')return false
+ if(x>0)return y>.944&&y<1.08&&z>.09&&x<.39
  if(mat==='black')return x<-.922&&y>.401&&y<.70&&(z<.056||y>.49)
  if(mat==='metal')return x<-.91
  if(mat==='rubber')return x<-.75&&y>.54
@@ -163,7 +244,7 @@ export function roadShell(round,near,point,tri){
  const {p,c,n,i,limit}=roadPanels(near,round)
  let first
  for(let k=0;k<p.length;k+=4){
-  const mat=finish(p[k+3],c[k+3],c[k],c[k+1],c[k+2])
+  const mat=finish(p[k+3],c[k+3],c[k],c[k+1],c[k+2],round)
   const v=point([p[k+2]*.0001,p[k+1]*.0001,p[k]*.0001],
    [n[k+2],n[k+1],n[k]],mat,p[k+3]===30&&c[k]<200?98:122,k<limit*4?256:0)
   if(!k)first=v

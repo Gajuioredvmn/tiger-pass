@@ -63,19 +63,36 @@ export function running(f,b){
     const tab=(a,radius,w,x)=>[-w,w].map(e=>[x,r+radius*Math.cos(a+e),z+radius*Math.sin(a+e)])
     skin([tab(t,.041,.21,delta*.84),tab(t+.15,d*.607,.132,delta*.92),tab(t+.21,d*.775,.174,delta*.99)],sport?gold:brushed)
    }
-   // Twin-piston caliper, hose, axle and cast upper lug.
-   if(!lead){
-    tube([-.083,r+.084,z-.09],[-.076,r+.105,z-.018],.026,rim,6,.023,3)
-    return
+   // Return a cast bridge around the disc edge. Its two pads face the
+   // braking track and its crown clears the entire swept annulus. The
+   // inboard jaw also stays outside the radius of the rotating spokes.
+   const pad=lead&&sport?[169,45,29,0,.33,38]:lead&&tour?gold:rim
+   const towards=lead?1:-1
+   const seat=lead?-.92:-.53
+   const part=(i,off,radial)=>{
+    const a=seat+i
+    return [delta+off*towards,r+radial*Math.cos(a),z+radial*Math.sin(a)]
    }
-   tube([.058,r+.038,z-d*.95],[.058,r+(sport?.115:.093),z-d*.51],.026,sport?[169,45,29,0,.33,38]:tour?gold:rim,6,.022,3)
-   bead([[.065,r+.088,z-d*.54],[.088,r+.147,z-.083],[.096,r+.23,z-.101],[.073,box?.527:.57,z-.16]],.005,seam,4)
+   const channel=[[-.017,-.016],[-.004,-.016],[-.004,.007],[.004,.007],
+    [.004,-.017],[.027,-.017],[.027,.014],[-.017,.014]]
+   const line=t=>channel.map(([off,dr])=>part(t,off,d+dr))
+   const band=[line(-.346),line(0),line(.346)]
+   skin(band,pad,true)
+   // The cross-section is concave. Close each end with the two jaws
+   // and their connecting web, leaving the rotor slot open.
+   for(const edge of [band[0],band[2]]){
+    for(const [a,b,c,e] of [[0,1,2,7],[2,3,6,7],[3,4,5,6]])
+     quad(edge[a],edge[b],edge[c],edge[e],pad)
+   }
+   if(!lead)return
+   bead([part(.27,.021,d+.011),[.088,r+.147,z-.083],[.096,r+.23,z-.101],[.073,box?.527:.57,z-.16]],.005,seam,4)
   }
  }
  if(!b.traffic){
-  wheel(rear,rr,small?.046:.059,false)
+  const section=box?.05:classic?.045:commute?.04445:.06
+  wheel(rear,rr,section,false)
   f.fork=f.vertices()
-  wheel(front,fr,small?.046:.055,true)
+  wheel(front,fr,small?section:.055,true)
  }
  if(far)return
  // The steering head sits BEHIND the front axle. A cast lower slider
@@ -140,11 +157,17 @@ export function running(f,b){
   }
  }
  if(b.traffic){
+  // The disc is centred 50 mm to the rider's right, with an
+  // 81–113 mm friction track. The caliper straddles the edge rather
+  // than running a solid tube through it. A carrier bridges both pads.
+  const pad=sport?[169,45,29,0,.33,38]:gold
+  const jaw=(x,h)=>[x,fr+.065+h,front-.084+h*.79]
+  tube(jaw(.067,-.031),jaw(.067,.031),.013,pad,near?7:4,.014,3)
   if(near){
-   // Moving two-wheelers carry their own wheel packs (with a brake
-   // disc). The caliper stays with the fork, not the spinning rim.
-   tube([.06,fr+.027,front-.1],[.06,fr+.088,front-.062],.023,sport?[169,45,29,0,.33,38]:gold,6,.02,3)
-   bead([[.062,fr+.083,front-.064],[.092,.368,front-.079],[.096,.468,front-.101],[.078,.609,front-.119]],.005,seam,4)
+   tube(jaw(.039,-.026),jaw(.039,.027),.008,trim,6,.008,3)
+   tube([.037,fr+.075,front-.096],[.067,fr+.075,front-.096],.008,pad,6,.008,3)
+   tube([.067,fr+.067,front-.078],[.084,fr+.104,front-.031],.014,rim,5,.009)
+   bead([[.067,fr+.088,front-.063],[.092,.368,front-.079],[.096,.468,front-.101],[.078,.609,front-.119]],.005,seam,4)
   }
   f.forkEnd()
  }else f.forkEnd=f.vertices()
@@ -250,8 +273,9 @@ export function running(f,b){
    [.143,rr-.083,rear+.388],[.149,rr-.076,rear+.313],pt(.13)],.018,rim,5)
  }
  // Rubber feet at pavement level. Plane correction is applied by chassis().
- tube([-.143,.24,-.186],[-.266,.025,-.279],.012,rim)
- tube([-.266,.024,-.31],[-.266,.024,-.238],.012,seam,5)
+ const rest=.0101+.266*Math.tan(b.lean)
+ tube([-.143,.24,-.186],[-.266,rest,-.279],.012,rim)
+ tube([-.266,rest,-.31],[-.266,rest,-.238],.012,seam,5)
  for(const s of [-1,1]){
   tube([s*.14,.294,-.16],[s*.196,.342,-.288],.018,rim,6)
   tube([s*.18,.327,-.219],[s*.216,.32,-.364],.02,brushed,5,.013,2)

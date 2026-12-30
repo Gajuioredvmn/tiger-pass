@@ -93,7 +93,7 @@ function head(f,b){
   }
  }
  const high=box?.21:tour?.191:classic?.195:sport?.187:.164
- const width=box?.3555:classic?.343:tour?.3455:commute?.348:.338
+ const width=box?.3514:classic?.3389:tour?.3414:commute?.3439:.3339
  for(const s of [-1,1]){
   const q=(x,y,z)=>[s*x,h+y,bar+z]
   if(box||near)tube(q(.072,-.013,.012),q(.202,0,0),.014,box?rim:chrome)
@@ -108,7 +108,7 @@ function head(f,b){
    tube(q(.196,.013,-.023),q(.203,.01,-.044),.012,s>0?red:brushed,5,.012,2)
    tube(q(.174,.008,.015),q(.178,.057,.023),.014,trim,6,.01)
   }
-  const span=box?.302:classic?.289:tour?.294:sport?.263:.273
+  const span=box?.302:classic?.289:tour?.294:sport?.262:.272
   const arm=[q(.178,.025,.02),q(.187,.099,.011),q(span,high-.025,-.032)]
   if(near)bead(arm,.007,stem,5)
   else tube(arm[0],arm[2],.008,stem,4)
@@ -183,7 +183,7 @@ export function apron(f,b,shape=null){
   }
   // Close the top edge over the neck and radius the front lip of the
   // commuter. A steerable fork occupies the space below this return.
-  if(near&&!b.traffic){
+  if(near||b.traffic){
    f.cap(half[6].map(([x,y,z])=>[s*x,y,z]),classic||tour?shade:trim)
    if(commute){
     const a=[0,1,2,3].map(v=>pos(2,v,.001))

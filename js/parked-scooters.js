@@ -164,31 +164,47 @@ function fitStalls(rows,pa,off,slots){
   const id=name||['scA','scB','scC'][j]
   return [scooterSpec(id),scooterSpec(id,true)]
  })
+ const align=[0,.06,-.06,.12,-.12,.17,-.17,.225,-.225]
  const angles=[-.32,.17,-.134,0,-.21,.245,-.27,.09,0,-.345,.188,.303,-.236,.093,-.083,.139]
  for(const i of slots){
   const j=i*8,x=pa[j],z=pa[j+2],u=Math.floor(x/2.25),v=Math.floor(z/2.25)
   const close=[]
   for(let m=u-1;m<=u+1;m++)for(let l=v-1;l<=v+1;l++){
    const parked=grid.get(key(m,l))
-   if(parked)for(const q of parked)if((x-q.x)**2+(z-q.z)**2<4.8)close.push(q)
+   if(parked)for(const q of parked)if((x-q.x)**2+(z-q.z)**2<5.05)close.push(q)
   }
   const kind=rows.findIndex(([a,n])=>i>=a&&i<a+n)
   const b=families[kind][i&1]
-  const shape=footprint(b,x,pa[j+1],z,pa[j+3],pa[j+7])
   const a=angles[(i*13+Math.floor(x*7)+Math.floor(z*11))&15]
-  let placed=false
-  for(const turn of [a,a*.48,0,-a*.62,.29,-.314,.363,-.38]){
-   const bounds=shape(turn)
-   if(close.some(q=>touches(bounds,q.bounds)))continue
-   pa[j+5]=turn
-   const k=key(u,v)
-   if(!grid.has(k))grid.set(k,[])
-   grid.get(k).push({x,z,bounds})
-   placed=true
-   break
+  // Straighten the machine in a tight row, without scaling the model
+  // or changing its parking space. A final small nudge is under a fifth
+  // of a 25 cm collision cell. Never nudge across a perpendicular row.
+  const yaw=pa[j+3]
+  const fit=(side,step)=>{
+   const X=Math.fround(x+side*Math.cos(yaw)+step*Math.sin(yaw))
+   const Z=Math.fround(z-side*Math.sin(yaw)+step*Math.cos(yaw))
+   for(const adjustment of align){
+    const heading=Math.fround(yaw+adjustment)
+    const shape=footprint(b,X,pa[j+1],Z,heading,pa[j+7])
+    for(const turn of [a,a*.48,0,-a*.62,.29,-.314,.363,-.38]){
+     const bounds=shape(turn)
+     if(close.some(q=>touches(bounds,q.bounds)))continue
+     pa[j]=X
+     pa[j+2]=Z
+     pa[j+3]=heading
+     pa[j+5]=turn
+     const k=key(Math.floor(X/2.25),Math.floor(Z/2.25))
+     if(!grid.has(k))grid.set(k,[])
+     grid.get(k).push({x:X,z:Z,yaw:heading,bounds})
+     return true
+    }
+   }
+   return false
   }
-  // At corner clashes the later mark is left vacant for every time
-  // of day, just like a parked car blocking a through lane in Folk.tidy.
-  if(!placed)off[i]=2
+  if(fit(0,0))continue
+  if(close.every(q=>Math.abs(Math.cos(q.yaw-yaw))>.75)&&
+    (fit(0,.047)||fit(0,-.047)||fit(.035,0)||fit(-.035,0)))continue
+  // Where two rows overlap, leave only the duplicate corner empty.
+  off[i]=2
  }
 }

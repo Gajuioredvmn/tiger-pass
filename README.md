@@ -210,9 +210,9 @@ python3 -m http.server 8000   # 然後打開 http://localhost:8000/
 | `node tests/frame-budget.mjs`、`node tests/turn-log.mjs` | 檢查幀時間統計、轉向紀錄和不在方向盤上的手如何顯示 |
 | `node tests/static-spans.mjs --full`、`node tests/reflection-detail.mjs` | 九條路線逐三角形驗證主視角的可見範圍，確認後照鏡、車身反射與陰影使用的資料正確還原 |
 | `node tests/transit.mjs` | 檢查市區公車和遊覽車座位，讓靠窗乘客在慢車、視線沒被擋住時短暫回望行人，核對路邊機車的造型與遠近切換 |
-| `node tests/scooter-profiles.mjs` | 量測五款機車匯出的軸距、輪胎、碟盤及儀表方向，檢查三種顯示距離的網格 |
-| `node tests/parked-clearance.mjs` | 旋轉五款車的龍頭各 39 個角度，核對前後輪胎與車身間隙，再按台北、南方澳實際車位檢查相鄰車體 |
-| `node tests/scooter-fork.mjs` | 檢查行駛機車前輪、前叉、土除與煞車組的相對位置，含懸吊俯仰、側傾及轉向極限 |
+| `node tests/scooter-profiles.mjs` | 量測五款機車的車長、車寬、軸距、輪胎、碟盤及儀表方向，檢查三種顯示距離的網格 |
+| `node tests/parked-clearance.mjs` | 旋轉五款車的龍頭各 39 個角度，核對輪胎、車身、卡鉗與碟盤的間隙，並在台北、南方澳的實際車位檢查相鄰車體和步行範圍 |
+| `node tests/scooter-fork.mjs` | 檢查行駛機車前輪、前叉、土除與煞車組的相對位置，含懸吊俯仰、側傾及轉向極限，另驗證方向燈與車速表讀值 |
 | `node tests/rider-contact.mjs` | 檢查路車司機握盤、騎士握把及乘客拿手機、扶包包和放在腿上的手 |
 | `node tests/arcade.mjs`、`node tests/street-encounter.mjs` | 檢查騎樓遮雨範圍與路人招呼玩家避雨的時機 |
 | `node tests/town-fit.mjs` | 以六位主角的頭寬、肩寬和身高為基準，檢查路人模型及各距離的版本 |
@@ -236,6 +236,7 @@ python3 -m http.server 8000   # 然後打開 http://localhost:8000/
 
 ## 素材與授權
 
+- 街邊機車的比例參考三陽機車公布的[全新迪爵 125](https://tw.sym-global.com/2022duke125)、[Fiddle 125](https://tw.sym-global.com/fiddle125)、[Fiddle LT](https://tw.sym-global.com/fiddle-lt)、[JET SL+](https://tw.sym-global.com/jetsl158) 與 [4MICA 125](https://tw.sym-global.com/4mica125) 的規格和多角度照片。遊戲自行建構車體、燈具、塗裝與網格，未收錄車廠照片。
 - 台灣地圖的地形：內政部 20 公尺網格數值地形模型（政府資料開放授權條款第 1 版），取自 [OsmHackTW/terrain-rgb](https://github.com/OsmHackTW/terrain-rgb)；海面底圖：NASA Blue Marble
 - 北宜公路的道路形狀：參考 [OpenStreetMap](https://www.openstreetmap.org/copyright)，© OpenStreetMap 貢獻者（ODbL）；地形、建築、招牌與平原是本作自己做的，龜山島畫得比實際近，手機上才看得清楚
 - 阿里山公路的彎道走向同樣參考 OpenStreetMap（ODbL）濃縮改編；鐵路、隧道、車站與店家是本作自己做的，不是實際位置

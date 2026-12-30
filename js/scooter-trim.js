@@ -43,24 +43,14 @@ export function scooterTrim(mesh,mats,l,round,near){
   // A domed glass lens, recessed gasket and polished bezel.
   const a=[.492,.074,.074,3],b=[.518,.073,.073,1.08],c=[.527,.066,.066,.20]
   const d=[.528,.061,.061,-.31],e=[.534,.036,.036,.23]
-  rim(1.005,a,b,'black')
-  rim(1.005,b,c,'chrome')
-  rim(1.005,c,d,'rubber')
-  rim(1.005,d,e,'headr')
-  cap(1.005,e,.538,'headr')
+  rim(1.035,a,b,'black')
+  rim(1.035,b,c,'chrome')
+  rim(1.035,c,d,'rubber')
+  rim(1.035,d,e,'headr')
+  cap(1.035,e,.538,'headr')
  }else{
-  // Close the open handlebar fairing on the twin-lamp machine. The
-  // little badge belongs to the cowl, the two lamps to the fixed apron.
-  const a=[.486,.069,.061,2.8],b=[.508,.062,.050,.76],c=[.517,.048,.033,.32]
-  rim(1.001,a,b,'paint')
-  rim(1.001,b,c,'paint')
-  cap(1.001,c,.524,'paint')
+  // The two lamp pods stay on the fixed apron below the yoke.
   for(const side of [-1,1]){
-   const strip=(x,y,z,k)=>point([x,y,side*z],[1,.13,.18*side],k)
-   quad(strip(.525,.992,0,'gap'),strip(.518,1.014,.044,'gap'),
-    strip(.518,1.026,.044,'gap'),strip(.525,1.007,0,'gap'),side<0)
-   quad(strip(.527,.996,0,'chromed'),strip(.520,1.017,.044,'chromed'),
-    strip(.520,1.022,.044,'chromed'),strip(.527,1.003,0,'chromed'),side<0)
    const profile=(scale,dx,k,slope)=>{
     return [[.601,.740,.020],[.551,.800,.15],[.521,.865,.145],[.576,.820,.020]].map(([x,y,z])=>
      point([.562+(x-.562)*scale+dx,.806+(y-.806)*scale,side*(.085+(z-.085)*scale)],[1,.44+slope*(y-.8),(.36+slope*(z-.085))*side],k))
@@ -133,4 +123,51 @@ export function scooterTrim(mesh,mats,l,round,near){
  pack('aN',N,ns)
  g.setIndex(new I.constructor(order,1))
  mesh.frame=tri.length
+}
+
+// Replace just the legacy left-hand rotor. The disc on a moving scooter
+// shares its spin angle and steering axis with the tyre. Bit 7 of the
+// wheel material removes the front-only faces on the rear instance.
+// One compact surface at load, no draw or geometry updates per bike.
+export function roadRotor(g,mats,scale,near){
+ const {position:p,aN:n}=g.attributes
+ const i=g.index,disc=mats.indexOf('disc'),bridge=mats.indexOf('steel')
+ const index=[],position=[],normals=[]
+ const map=new Int32Array(p.count)
+ for(let j=0;j<i.count;j+=3){
+  if(p.getW(i.array[j])===disc)continue
+  for(let k=j;k<j+3;k++){
+   const old=i.array[k]
+   if(!map[old]){
+    map[old]=1+position.length/4
+    for(let v=old*4;v<old*4+4;v++){
+     position.push(p.array[v])
+     normals.push(n.array[v])
+    }
+   }
+   index.push(map[old]-1)
+  }
+ }
+ const at=(a,r,z,m)=>{
+  position.push(Math.round(Math.cos(a)*r/scale),Math.round(Math.sin(a)*r/scale),Math.round(z/scale),m+128)
+  normals.push(0,0,127,m===disc?110:91)
+  return position.length/4-1
+ }
+ const count=near?24:12
+ const root=position.length/4
+ for(let j=0;j<count;j++){
+  const a=j*2*Math.PI/count
+  const outer=at(a,.113,.05,disc),inner=at(a,.081,.05,disc)
+  const b=root+(j+1)%count*2
+  index.push(outer,b,inner,inner,b,b+1)
+ }
+ for(let k=0;k<5;k++){
+  const a=k*2*Math.PI/5
+  const b=at(a-.24,.028,.037,bridge),c=at(a+.24,.028,.037,bridge)
+  const d=at(a+.084,.085,.0495,bridge),e=at(a+.29,.085,.0495,bridge)
+  index.push(b,d,c,c,d,e)
+ }
+ g.setAttribute('position',new p.constructor(new p.array.constructor(position),4))
+ g.setAttribute('aN',new n.constructor(new n.array.constructor(normals),4,true))
+ g.setIndex(new i.constructor(new i.array.constructor(index),1))
 }

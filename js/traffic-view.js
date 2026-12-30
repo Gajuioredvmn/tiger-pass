@@ -6,7 +6,7 @@ import {FLAG} from './traffic.js'
 import {DOOR,cut} from './street-door.js'
 import {lookOutside,seatedBatch,busFrame,localBoard,driverSeat,driverStyle,driverBatches,driverTones} from './bus-crew.js'
 import {roadGrip,column} from './street-grip.js'
-import {scooterTrim} from './scooter-trim.js'
+import {scooterTrim,roadRotor} from './scooter-trim.js'
 import {TrafficMirror} from './traffic-mirror.js'
 import {contactPlane,spring,sprayBudget,roadSpray} from './street-contact.js'
 const ROWS=120,GLARES=10*ROWS,COLS=8,T3=T.CanvasTexture,T_LIN=T.LinearMipmapLinearFilter
@@ -26,6 +26,7 @@ function writing(route){const c=document.createElement('canvas');c.width=1024;c.
 // Reflector height, inverse half depth, width of the amber insert.
 // The surrounding lens stays clear when the flasher is off.
 const FRONT_LENS={
+ moto:[.782,28.57,.68],scoot:[.790,17.86,.71],
  sedan:[.648,16.25,.21],taxi:[.648,16.25,.39],suv:[.8074,20,.32],
  hatch:[.673,11.63,.20],van:[.692,9.97,.54],truck:[.731,13.43,.56],
  bus:[.700,11.11,.54],garbage:[1.260,14.27,.61],dumper:[1.260,14.27,.61]
@@ -146,7 +147,15 @@ const WHEELV=VCOM+GET+`in vec4 position;in vec4 aN;in vec4 aW;out vec4 vN;out ve
 void main(){load();vCr=0.;vec4 e=row(7);vec3 p=position.xyz*modelMatrix[0].x,n=normalize(aN.xyz);vM=int(position.w+.5);vP=vec3(0.,.95,aW.y);
  // Two-wheelers have no crash displacement on their spinning wheels.
  // Keep the bind position for their tread and machined brake surfaces.
- if((vFl&256)!=0){vCr=-1.;vP=p;}
+ if((vFl&256)!=0){
+  // One instanced draw for both axles. The machined disc and its
+  // carriers are on the right of the FRONT hub. The rear has a drum.
+  if(vM>=128){
+   if(aW.w<.5){gl_Position=vec4(2.,2.,2.,1.);return;}
+   vM-=128;
+  }
+  vCr=-1.;vP=p;
+ }
  float sg=sign(aW.y),a=e.y,c=cos(a),s=sin(a);p=vec3(p.x*c+p.y*s,p.y*c-p.x*s,p.z*sg);n=vec3(n.x*c+n.y*s,n.y*c-n.x*s,n.z*sg);if(aW.w>.5){float b=e.z;c=cos(b);s=sin(b);p=vec3(c*p.x-s*p.z,p.y,s*p.x+c*p.z);n=vec3(c*n.x-s*n.z,n.y,s*n.x+c*n.z);}
  // Mirroring across the axle also reverses triangle winding. Restore the
  // outward normal before the two-sided fragment shader flips back faces.
@@ -171,6 +180,23 @@ vec3 lampsAt(vec3 P){if(vPk.w>.5)return vPk.rgb*uLampK;vec2 q=atRoad(P-vO1.xyz);
 const BODYF=FCOM+LIGHTF+`uniform vec3 uDriverTone[4];uniform sampler2D uSg;uniform vec4 uPl,uDc;uniform float uPw;uniform vec3 uCa,uCb,uInsert,uBa,uBb;uniform vec4 uBn;flat in vec3 vSg;const vec3 CT[8]=vec3[8](vec3(.30,.035,.03),vec3(.045,.10,.22),vec3(.50,.49,.46),vec3(.030,.032,.036),vec3(.42,.30,.10),vec3(.05,.14,.08),vec3(.34,.12,.18),vec3(.16,.17,.18)),PT[4]=vec3[4](vec3(.028,.045,.10),vec3(.022,.022,.025),vec3(.20,.17,.12),vec3(.09,.095,.10));const vec3 PB[4]=vec3[4](vec3(.66,.66,.63),vec3(.66,.66,.63),vec3(.010,.17,.075),vec3(.66,.66,.63)),PF[4]=vec3[4](vec3(.012),vec3(.46,.012,.010),vec3(.70),vec3(.008,.15,.07));
 float number(vec2 q,float px){int p=int(vSg.x+.5);q=clamp(q,.004,.996);return textureLod(uSg,(vec2(float(p%8),float(p/8))+vec2(q.x,1.-q.y))/vec2(8.,24.),log2(max(px*128.,1.))).r;}
 in vec4 vN;in vec3 vP;flat in int vM;in float vCr;uniform vec3 uBox;
+// 7 segments, clockwise from the top with the centre last.
+// One cell per fragment on the live motorcycle LCD. No atlas.
+float bikeReadout(vec2 p,int speed,float w){
+ const int mask[10]=int[10](63,6,91,79,102,109,125,7,127,111);
+ int cell=int(clamp(floor(p.x),0.,2.));
+ int value=cell==2?speed:cell==1?speed/10:speed/100;
+ if(value==0&&cell!=2)return 0.;
+ vec2 q=vec2(p.x-float(cell)-.5,p.y);
+ vec2 r=abs(q);
+ int h=r.y<.375?6:q.y>0.?0:3;
+ int v=q.x>0.?(q.y>0.?1:2):(q.y>0.?5:4);
+ int bits=mask[value%10];
+ float dx=max(r.x-.272,abs(r.y-(h==6?0.:.75))-.069);
+ float dy=max(abs(r.x-.335)-.071,abs(r.y-.375)-.285);
+ float d=min((bits&(1<<h))!=0?dx:1.,(bits&(1<<v))!=0?dy:1.);
+ return 1.-smoothstep(-w,w,d);
+}
 void main(){${''}float thr=h21(gl_FragCoord.xy*.731);if(vO2.w<.995&&vO2.w<thr)discard;vec3 N=normalize(vN.xyz),V=normalize(cameraPosition-vW);if(!gl_FrontFacing)N=-N;float ao=clamp(abs(vN.w),0.,1.);
  vec4 A=texelFetch(uMt,ivec2(vM,0),0),B=texelFetch(uMt,ivec2(vM,1),0);vec3 a=A.x<0.?vPt.rgb:A.rgb;float ro=A.w,met=B.x,cc=B.y;int kind=int(B.z+.5);bool paint=A.x<0.&&A.x>-1.5;if(A.x<-1.5){int r=int(vSg.z+.5);a=A.x>-2.5?CT[r%8]:A.x>-3.5?PT[(r/8)%4]:CT[(r/32)%8]*1.15;}
  float px=length(fwidth(vP))*.75;
@@ -222,10 +248,48 @@ void main(){${''}float thr=h21(gl_FragCoord.xy*.731);if(vO2.w<.995&&vO2.w<thr)di
    a*=.76+.46*centre+nearWheel*(.34*bead-centre*(.76*grooves+.37*rib));
    ro=.87-.15*uRain;
   }else if(vM==uDisc){
-   float holes=step(.58,cos(atan(vP.y,vP.x)*18.))*(1.-smoothstep(.002,.005,abs(d-.073)));
-   a*=.91+nearWheel*(.082*cos(d*990.)-.76*holes);
-   ro=.39;met=.74;
+   float angle=atan(vP.y,vP.x);
+   float slot=cos(angle*20.+(d-.092)*69.);
+   float vent=smoothstep(.50,.87,slot)*(1.-smoothstep(.003,.007,abs(d-.095)));
+   float lip=1.-smoothstep(.0008,.0025,abs(d-.108));
+   a=vec3(.25,.264,.28)*(.95+nearWheel*(.075*cos(d*966.)+.37*lip-.86*vent));
+   ro=.49;met=.61;
+  }else{
+   // Powder-coated spokes and a narrow turned lip. A polished
+   // wheel should not become a white wall when it catches the sun.
+   float chamfer=1.-smoothstep(.001,.005,abs(d-.144));
+   a=a*.43+vec3(.13,.135,.14)*chamfer;
+   cc=0.;met=min(met,.59);ro=max(ro,.57);
   }
+ }
+ vec3 em=vec3(0.);
+ // A small speed scale and telltales under the inclined cover. Only
+ // close motorcycle panels have glass, no extra texture or draw.
+ if((vFl&256)!=0&&(vM==uBikeDial||vM==uRoundDial)){
+  bool roundFace=vM==uRoundDial;
+  // The rider looks along +X, toward +Z on the right. Start the
+  // needle at seven o'clock and sweep clockwise through twelve.
+  vec2 t=vec2(vP.z*(roundFace?11.11:8.55),(vP.y-1.067)*24.39);
+  float edge=1.-smoothstep(.0015,.008,px);
+  vec2 h=vec2(t.x*(roundFace?2.25:2.03)+.607,t.y+.07);
+  float d=length(h),arc=smoothstep(-.64,-.51,h.y);
+  int kmh=vLb>>8;
+  float speed=float(kmh)/127.;
+  float theta=mix(3.72,-.58,speed);
+  vec2 needleAxis=vec2(cos(theta),sin(theta));
+  float marks=smoothstep(.43,.8,cos(28.*atan(h.y,h.x)))*smoothstep(.64,.7,d);
+  float needle=(1.-smoothstep(.016,.054,abs(dot(h,vec2(-needleAxis.y,needleAxis.x)))))*
+    step(-.08,dot(h,needleAxis))*(1.-smoothstep(.62,.75,d));
+  float dial=(.046+marks*.39+.39*smoothstep(.86,.895,d))*arc*(1.-smoothstep(.897,.946,d));
+  dial+=.35*(1.-smoothstep(.058,.102,d));
+  vec2 panel=t-vec2(.505,.036);
+  float lcd=1.-smoothstep(.93,1.,max(abs(panel.x)*3.22,abs(panel.y)*2.07));
+  float unit=panel.x*15.8+4.;
+  float bars=step(.23,fract(unit))*step(0.,unit)*step(floor(unit)+.5,speed*8.)*
+    step(abs(panel.y+.322),.048);
+  float nums=bikeReadout(vec2(panel.x*5.79+1.5,(panel.y-.082)*3.19),kmh,clamp(px*45.,.016,.13));
+  em=vec3(.47,.84,.97)*(.012+edge*(dial+lcd*(.048+.45*bars+.92*nums)))+vec3(1.,.066,.012)*needle*edge;
+  a=vec3(.009,.013,.018);cc=.38;ro=.30;
  }
  // Ribs fade as soon as the lens is too small to resolve them.
  if(vM==uTurnF && uInsert.y>0.){
@@ -239,7 +303,6 @@ void main(){${''}float thr=h21(gl_FragCoord.xy*.731);if(vO2.w<.995&&vO2.w<thr)di
   a=mix(clear,vec3(.31,.071,.007),band)*(1.-.50*edge)*(1.-cut*flute*.28);
   met=.43;cc=.88;ro=.27;
  }
- vec3 em=vec3(0.);
  if(kind>0&&vPk.w<.5){bool front=vP.x>0.,right=vP.z>0.;int bit=front?(right?1:2):(right?4:8);bool ok=(vLb&bit)!=0;float rim=.55+.45*sat(dot(N,V));
   bool bike=uPw<.30;
   // One central lens (round lamp or tail) or a left/right pair.
@@ -258,13 +321,19 @@ void main(){${''}float thr=h21(gl_FragCoord.xy*.731);if(vO2.w<.995&&vO2.w<thr)di
    bool twin=front&&!solo;
    float z=abs(vP.z);
    vec2 uv=twin?vec2((z-.085)*15.,(vP.y-.780-.405*(z-.02))*26.):
-     front?vec2(vP.z,vP.y-1.005)*16.5:vec2(vP.z*13.3,(vP.y-.70)*33.);
+     front?vec2(vP.z,vP.y-1.035)*16.5:vec2(vP.z*13.3,(vP.y-.70)*33.);
    float radius=twin?max(abs(uv.x),abs(uv.y)):length(uv);
    float backing=smoothstep(.77,.97,radius);
    float fresnel=1.-smoothstep(.12,.48,abs(fract(4.5*radius)-.5));
    float focus=1.-smoothstep(.12,.74,length(uv));
    float detail=1.-smoothstep(.002,.013,px);
    float prism=mix(.78,.58+.42*fresnel,detail);
+   if(front&&!twin){
+    float ribs=cos(uv.x*56.)*cos(uv.x*56.);
+    float bezel=1.-smoothstep(.045,.085,abs(radius-.617));
+    prism=mix(.8,.6+.11*ribs+.49*bezel,detail);
+    focus=.18+.72*(1.-smoothstep(.20,.38,radius));
+   }
    if(ok){
     vec3 reflector=front?vec3(.41,.45,.49):vec3(.34,.008,.012);
     a=mix(reflector*(.30+.7*prism),vec3(.017,.022,.029),backing);
@@ -297,6 +366,7 @@ void main(){${''}float thr=h21(gl_FragCoord.xy*.731);if(vO2.w<.995&&vO2.w<thr)di
  // Very sheltered surfaces under a sill get no direct light.
  c*=mix(.16,1.,smoothstep(.02,.45,ao+max(0.,vP.y-.2)*1.9));
  /* the door is open: daylight falls in, and the little lamp in the roof comes on */if((vLb&32)!=0&&(CABIN)){vec3 l=vec3(-.12,uBox.y-.13,0.)-vP;float d=dot(l,l)+.10;c+=(a*1.3+vec3(.026,.025,.024))*(vec3(1.,.86,.62)*(.30+.70*sat(dot(N,normalize(l))))/d*mix(.10,.50,uNight)+shI(vec3(0.,1.,0.))*sky*.15);}
+ if(vCr<-.5)c=c/(1.+c*1.62);
  c+=em;oC=vec4(min(max(fogC(c,vW),0.),vec3(60.)),-1./vZ);}`
 const GLASSF=FCOM+LIGHTF+`in vec4 vN;in vec3 vP;flat in int vM;in float vCr;uniform vec3 uBox;
 void main(){float thr=h21(gl_FragCoord.xy*.731);if(vO2.w<.995&&vO2.w<thr)discard;vec3 N=normalize(vN.xyz),V=normalize(cameraPosition-vW);if(dot(N,V)<0.)N=-N;float nv=dot(N,V)+.001,F=.045+.955*pow(max(1.-nv,0.),5.);float sn=sunAt(vW),sky=mix(.32,1.,skyAt(vW));vec3 R=reflect(-V,N);
@@ -327,8 +397,10 @@ void main(){if(vO2.w<.3)discard;float u=bx(vQ,vS.xy-.10),under=exp(-max(u+.12,0.
 const POOLV=VCOM+GET+`in vec2 position;in vec4 aS;out vec2 vQ;flat out vec4 vS;void main(){load();vS=aS;vQ=position;vec3 g=vec3(aS.x+9.5+position.x*11.,0.,position.y*6.5);if(position.x<-2.)g.x=0.;place(org+turnY(road(g))+vec3(0.,.038,0.));}`
 const POOLF=FCOM+LIGHTF+`in vec2 vQ;flat in vec4 vS;void main(){if((vFl&${FLAG.head})==0||uNight<.02)discard;float x=(vQ.x+1.)*11.,z=vQ.y*6.5;float w=.9+x*.17,a=0.;for(int i=0;i<2;i++){if((vLb&(i==0?1:2))==0)continue;float q=(z-(i==0?.62:-.62))/w;if(vS.y>.5){q=z/w;if(i==1)continue;}a+=exp(-q*q*1.6)*smoothstep(0.,3.2,x)*exp(-x*.13);}a*=smoothstep(22.,15.,x);oC=vec4(vec3(1.,.90,.72)*a*.15*uNight*fogT(vW),0.);}`
 const GLOWV=VCOM+GET+`in vec2 position;in vec4 aG;in vec4 aC;out vec2 vQ;flat out vec4 vC;void main(){load();vec3 p=aG.xyz,f=vec3(sign(aG.x),0.,0.);
- // A round headlight is on the fork. Twin lamps in the apron stay put.
+ // The packed emitter belongs to the old round lamp. Centre it on
+ // the new bevel before it turns. Twin apron lamps are stationary.
  if((vFl&256)!=0&&p.y>.92&&p.x>.1){
+  p.xy=vec2(.535,1.035);
   mat2 forkR=mat2(cos(fork),sin(fork),-sin(fork),cos(fork));
   p.xz=forkR*(p.xz-vec2(.395,0.))+vec2(.395,0.);
   f.xz=forkR*f.xz;
@@ -347,12 +419,14 @@ export class TrafficView{
   this.drop={aP:[0,0,0,0],aV:[0,0,0,0],aT:[0,0,0,0]};this.g=new T.Group();this.g.matrixAutoUpdate=false
   this.data=new Float32Array(ROWS*COLS*4);this.tex=new T.DataTexture(this.data,COLS,ROWS,T.RGBAFormat,T.FloatType)
   const n=h.mats.length,m=new Float32Array(n*2*4);h.mats.forEach((k,i)=>{const s=STUFF[k]||STUFF.black;m.set(s.slice(0,4),i*4);m.set([s[4],s[5],s[6],0],(n+i)*4)});const mt=new T.DataTexture(m,n,2,T.RGBAFormat,T.FloatType);mt.needsUpdate=true
-  const U=this.U=Object.assign({},sh,{uCar:{value:this.tex},uDriverTone:{value:Array.from({length:4},()=>new T.Vector3(.42,.26,.18))},uTrafficMirror:{value:false},uMt:{value:mt},uEnv:{value:null},uMip:{value:1},uSg:{value:writing(this.route)}}),def=`const int uTire=${h.mats.indexOf('rubber')},uDisc=${h.mats.indexOf('disc')},uHandTint=${h.mats.indexOf('skin')},uTurnF=${h.mats.indexOf('turnf')},uPos1=${h.mats.indexOf('posl')},uLower=${h.mats.indexOf('fogw')},uPlate=${h.mats.indexOf('plate')},uCover=${h.mats.indexOf('cover')},uFilm=${h.mats.indexOf('film')};\n`
+  const U=this.U=Object.assign({},sh,{uCar:{value:this.tex},uDriverTone:{value:Array.from({length:4},()=>new T.Vector3(.42,.26,.18))},uTrafficMirror:{value:false},uMt:{value:mt},uEnv:{value:null},uMip:{value:1},uSg:{value:writing(this.route)}}),def=`const int uTire=${h.mats.indexOf('rubber')},uBikeDial=${h.mats.indexOf('gauge')},uRoundDial=${h.mats.indexOf('scope')},uDisc=${h.mats.indexOf('disc')},uHandTint=${h.mats.indexOf('skin')},uTurnF=${h.mats.indexOf('turnf')},uPos1=${h.mats.indexOf('posl')},uLower=${h.mats.indexOf('fogw')},uPlate=${h.mats.indexOf('plate')},uCover=${h.mats.indexOf('cover')},uFilm=${h.mats.indexOf('film')};\n`
   const mk=(vs,fs,o={})=>new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:vs,fragmentShader:fs,side:T.DoubleSide,...o}),bodyF=put(BODYF,def).replace('CABIN',['int','cloth','cloth2','leather','metal','gauge','suit'].map(k=>'vM=='+h.mats.indexOf(k)).join('||')),bodyV=put(BODYV,`const int uChrome=${h.mats.indexOf('chrome')},uFilm=${h.mats.indexOf('film')},uSkin=${h.mats.indexOf('skin')},uGlove=${h.mats.indexOf('glove')},uHair=${h.mats.indexOf('hair')},uWipeA=${h.mats.indexOf('wipeA')},uWipeB=${h.mats.indexOf('wipeB')};\n`)
   const blend={transparent:true,depthWrite:false,blending:T.CustomBlending,blendEquation:T.AddEquation}
   this.parts={};const pk0=pk;for(const id in h.cars){const c=h.cars[id],pk=c.pk||pk0,P=c.parts,box=new T.Vector3(c.L/2,c.H,c.W/2),X=TEXT[id],Y=BAND[id],v4=(a)=>({value:new T.Vector4(...a)}),v3=a=>({value:new T.Vector3(...a)}),pane=c.pane||[],u=Object.assign({},U,{uScreen:v4(pane[0]||[]),uSpindles:v4(pane[1]||[]),uSweep:v4(pane[2]||[]),uBox:{value:box},uHead:v3(driverSeat[id]||[]),uColumn:v4(column[id]?[...column[id].hub,column[id].nx]:[]),uPw:{value:id==='moto'||id==='scoot'?.26:.33},uDc:v4(X?X[0]:[0,-9,1,1]),uInsert:v3(FRONT_LENS[id]||[0,0,0]),uCa:v3(X?X[1]:[1,1,1]),uCb:v3(X?X[2]:[1,1,1]),uBn:v4(Y?Y[0]:[0,0,0,0]),uBa:v3(Y?Y[1]:[1,1,1]),uBb:v3(Y?Y[2]:[1,1,1]),uPl:v4([...this.plates(pk,P.body[0],h.mats.indexOf('plate')),X&&X[4]?X[4][0]:0,X&&X[4]?X[4][1]:0])}),bm=mk(bodyV,bodyF,{uniforms:u}),gm=mk(bodyV,put(GLASSF,def),{uniforms:u,...blend,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor}),wm=mk(WHEELV,bodyF,{uniforms:u})
    const geo=(l,wheel)=>{const q=new T.InstancedBufferGeometry();q.setAttribute('position',new T.BufferAttribute(pk.get(l.p),4));q.setAttribute('aN',new T.BufferAttribute(pk.get(l.n),4,true));q.setIndex(new T.BufferAttribute(pk.get(l.i),1));q.boundingSphere=new T.Sphere(new T.Vector3(),1e6);const cap=wheel?ROWS*6:ROWS;const I=new T.InstancedBufferAttribute(new Float32Array(cap),1);I.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',I);if(wheel){const W=new T.InstancedBufferAttribute(new Float32Array(cap*4),4);W.setUsage(T.DynamicDrawUsage);q.setAttribute('aW',W)}q.instanceCount=0;return q}
    const mesh=(l,mat,wheel,ro=0)=>{const o=new T.Mesh(geo(l,wheel),mat);o.frustumCulled=false;o.matrixAutoUpdate=false;o.matrix.makeScale(l.sc,l.sc,l.sc);o.matrixWorld.copy(o.matrix);o.matrixWorldAutoUpdate=false;o.renderOrder=ro;o.visible=false;o.frame=l.frame;
+    if(wheel&&(id==='moto'||id==='scoot')&&l!==P.wheel0[2])
+     roadRotor(o.geometry,h.mats,l.sc,l===P.wheel0[0])
     if(l===P.body[0]&&column[id])roadGrip(o,h.mats,l.sc,column[id])
     if((id==='bus'||id==='coach')&&l.frame&&P.body.includes(l))
      busFrame(o,h.mats,l,l===P.body[1],id==='coach')
@@ -488,7 +562,12 @@ export class TrafficView{
    if((time+(b.no%23)*(.84/23))%.84>=.44)f&=~(FLAG.left|FLAG.right)
    const plane=contactPlane(this.v.track,b,P[b.kind].c.ax,d,this.plane,c,s)
    D[o]=b.x-c*K.x0;D[o+1]=plane.y;D[o+2]=b.z-s*K.x0;D[o+3]=b.psi;D[o+4]=b.pit+plane.pitch;D[o+5]=b.rol+plane.bank;D[o+6]=b.ls||0;D[o+7]=b.ld||0;D[o+8]=Math.cos(b.lth||0);D[o+9]=Math.sin(b.lth||0);D[o+10]=f;D[o+11]=plane.pitch;D[o+12]=b.paint[0];D[o+13]=b.paint[1];D[o+14]=b.paint[2];D[o+15]=plane.bank
-   for(let k=0;k<3;k++){const q=b.dents[k];D[o+16+k*4]=q?q[0]+K.x0:0;D[o+17+k*4]=q?q[1]:0;D[o+18+k*4]=q?q[2]:0;D[o+19+k*4]=k===0?this.no(b):k===1?b.say_:b.no%256}if(P_){D[o+11]+=10;D[o+20]=b.lr;D[o+21]=b.lg;D[o+22]=b.lb;D[o+24]=b.sun;D[o+25]=b.sky}D[o+28]=b.lamp|tone|(b.empty?16:0)|(b.door>.03?32:0);D[o+29]=b.spin;D[o+30]=b.steer;D[o+31]=b.fade
+   for(let k=0;k<3;k++){const q=b.dents[k];D[o+16+k*4]=q?q[0]+K.x0:0;D[o+17+k*4]=q?q[1]:0;D[o+18+k*4]=q?q[2]:0;D[o+19+k*4]=k===0?this.no(b):k===1?b.say_:b.no%256}if(P_){D[o+11]+=10;D[o+20]=b.lr;D[o+21]=b.lg;D[o+22]=b.lb;D[o+24]=b.sun;D[o+25]=b.sky}
+   // The low byte belongs to lights, occupancy and skin tone. Use
+   // seven spare bits for km/h, so the dial uses no new attribute.
+   const kph=K.two?Math.min(127,Math.round(Math.abs(b.v)*3.6)):0
+   D[o+28]=b.lamp|tone|(b.empty?16:0)|(b.door>.03?32:0)|(kph<<8)
+   D[o+29]=b.spin;D[o+30]=b.steer;D[o+31]=b.fade
    // A car with a door standing open is drawn in its cut pieces.
    const wide=visible&&b.door>0&&b.far_<95&&(q.open||q.hang&&(q.open=q.hang()))&&q.open[0].n<8
    if(wide)for(const m of q.open){const a=m.geometry.attributes,v=b.door;a.aD.array[m.n]=1.26*v*v*(3-2*v);a.aI.array[m.n++]=i}

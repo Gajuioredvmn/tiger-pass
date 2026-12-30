@@ -44,7 +44,13 @@ for(const [id,t,base,fr,rr,lamp] of variants){
    assert.ok(shells.has(lamp),name+' headlamp')
    const dial=[],rotor=shells.get(41).filter(v=>v[2]>0)
    const [len,dia]=({city:[1795,190],tour:[1850,226],classic:[1780,180],sport:[1815,268],van:[1910,205]})[name]
-   const extent=range([...shells.values()].flat(),2)
+   const [width,fore,back]=({city:[700,88.9,88.9],tour:[695,110,120],classic:[690,90,90],sport:[680,110,120],van:[715,100,100]})[name]
+   const points=[...shells.values()].flat(),span=range(points,0),extent=range(points,2)
+   close(span[1]-span[0],width,.5,name+' bar width')
+   for(const [wheel,nominal] of [[axles[1],fore],[axles[0],back]]){
+    const [lo,hi]=range(wheel,0)
+    close(hi-lo,nominal,1,name+' tyre section')
+   }
    close(extent[1]-extent[0],len,2.5,name+' length')
    close(2000*disc,dia,.01,name+' nominal front disc')
    const rearDisc=shells.get(41).filter(v=>v[2]<0)
