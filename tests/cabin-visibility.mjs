@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import * as T from '../lib/three.module.min.js'
 import {ids,streetView,packed} from './foot-scene.js'
 import {locateCabin} from '../js/view.js'
-import {seated,EYE,FP,SEAT} from '../js/cam.js'
+import {bend,seen} from '../js/eyelens.js'
+import {Cams,cabinLens,seated,EYE,FP,SEAT} from '../js/cam.js'
 import {Cabin} from '../js/cabin.js'
 import {seatTrim} from '../js/cabin-visibility.js'
 
@@ -21,6 +22,7 @@ for(const id of ids){
  const reach=cv.parts.steer.position.x-eye.x
  assert.ok(reach>.65&&reach<.72,id+' longitudinal eye to column '+reach)
  cab.place(m)
+ checkFraming(id,cv,cab,m)
  for(const [weight,key] of [[0,'soft'],[2,'race']]){
   cab.tune({weight})
   const g=cab.p[key].geometry,I=g.index.array
@@ -71,3 +73,35 @@ for(const id of ids){
 }
 console.log('Six production cabins, two seats, eight projections each,',wide,'wide views restored,',
  margins,'triangle omissions verified, average of',Math.round(skip/12),'saved per straight view.')
+
+// Project the real outer ring in the seated camera, including the part
+// held below the spokes. A correct 3D grip can still be cut off on phones.
+function checkFraming(id,cv,cab,m){
+ const view=new Cams({at:()=>0,th_:()=>0})
+ view.mode='cockpit'
+ const car={sp:{id},w:Array.from({length:4},()=>({sf:{rough:0}})),s:0,d:0,x:0,y:0,z:0,psi:0,
+  pit:0,rol:0,vx:0,vz:0,brk:0,ax:0,ay:0,rw:0,r:0,beta:0,steerA:0}
+ const {WC}=cab.h,ring=m.clone().multiply(new T.Matrix4().makeTranslation(WC[0],WC[1]+.044,WC[2])).multiply(cab.WR)
+ const mesh=cab.p.wheel,g=mesh.geometry,sc=mesh.material.uniforms.sc.value
+ const points=Array.from(new Set(g.index.array),j=>
+  V().fromBufferAttribute(g.attributes.position,j).multiplyScalar(sc).applyMatrix4(ring))
+ assert.ok(points.length>1000,id+' missing rim')
+ const eye=new T.PerspectiveCamera(60,2,.03,500),q=V(),out={}
+ let low=1,how=''
+ for(const speed of [0,60,120,180,220]){
+  car.spd=speed/4.32
+  view.reset();view.drive(car,cv,1/60)
+  for(const aspect of [4/3,16/9,844/390,20/9]){
+   const lens=bend({},cabinLens(view.fov,aspect))
+   eye.aspect=aspect;eye.fov=lens.fov;eye.updateProjectionMatrix()
+   eye.position.copy(view.p);eye.lookAt(view.q.x,view.q.y,view.q.z);eye.updateMatrixWorld()
+   for(const v of points){
+    q.copy(v).project(eye)
+    seen(lens,q.x,q.y,out)
+    if(out.y<low){low=out.y;how=speed+' km/h at '+aspect}
+   }
+  }
+ }
+ assert.ok(low>-1&&low<-.78,id+' rim at '+low+' for '+how)
+ if(process.env.SHOW)console.log(id,points.length,low,how)
+}

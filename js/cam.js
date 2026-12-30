@@ -27,7 +27,8 @@ const AT_=[0,0]
 export function seated(E,geo){
  const c=geo?.cab,x=E[0]+FP.x,y=E[1]+headUp(E)
  AT_[0]=c?Math.min(x,c[0]-1.175):x
- AT_[1]=c?Math.min(y,c[1]+.312):y
+ // Preserve clearance below the rim on tall seats without tilting the road.
+ AT_[1]=c?Math.min(y,c[1]+.290):y
  return AT_
 }
 export const SEAT=-.360; // centre line of the steering column
@@ -101,7 +102,9 @@ export class Cams{
    const torso=c.posture;
    // Ease toward the glass as peripheral vision opens up. This keeps
    // the upper edge of the windshield in view without adding camera shake.
-   const focusLean=hood?0:.055*sm(12,50,this.vs??sp);
+   // Already seated close to the column. Leave enough room for the
+   // lower rim and the second hand when the car picks up speed.
+   const focusLean=hood?0:.015*sm(12,50,this.vs??sp);
    const forward=focusLean+(torso?torso.eyeForward:h.x-cl(this.gx*.0048,-.056,.034));
    const lateral=torso?torso.eyeRight-side*.004*buffeting:h.y-cl(this.gy*.0012,-.018,.018);
    const bob=(hood?0:buzz)+nz(this.time*.8,9)*(.0016+.0026*roadBuzz)*Math.min(1,sp/25)+this.shake*.012*nz(this.time,4)+(c.bz||0)*(hood?.004:.0036)*nz(this.time*(hood?12:6),6);const p=w(hood?cv.geo.cab[0]+.16:seated(E,cv.geo)[0]+forward-this.kick*.012,(hood?cv.geo.cab[1]+.235:seated(E,cv.geo)[1])+bob-.010*lean-.012*sm(3,11,-this.gx),hood?0:SEAT+FP.z+lateral-.045*lean,1);

@@ -4,7 +4,9 @@
 // the dashboard. Keep a single focal length across the width of the car.
 const T_=f=>Math.tan(f*Math.PI/360)
 /** from: where on the screen it begins (-1 bottom .. 1 top); foot: how far down the picture has to reach, as a tangent */
-export const GATHER={from:-.08,foot:.62}
+// Keep the same upper field and horizontal scale after bringing the
+// seat forward. Recover just the lower margin below the instruments.
+export const GATHER={from:-.08,foot:.665}
 /** the numbers for a view of that many degrees. o.fov: what the flat picture needs */
 export function bend(o,fov){const G=GATHER,t=T_(fov),s=Math.max(G.foot,t);o.a=t/s;o.y=G.from;o.g=Math.max(0,2*(s/t-1)/(1+G.from));o.c=0;o.fov=2*Math.atan(s)*180/Math.PI;return o}
 /** a point of the screen -> where it lies in the flat picture (both -1..1, up is +) */
