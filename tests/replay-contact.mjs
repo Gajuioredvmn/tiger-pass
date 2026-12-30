@@ -8,6 +8,7 @@ import {Race,MODES,DT} from '../js/race.js'
 import {buildSpec} from '../js/cars.js'
 import {poseOf} from '../js/view.js'
 import {GEO,placeHub} from '../js/carview.js'
+import {Game} from '../js/game.js'
 import {Recorder,Player} from '../js/replay.js'
 import {Group,Vector3} from '../lib/three.module.min.js'
 
@@ -155,3 +156,96 @@ for(const side of [-1,1])for(const u of [0,.5,1]){
  assert(p.y>.25&&p.y<.55&&p.x<q.x&&Math.sign(p.z)===side)
 }
 console.log('Replay ground camera and telephoto framing passed')
+
+// The transmission can finish a short shift between renders, or a
+// rescue may arrive before the pending event has even been flushed.
+for(const id of Object.keys(GEO))for(const heel of [false,true]){
+ const c=new Car(buildSpec(id),track)
+ const rescue=()=>Race.prototype.respawn.call({
+  t:track,cars:[c,{s:800}],p:c,trial:[{spoil(){}}],phase:'race',pen:[{take(){}}],emit(){}
+ },0)
+ const g={state:'race',cam:{mode:'cockpit'},v:{cars:[],cabin:{reach:0}},src:[c],lev:[{}],emit(){}}
+ const event=e=>Game.prototype.onEvent.call(g,e)
+ const draw=()=>Game.prototype.shiftLever.call(g,0,c,1/30)
+ c.reset(2774,1.8,14)
+ c.gear=3
+ draw()
+ if(heel){
+  assert.ok(c.heel(true,true))
+  assert.ok(c.heel(false))
+ }else assert.ok(c.shift(1,true))
+ const stale=c.ev.find(e=>e.t==='shift')
+ assert.equal(stale.t,'shift')
+ assert.equal(stale.resetId,c.resetId)
+ event(stale)
+ rescue()
+ assert.equal(c.s,2772)
+ assert.equal(draw().h,0,'old queued shift')
+ event(stale)
+ assert.equal(draw().h,0,'late delivery')
+ assert.ok(c.shift(1,true))
+ event(c.ev.findLast(e=>e.t==='shift'))
+ assert.equal(draw().move.to,c.gear+1)
+ g.cam.mode='chase'
+ assert.equal(draw().h,1,'switching view preserves reach')
+ g.cam.mode='cockpit'
+ assert.equal(draw().h,1)
+ rescue()
+ assert.ok(c.shift(1,true))
+ event(c.ev.findLast(e=>e.t==='shift'))
+ event(stale)
+ assert.equal(g.lev[0].request.event.resetId,c.resetId)
+ assert.equal(draw().move.to,c.gear+1,'a new shift survives the cut')
+}
+console.log('Reset ignores stale shifts and keeps the new gear in either camera')
+
+// A replay may cross the reset and deliver events from both sides in a
+// single draw. The recording survives a backwards seek across the cut.
+{
+ const cars=['tsubame','okami'].map(id=>new Car(buildSpec(id),track))
+ const [c,r]=cars
+ c.reset(500,-2,12)
+ r.reset(540,2,12)
+ c.gear=3
+ const rec=new Recorder(1)
+ rec.clear()
+ const frame=()=>rec.step(1/60,cars)
+ frame()
+ assert.ok(c.shift(1,true))
+ rec.event(c.ev.at(-1))
+ frame()
+ c.reset(498,0,7)
+ frame()
+ assert.ok(c.shift(1,true))
+ rec.event(c.ev.at(-1))
+ frame()
+ const pl=new Player(rec,cars)
+ const g={state:'replay',pl,rec:{start:0},cam:{},race:{},rin:true,
+  v:{cars:[],cabin:{reach:0}},src:pl.c,lev:[{}],emit(){}}
+ const draw=()=>{
+  Game.prototype.shiftLever.call(g,0,pl.c[0],1/60)
+  return Game.prototype.cabI.call(g,pl.c[0],0)
+ }
+ const step=n=>{
+  const ev=[]
+  pl.step(n/60,ev)
+  for(const e of ev)Game.prototype.onEvent.call(g,e)
+  return draw()
+ }
+ assert.equal(draw().reach,0)
+ assert.equal(step(1).row,1)
+ assert.equal(g.lev[0].move.to,4)
+ const cut=step(1)
+ assert.ok(cut.resetHands)
+ assert.equal(cut.reach,0)
+ assert.equal(step(1).reach,1)
+ assert.equal(g.lev[0].move.to,2)
+ pl.seek(0)
+ assert.equal(draw().reach,0)
+ assert.equal(step(2).reach,0)
+ pl.seek(0)
+ draw()
+ assert.equal(step(3).reach,1)
+ assert.equal(g.lev[0].move.to,2)
+}
+console.log('Same-frame shift and recovery in both replay directions passed')

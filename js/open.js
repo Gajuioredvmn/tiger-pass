@@ -1,5 +1,6 @@
 // 開放的地方：車子可以離開馬路。地面多高、是什麼做的、哪裡有東西擋著，都從蓋好的模型量出來（tools: ground.py），看到什麼就撞到什麼
 // A place to roam. On the road everything stays as it was (track.js); beside it the ground picture takes over: height, what it is made of, and the distance to the next solid thing.
+import {bodyBounds} from './cars.js'
 const cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x)},wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a}
 /** 離開馬路以後的地面。g 抓地　rough 顛不顛　drag 拖住車子（每秒掉幾公尺，越快越多）　k 揚起什麼（kick.js 的編號） */
 export const LAND_=[
@@ -79,10 +80,26 @@ export function meet(C,dt){
  const s=cl(C.loc.s|0,0,t.n-1);if(t.deck[s]&&!C.low)return
  const inside=!C.low&&Math.abs(C.loc.d)<t.lim(C.loc.s,C.loc.d>0)&&!t.free(C.loc.s,true)&&!t.free(C.loc.s,false);if(inside)return
  if(g.sd(C.x,C.z)>3.4)return
- const c=Math.cos(C.psi),n=Math.sin(C.psi),l=p.L/2*.95,w=p.W/2*.96;let best=0,bx=0,bz=0,px=0,pz=0,k=0
- for(let i=0;i<10;i++){const a=[l,l,-l,-l,l,-l,.9,.9,-.9,-.9][i],b=[w,-w,w,-w,0,0,w,-w,w,-w][i],x=C.x+c*a-n*b,z=C.z+n*a+c*b,e=.10-g.sd(x,z);if(e>best){if(!g.out(x,z,N))continue;best=e;bx=N.x;bz=N.z;px=x;pz=z;k=1}}
- if(!k)return
- best=Math.min(best,.6);C.x+=bx*best*.9;C.z+=bz*best*.9;const rx=px-C.x,rz=pz-C.z,vx=C.vx-C.r*rz,vz=C.vz+C.r*rx,vn=vx*bx+vz*bz
+ // The collision skin has to cover the rear overhang as well as the
+ // nose. Sample both bumper faces, both flanks and the mirror line.
+ // No per-step allocation for cars simply driving down the street.
+ const c=Math.cos(C.psi),n=Math.sin(C.psi),body=bodyBounds[p.id]
+ const front=body?.[0]??p.L/2,rear=body?.[1]??p.L/2,w=body?.[2]??p.W/2,mirror=body?.[3]??w
+ let best=0,bx=0,bz=0,px=0,pz=0
+ for(let i=0;i<16;i++){
+  const a=i<3?front:i<6?-rear:i<8?.25:i<10?.75:i<12?-.52:i<14?-rear*.62:(front+.75)*.5
+  const b=i<6?(i%3-1)*w:(i%2?1:-1)*(i<10?mirror:w)
+  const x=C.x+c*a-n*b,z=C.z+n*a+c*b,e=.045-g.sd(x,z)
+  if(e>best&&g.out(x,z,N)){
+   best=e;bx=N.x;bz=N.z;px=x;pz=z
+  }
+ }
+ if(!best)return
+ const push=Math.min(best,.6)
+ C.x+=bx*push;C.z+=bz*push
+ t.locate(C.x,C.z,C.loc.s,C.loc)
+ C.s=C.loc.s;C.d=C.loc.d
+ const rx=px-C.x,rz=pz-C.z,vx=C.vx-C.r*rz,vz=C.vz+C.r*rx,vn=vx*bx+vz*bz
  if(vn<0){const rn=rx*bz-rz*bx,im=1/p.m+rn*rn/C.Iz,J=-vn*1.22/im,tx=-bz,tz=bx,vt=vx*tx+vz*tz,Jt=cl(-vt*p.m*.5,-J*.12,J*.12),ix=bx*J+tx*Jt,iz=bz*J+tz*Jt;C.vx+=ix/p.m;C.vz+=iz/p.m;C.r=cl(C.r+(rx*iz-rz*ix)/C.Iz,-2.8,2.8)
   // glancing along a wall costs little, driving into it costs what it costs
   const hit=-vn;if(hit>1.6){const q=1-Math.min(.55,Math.max(0,hit-2.4)*.032);C.vx*=q;C.vz*=q}

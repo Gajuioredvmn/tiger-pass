@@ -1,6 +1,6 @@
 // Vehicle dynamics: 4 tyres with combined slip and load sensitivity, sprung body, clutch, gearbox, LSD, turbo, open-gutter hooking. Pure logic.
 import {waterLevel,puddle,hydroplane,fitting,slippery} from './weather.js';
-import {flood,weigh} from './climate.js';import {roam,meet} from './open.js';import {backs,backing} from './backing.js';import {curve} from './cars.js';import {arc,arcReset} from './arc.js';import {drive} from './drive.js';import {rack,frontAngle} from './steering.js';import {feel,feelReset,rough as ground,patchAt,blow} from './surface.js';
+import {flood,weigh} from './climate.js';import {roam,meet} from './open.js';import {backs,backing} from './backing.js';import {curve,bodyBounds} from './cars.js';import {arc,arcReset} from './arc.js';import {drive} from './drive.js';import {rack,frontAngle} from './steering.js';import {feel,feelReset,rough as ground,patchAt,blow} from './surface.js';
 const G=9.81,PI=Math.PI,cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};
 const XF=[1,1,-1,-1],YR=[-1,1,-1,1];
 const mix1=(a,b,t)=>a+(b-a)*t;
@@ -27,11 +27,11 @@ export class Car{
  /** heel-and-toe with a double clutch: hold = clutch in, lever to neutral, blip; release = lower gear. The rev match decides how it lands. */
  heel(on,auto,to){const e=this.sp.eng;if(on){if(this.hs||this.shT>0||this.gear<2)return false;const g=Math.min(to||this.gear-1,this.gear-1);if(!auto&&this.rpmIn(g)>e.lim+250){this.ev.push({t:'deny'});return false;}this.hs={g,t:0,tb:0,go:1,auto:auto?1:0,up:1,n:0,from:this.gear,r0:this.rpm,pk:0};this.ev.push({t:'hold',from:this.gear,to:g,rpm:this.rpm,auto:auto?1:0});return true;}
   const h=this.hs;if(!h)return false;this.hs=null;// let go before the blip: an ordinary quick downshift
-  if(!h.auto&&(!h.go||h.tb<.06))return this.shift(-1,true);const tg=Math.max(e.idle,this.rpmRoad(h.g)),er=(this.rpm-tg)/tg,a=Math.abs(er);const q=h.auto?1:a<.05?2:a<.115?1:0;this.shLen=[.17,.12,.085][q];this.shT=this.shLen;this.shFrom=this.gear;this.shTo=h.g;this.shDir=-1;this.shQ=q;this.shH=1;this.shM=h.auto?0:1;this.folT=q?.42:0;this.folQ=q;if(!q)this.shBad=.22;this.ev.push({t:'shift',dir:-1,q,manual:!h.auto,heel:1,auto:h.auto,err:er,held:h.t,from:this.gear,to:h.g,rpm:this.rpm});if(q===2)this.perfT=1;return true;}
+  if(!h.auto&&(!h.go||h.tb<.06))return this.shift(-1,true);const tg=Math.max(e.idle,this.rpmRoad(h.g)),er=(this.rpm-tg)/tg,a=Math.abs(er);const q=h.auto?1:a<.05?2:a<.115?1:0;this.shLen=[.17,.12,.085][q];this.shT=this.shLen;this.shFrom=this.gear;this.shTo=h.g;this.shDir=-1;this.shQ=q;this.shH=1;this.shM=h.auto?0:1;this.folT=q?.42:0;this.folQ=q;if(!q)this.shBad=.22;this.ev.push({t:'shift',resetId:this.resetId,dir:-1,q,manual:!h.auto,heel:1,auto:h.auto,err:er,held:h.t,from:this.gear,to:h.g,rpm:this.rpm});if(q===2)this.perfT=1;return true;}
  shift(dir,manual){if(this.hs)return false;this.shH=0;const g=(this.shT>0?this.shTo:this.gear)+dir;if(g<1||g>this.sp.gears.length)return false;const e=this.sp.eng;const r=this.rpmIn(g);
   if(dir<0&&r>e.lim+250){this.ev.push({t:'deny'});return false;}
   let q=0;if(dir>0){const pk=e.red;const x=this.rpm;q=x>pk-e.red*.055&&x<=e.lim-30&&this.cut<=0?2:x>pk-e.red*.15?1:0;}else q=1;
-  this.shM=manual?1:0;this.shLen=dir>0?(manual?[.25,.20,.105][q]:.235):.215;if(this.asst.arc>0)this.shLen=dir>0?(manual?[.13,.10,.075][q]:.085):.10;this.shT=this.shLen;this.shFrom=this.gear;this.shTo=g;this.shDir=dir;this.shQ=q;this.ev.push({t:'shift',dir:Math.sign(dir),q,manual,from:this.gear,to:g,rpm:this.rpm});if(dir>0&&this.boost>.35)this.ev.push({t:'bov',k:this.boost*(q===2?.45:1)});if(manual&&q===2)this.perfT=1;return true;}
+  this.shM=manual?1:0;this.shLen=dir>0?(manual?[.25,.20,.105][q]:.235):.215;if(this.asst.arc>0)this.shLen=dir>0?(manual?[.13,.10,.075][q]:.085):.10;this.shT=this.shLen;this.shFrom=this.gear;this.shTo=g;this.shDir=dir;this.shQ=q;this.ev.push({t:'shift',resetId:this.resetId,dir:Math.sign(dir),q,manual,from:this.gear,to:g,rpm:this.rpm});if(dir>0&&this.boost>.35)this.ev.push({t:'bov',k:this.boost*(q===2?.45:1)});if(manual&&q===2)this.perfT=1;return true;}
  step(dt,I){const p=this.sp,e=p.eng,t=this.tr,W=this.w;this.time+=dt;
   // --- driver inputs --------------------------------------------------------------------------
   const c=Math.cos(this.psi),sn=Math.sin(this.psi);let u=this.vx*c+this.vz*sn,v=-this.vx*sn+this.vz*c;const spd=Math.hypot(u,v);this.u=u;this.v=v;this.spd=spd;this.fwd=u;if(t.root)roam(this,dt,I);
@@ -239,20 +239,9 @@ export class Car{
    fh: the floor after a real crash; bc: what is let off for a driver who was braking. soft: how deep an earth bank gives way (m). bn: how fast it comes off a barrier; et, er: how the speed is given up (s, at least m/s2). The rival: k0, k1, and how long the driver needs to find the pedals again */
 export const SL={stop:7,tail:6,turn:1.9,lean:1.5,t0:2.6,p0:.022,p1:.012,p2:.6,max:.88,kf:.016,h0:11,h1:19,fh:1,o0:1.4,o1:2.1,bc:.3,soft:.22,bn:2.2,et:.5,er:22,k0:.07,k1:.04,st:.05};
 export const wrap=a=>{while(a>PI)a-=2*PI;while(a<-PI)a+=2*PI;return a;};
-// Front, tail, flank and mirror extents measured from the rendered meshes.
-// Widen the hull only near the mirrors so bumpers can still run close.
-const bounds={
- tsubame:[2.11,2.27,.845,.968],
- kitsune:[2.28,2.35,.886,.999],
- okami:[2.30,2.43,.908,1.018],
- shihu:[2.15,2.06,.866,.997],
- mikado:[2.24,2.25,.893,.989],
- rusa:[2.20,2.28,.893,1.015],
- dumper:[3.92,4.36,1.25,1.25]
-};
 function footprint(car){
  const {L,W,id}=car.sp;
- const [front,tail,w,mirror]=bounds[id]||[L/2,L/2,W/2,W/2];
+ const [front,tail,w,mirror]=bodyBounds[id]||[L/2,L/2,W/2,W/2];
  const c=Math.cos(car.psi),s=Math.sin(car.psi);
  const points=[[-tail,-w],[.25,-mirror],[.75,-mirror],[front,-w],
                [front,w],[.75,mirror],[.25,mirror],[-tail,w]]

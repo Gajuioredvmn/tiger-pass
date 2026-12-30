@@ -493,3 +493,26 @@ for(const fps of [30,60,120])for(const dir of [-1,1]){
  assert.equal(pad,2)
 }
 console.log('Both hands can regrip with the lollipop held through a long turn')
+// The rescue moves the same car back by only two metres. A gear change
+// before the cut must not play on the newly placed steering column.
+for(const id of ['tsubame','kitsune','rusa','shihu','mikado','okami']){
+ for(const fps of [20,30,60,120]){
+  const h=1/fps,step=await swap(id,h)
+  let t=12
+  step(t,false,{resetId:1,s:100,gear:3})
+  for(let i=0;i<Math.ceil(.25*fps);i++){
+   step(t+=h,false,{shT:.12,shTo:4,gear:i<fps*.11?3:4})
+  }
+  const name=id+' '+fps
+  assert.ok(cab.reach>.5,name+' at selector '+cab.reach)
+  const cut=step(t+=h,false,{resetId:2,s:98,gear:1,shT:0,shTo:0,spd:7})
+  assert.deepEqual([cut.reach,cut.column,cut.a,cut.b,cab.reach,cab.pendingShift,cab.stVelocity],
+   [0,null,-1,-1,0,false,0],name+' rescue')
+  assert.equal(cut.resetHands,true)
+  const rest=step(t+=h,false,{s:98.15,spd:7})
+  assert.ok(!rest.resetHands&&!rest.reach&&!cab.reach,name+' at wheel')
+  const next=step(t+=h,false,{shT:.2,shTo:2})
+  assert.ok(!next.resetHands&&next.reach&&cab.reach>0,name+' fresh shift')
+ }
+}
+console.log('Six drivers reset the selector and regrip at 20, 30, 60 and 120 Hz')

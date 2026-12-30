@@ -1,4 +1,15 @@
 // Car data. Dimensions, masses, gearing and engine curves follow real cars of the same class (1:1 scale); the cars themselves are original.
+// Front, tail, flank and mirror extents measured from the rendered meshes.
+// Widen the hull only near the mirrors so bumpers can still run close.
+export const bodyBounds={
+ tsubame:[2.11,2.27,.845,.968],
+ kitsune:[2.28,2.35,.886,.999],
+ okami:[2.30,2.43,.908,1.018],
+ shihu:[2.15,2.06,.866,.997],
+ mikado:[2.24,2.25,.893,.989],
+ rusa:[2.20,2.28,.893,1.015],
+ dumper:[3.92,4.36,1.25,1.25]
+};
 const P=(...a)=>a;
 export const CARS={
  tsubame:{id:'tsubame',name:'藍鵲 MAGPIE RS16',cls:'FR・自然進氣 1.6',blurb:'945 公斤的輕量後驅。直線最慢，但最聽話，煞車最短，新手和高手都開得快。',

@@ -202,5 +202,17 @@ this.hT=(this.hT||0)-dt;if(h&&h.v>.30&&(this.hT<=0||h.v>1.5+(this.hV||0))){this.
   if(w<0)return;this.phase='after';this.winner=w;this.gapWin=far;if(far)this.fin[w]=this.time;this.emit('finish',{w,time:this.fin[w],far});N.done(w);this.release();}
  rescue(dt,I){// put a hopelessly parked car back on the road
   for(const[c,i]of this.net||this.solo?[[this.p,0]]:[[this.p,0],[this.r,1]]){const he=Math.abs(wrap(c.psi-this.t.th_(c.s)));const bad=c.free||c.offR?c.spd<.5&&I.thr>.4:(c.spd<1.6&&(i||I.thr>.3))||(he>1.75&&c.spd<9);c.stk=bad&&this.phase==='race'&&this.time>4?(c.stk||0)+dt:0;if(c.stk>(i?1.5:c.free||c.offR?5:2.0)){c.stk=0;this.respawn(i);}}}
- respawn(i){this.trial[i].spoil(4);if(this.phase==='race')this.pen[i].take('reset');if(i===0){this.mistake=true;this.p.cruise=false;}const c=this.cars[i],o=this.cars[1-i];let s=Math.max(this.t.start,c.s-2),d=0;if(Math.abs(o.s-s)<9)d=o.d>0?-1.7:1.7;c.reset(s,d,7);this.emit('reset',{w:i});}
+ respawn(i){
+  const c=this.cars[i],o=this.cars[1-i]
+  let s=Math.max(this.t.start,c.s-2),d=0
+  if(!i&&c.tr?.root&&this.findRoad){
+   const q=this.findRoad(c.s-2,c.d)
+   if(!q)return
+   s=q.s;d=q.d
+  }else if(Math.abs(o.s-s)<9)d=o.d>0?-1.7:1.7
+  this.trial[i].spoil(4)
+  if(this.phase==='race')this.pen[i].take('reset')
+  if(i===0){this.mistake=true;this.p.cruise=false}
+  c.stk=0;c.reset(s,d,7);this.emit('reset',{w:i})
+ }
 }

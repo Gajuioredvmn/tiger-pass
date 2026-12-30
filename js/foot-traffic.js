@@ -10,6 +10,7 @@ const ease=x=>x<0?0:x>1?1:x*x*(3-2*x)
 const damp=(a,b,k,dt)=>a+(b-a)*(1-Math.exp(-k*dt))
 const angles=[0,.18,-.18,.39,-.39,.64,-.64,.91,-.91,1.21,-1.21]
 
+export {visit as visitPedestrians}
 function visit(street,traffic,x,y,z,take,keep,radius=5.5){
  street?.visit(x,y,z,take,keep,radius)
  if(!traffic)return

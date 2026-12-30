@@ -1,6 +1,7 @@
 import {roofAt} from './arcade.js'
 import {sundial,daylight} from './daylight.js'
 import {circuit} from './loop.js';import {doorOccupied} from './foot-traffic.js'
+import {cameraLane,roadRecovery} from './recovery.js'
 import {doorCamera} from './door-camera.js'
 import {Traffic} from './traffic.js';import {Errands} from './errands.js';import {Mood,streetly} from './mood.js';import {StreetSense} from './street-sense.js';import {Boarding} from './boarding.js';import {OnFoot,placeOf} from './onfoot.js';import {Evening,PLACE} from './newyear.js';import {Lots,LOTS} from './lots.js';import {loadActor} from './driver-model.js';
 import {driversStep} from './driver-response.js';
@@ -234,7 +235,14 @@ export class Game{
  /** 這條路往哪個方向開。up：從山下往山上。同一塊地、同一道護欄，只是里程反過來算（track.js 的 flip） */
  way(up){const B=this.base||this.v.track;if(!B)return;const T=up?B.flip():B.ringed||B;if(B.land&&!T.loop)lie(T,B.land);if(this.t===T)return;if(!T.line)T.line=new Line(T,{h:1,d:Array.from(B.turn(B.line.d,-1))});this.t=T;this.line=T.line;this.cam.t=T;this.dir.t=T;}
  /** 自由開。o.s 從哪裡（照開的方向算）、o.v 多快、o.up 往山上 */
- roam(o={}){this.dr=this.hu=null;this.hv?.clear();this.pass.reset();this.way(false);this.toRoam=true;this.setup(this.S.tod);this.toRoam=false;this.ro={fly:o.fly===0?0:1,lift:0,end:0,t:0,back:0,holes:o.holes||[0,0],fog:this.v.sh.uFog.value.x};this.cam.mode=o.fly===0?this.S.cam||'chase':'chase';const R=this.race,p=R.p;R.solo=true;R.phase='race';R.time=14;R.r.reset(26,-2,0);if(o.up)this.about(false);const T=this.t;if(T.land)p.tr=hand(T,p);const s=cl(o.s<0?T.L+o.s:o.s??60,34,T.L-70);p.reset(s,o.d??(T.at(T.hr,s)>9.2?2.7/* clear of the island in the middle */:Math.max(0,Math.min(1.7,T.at(T.hr,s)-1.15))),o.v??15);
+ roam(o={}){this.dr=this.hu=null;this.hv?.clear();this.pass.reset();this.way(false);this.toRoam=true;this.setup(this.S.tod);this.toRoam=false;this.ro={fly:o.fly===0?0:1,lift:0,end:0,t:0,back:0,holes:o.holes||[0,0],fog:this.v.sh.uFog.value.x};this.cam.mode=o.fly===0?this.S.cam||'chase':'chase';const R=this.race,p=R.p;R.solo=true;R.phase='race';R.time=14;R.r.reset(26,-2,0);if(o.up)this.about(false);const T=this.t;if(T.land)p.tr=hand(T,p)
+  R.findRoad=(s,d)=>this.recoverRoad(s,d)
+  const s=cl(o.s<0?T.L+o.s:o.s??60,34,T.L-70)
+  // Keep explicit parking spaces and entrances. A through car starts
+  // in the traffic lane, with room for its whole body on divided roads.
+  const startLane=T.land&&o.d==null&&roadRecovery(T,p.sp,s,1.7)
+  if(startLane?.flip)this.about()
+  p.reset(startLane?.s??s,startLane?.d??o.d??Math.max(0,Math.min(1.7,T.at(T.hr,s)-1.15)),o.v??15);
   // The car starts in motion at second 14. Neither clock should skip
   // those fourteen seconds on a fresh start or a covered road change.
   if(R.wx){R.wx.o-=R.time;R.wx.n=0;R.air()}
@@ -366,7 +374,7 @@ export class Game{
   const L=this.lev[i],gear=c.gear||1;
   L.gate=0;
   if(this.state==='grid'||this.state==='replay'&&this.pl.t<this.rec.start){
-   Object.assign(L,{request:null,move:null,h:0,active:false,gear,car:c,s:c.s,a:gear%2?-1:1,b:Math.floor((gear-1)/2)-1});
+   Object.assign(L,{request:null,move:null,h:0,active:false,gear,car:c,resetId:c.resetId,s:c.s,a:gear%2?-1:1,b:Math.floor((gear-1)/2)-1});
    return L;
   }
   const row=g=>g%2?-1:1,col=g=>g<=2?-1:g<=4?0:1;
@@ -375,13 +383,16 @@ export class Game{
   const kit=this.v.seats?.[i];
   // A pending download or an unrelated seat cannot hold the lever.
   const seat=this.v.seats?(kit?.kit?.id===c.sp?.id?kit:null):(inside?this.v.cabin:null);
-  if(L.car!==c||Math.abs(c.s-L.s)>10){
-   Object.assign(L,{car:c,gear,a:row(gear),b:col(gear),h:0,move:null,active:false});
+  // A rescue keeps the car object and usually moves it back only 2 m.
+  // Discard the old movement even if the new gear happens to be the same.
+  if(L.car!==c||L.resetId!==c.resetId||Math.abs(c.s-L.s)>10){
+   Object.assign(L,{car:c,resetId:c.resetId,gear,a:row(gear),b:col(gear),h:0,move:null,active:false});
   }
   L.s=c.s;
   // A short shift can start and finish between renders. Keep its destination
   // and time the lettering to the actual grip, even across rapid shifts.
-  const request=L.request;
+  const pending=L.request;
+  const request=pending?.car===c&&pending.resetId===c.resetId?pending.event:null;
   L.request=null;
   const shifting=c.shT>0;
   if(request){
@@ -449,8 +460,9 @@ export class Game{
   const gesture=light|| (road>0?road:ready&&(habit==='okami'||habit==='rusa')?time:null);
   const previous=this.handHistory?.[i];
   const jumped=this.state==='replay'&&previous&&Math.abs(time-previous.time)>.25;
-  const resetHands=jumped||time<3.45&&(!previous||previous.c!==c||time<previous.time);
-  (this.handHistory??=[])[i]={c,time};
+  const rescued=previous?.c===c&&previous.resetId!==c.resetId;
+  const resetHands=rescued||jumped||time<3.45&&(!previous||previous.c!==c||time<previous.time);
+  (this.handHistory??=[])[i]={c,time,resetId:c.resetId};
   const driveTime=this.state==='replay'?this.pl.t-this.rec.start:this.state==='grid'?this.stT-3.6:
    underway?this.race.time:this.state==='result'?this.race.time+this.stT:this.stT;
   const activity=!this.race.net&&(this.state==='grid'||underway)?c.activity:'';
@@ -496,9 +508,31 @@ export class Game{
   if(st==='bust'){this.fT+=dt;this.ts=this.fT<1.25?mix(.16,.30,this.fT/1.25):Math.min(1,this.ts+dt*1.5);}
   if(st==='finish'){this.fT+=dt;if(this.fT<1.5)this.ts=mix(.20,.34,this.fT/1.5);else if(this.ts<1)this.ts=Math.min(1,this.ts+dt*1.6);if(this.fT>4.6&&this.state==='finish'){this.go('coast');this.shots=null;this.ts=1;}}
   if(st==='coast'&&this.stT>3.2&&(R.fin[0]&&R.fin[1]||this.stT>7)){this.rec.end=this.rec.len;this.rec.on=false;this.result();}}
+ recoverRoad(s,d){
+  const q=roadRecovery(this.t,this.race.p.sp,s,d,this.footTraffic(),this.v.folk?.street)
+  if(!q){
+   if(!this.ro.sunk)this.emit('note','附近沒有空位，請稍後再試')
+   return null
+  }
+  if(q.flip)this.about()
+  const O=this.ro
+  O.sunk=O.back=O.nose=0
+  O.dry={s:q.s,d:q.d,up:this.t.up}
+  this.cam.reset()
+  this.v.cut=true
+  this.fadeK=1
+  return q
+ }
  /** 自由開的每一步：剛落地的時候車子自己順著路走，掉頭了就把路反過來算，開到盡頭就說一聲 */
  wander(dt){const O=this.ro,p=this.race.p,T=this.t;O.t+=dt;if(O.fly>0){O.fly=Math.max(0,O.fly-dt/2.3);if(!O.fly){this.emit('landed');if((this.S.cam||'chase')!=='chase'){this.cam.mode=this.S.cam;this.cam.reset();this.v.cut=true;}}}if(O.lift>0)O.lift=Math.min(1,O.lift+dt/1.15);
-  /* 掉進水裡：先濺起來、沉下去，再放回剛剛離開馬路的地方 */if(p.tr.root){if(O.sunk){O.sunk+=dt;const k=Math.max(0,1-dt*2.6);p.vx*=k;p.vz*=k;p.vy=Math.max(p.vy,-2.2);this.fadeK=1-sm(.75,1.15,O.sunk);if(O.sunk>1.3){O.sunk=0;const q=O.dry||{s:60,d:1.5,up:T.up},m=q.up!==T.up;p.reset(m?T.mir(q.s):q.s,m?-q.d:q.d,0);p.ev.length=0;p.cruise=false;this.cam.reset();this.v.cut=true;this.fadeK=1;this.post.fade=0;this.emit('dunk',1);}}else if(depth(p)>.45){O.sunk=1e-3;this.v.fx.plunge(0,p,this.v.cars[0],5,Math.max(12,p.spd),90);this.cam.hit(.5);this.emit('dunk',0);}else if(!p.offR&&!p.free&&p.spd>3){O.dry||(O.dry={});O.nose=0;O.dry.s=p.s;O.dry.up=T.up;O.dry.d=cl(p.d,-2.4,2.4);}}
+  /* 掉進水裡：先濺起來、沉下去，再放回剛剛離開馬路的地方 */if(p.tr.root){if(O.sunk){O.sunk+=dt;const k=Math.max(0,1-dt*2.6);p.vx*=k;p.vz*=k;p.vy=Math.max(p.vy,-2.2);this.fadeK=1-sm(.75,1.15,O.sunk);if(O.sunk>1.3){
+    const q=O.dry||{s:60,d:1.5,up:T.up},m=q.up!==T.up
+    const safe=this.recoverRoad(m?T.mir(q.s):q.s,m?-q.d:q.d)
+    if(safe){
+     p.reset(safe.s,safe.d,0);p.ev.length=0;p.cruise=false
+     this.post.fade=0;this.emit('dunk',1)
+    }else O.sunk=1.16
+   }}else if(depth(p)>.45){O.sunk=1e-3;this.v.fx.plunge(0,p,this.v.cars[0],5,Math.max(12,p.spd),90);this.cam.hit(.5);this.emit('dunk',0);}else if(!p.offR&&!p.free&&p.spd>3){O.dry||(O.dry={});O.nose=0;O.dry.s=p.s;O.dry.up=T.up;O.dry.d=p.d;}}
   /* 車頭頂著牆：告訴他怎麼倒車，會了就不再說 */if(p.tr.root&&!O.sunk){if(p.rev)this.S.backs=1;O.nose=p.spd<.9&&p.thr>.3&&T.land.sd(p.x+Math.cos(p.psi)*2.9,p.z+Math.sin(p.psi)*2.9)<.5?(O.nose||0)+dt:0;if(O.nose>.7&&!this.S.backs&&!O.told){O.told=1;this.emit('note','放開油門，踩住煞車，就會倒車');}}
   const he=Math.abs(wrap(p.psi-T.th_(p.s)));O.back=he>1.95&&!p.offR?O.back+dt:0;p.stk=he>1.3&&!p.free?0:p.stk;if(O.back>.22&&!O.lift){O.back=0;this.about();}
   /* 快到盡頭：有山洞的一直開進去；沒有的，前後兩頭都泡在雲霧裡，越靠近越濃 */const e0=T.up?1:0,e1=1-e0,L=T.L,main=p.s<L+1&&!this.pass.on,id=T.kit.id,j0=joined(id,e0),j1=joined(id,e1);if(main&&p.s>L-1500&&!O.near){O.near=1;this.emit('ahead',e1);}
@@ -556,13 +590,34 @@ export class Game{
   return n.step(DT,I,p,q,this.race,this.tf,!!this.ro)
  }
  /** 剛落地、要離開的那幾秒，方向和油門由車子自己來 */
- steady(I){if(this.foot)return this.sH||(this.sH={st:0,thr:0,brk:0,hb:1});const O=this.ro,p=this.race.p,T=this.t,k=Math.max(O.fly>.22?1:0,O.lift>0?1:0);if(!k)return I;const v=Math.max(p.spd,4),cap=Math.min(p.sp.aM*9.81/v,v/4.6),s=p.s+v*.3,want=Math.min(this.race.t.at(this.race.vSafe,p.s+v*.6)*.8,O.end?19:16),lane=Math.max(0,Math.min(1.7,T.at(T.hr,s)-1.15)),J=this.sI||(this.sI={st:0,thr:0,brk:0,hb:0});J.st=cl((v*T.at(T.k,s)-wrap(p.psi-T.th_(s))*2.4-cl(p.d-lane,-2,2)*.25)/cap,-.7,.7);J.thr=cl((want-v)*.35+.12,0,.75);J.brk=cl((v-want-1.5)*.12,0,.5);J.hb=0;return J;}
+ steady(I){
+  if(this.foot)return this.sH||(this.sH={st:0,thr:0,brk:0,hb:1})
+  const O=this.ro
+  if(!(O.fly>.22||O.lift>0))return I
+  const p=this.race.p,T=this.t,v=Math.max(p.spd,4)
+  const want=Math.min(T.at(this.race.vSafe,p.s+v*.6)*.8,O.end?19:16)
+  const J=this.sI||(this.sI={st:0,thr:0,brk:0,hb:0})
+  if(p.tr.root){
+   J.st=cameraLane(T,p,this.tf,O.roadView??={})
+  }else{
+   const s=p.s+v*.3,cap=Math.min(p.sp.aM*9.81/v,v/4.6)
+   const lane=Math.max(0,Math.min(1.7,T.at(T.hr,s)-1.15))
+   J.st=cl((v*T.at(T.k,s)-wrap(p.psi-T.th_(s))*2.4-cl(p.d-lane,-2,2)*.25)/cap,-.7,.7)
+  }
+  J.thr=cl((want-v)*.35+.12,0,.75);J.brk=cl((v-want-1.5)*.12,0,.5);J.hb=0
+  return J
+ }
  bore(s){const t=this.t,k=t.kit,L=t.L;if(s>L+1)return;const f=t.up?L-s:s,q=k.tuns.reduce((a,b)=>Math.abs((a[0]+a[1])/2-f)<=Math.abs((b[0]+b[1])/2-f)?a:b);if(k.bored===q)return;k.bored=q;k.tun=t.up?[L-q[1],L-q[0]]:q;this.v.sh.uTk.value.x=q[0];this.v.sh.uTk.value.y=q[1];}
  idleI(st){const a=this.ia||(this.ia={st:0,thr:0,brk:0,hb:0});const e=this.race.p;let thr=0;if(this.blip>0){this.blip-=DT;thr=.8;}a.thr=thr;return a;}
  onEvent(e){
   if(this.dr&&e.t==='gate'&&e.st==='out'&&!e.w)this.dr.wait=2.1;
-  if(e.t==='shift'&&e.to&&(this.state==='race'||this.state==='replay'))this.lev[e.w||0].request=e;
-  const v=this.v,c=this.src[e.w??0];if(e.t==='kick'&&!e.w)this.cam.slide(e.sw?.75:e.k||1);if(e.t==='out'&&!e.w)this.cam.kick=e.g?1.25:.45;if(e.t==='shift'&&!e.w)this.cam.kick=e.dir>0?(e.manual?e.q===2?1.3:.8:.35):.15;if(e.t==='go'&&this.race.launchQ===2)this.cam.kick=1.4;
+  const v=this.v,c=this.src[e.w??0];
+  if(e.t==='shift'&&e.to&&(this.state==='race'||this.state==='replay')){
+   // A shift, a rescue and a new shift can all arrive between draws.
+   if(e.resetId!=null&&e.resetId!==c.resetId)return;
+   this.lev[e.w||0].request={car:c,resetId:c.resetId,event:e};
+  }
+  if(e.t==='kick'&&!e.w)this.cam.slide(e.sw?.75:e.k||1);if(e.t==='out'&&!e.w)this.cam.kick=e.g?1.25:.45;if(e.t==='shift'&&!e.w)this.cam.kick=e.dir>0?(e.manual?e.q===2?1.3:.8:.35):.15;if(e.t==='go'&&this.race.launchQ===2)this.cam.kick=1.4;
   if(!e.w&&e.t==='grip'){
    this.cam.recoil=e.side*e.force;this.cam.gripAt=this.cam.time;
    this.cam.hit(.095*e.force);
