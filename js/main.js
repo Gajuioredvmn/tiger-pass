@@ -12,7 +12,7 @@ S.opt.sceneMusic=true;
 S.opt.musicV10=true;S.ver=8;if(!RIVALS[S.level])S.level=0;while(S.wins.length<RIVALS.length)S.wins.push(0);
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}};
 const coarse=matchMedia('(pointer:coarse)').matches;const qs=new URLSearchParams(location.search);const Q=qs.get('q')||(S.opt.qual==='auto'?(coarse?'mid':'high'):S.opt.qual);
-const SAGA_={s:null};const app=$('#app'),g=new Game($('#c'),{q:Q,keep:qs.has('dev'),save:S,mb:S.opt.mb,fast:qs.has('dev')}),snd=new Sound(),steps=new Footsteps(snd),song=new Song(snd),inp=new Input(app,()=>g.state==='board'||!!g.foot),ui=new UI($('#ui'),g);let busy_=0,desk=!coarse,paused=false,running=false,sinceSay=0,rec0=null,musT=0,tips=[],slow=1,wake=null;
+const SAGA_={s:null};const app=$('#app'),g=new Game($('#c'),{q:Q,keep:qs.has('dev'),save:S,mb:S.opt.mb,fast:qs.has('dev'),scale:S.size&&S.size.q===Q?S.size.k:1}),snd=new Sound(),steps=new Footsteps(snd),song=new Song(snd),inp=new Input(app,()=>g.state==='board'||!!g.foot),ui=new UI($('#ui'),g);let busy_=0,desk=!coarse,paused=false,running=false,sinceSay=0,rec0=null,musT=0,tips=[],slow=1,wake=null;
 const eve=new EveUI({g,ui,snd,song,inp,buzz:p=>buzz(p),/* nobody touches the glass for six minutes: it has to stay lit */stay(on){lit_=on;if(stayOn){stayOn.release().catch(()=>{});stayOn=null}if(on)relight()}});let lit_=false,stayOn=null;function relight(){try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>{if(lit_)stayOn=w;else w.release()}).catch(()=>{})}catch(e){}}document.addEventListener('visibilitychange',()=>{if(!document.hidden&&lit_)relight()});S.rubber=S.opt.rubber;
 function layout(){const w=innerWidth,h=innerHeight,rot=h>w&&coarse;app.classList.toggle('rot',rot);inp.o.rot=rot;const W=rot?h:w,HH=rot?w:h;const u=cl(Math.min(W/844,HH/390)*(desk?.80:1),.62,2.3);app.style.setProperty('--u',u.toFixed(3));ui.u=u;ui.W=W;ui.H=HH;inp.steerR=60*u;if(g.v.world)g.v.resize(W,HH,Math.min(3,devicePixelRatio||1));if(ui.car)ui.startHud(ui.car,desk);if(typeof SAGA_==='object'&&SAGA_.s)SAGA_.s.fresh();if(g.book)book.fresh();}
 addEventListener('resize',()=>{layout();setTimeout(layout,250);});addEventListener('orientationchange',()=>setTimeout(layout,300));
@@ -301,11 +301,11 @@ function present(dt){const R=g.race,p=R.p;ease(p);{const b=$('#bout'),on=g.canAl
  ui.tickSpeech(dt);
 }
 const box=new Box();window.G_BUSY=()=>!!g.duel||['board','grid','race','finish','coast','bust','lost'].includes(g.state);let last=0,odd=0,errs=0,hot_=false,need_=false,rum_=0,lamp_=0;const cvx={x:0,z:0,px:0,pz:0};
-function frame(t){requestAnimationFrame(frame);if(!running)return;const ms=t-last;last=t;if(paused||document.hidden)return;if(sel.cover){inp.poll(.03,0);inp.take();return;}const st=g.state;const calm=st==='title'&&!sel.on&&!(night.air&&night.mode!=='home')||st==='garage'&&!shop.busy||st==='result';if(calm&&coarse){odd^=1;if(odd)return void(last=t-ms);}
+function frame(t){requestAnimationFrame(frame);if(!running)return;const ms=t-last;last=t;if(document.hidden)return;if(paused){if(g.v.empty)g.draw(.001);return;}if(sel.cover){inp.poll(.03,0);inp.take();return;}const st=g.state;const calm=st==='title'&&!sel.on&&!(night.air&&night.mode!=='home')||st==='garage'&&!shop.busy||st==='result';if(calm&&coarse){odd^=1;if(odd&&!g.v.empty)return void(last=t-ms);}
  // The race already substeps at 240 Hz. Dropping elapsed time after
  // 50 ms turned e.g. a 15 Hz wet race into 75% speed on a slow phone.
  const timed=st==='race'||st==='grid'||st==='replay';
- const dt=cl(ms/1000,.001,timed?.10:.05);try{tick(dt);}catch(e){if(errs++<3)console.error(e);}if(st==='race')box.push(dt,g.race.p,inp,ms,AR.show);if(!calm&&st!=='garage'&&!g.book){const p=g.race.p;g.v.adapt(ms,ms<34&&(p.kd>.2||p.brk>.05||p.wallT>0));}}
+ const dt=cl(ms/1000,.001,timed?.10:.05);try{tick(dt);}catch(e){if(errs++<3)console.error(e);}if(st==='race')box.push(dt,g.race.p,inp,ms,AR.show);if(!calm&&st!=='garage'&&!g.book){const p=g.race.p;const Z=g.v.sized;if(g.v.adapt(ms,ms<34&&(p.kd>.2||p.brk>.05||p.wallT>0))){S.size={q:Q,k:+Z.next.toFixed(3)};save();}}}
 function tick(dt){const st=g.state,a=g.src[0];inp.poll(dt,a.spd||0);for(const c of inp.take())act(c);const I=g.I;I.st=inp.st;I.thr=inp.thr;I.brk=inp.brk;I.hb=inp.hb;if(g.race&&g.race.p){feet(g.race.p,dt);feelWheel();}
  if(g.foot&&!paused){const l=inp.looking(dt);if(l[0]||l[1])g.foot.look(l[0],l[1]);g.foot.move(...inp.walking());}
  if(g.board){g.board.move(...inp.walking());ui.walkHint(g.board,inp.kind==='touch'&&desk?'key':inp.kind);}
@@ -357,4 +357,4 @@ const LN=[TRACKS[S.track]?.ln||'先別發動，老街的人還在睡','機油壓
   if(!window.READY)document.getElementById('startup')?.dispatchEvent(new Event('assets-failed'));
   ui.prog(0,'發不動：'+(e.message||e)+'。重新整理再試一次');
  }})();
-Object.assign(window,qs.has('dev')?{G:g,UI_:ui,SEL:sel,SND:snd,SONG:song,INP:inp,TICK:tick,STOP:()=>{running=false;},S_:S,PAUSE:pause,BOX:box,PAL:pal,SHOP:shop,HUNT:hunt,HUD:hud,SIREN:siren,SAGA:saga,NIGHT:night}:{});
+Object.assign(window,qs.has('dev')?{G:g,UI_:ui,SEL:sel,SND:snd,SONG:song,INP:inp,TICK:tick,STOP:()=>{running=false;},GO:()=>{running=true;last=performance.now();},S_:S,PAUSE:pause,BOX:box,PAL:pal,SHOP:shop,HUNT:hunt,HUD:hud,SIREN:siren,SAGA:saga,NIGHT:night}:{});

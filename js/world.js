@@ -32,7 +32,7 @@ vec3 ground(vec3 P,vec3 n,float open,inout vec3 N,out float ro){vec2 p=P.xz;floa
 /* walls of stone are not painted on: the eye slides down between the stones, each keeps the sun off the joint beside it (tex/height.webp: rock, blocks, squared stones) */
 const RELIEF=`uniform sampler2D uHt;
 vec2 sink(vec2 u,float sc,int k,float dep,vec3 V,vec3 n,vec3 t,vec3 up,inout float cav,inout float sunK){
- vec2 w=fwidth(u)*512.;float lod=max(0.,log2(max(w.x,w.y))),near=1.-smoothstep(14.,30.,vZ);dep*=near/sc;float vn=max(dot(V,n),.22);vec2 st=vec2(-dot(V,t),dot(V,up))/vn*dep/7.;
+ vec2 w=fwidth(u)*512.;float lod=max(0.,log2(max(w.x,w.y))-1.3),near=1.-smoothstep(14.,30.,vZ);dep*=near/sc;float vn=max(dot(V,n),.22);vec2 st=vec2(-dot(V,t),dot(V,up))/vn*dep/7.;
  float z=0.,h=1.-textureLod(uHt,u,lod)[k],h0=h;vec2 q=u;for(int i=0;i<7;i++){if(z>=h)break;h0=h-z;q+=st;z+=1./7.;h=1.-textureLod(uHt,q,lod)[k];}
  float a=h-z,b=h0,f=z>0.?clamp(a/min(a-b,-1e-4),0.,1.):0.;q-=st*f;h=textureLod(uHt,q,lod)[k];cav=mix(1.,.40+.72*smoothstep(.02,.62,h),near);
  float ln=dot(uSunDir,n);if(ln>.04){vec2 sd=vec2(dot(uSunDir,t),-dot(uSunDir,up))/max(ln,.25)*dep;float s=0.;for(int i=1;i<4;i++){float e=float(i)*.24;s=max(s,textureLod(uHt,q+sd*e,lod)[k]-h-e);}sunK=1.-near*.85*smoothstep(.0,.22,s);}

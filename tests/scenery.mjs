@@ -9,7 +9,7 @@ for(const kit of Object.values(TRACKS))for(const q of Object.values(QUAL)){
  const road=make(),strip=make(),land=make(),prop=make()
  const group=m=>({children:[m]})
  const scene={kit,q,world:{g:{road:group(road),strip:group(strip),terrain:group(land)}},
-  props:{group:group(prop)},cam:{position:{x:0,y:0,z:0}}}
+  props:{group:group(prop)},cam:{position:{x:0,y:0,z:0},fov:60},post:{h:390}}
  const move=x=>{scene.cam.position.x=x;View.prototype.cull.call(scene)}
  for(const [mesh,distance] of [[land,95],[strip,150],[road,215]]){
   move(distance+20)
