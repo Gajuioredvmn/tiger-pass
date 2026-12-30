@@ -27,7 +27,7 @@ function mark(street,i,kind){
   side:k*width,depth:a+k*(seat?.37:a>.1?.572:.357)}
 }
 
-export function arrangeStreet(street,land){
+export function arrangeStreet(street,land,park){
  if(street.family)return
  const {groups,base,da,off,pa}=street
  const family=street.family=new Int32Array(off.length).fill(-1)
@@ -47,6 +47,9 @@ export function arrangeStreet(street,land){
   }
   return true
  }
+ // Reserve handlebars, mirrors and baskets before fitting a queue
+ // or a walking lane. The grid is discarded once all marks are set.
+ park?.(q=>space(q,true))
  for(const {kind,a,m} of groups){
   if(kind>=6)continue
   for(let i=a;i<a+m;i++){

@@ -1,10 +1,14 @@
 // Independently scan the indexed game triangles, not the parking boxes.
 import assert from 'node:assert/strict'
-import {readFile} from 'node:fs/promises'
-import {parsePack,fetchBuf} from '../js/pack.js'
-import {numberScooters,parkedScooters} from '../js/parked-scooters.js'
+import {parkingOf} from './parking.js'
+import {packed,ids,streetView} from './foot-scene.js'
+import {Ground,lie} from '../js/open.js'
+import {TRACKS} from '../js/tracks.js'
+import {trackFromPack} from '../js/track.js'
+import {OnFoot} from '../js/onfoot.js'
+import {parkedScooters} from '../js/parked-scooters.js'
 import {Feet} from '../js/feet.js'
-import {faceTree,treeOverlap,faceHit} from './mesh-contact.js'
+import {faceTree,treeOverlap,faceHit,contactProbe,shopSlice} from './mesh-contact.js'
 const {cos,sin,abs,hypot}=Math
 const max=20000*3,xyz=new Float64Array(max*2)
 const family=new Map()
@@ -83,20 +87,19 @@ for(const [id,t] of [['scA',0],['scB',1],['scB',0],['scA',1],['scC',0]]){
  }
 }
 console.log('Tyres and rotors clear, 5 scooters × 39 steering angles')
+const walk=process.argv.includes('--walk')
+const drivers=new Map()
 const failures=[]
 for(const city of ['tp','nfa']){
- const pk=parsePack(await fetchBuf('data:image/png;base64,'+(await readFile(new URL('../data/'+city+'/folk.png',import.meta.url))).toString('base64')))
- const slots=pk.h.r.slice(7,10).map(([a,n],j)=>[a,n,pk.h.k[7+j].n]),p=pk.get(pk.h.f).slice(),off=new Uint8Array(pk.h.n)
- numberScooters(slots,p,off)
+ const K=TRACKS[city]
+ const pk=await packed(K.dir+'folk.png')
+ const {slots,p,off,reserve}=parkingOf(pk)
  const total=slots.reduce((n,v)=>n+v[1],0)
  const original=pk.get(pk.h.f),bikes=[]
- let ground
- if(off.includes(2)){
-  const cells=parsePack(await fetchBuf('data:image/png;base64,'+(await readFile(new URL('../data/'+city+'/ground.png',import.meta.url))).toString('base64')))
-  ground=new Feet(cells,{})
- }
- for(const [j,[a,n]]of slots.entries())for(let i=a;i<a+n;i++){
-  const k=8*i,id=pk.h.k[j+7].n
+ const cells=await packed(K.dir+'ground.png')
+ const ground=new Feet(cells,new Ground(cells))
+ for(const [a,n,id]of slots)for(let i=a;i<a+n;i++){
+  const k=8*i
   // Rendering and the 25 cm map must still agree. Test the envelope
   // of every omitted bike, not just its centre. An empty, reachable
   // space with a solid patch in the middle would snag a pedestrian.
@@ -115,9 +118,25 @@ for(const city of ['tp','nfa']){
  }
  assert.ok(bikes.length>.98*total,'too many vacant stalls')
  assert.ok(bikes.filter(v=>abs(v.angle)>.1).length>bikes.length*.5)
- let near=0,mid=0
+ // Check all visible vertices against the walkable area, including
+ // the protruding mirror tips. The separate camera and driving fields
+ // must not be closed by a parked scooter.
+ const view=cells.get(cells.h.Q).slice(),body=cells.get(cells.h.B).slice()
+ const paths=walk?approaches(ground,bikes,city):[]
+ reserve(ground)
+ assert.deepEqual(cells.get(cells.h.Q),view)
+ assert.deepEqual(cells.get(cells.h.B),body)
+ assert.equal(ground.lens.extra,undefined)
+ let near=0,mid=0,worst=-Infinity
  for(let j=0;j<bikes.length;j++){
   const b=bikes[j],left=[]
+  const L=prep(b.model[0],0)
+  left[0]=L.pose(b)
+  const count=L.mesh.p.length/4
+  for(let i=0;i<count;i++){
+   const d=ground.sd(xyz[3*i],xyz[3*i+2])
+   if(d>worst)worst=d
+  }
   for(let k=0;k<j;k++){
    const c=bikes[k],x=b.x-c.x,z=b.z-c.z
    if(x*x+z*z>4.9||abs(b.y-c.y)>1.45)continue
@@ -131,7 +150,98 @@ for(const city of ['tp','nfa']){
    }
   }
  }
+ assert.ok(worst<-.14,city+' scooter outside walking mask '+worst)
+ if(walk)await walkRows(city,paths,bikes,ground)
  console.log(city,total,'stalls',total-bikes.length,'vacant',near,'close pairs',mid,'distant pairs',failures.length,'contacts')
 }
 if(failures.length)console.log(JSON.stringify(failures.slice(0,20)))
 assert.equal(failures.length,0,'scooter intersections')
+
+// Pick a clear approach from the original 25 cm map. These rows
+// include an exposed grip, the ends of two rows and a narrow passage.
+function approaches(ground,bikes,city){
+ const spots=[]
+ for(const i of city==='tp'?[3652,3475,3695]:[2849,2866,2742,2734]){
+  const b=bikes.find(q=>q.i===i),mesh=b.model[0]
+  prep(mesh,0).pose(b)
+  let best=-Infinity,spot
+  for(let j=0;j<mesh.p.length/4;j++){
+   const x=xyz[3*j],z=xyz[3*j+2],sd=ground.sd(x,z)
+   if(sd<=best)continue
+   const n={}
+   if(!ground.out(x,z,n))continue
+   let d=0,ax=x,az=z
+   for(;d<3.55;d+=.10){
+    const u=x+n.x*d,v=z+n.z*d
+    if(ground.sd(u,v)<.28||ground.kind(u,v)===5||abs(ground.y(u,v)-b.y)>.35)break
+    ax=u;az=v
+   }
+   if(d>1){spot={i,x,z,n,ax,az};best=sd}
+  }
+  assert.ok(spot,city+' lost approach to stall '+i)
+  spots.push(spot)
+ }
+ return spots
+}
+
+// Turn each actual drawn mesh into a static surface for contactProbe.
+// Use world coordinates relative to its centre, retaining the fork angle.
+function surface(b){
+ const m=b.model[0],pos=new Float32Array(m.p.length)
+ prep(m,0).pose(b)
+ for(let j=0,k=0;j<pos.length;j+=4,k+=3){
+  pos[j]=xyz[k]-b.x;pos[j+1]=xyz[k+1]-b.y;pos[j+2]=xyz[k+2]-b.z;pos[j+3]=m.p[j+3]
+ }
+ return {userData:{o:[b.x,b.y,b.z],sc:1,r:2},geometry:{attributes:{position:{array:pos}},index:{array:m.i}}}
+}
+
+async function walkRows(city,paths,bikes,ground){
+ const hz=Number(process.argv.find(x=>x.startsWith('--hz='))?.slice(5)||30)
+ assert.ok(Number.isFinite(hz)&&hz>=20&&hz<=120)
+ const step=1/hz,K=TRACKS[city],t=trackFromPack(await packed(K.dir+'world.png'))
+ t.dress(K,false);lie(t,ground.g);t.land.feet=ground
+ let tests=0,checks=0
+ for(const {i,x,z,n,ax,az} of paths){
+  const meshes=bikes.filter(q=>hypot(q.x-x,q.z-z)<2.56).map(surface)
+  const toward=Math.atan2(-n.z,-n.x),cx=ax+6*n.x,cz=az+6*n.z
+  const course=t.locateFull(cx,cz,{}).s
+  for(const id of ids){
+   if(!drivers.has(id))drivers.set(id,await streetView(id))
+   const {view,car,actor,cv,sh}=drivers.get(id)
+   view.track=t
+   const y=t.land.y(cx,cz)+.5
+   const player={...car,x:cx,y,z:cz,psi:toward,vx:0,vz:0,spd:0,r:0}
+   cv.pose({x:cx,y,z:cz,psi:toward,th:toward,s:course,d:0,hcg:.5,gx:0,gy:1,gz:0,
+    pit:0,rol:0,w:[0,1,2,3].map(()=>({sp:0,st:0,z:0,rot:0,y:0})),st:0,steerIn:0},0)
+   cv.g.updateMatrixWorld(true)
+   for(const delta of [0,.18,-.18]){
+    const w=new OnFoot(view,actor,()=>{},{car:player,traffic:()=>null})
+    const l=w.local(ax,az,{})
+    assert.ok(w.stood([l.x,l.z,w.psi-toward]))
+    const check=contactProbe(w,shopSlice(w,{group:{children:meshes}},{x,z},1.94))
+    const context=[city,i,id,delta,hz].join(' ')
+    let gap=Infinity
+    // Keep pressing into the row for 1.8 s. Release and inspect
+    // the transition to rest as the hand passes the hip.
+    for(let frame=0;frame<Math.ceil(2.4*hz);frame++){
+     const go=frame<Math.ceil(1.8*hz),a=toward-w.cy+delta
+     w.move(go?cos(a):0,go?sin(a):0,go,go,go)
+     w.step(step)
+     sh.uTime.value+=step
+     w.draw({},step)
+     const d=ground.sd(w.body.x,w.body.z)
+     gap=Math.min(gap,hypot(w.body.x-x,w.body.z-z))
+     if(d>1.04)continue
+     assert.ok(d>.258,context+' crossed a solid')
+     const hit=check()
+     if(hit)assert.fail(context+' frame '+frame+' '+JSON.stringify(hit))
+     checks++
+    }
+    assert.ok(gap<1.19,context+' cannot approach '+gap)
+    w.dispose()
+    tests++
+   }
+  }
+ }
+ console.log(city,tests,'approaches at',hz,'Hz,',checks,'poses clear')
+}

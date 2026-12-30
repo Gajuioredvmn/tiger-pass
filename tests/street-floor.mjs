@@ -109,6 +109,13 @@ for(const key of ['tp','nfa']){
   }
   if(r<=.1){standing++;continue}
   walking++
+  // The 15 ground samples also trace the whole lane, including the
+  // two turns. A wheel in the middle can leave both ends unobstructed.
+  for(let a=-7;a<=7;a++){
+   const u=x+Math.sin(b[j+3])*r*a/7,v=z+Math.cos(b[j+3])*r*a/7
+   const ix=floor((u-ground.x0)/ground.bc),iz=floor((v-ground.z0)/ground.bc)
+   assert.equal(ground.body.parked(ix,iz),0,key+' walking through a parked vehicle '+i)
+  }
   let prev
   for(let q=-80;q<=80;q++){
    const u=q/80,d=sample(i,u)
@@ -155,6 +162,12 @@ for(const key of ['tp','nfa']){
   // second stall, even though the nearest shutter was 49 cm away.
   const post=s.fronts(2293.093,20.15,978.089,.7)
   assert.ok(post>.42&&post<.45,'missing shop jamb, gap '+post)
+  // Nearest edges of the two folding menus facing the noodle carts.
+  for(const [x,z] of [[2284.136,975.116],[2293.746,978.419]]){
+   const y=ground.y(x,z)
+   assert.ok(s.boards(x,y,z,1)<.008,'missed edge on sloping menu panel')
+   assert.equal(s.boards(x,y+4,z,1),1,'menu must not block an upper storey')
+  }
   // A full-depth shop partition used to seal the covered sidewalk.
   // Check the mesh and both distance fields in the fast test, too.
   for(let i=0;i<=170;i++){
@@ -206,20 +219,25 @@ async function market(t,folk,sh,props){
   for(const tod of ['day','night']){
    folk.hour(tod)
    if(id==='tsubame'&&tod==='day'){
-    const w=new OnFoot(view,actor,()=>{},{car:player,folk})
-    const at=t.pos(4427.66,-10.95),a=t.th_(4427.66),l=w.local(at.x,at.z,{})
-    assert.ok(w.stood([l.x,l.z,w.psi-a]))
-    Object.assign(w,{cy:a+.026,cp:-.152,follow:1,cd:3.05})
-    sh.uTime.value=.682
-    const cam={}
-    for(let i=0;i<46;i++){
-     w.move(0,0,0);w.step(1/60);sh.uTime.value+=1/60
-     w.people.present();folk.street.life.tick(sh.uTime.value)
-     w.draw(cam,1/60)
-     assert.ok(cam.p.y<23.18,'lens passed through market canopy')
+    for(const [spot,d,lift] of [[4427.66,-10.95,false],[4431.52,-10.19,true]]){
+     const w=new OnFoot(view,actor,()=>{},{car:player,folk})
+     // The open line moved behind the stall. Check both
+     // the old mark with no obstruction and the occupied sightline.
+     const at=t.pos(spot,d),a=t.th_(spot),l=w.local(at.x,at.z,{})
+     assert.ok(w.stood([l.x,l.z,w.psi-a]))
+     Object.assign(w,{cy:a+.026,cp:-.152,follow:1,cd:3.05})
+     sh.uTime.value=.682
+     const cam={}
+     for(let i=0;i<46;i++){
+      w.move(0,0,0);w.step(1/60);sh.uTime.value+=1/60
+      w.people.present();folk.street.life.tick(sh.uTime.value)
+      w.draw(cam,1/60)
+      assert.ok(cam.p.y<23.18,'lens passed through market canopy')
+     }
+     if(lift)assert.ok(w.above>.4,'clear a market customer behind the driver')
+     else assert.ok(w.above<.1,'no lift needed at the open shutter')
+     w.dispose()
     }
-    assert.ok(w.above>.4,'exercise the lift as a shopper passes behind')
-    w.dispose()
    }
    sh.uTime.value=.72
    const w=new OnFoot(view,actor,()=>{},{car:player,folk})
@@ -231,7 +249,7 @@ async function market(t,folk,sh,props){
    assert.ok(shops.tags.some(q=>q.material===21)&&shops.tags.some(q=>q.glass))
    const probe=contactProbe(w,shops),name=id+' market '+tod
    const palms=[10,16].map(bone=>({bone,surface:doorContact(actor,bone)}))
-   let gap=Infinity,hands=Infinity,frames=0,peak=0,end=start,wall=1
+   let gap=Infinity,hands=Infinity,frames=0,peak=0,end=start,wall=1,stuck=0,board=1
    function advance(press,a,delta){
     w.move(press*Math.cos(a),press*Math.sin(a),0)
     w.step(delta)
@@ -249,14 +267,25 @@ async function market(t,folk,sh,props){
    for(let i=0;i<20/dt&&end<4441;i++){
     const b=w.body
     const k=follow?Math.min(1,Math.max(0,(24*i/hz-8)/7)):1
-    const a=follow?t.th_(t.locateFull(b.x,b.z,{}).s)-w.cy:t.th_(end)-w.psi
+    // Steering is camera-relative, including the standing start.
+    const a=t.th_(t.locateFull(b.x,b.z,{}).s)-w.cy
     advance(.89*k*k*(3-2*k),a,dt)
+    const last=end
     end=t.locateFull(b.x,b.z,{}).s
+    stuck=k>.98&&end-last<.17*dt?stuck+dt:0
+    assert.ok(stuck<.68,name+' failed to round an obstacle at '+end)
+    board=Math.min(board,folk.street.boards(b.x,b.y,b.z,1))
     wall=Math.min(wall,folk.street.fronts(b.x,b.y,b.z,1))
     peak=Math.max(peak,w.acting.squeeze)
     for(const p of w.people.close){
      const d=Math.hypot(b.x-p.x,b.z-p.z)-p.room
      gap=Math.min(gap,d)
+     if(p.counter){
+      // Collision centre lies closer to the stove. The painted boots
+      // must not move when a nearby customer catches the cook's eye.
+      assert.equal(folk.street.pa[8*p.key],folk.street.base[8*p.key])
+      assert.equal(folk.street.pa[8*p.key+2],folk.street.base[8*p.key+2])
+     }
      if(d>.35)continue
      for(const {bone,surface} of palms){
       const v=joint(w,bone).applyMatrix4(w.space)
@@ -274,6 +303,7 @@ async function market(t,folk,sh,props){
     assert.equal(hit,null,name+' frame '+i+' at '+end.toFixed(2)+' '+JSON.stringify(hit))
    }
    assert.ok(end>=4441&&peak>.2&&gap>=-.002&&gap<.32,name+' '+[end,peak,gap])
+   assert.ok(board>.34&&board<.56,name+' menu board clearance '+board)
    assert.ok(wall>.42&&wall<.64,name+' shutter clearance '+wall)
    console.log(name,frames,'frames, closest clearance (m)',gap.toFixed(3),'fingers',hands.toFixed(3),'fronts',wall.toFixed(3))
    w.dispose()

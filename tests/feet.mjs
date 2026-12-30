@@ -6,8 +6,12 @@ import {trackFromPack} from '../js/track.js'
 import {TRACKS} from '../js/tracks.js'
 import {Ground,lie} from '../js/open.js'
 import {Feet} from '../js/feet.js'
+import {parkingOf} from './parking.js'
 const ok=(c,m)=>{if(!c)throw Error(m)},pack=async f=>parsePack(await fetchBuf('data:image/png;base64,'+(await readFile(new URL('../'+f,import.meta.url))).toString('base64')))
-const town=async id=>{const K=TRACKS[id],t=trackFromPack(await pack(K.dir+'world.png'));t.dress(K,false);const gp=await pack(K.dir+'ground.png');lie(t,new Ground(gp));ok(gp.h.B,id+' has been measured for walking');return{t,f:new Feet(gp,t.land)}}
+const town=async id=>{const K=TRACKS[id],t=trackFromPack(await pack(K.dir+'world.png'));t.dress(K,false);const gp=await pack(K.dir+'ground.png');lie(t,new Ground(gp));ok(gp.h.B,id+' has been measured for walking');const f=new Feet(gp,t.land)
+ parkingOf(await pack(K.dir+'folk.png')).reserve(f)
+ return {t,f}
+}
 /** every place within r of (x,z) that a body reaches from there, on a grid of 25 cm, never higher than a stair at a time */
 const reach=(f,x,z,r)=>{const n=Math.ceil(r/.25),S=new Set(['0,0']),Q=[[0,0]];while(Q.length){const[i,j]=Q.pop(),y=f.y(x+i*.25,z+j*.25);for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]]){const p=i+a,q=j+b,k=p+','+q;if(S.has(k)||Math.abs(p)>n||Math.abs(q)>n)continue;const X=x+p*.25,Z=z+q*.25;if(f.sd(X,Z)<.27||Math.abs(f.y(X,Z)-y)>.34)continue;S.add(k);Q.push([p,q])}}return{has:(X,Z,e=1.2)=>{const i=Math.round((X-x)/.25),j=Math.round((Z-z)/.25),m=Math.ceil(e/.25);for(let a=-m;a<=m;a++)for(let b=-m;b<=m;b++)if(S.has((i+a)+','+(j+b)))return true;return false},n:S.size}}
 {const{t,f}=await town('nfa'),m=t.pos(921,0),R=reach(f,m.x,m.z,62)

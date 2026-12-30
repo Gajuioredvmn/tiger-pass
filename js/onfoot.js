@@ -240,6 +240,23 @@ export class OnFoot extends Boarding{
  // softened only into a panel. Pushing parallel still follows the car.
  approach(target){
   const p=this.pos,h=this.hull
+  if(!this.go&&this.land?.parking){
+   const w=this.world(p.x,p.z),d=this.land.parking(w.x,w.z,N)
+   if(d<1.16){
+    this.byScooter=1-sm(.62,1.16,d)
+    const c=Math.cos(this.psi),s=Math.sin(this.psi)
+    const x=c*N.x+s*N.z,z=c*N.z-s*N.x
+    const inward=-x*target.x-z*target.z
+    if(inward>0){
+     // Ease head-on pressure without turning a small stick error
+     // into a sharp pivot. Oblique approaches keep sliding along the row.
+     const keep=sm(.48,1.10,d)
+     const across=z*target.x-x*target.z
+     const along=across*(keep+(1-keep)*sm(.47,.94,Math.abs(across)/inward))
+     target=V(z*along-x*keep*inward,0,-x*along-z*keep*inward)
+    }
+   }
+  }
   const dx=Math.abs(p.x)-h.x1,dz=Math.abs(p.z)-h.w
   if(Math.max(dx,dz)>1.95)return target
   const x=target.x*Math.sign(p.x),z=target.z*Math.sign(p.z)
@@ -475,6 +492,7 @@ export class OnFoot extends Boarding{
    }
    this.track();return
   }
+  this.byScooter=0
   super.advance(dt)
   if(this.mail?.pending&&this.enter){
    this.mail.begin()

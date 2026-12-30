@@ -14,7 +14,7 @@ const middle=7,steps=2*middle+1,unit=.003
 function shopFronts(street,meshes){
  // Keep three compact integers per panel. Doing the triangle work
  // once at load avoids a hitch every time the walker crosses a block.
- const parts=[],soffits=[]
+ const parts=[],soffits=[],stands=[]
  for(const mesh of meshes){
   const {o,sc,r,t}=mesh.userData,g=mesh.geometry
   if(!o||!sc||!g?.attributes.aN||!g.index)continue
@@ -27,6 +27,22 @@ function shopFronts(street,meshes){
     if(P[a+1]===P[b+1]&&P[a+1]===P[c+1]&&
      abs((P[b]-P[a])*(P[c+2]-P[a+2])-(P[b+2]-P[a+2])*(P[c]-P[a]))*sc*sc>.12)
      over.push(j)
+    continue
+   }
+   // Folding menu boards stand below waist height. The two sloping
+   // posters are in separate meshes. Each gives the lower outside
+   // edge and the footprint up to the hinge, including the side rails.
+   if(!t&&kind===28&&N[a+1]>=25&&N[a+1]<=40){
+    const b=I[j+1]*4,c=I[j+2]*4
+    if(P[a+1]===P[b+1]&&(P[c+1]-P[a+1])*sc>.58){
+     const x=o[0]+P[a]*sc,z=o[2]+P[a+2]*sc
+     const dx=(P[b]-P[a])*sc,dz=(P[b+2]-P[a+2])*sc
+     const h=Math.hypot(dx,dz)
+     const u=(P[c]-P[b])*sc,v=(P[c+2]-P[b+2])*sc
+     const tilt=u*u+v*v
+     if(h>.4&&h<.9&&tilt>.01&&tilt<.2)
+      stands.push(x,z,dx,dz,1/(h*h),o[1]+P[a+1]*sc,u,v)
+    }
     continue
    }
    // Thin door jambs in an open storefront can stand proud of the
@@ -49,9 +65,18 @@ function shopFronts(street,meshes){
  const packed=street.land?.g?.canopy||street.land?.canopy
  if(packed||soffits.length)street.arcade=new Arcade(soffits,packed)
  let cx=Infinity,cz=Infinity
- const walls=[]
+ const walls=[],boards=[]
  function nearby(x,z){
-  walls.length=0;cx=x;cz=z
+  walls.length=boards.length=0;cx=x;cz=z
+  for(let j=0;j<stands.length;j+=8){
+   const u=stands[j],v=stands[j+1]
+   if(abs(x-u)>9||abs(z-v)>9)continue
+   const dx=stands[j+2],dz=stands[j+3],h=stands[j+5]
+   const a=stands[j+6],b=stands[j+7]
+   const k=1/(a*a+b*b)
+   boards.push(u,v,dx,dz,stands[j+4],h-.48,h+.48, u,v,a,b,k,h-.48,h+.48,
+    u+dx,v+dz,a,b,k,h-.48,h+.48)
+  }
   for(const {o,sc,r,P,panels} of parts){
    if(abs(o[0]-x)>r+7||abs(o[2]-z)>r+7)continue
    for(let j=0;j<panels.length;j+=3){
@@ -59,17 +84,19 @@ function shopFronts(street,meshes){
     const u=o[0]+P[i]*sc,v=o[2]+P[i+2]*sc,dx=(P[k]-P[i])*sc,dz=(P[k+2]-P[i+2])*sc
     if(min(u,u+dx)>x+7||max(u,u+dx)<x-7||min(v,v+dz)>z+7||max(v,v+dz)<z-7)continue
     const y=o[1]+P[i+1]*sc
-    walls.push(u,v,dx,dz,1/(dx*dx+dz*dz),y,y+panels[j+2]*sc)
+    walls.push(u,v,dx,dz,1/(dx*dx+dz*dz),y-.61,y+panels[j+2]*sc-1.04)
    }
   }
  }
- street.fronts=(x,y,z,r,normal)=>{
+ // y limits are the range of floor heights from which the player
+ // can meet a segment. A person on a bridge clears the menu below.
+ function distance(edges,x,y,z,r,normal){
   if(abs(cx-x)>6||abs(cz-z)>6)nearby(x,z)
   let d=r*r
-  for(let i=0;i<walls.length;i+=7){
-   if(y+.61<walls[i+5]||y+1.04>walls[i+6])continue
-   const u=x-walls[i],v=z-walls[i+1],a=walls[i+2],b=walls[i+3]
-   const t=max(0,min(1,(u*a+v*b)*walls[i+4]))
+  for(let i=0;i<edges.length;i+=7){
+   if(y<edges[i+5]||y>edges[i+6])continue
+   const u=x-edges[i],v=z-edges[i+1],a=edges[i+2],b=edges[i+3]
+   const t=max(0,min(1,(u*a+v*b)*edges[i+4]))
    const dx=u-t*a,dz=v-t*b,q=dx*dx+dz*dz
    if(q>=d)continue
    d=q
@@ -77,6 +104,8 @@ function shopFronts(street,meshes){
   }
   return Math.sqrt(d)
  }
+ street.fronts=(x,y,z,r,normal)=>distance(walls,x,y,z,r,normal)
+ if(stands.length)street.boards=(x,y,z,r,normal)=>distance(boards,x,y,z,r,normal)
 }
 
 // The plan view used by the camera can't tell open sky from an arcade.

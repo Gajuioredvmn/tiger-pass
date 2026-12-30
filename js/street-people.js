@@ -108,7 +108,8 @@ export class StreetPeople{
     const name=this.actors?.[this.cast?.[i]]?.n,scale=b[j+7]
     const step=b[j+4]>.1?2*b[j+4]/da[i*16+4]:0
     const radius=kind>=4?(kind===6?.67:.59)*scale:step?scale*laneRoom(name):roomFor(name,scale)
-    cache.push({i,step,radius,fixed,chair:kind===4||kind===5})
+    const counter=job===1&&(name==='fishwife'||name==='fishman')
+    cache.push({i,step,radius,fixed,chair:kind===4||kind===5,counter})
    }
   }
   for(const p of cache){
@@ -126,7 +127,7 @@ export class StreetPeople{
    }
    if((X-x)**2+(Z-z)**2>radius*radius&&!keep?.(i))continue
    // A shopkeeper backing away from a vehicle is no longer fixed.
-   take(i,X,Y,Z,yaw,k,u,p.radius,p.fixed&&!m,v*k,a<=.1,p.step,b[j+7],p.chair,turn)
+   take(i,X,Y,Z,yaw,k,u,p.radius,p.fixed&&!m,v*k,a<=.1,p.step,b[j+7],p.chair,turn,p.counter&&!m)
   }
  }
  // Put back *this frame's* traffic displacement, even if the last
@@ -148,7 +149,7 @@ export class StreetPeople{
   const i=p.key,j=i*8,a=this.pa
   // 0 < amplitude <= .1 selects a CPU step instead of a whole
   // back-and-forth path. Use the same position for body and shadow.
-  a[j]=p.x;a[j+1]+=p.floorDelta||0;a[j+2]=p.z;a[j+3]=p.facing
+  a[j]=p.x-(p.contactX||0);a[j+1]+=p.floorDelta||0;a[j+2]=p.z-(p.contactZ||0);a[j+3]=p.facing
   if(this.laneY&&this.base[j+4]>.1&&Number.isFinite(p.y))a[j+1]+=p.y-this.base[j+1]
   a[j+4]=contact(p)
   const feet=p.stationary&&p.stepping

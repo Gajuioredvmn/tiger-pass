@@ -54,7 +54,9 @@ const smooth=(lo,hi,v)=>{
 // Then choose the elbow on the circle that satisfies both bone lengths.
 export function clearSwing(w,side,root,shoulder,hand,pole,a,b,yaw=w.yaw){
  const {armSpeed:k,armDrive:r,gait:g}=w
- const mix=smooth(.013,.31,k)
+ // The thigh still swings as the feet pivot past a parked vehicle.
+ // Keep some wrist clearance even after the arm swing settles.
+ const mix=Math.max(smooth(.013,.31,k),.52*(w.byScooter||0))
  if(!mix)return 1
  const [wrist,elbow]=lanes[w.car.id]
  const bag=side>0&&w.car.id==='tsubame'&&(!w.mail||w.mail.carrying)

@@ -315,7 +315,15 @@ for(const id of ids){
      if(!p.active)continue
      painted++
      const j=p.key*8
-     close(pa[j],p.x);close(pa[j+2],p.z)
+     if(p.counter){
+      // The vendor reaches over the counter. The centre of the
+      // contact disc moves toward the hands, the boots stay put.
+      close(pa[j],base[j]);close(pa[j+2],base[j+2])
+      close(p.x-pa[j],.151*p.scale*Math.sin(p.yaw))
+      close(p.z-pa[j+2],.151*p.scale*Math.cos(p.yaw))
+     }else{
+      close(pa[j],p.x);close(pa[j+2],p.z)
+     }
      assert.ok(pa[j+4]>0&&pa[j+4]<=.1)
     }
    }

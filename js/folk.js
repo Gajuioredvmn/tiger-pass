@@ -1,7 +1,7 @@
 // Street life: scooters, parked cars, people, folding tables. Every kind is one mesh per distance band, drawn wherever one of them stands; those who walk are moved and swung by the graphics chip alone, so a full street costs the phone next to nothing
 import {conversations,leaveConversation} from './street-talk.js'
 import {TownLife} from './town-life.js'
-import {parkedScooters,numberScooters,parkedTurn} from './parked-scooters.js'
+import {parkedScooters,numberScooters,parkedTurn,reserveParking} from './parked-scooters.js'
 import {scooterFinish} from './scooter-finish.js'
 import {actingStrip} from './street-scenes.js'
 import {arrangeStreet} from './street-space.js'
@@ -42,7 +42,8 @@ const MAIN=`in vec4 position;in vec4 aN;in vec4 aC;in vec2 aU;in vec4 aG;uniform
 const SHADE=`in vec2 position;uniform vec3 uSh;out vec2 vQ;flat out float vK;void main(){vec3 o=stand();vec2 q=position*(uSh.xy+.34);float c=cos(fA_),s=sin(fA_);vQ=q;vK=uSh.z;place(o+vec3(q.x*c+q.y*s,.022,q.y*c-q.x*s));}`;
 export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n+FREE+BEAST,h=Math.ceil(N/W),f=pk.get(H.f),d=pk.get(H.d),pa=new Float32Array(W*2*h*4),da=new Uint8Array(W*4*h*4);pa.set(f);da.set(d);
  const off=new Uint8Array(N)
- numberScooters(H.r.map(([a,n],j)=>[a,n,H.k[j]?.n]).filter(([,,id])=>/^sc[ABC]$/.test(id)),pa,off);
+ const parking=H.r.map(([a,n],j)=>[a,n,H.k[j]?.n]).filter(([,,id])=>/^sc[ABC]$/.test(id))
+ numberScooters(parking,pa,off);
  const tx=(a,w,t)=>{const x=new T.DataTexture(a,w,h,T.RGBAFormat,t);x.needsUpdate=true;return x;},U=Object.assign({},props.U,{uPos:{value:tx(pa,W*2,T.FloatType)},uDat:{value:tx(da,W*4,T.UnsignedByteType)}});
  if(cp){
   const {data,width,height}=actingStrip()
@@ -136,7 +137,14 @@ export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n
  const clip=new T.Frustum(),view=new T.Matrix4(),volume=new T.Sphere(),lastQ=new T.Quaternion()
  let bounds=false,px0=0,py0=0
  const api={/* for eve-crowd.js: the rows themselves */rows:{pa,da,off,base,moved},again(){again=true},street,group:g,U,n,shy,beside,jumped:null,st:{near:0,far:0},/** nothing that was put down for show may stand where somebody drives: a parked car in a lane is taken away. t: the road */
-  tidy(t,land=t.land,world,props){if(street){street.land=land;arrangeStreet(street,land);streetFloor(street,world,props)}let n=0;H.k.forEach((k,j)=>{if(!CARK[k.n])return;const[a,m]=H.r[j];for(let i=a;i<a+m;i++){const p=i*8,q=t.locateFull(pa[p],pa[p+2],{});if(Math.abs(pa[p+1]-t.pos(q.s,0).y)<1.6&&Math.abs(q.d)-.9<(q.d>0?t.at(t.hr,q.s):t.at(t.hl,q.s))-.25){off[i]=2;n++}}});if(street)conversations(street,land);return n},
+  tidy(t,land=t.land,world,props){
+   const park=place=>reserveParking(parking,base,off,land?.feet||land,place)
+   if(street){
+    street.land=land
+    arrangeStreet(street,land,park)
+    streetFloor(street,world,props)
+   }else park()
+   let n=0;H.k.forEach((k,j)=>{if(!CARK[k.n])return;const[a,m]=H.r[j];for(let i=a;i<a+m;i++){const p=i*8,q=t.locateFull(pa[p],pa[p+2],{});if(Math.abs(pa[p+1]-t.pos(q.s,0).y)<1.6&&Math.abs(q.d)-.9<(q.d>0?t.at(t.hr,q.s):t.at(t.hl,q.s))-.25){off[i]=2;n++}}});if(street)conversations(street,land);return n},
   /** dogs and cats, out of data/<road>/air.json: [an, x, y, z, yaw, which, how far it walks, how fast, phase, size] */
   beasts(L,t){if(!C)return;zoo.length=0;for(const e of L){if(e[0]!=='an'||zoo.length>=BEAST||C.by[e[5]]===undefined)continue;const i=n+FREE+zoo.length,p=i*8,q=i*16,o=t.locateFull(e[1],e[3],{}),s=Math.max(0,Math.round(o.s));cast[i]=C.by[e[5]];/* its light: that of whoever stands nearest in the open, else what lies on the road there */let nb=-1,nd=49;for(let k=0;k<n;k++){const r=k*8,dx=pa[r]-e[1],dz=pa[r+2]-e[3],d=dx*dx+dz*dz;if(d<nd&&da[k*16+15]>253&&Math.abs(pa[r+1]-e[2])<1){nd=d;nb=k}}C.set(i,cast[i],zoo.length*3+1,nb<0?4:0);pa.set([e[1],e[2],e[3],e[4],e[6],e[7],e[8],e[9]],p);da[q]=s>>8;da[q+1]=s&255;da[q+2]=Math.max(0,Math.min(255,Math.round(o.d*8+127)));da[q+15]=255;if(nb>=0)for(let k=8;k<16;k++)da[q+k]=da[nb*16+k];zoo.push(i)}base.set(pa.subarray((n+FREE)*8),(n+FREE)*8);C.ready();U.uPos.value.needsUpdate=U.uDat.value.needsUpdate=true;again=true},
   // An hour change may thin the crowd, but it must never put a

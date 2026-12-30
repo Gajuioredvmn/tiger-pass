@@ -185,7 +185,7 @@ export class StrideActing{
   const look=manual?(watch||.8*(p?.attention||0)||first):0
   this.eyes=damp(this.eyes,look,23,dt)
   this.head=damp(this.head,this.eyes,5.6/r.beat,dt)
-  const clear=!w.behavior.active&&!w.nearDoor&&space>.94
+  const clear=!w.behavior.active&&!w.nearDoor&&space>.94&&!(w.byScooter>.04)
   const quiet=Math.abs(w.anticipation)<.4
   if(moving&&manual&&speed>.24&&quiet&&crowd<.18)this.delay-=dt
   // A squall can bring a hand up while walking or jogging. Keep the

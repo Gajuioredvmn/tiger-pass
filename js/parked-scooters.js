@@ -210,3 +210,33 @@ function fitStalls(rows,pa,off,slots){
   off[i]=2
  }
 }
+
+// Stamp the final pose once, after the parking solver has adjusted
+// the fork and yaw. Use the same geometry for the walk and return path.
+export function reserveParking(rows,pa,off,land,claim){
+ const field=land?.body
+ if(!field?.block||!rows.length)return
+ const {x0,z0,bc}=land
+ for(const [a,n,id] of rows){
+  const shapes=[scooterSpec(id),scooterSpec(id,1)]
+  for(let i=a;i<a+n;i++){
+   if(off[i])continue
+   const j=i*8
+   if(pa[j+4]>.1)continue
+   const parts=footprint(shapes[i&1],pa[j],pa[j+1],pa[j+2],pa[j+3],pa[j+7])(pa[j+5])
+   for(const p of parts){
+    claim?.({x:p.x,y:pa[j+1],z:p.z,c:p.c,s:-p.s,side:p.w,depth:p.h})
+    const cx=(p.x-x0)/bc-.5,cz=(p.z-z0)/bc-.5
+    const u=Math.abs(p.c),v=Math.abs(p.s)
+    const edge=p.hi-pa[j+1]>.62?.31:.27
+    const W=(p.w+edge)/bc,H=(p.h+edge)/bc
+    const dx=u*W+v*H,dz=u*H+v*W
+    for(let z=Math.ceil(cz-dz);z<=cz+dz;z++)
+     for(let x=Math.ceil(cx-dx);x<=cx+dx;x++){
+      const l=x-cx,r=z-cz
+      if(Math.abs(p.c*l+p.s*r)<=W&&Math.abs(p.c*r-p.s*l)<=H)field.block(x,z)
+     }
+   }
+  }
+ }
+}

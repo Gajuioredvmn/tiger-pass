@@ -212,6 +212,7 @@ python3 -m http.server 8000   # 然後打開 http://localhost:8000/
 | `node tests/transit.mjs` | 檢查市區公車和遊覽車座位，讓靠窗乘客在慢車、視線沒被擋住時短暫回望行人，核對路邊機車的造型與遠近切換 |
 | `node tests/scooter-profiles.mjs` | 量測五款機車的車長、車寬、軸距、輪胎、碟盤及儀表方向，檢查三種顯示距離的網格 |
 | `node tests/parked-clearance.mjs` | 旋轉五款車的龍頭各 39 個角度，核對輪胎、車身、卡鉗與碟盤的間隙，並在台北、南方澳的實際車位檢查相鄰車體和步行範圍 |
+| `node tests/parked-clearance.mjs --walk --hz=30` | 六人從三種角度走向台北、南方澳七處機車格，逐幀檢查手指、袖子、包包和鞋子，另可改用 20 或 60 Hz |
 | `node tests/scooter-fork.mjs` | 檢查行駛機車前輪、前叉、土除與煞車組的相對位置，含懸吊俯仰、側傾及轉向極限，另驗證方向燈與車速表讀值 |
 | `node tests/rider-contact.mjs` | 檢查路車司機握盤、騎士握把及乘客拿手機、扶包包和放在腿上的手 |
 | `node tests/arcade.mjs`、`node tests/street-encounter.mjs` | 檢查騎樓遮雨範圍與路人招呼玩家避雨的時機 |

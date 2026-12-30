@@ -10,7 +10,28 @@ function far(a){for(let i=0;i<N;i++)line(a,i,N);for(let j=0;j<N;j++)line(a,j*N,1
 /** distances to the edge of what one bit map calls solid, for a window of 32 m */
 class Field{
  constructor(bits,g){this.b=bits;this.g=g;this.i=this.j=-1e9;this.D=new Float32Array(N*N);this.I=new Float32Array(N*N)}
- at(i,j){const g=this.g;if(i<0||j<0||i>=g.bw||j>=g.bh)return 1;const k=j*g.bw+i;return this.b[k>>3]>>(k&7)&1}
+ at(i,j){
+  const g=this.g
+  if(i<0||j<0||i>=g.bw||j>=g.bh)return 1
+  const k=j*g.bw+i
+  if(this.b[k>>3]>>(k&7)&1)return 1
+  return this.parked(i,j)
+ }
+ parked(i,j){
+  const tile=this.extra?.[j>>5]?.[i>>5]
+  return tile?tile[j&31]>>>(i&31)&1:0
+ }
+ // Only a few curbside cells differ from the shared street pack.
+ // A tile stores 8 m by 8 m at 25 cm per bit. Leave the lens field,
+ // the car mesh and other users of the original map untouched.
+ block(i,j){
+  const g=this.g
+  if(i<0||j<0||i>=g.bw||j>=g.bh)return
+  const row=((this.extra??=[])[j>>5]??=[])
+  const tile=row[i>>5]??=new Uint32Array(32)
+  tile[j&31]|=1<<(i&31)
+  this.i=-1e9
+ }
  load(i,j){this.i=i-(N>>1);this.j=j-(N>>1);const D=this.D,I=this.I;for(let q=0,k=0;q<N;q++)for(let p=0;p<N;p++,k++){const s=this.at(this.i+p,this.j+q);D[k]=s?0:1e6;I[k]=s?1e6:0}far(D);far(I);for(let k=0;k<N*N;k++)D[k]=(Math.sqrt(D[k])-Math.sqrt(I[k]))*g_(this)}
  /** metres to the next solid thing, less than nothing inside it */
  sd(x,z){const g=this.g,u=(x-g.x0)/g.bc-.5,v=(z-g.z0)/g.bc-.5;if(u<1||v<1||u>g.bw-2||v>g.bh-2)return-1;let p=u-this.i,q=v-this.j;if(p<14||q<14||p>N-15||q>N-15){this.load(u|0,v|0);p=u-this.i;q=v-this.j}const i=p|0,j=q|0,f=p-i,h=q-j,o=j*N+i,D=this.D;return(D[o]*(1-f)+D[o+1]*f)*(1-h)+(D[o+N]*(1-f)+D[o+N+1]*f)*h}}
@@ -59,5 +80,35 @@ export class Feet{
  kind(x,z){return this.g.kind(x,z)}
  sd(x,z){return this.body.sd(x,z)}
  out(x,z,o){const e=.2;let a=this.sd(x+e,z)-this.sd(x-e,z),b=this.sd(x,z+e)-this.sd(x,z-e);const l=Math.hypot(a,b);if(l<1e-4){o.x=0;o.z=0;return 0}o.x=a/l;o.z=b/l;return l}
+ // A shop wall closer than the bar must not hide the bike ahead.
+ // Blend the directions away from nearby occupied cells. A single
+ // nearest cell would pivot the shoulders at every stair-step edge.
+ parking(x,z,n){
+  const field=this.body,r=1.16
+  if(!field.extra||this.sd(x,z)>r+.1)return Infinity
+  const h=1/this.bc,u=(x-this.x0)*h-.5,v=(z-this.z0)*h-.5,R=r*h
+  const lo=Math.ceil(u-R),hi=Math.floor(u+R)
+  let best=R*R,a=0,b=0
+  for(let j=Math.ceil(v-R);j<=v+R;j++){
+   const row=field.extra[j>>5]
+   if(!row)continue
+   const dz=v-j
+   for(let i=lo;i<=hi;){
+    const tile=row[i>>5]
+    if(!tile||!tile[j&31]){i=(i|31)+1;continue}
+    if(tile[j&31]>>>(i&31)&1){
+     const dx=u-i,d=dx*dx+dz*dz
+     if(d<best)best=d
+     const t=Math.max(0,R*R-d),w=t*t*t/(.8+d)
+     a+=w*dx;b+=w*dz
+    }
+    i++
+   }
+  }
+  const length=Math.hypot(a,b)
+  if(length<1e-6)return Infinity
+  n.x=a/length;n.z=b/length
+  return Math.sqrt(best)*this.bc
+ }
  /** may the lens not stand there? Rails, tables and hedges it looks over, walls and pillars it does not go through */
  blind(x,z){return this.lens.sd(x,z)<.14}}

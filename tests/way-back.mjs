@@ -8,6 +8,7 @@ import {trackFromPack} from '../js/track.js'
 import {TRACKS} from '../js/tracks.js'
 import {Ground,lie} from '../js/open.js'
 import {Feet} from '../js/feet.js'
+import {parkingOf} from './parking.js'
 import {OnFoot} from '../js/onfoot.js'
 import {CarView,carMaterials} from '../js/carview.js'
 import {decodeActor} from '../js/driver-model.js'
@@ -17,7 +18,9 @@ const id='tsubame',raw=gunzipSync(read('data/drivers/'+id+'.bin')),actor=decodeA
 const seeded=sd=>()=>{sd=(sd*16807)%2147483647;return sd/2147483647},DT=1/45
 const all=process.argv.includes('--full'),sum={};let slow=0
 for(const[k,L]of[['tp',[[3658,6.15],[3990,-5.6],[4210,5.4],[5700,1.2],[6010,-1.1],[6220,1.2],[6480,-1.2],[6990,1.1]]],['nfa',[[800,1.7],[430,4.2]]]]){
- const K=TRACKS[k],t=trackFromPack(await pack(K.dir+'world.png')),gp=await pack(K.dir+'ground.png');t.dress(K,false);lie(t,new Ground(gp));t.land.feet=new Feet(gp,t.land);const view={scene:new T.Scene(),cars:[cv],sh,track:t}
+ const K=TRACKS[k],t=trackFromPack(await pack(K.dir+'world.png')),gp=await pack(K.dir+'ground.png');t.dress(K,false);lie(t,new Ground(gp));t.land.feet=new Feet(gp,t.land)
+ parkingOf(await pack(K.dir+'folk.png')).reserve(t.land.feet)
+ const view={scene:new T.Scene(),cars:[cv],sh,track:t}
  for(const[s0,d]of L){const s=t.far&&s0>5587?s0:s0,w=t.pos(s,d),psi=t.th_(s),r=seeded(s0*13+7);let n=0,home=0,far=0,worst=0
   const p={x:w.x,z:w.z,y:t.land.y(w.x,w.z)+.5,psi,vx:0,vz:0,spd:0,zcg:.5,r:0,Iz:1800,sp:{L:4.2,W:1.72,m:1100,id},dent(){}}
   cv.pose({x:p.x,y:p.y,z:p.z,psi,th:psi,s,d,hcg:.5,gx:0,gy:1,gz:0,pit:0,rol:0,w:[0,1,2,3].map(()=>({sp:0,st:0,z:0,rot:0,y:0})),st:0,steerIn:0},0);cv.g.updateMatrixWorld(true)

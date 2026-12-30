@@ -53,6 +53,24 @@ function reach(a,b,r){
 function seatEdge(p,x,z){
  return min(p.radius,p.scale*(.34+.29*max(0,x*p.fx+z*p.fz)))
 }
+// For the short lookahead only. The swept radius is larger than the
+// sample spacing. Use the continuous nearest edge for final contact.
+function boardRoom(boards,x,y,z,fx,fz,rail,ahead){
+ const d=boards(x,y,z,rail)
+ for(let m=.14;m<=ahead+.06;m+=.145)
+  if(boards(x+m*fx,y,z+m*fz,rail)<d-.001)return m-.12
+ return ahead
+}
+function slideAlong(surface,n,y,was,to,r){
+ if(!surface)return
+ const d=surface(to.x,y,to.z,r,n)
+ if(d>=r||d<=.0001)return
+ // Cancel the inward part of this step. Never pull a stopped
+ // player along a wall or out of an already tight parking spot.
+ const correction=min(r-d,max(0,((was.x-to.x)*n.x+(was.z-to.z)*n.z)/d))
+ to.x+=correction*n.x/d;to.z+=correction*n.z/d
+}
+
 export class FootTraffic{
  constructor(driver){
   this.w=driver;this.street=driver.o.folk?.street
@@ -65,13 +83,20 @@ export class FootTraffic{
   this.radius=driver.car.id==='tsubame'?.392:driver.car.id==='rusa'?.384:.364
   this.wallNormal={x:0,z:0}
   this.sleeve=this.radius+.103
-  this.collect=(key,x,y,z,yaw,k,u,r,fixed,v,stationary=false,stride=.62,scale=1,chair=false,turn=0)=>{
+  this.board=this.radius+.008
+  this.collect=(key,x,y,z,yaw,k,u,r,fixed,v,stationary=false,stride=.62,scale=1,chair=false,turn=0,counter=false)=>{
    let p=this.people.get(key)
    if(!p){
     this.graphSize=0
     p={key,dx:0,dz:0,side:0,hold:0,step:0,phase:0,look:0,twist:0,row:0}
     this.people.set(key,p)
    }
+   // A cook has both hands over the worktop, with just the apron tie
+   // behind the heels. Keep the boot mark and hand animation in place.
+   p.counter=counter
+   p.contactX=counter?.151*scale*sin(yaw):0
+   p.contactZ=counter?.151*scale*cos(yaw):0
+   if(counter){x+=p.contactX;z+=p.contactZ;r=.381*scale}
    p.prevX=p.x;p.prevZ=p.z
    p.baseX=x;p.baseZ=z;p.y=y
    p.x=x+p.dx;p.z=z+p.dz
@@ -138,6 +163,7 @@ export class FootTraffic{
   const q=w.local(x,z)
   if(q.x>g.x0-r&&q.x<g.x1+r&&abs(q.z)<g.w+r)return false
   if(land.sd(x,z)<r||land.kind(x,z)===5&&!w.onDeck(x,z))return false
+  if(this.street?.boards?.(x,ground??land.y(x,z),z,r)<r)return false
   if(ground!==null&&abs(land.y(x,z)-ground)>.39)return false
   const cars=this.traffic?.L
   if(cars)for(const b of cars){
@@ -609,7 +635,7 @@ export class FootTraffic{
   if(len<.68)return 0
   let rise=0
   for(const p of this.near){
-   const a=p.x-body.x,b=p.z-body.z
+   const a=p.x-(p.contactX||0)-body.x,b=p.z-(p.contactZ||0)-body.z
    const along=(a*x+b*z)/len,side=abs(a*z-b*x)/len
    if(along<.17||along>len+.69||side>.91)continue
    const edge=ease((.91-side)/.61)*ease((along-.17)/.64)*ease((len+.69-along)/.6)
@@ -628,6 +654,14 @@ export class FootTraffic{
   const cx=l>.01?(input.x*c-input.z*s)/l:cos(psi)
   const cz=l>.01?(input.z*c+input.x*s)/l:sin(psi)
   const ahead=1.26+.68*w.run
+  // A freestanding sign blocks the line of travel below the elbows.
+  // Check the next step as well as the current one, so a steady
+  // forward stick takes the open side rather than snagging a rail.
+  const boards=l>.05&&this.street?.boards
+  const foot=w.body.y
+  const rail=this.board-.018
+  const near=boards&&boards(x,foot,z,2.6)<ahead+rail
+  const toBoard=near?boardRoom(boards,x,foot,z,cx,cz,rail,ahead):ahead
   let yielding=this.aisle
   let nearest=9,side=0,forward=0,people=0,direct=9,arms=9,opening=0,left=9,right=9,chairs=0
   for(const p of this.close){
@@ -654,7 +688,7 @@ export class FootTraffic{
     else right=min(right,dist)
    }
    if(dist<nearest&&a>-.39){nearest=dist;side=b;forward=a}
-   direct=min(direct,reach(a,b,p.room+.061))
+   direct=min(direct,reach(a,b,p.room+(p.counter?.018:.061)))
   }
   this.count=people
   this.dist=nearest
@@ -683,16 +717,17 @@ export class FootTraffic{
   // Slow down on measured free space until the aisle opens. If a wall
   // prevents that step, resume ordinary steering around the queue.
   this.waiting=yielding&&l>.11&&direct<ahead&&w.body.spd<.31?this.waiting+dt:0
-  let aim=0,room=direct
-  if(l>.05&&count&&direct<ahead&&(!yielding||this.waiting>.68)){
+  const avoid=toBoard<ahead
+  let aim=0,room=avoid?min(direct,toBoard):direct
+  if(avoid||l>.05&&count&&direct<ahead&&(!yielding||this.waiting>.68)){
    let best=-10
    for(const a of angles){
     if(!w.auto&&abs(a)>1)continue
     const fx=cx*cos(a)-cz*sin(a),fz=cz*cos(a)+cx*sin(a)
-    let space=ahead
+    let space=near?boardRoom(boards,x,foot,z,fx,fz,rail,ahead):ahead
     for(const p of this.close){
      const dx=p.x-x,dz=p.z-z
-     space=min(space,reach(dx*fx+dz*fz,dz*fx-dx*fz,p.room+.043))
+     space=min(space,reach(dx*fx+dz*fz,dz*fx-dx*fz,p.room+(p.counter?.005:.043)))
     }
     if(a){
      const distance=min(.76,space)
@@ -711,7 +746,7 @@ export class FootTraffic{
   this.gap=corridor?min(room,direct+.44,1.185-this.tight):
    min(approach,roomAhead,9-8.18*ease((.43-min(nearest,arms))/.34))
   this.bias=damp(this.bias,aim,aim?9.1:12.5,dt)
-  if(!count&&abs(this.bias)<.002)return input
+  if(!count&&!avoid&&abs(this.bias)<.002)return input
   const stop=ease((room-.026)/.405)
   const slow=(1-0.34*this.tight)*stop
   const dx=input.x,dz=input.z,a=this.bias
@@ -721,17 +756,9 @@ export class FootTraffic{
  // Slide along the first contact, then re-test ALL discs. Pushing away
  // from a second person must not put us through the first, a wall or a car.
  constrain(was,to){
-  const fronts=this.street?.fronts
-  if(fronts){
-   const r=this.sleeve,n=this.wallNormal,y=this.w.body.y
-   const d=fronts(to.x,y,to.z,r,n)
-   if(d<r&&d>.0001){
-    // Cancel the inward part of this step. Never pull a stopped
-    // player along the wall or out of an already tight parking spot.
-    const correction=min(r-d,max(0,((was.x-to.x)*n.x+(was.z-to.z)*n.z)/d))
-    to.x+=correction*n.x/d;to.z+=correction*n.z/d
-   }
-  }
+  const n=this.wallNormal,y=this.w.body.y
+  slideAlong(this.street?.boards,n,y,was,to,this.board)
+  slideAlong(this.street?.fronts,n,y,was,to,this.sleeve)
   const L=this.close
   if(!L.length)return
   let dx=to.x-was.x,dz=to.z-was.z
