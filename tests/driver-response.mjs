@@ -41,6 +41,43 @@ function run(cars,wet=false){
  assert.ok(next>.98)
 }
 
+// A switch tap aborted by the next automatic upshift looks like a
+// flinch. Check the dry and wet press both before and after release.
+// A high held rpm with manual gears or in top gear must not wait.
+for(const id of ids)for(const wet of [false,true]){
+ for(const mode of ['up','manual','last','request','steady']){
+  const c=vehicle(id)
+  c.sp.gears=[3,2,1.45,1,.82]
+  c.rpm=7495
+  c.ax=mode==='steady'?0:2.7
+  c.spd=31.8
+  c.asst={arc:1}
+  if(mode==='last')c.gear=5
+  let time=0
+  const next=(n,check=()=>{})=>{
+   for(let j=0;j<n;j++){
+    driversStep([c],[],time+=dt,dt,wet,mode!=='manual')
+    check(c.response)
+   }
+  }
+  if(mode==='request')toggleWindow(c)
+  let high=0
+  const sample=s=>{high=Math.max(high,s.button)}
+  next(245,sample)
+  if(mode==='up'){
+   assert.equal(high,0,id+' premature reach')
+   c.shT=.075
+   next(9,sample)
+   c.gear=5;c.shT=0;c.rpm=5310
+   next(78,sample)
+   assert.equal(high,0,id+' missed hand return')
+   next(245,sample)
+  }
+  assert.equal(high,1,id+' '+mode+' did not press')
+  assert.ok(c.response.vent>.21,id+' '+mode+' did not move the glass')
+ }
+}
+
 // A full automatic press in both weathers, followed by the motor.
 // Turning at the start should queue this press, never freeze the pane.
 for(const id of ids)for(const rain of [false,true]){

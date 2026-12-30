@@ -78,7 +78,7 @@ function test(id,hz){
     return {theta,wrist,base}
   })
   assert.ok(hands[0].wrist.distanceTo(hands[1].wrist)>.112)
-  assert.ok(Math.abs(options.steer+(p.roadKick||0)-cab.st)<1e-6,'second rack delay')
+  assert.ok(Math.abs(options.steer-cab.st)<1e-6,'second rack delay')
   if(smoke){
    assert.ok(cab.props.stick.visible)
    const lip=new Vector3(-.024,0,0).applyMatrix4(cab.props.stick.matrix)

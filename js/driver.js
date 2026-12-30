@@ -1,4 +1,4 @@
-import {steeringAngle} from './steering.js'
+import {steeringAngle,frontAngle} from './steering.js'
 import {handProfile,gripBase} from './hand-style.js';
 import {handoff} from './routine.js';
 import {DRAW,exchangeAtLips,cigaretteTilt,makeBreath,poseBreath} from './smoke.js';
@@ -256,7 +256,7 @@ function pose(rig,car,rest,clock,air,dt,shift,steer){
  rig.torso.rotation.y=-twist;
  rig.torso.position.set(dx*.81-.36*twist,-drop,dz*.82+.454*twist);
  rig.head.position.set(-.452+.034*rest+(p?.eyeForward||0),1.135-drop*.55,-.36-.036*rest+(p?.eyeRight||0));
- rig.head.rotation.set(.088*rest,-.53*car.steerA-(p?.anticipate||0)-.17*(p?.mirror||0),.018*Math.sin(clock*2.7));
+ rig.head.rotation.set(.088*rest,-.53*frontAngle(car)-(p?.anticipate||0)-.17*(p?.mirror||0),.018*Math.sin(clock*2.7));
  // The exterior and cockpit views share one timeline.
  // Use the actual lip on this head mesh, in local car coordinates.
  const exchange=car.relight?null:handoff('okami',car.activity,car.actTime);

@@ -1,9 +1,14 @@
 // A short, local record of actual animation callbacks. This is separate
 // from the 20 Hz pedal plot. One row per rendered frame, irrespective of
 // physics substeps, recording speed or the display's nominal refresh rate.
-const fields=['ms','input','tyre','front','wheel','left','right','leftOpen','rightOpen','glide','grab','lean','eyes','held','transfer'];
+const fields=['ms','input','tyre','front','wheel','left','right','leftOpen','rightOpen','glide','grab','lean','eyes','held','transfer','unwind','lever','lap','button','hook'];
 const N=fields.length,capacity=12*240;
 const deg=180/Math.PI;
+function openness(u){
+ if(!u)return NaN;
+ // A hand crossing the wheel opens at the wrist before the finger curl settles.
+ return Math.max(u.fingers?.value.x||0,u.releaseGrip?.value||0);
+}
 function angle(u){
  const p=u?.wheelAt?.value;
  // Discard an old contact if the prop hand, gear lever or door now
@@ -41,13 +46,22 @@ export class FrameLog{
   a[i+2]=car.steerA*deg;
   a[i+3]=car.wheelA*deg;
   a[i+4]=cab?cab.st*deg:NaN;
-  a[i+5]=angle(l);a[i+6]=cab?.reach>.48?NaN:angle(r);
-  a[i+7]=l?.fingers?.value.x??NaN;
-  a[i+8]=r?.fingers?.value.x??NaN;
+  // A right wrist may move to the shifter or the driver's lap. Its
+  // pivot uniform can still contain the old, unattached contact.
+  const lever=cab?.reach||0,lap=cab?.easing?.lap||0,button=cab?.press||0;
+  a[i+5]=button>.075?NaN:angle(l);
+  a[i+6]=lever>.075||lap>.075?NaN:angle(r);
+  a[i+7]=openness(l);
+  a[i+8]=openness(r);
   a[i+9]=cab?.glide??NaN;
   a[i+10]=cab?.grab??NaN;
   a[i+11]=p?.right*1000;a[i+12]=p?.eyeRight*1000;
-  a[i+13]=+!!held;a[i+14]=+!!cab?.passHold?.stage;
+  const pass=cab?.passHold;
+  a[i+13]=+!!held;a[i+14]=+!!(pass?.stage||pass?.next?.reverse);
+  a[i+15]=+!!pass?.relax;
+  a[i+16]=lever;a[i+17]=lap;a[i+18]=button;
+  // The sign names the hand, the magnitude the phase of the turn.
+  a[i+19]=pass?.moving?.scoop?2*pass.moving.side:pass?.next?.reverse?pass.next.side:0;
   this.elapsed+=ms;
   if(this.tag&&this.elapsed-this.redraw>=500){
    const q=this.stats(2000);

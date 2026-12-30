@@ -1,4 +1,4 @@
-import {handsAtRim} from './routine.js'
+import {handsAtRim,upshiftWithin} from './routine.js'
 
 // Recorded on the simulation clock for both seats. None of the responses
 // below writes steering input, tyre force, grip, collision or vehicle speed.
@@ -36,7 +36,7 @@ export function toggleWindow(c){
  return c.windowChoice
 }
 
-function motor(s,c,now,dt,rain){
+function motor(s,c,now,dt,rain,automatic){
  const speed=c.spd||0
  const soaked=now<s.sprayAt+2.8
  // Already latched one-touch motors keep travelling during a close
@@ -88,7 +88,13 @@ function motor(s,c,now,dt,rain){
  // A driver resting an elbow on a lowered window has to bring it in
  // before touching the switch. Record that intent for both cameras.
  if(!closing&&s.open&&s.pos>.6&&(c.cruise||c.calm>.5||c.flick))s.elbowUntil=now+.27
- const calm=!danger&&(!c.passing||request||tapping)&&handsSafe&&!(closing&&now<s.elbowUntil)
+ // An automatic tap takes .81 s out and back. If the other hand
+ // will be needed for an upshift, leave the request pending. Never
+ // cancel a press in progress on a prediction. A deliberate window
+ // command and a splash close keep their original priority.
+ const reserve=automatic&&!request&&!tapping&&handsSafe&&
+  (closing||!s.open&&now>=s.due)&&c.ax>.15&&c.thr>.12&&upshiftWithin(c,.86)
+ const calm=!danger&&!reserve&&(!c.passing||request||tapping)&&handsSafe&&!(closing&&now<s.elbowUntil)
  // Wait for a hand, even after a string of hairpins. The only
  // motor-only close is the anti-splash response. Manual taps queue
  // the same hand movement while the race continues.
@@ -212,7 +218,7 @@ function order(c,other,s,now,dt,gap,shoulder){
  s.passAhead=(s.passAhead||0)+((s.took>s.lost?win:0)-(s.passAhead||0))*damp
  s.passBehind=(s.passBehind||0)+((s.lost>s.took?miss:0)-(s.passBehind||0))*damp
 }
-function response(c,other,i,events,now,dt,rain){
+function response(c,other,i,events,now,dt,rain,automatic){
  const id=c.sp.id,speed=c.spd||0
  let s=c.response
  if(!s||s.id!==id||s.reset!==c.resetId||s.time>now||!Number.isFinite(s.time)){
@@ -296,10 +302,10 @@ function response(c,other,i,events,now,dt,rain){
  }
  s.apex=(s.apex||0)+(apex-(s.apex||0))*(1-Math.exp(-dt*9))
  s.lift=(.017*s.spray+.007*s.hold+.004*s.recoil-.006*s.sigh)*(id==='okami'?.82:1)
- motor(s,c,now,dt,rain)
+ motor(s,c,now,dt,rain,automatic)
  smokeFlow(s,c,dt,rain)
 }
 
-export function driversStep(cars,events,now,dt,rain){
- for(let i=0;i<cars.length;i++)response(cars[i],cars[1-i],i,events,now,dt,rain)
+export function driversStep(cars,events,now,dt,rain,playerAuto=false){
+ for(let i=0;i<cars.length;i++)response(cars[i],cars[1-i],i,events,now,dt,rain,i!==0||playerAuto)
 }

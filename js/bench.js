@@ -25,14 +25,16 @@ export function* programme(id,tune={},mode='expert'){const t=roads(),o={},sp=bui
  c=start(t.b40,23,112);{let m=0;go(c,(I,q)=>{I.st=q<.3?0:.55;I.thr=q<1.3?.8:0;},2.6,(c,q)=>{if(q>1.35)m=Math.max(m,Math.abs(side(c)));});o.lift=m*57.3;}yield;
  c=start(t.ess,22,112);o.swing=2;let p1;go(c,(I,q)=>{I.st=q<.3?0:q<1.75?.8:-.9;I.brk=q>.3&&q<.6?1:0;I.thr=q>.8&&q<1.65?.6:q>1.75?.5:0;},4,(c,q)=>{if(q>1.75){if(p1===undefined)p1=c.psi;if(p1-c.psi>.436){o.swing=q-1.75;return false;}}});
  o.grip=(sp.aM+1.14*sp.cl/sp.m*625*sp.mu/9.81)*hand(sp).grip;return o;}
-/** the six as they leave the works, so that the selection page need not wait. tests/feel.mjs drives them again and compares */
+/** Results of programme(id, {}, 'expert'), rounded to three decimals.
+ * The workshop compares fitted parts with this cached stock measurement.
+ * Run tests/feel.mjs and tests/parts.mjs whenever the vehicle physics changes. */
 export const STOCK={
- tsubame:{pull:8.358,exit:2.388,top:258.035,brake:65.688,turn:8.558,angle:33.576,open:2.238,loss:3.737,keep:5.658,lift:3.154,swing:0.196,grip:1.852},
- kitsune:{pull:5.979,exit:1.767,top:332.224,brake:71.081,turn:8.209,angle:53.409,open:3.004,loss:3.544,keep:6.071,lift:6.572,swing:0.196,grip:1.823},
- okami:{pull:6.017,exit:1.783,top:329.821,brake:74.384,turn:6.689,angle:27.373,open:1.975,loss:2.958,keep:4.733,lift:5.358,swing:0.3,grip:1.796},
- shihu:{pull:8.471,exit:2.292,top:295.285,brake:66.175,turn:10.258,angle:31.428,open:1.825,loss:3.558,keep:6.7,lift:24.523,swing:0.204,grip:1.909},
- mikado:{pull:6.179,exit:1.829,top:329.764,brake:68.017,turn:9.227,angle:35.075,open:2.263,loss:3.413,keep:5.792,lift:5.242,swing:0.15,grip:1.868},
- rusa:{pull:6.233,exit:1.808,top:319.49,brake:69.851,turn:7.669,angle:32.447,open:2.2,loss:2.495,keep:6.7,lift:5.095,swing:0.233,grip:1.815}};
+ tsubame:{pull:8.358,exit:2.388,top:258.035,brake:65.688,turn:8.512,angle:33.554,open:2.238,loss:3.735,keep:5.658,lift:3.152,swing:0.2,grip:1.852},
+ kitsune:{pull:5.979,exit:1.767,top:332.224,brake:71.081,turn:8.164,angle:53.408,open:3,loss:3.542,keep:6.071,lift:6.567,swing:0.196,grip:1.823},
+ okami:{pull:6.017,exit:1.783,top:329.821,brake:74.384,turn:6.649,angle:27.349,open:1.975,loss:2.957,keep:4.733,lift:5.359,swing:0.3,grip:1.796},
+ shihu:{pull:8.471,exit:2.292,top:295.285,brake:66.175,turn:10.212,angle:31.409,open:1.825,loss:3.557,keep:6.7,lift:24.535,swing:0.204,grip:1.909},
+ mikado:{pull:6.179,exit:1.829,top:329.764,brake:68.017,turn:9.18,angle:35.052,open:2.258,loss:3.411,keep:5.792,lift:5.227,swing:0.167,grip:1.868},
+ rusa:{pull:6.233,exit:1.808,top:319.49,brake:69.851,turn:7.626,angle:32.418,open:2.2,loss:2.494,keep:6.7,lift:5.086,swing:0.233,grip:1.815}};
 const done=new Map(),key=(id,t,m)=>id+m+Object.keys(TUNE_DEF).map(k=>(t||{})[k]??TUNE_DEF[k]).join('');
 for(const id in STOCK)done.set(key(id,{},'expert'),STOCK[id]);
 /** all at once */

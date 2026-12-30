@@ -49,7 +49,7 @@ export class Auto{
    // current gear briefly on a rising edge so the relaxed upshift
    // doesn't immediately have to be undone. Never wait at redline.
    const prev=c.lastPedal||0
-   c.upWait=thr-prev>.11||thr>.04&&prev<=.04?.19:Math.max(0,(c.upWait||0)-dt)
+   c.upWait=(thr-prev>.11||thr>.04&&prev<=.04)?.19:Math.max(0,(c.upWait||0)-dt)
    c.lastPedal=thr
    c.pullTime=brk>=.1?0:thr>=.88?.46:Math.max(0,(c.pullTime||0)-dt)
   }else if(c.pullTime||c.lastPedal||c.upWait)c.pullTime=c.lastPedal=c.upWait=0

@@ -65,6 +65,16 @@ const pace=c=>Math.max(0,Math.min(1,(c.spd-11)/17));
 const takeRate=c=>1+.87*pace(c);
 const liftRate=(c,at,quick)=>1+(quick?.75:.27)*pace(c)*Math.max(0,Math.min(1,(1.18-at)*4));
 
+// The same estimate schedules a reach for a drink or the window.
+// It never requests a gear change or changes a pedal.
+export function upshiftWithin(c,seconds){
+ if(!c.sp.eng||!(c.gear<c.sp.gears?.length))return false;
+ const easy=(c.easeUp||.45)+.2*c.thr;
+ const up=c.asst?.arc===0?.985*(c.thr>.8?1:.80+.12*c.thr):.975+(easy-.975)*shiftCalm(c,c.thr);
+ const predicted=c.rpm*(1+seconds*Math.max(0,c.ax||0)/Math.max(c.spd,7));
+ return predicted>up*c.sp.eng.red;
+}
+
 // Wait for the right hand to leave the shifter. Estimate the next
 // upshift and the length of clear road needed while accelerating.
 // Check pedals every step. Rate-limit retries on a blocked stretch.
@@ -79,11 +89,7 @@ function canLift(c,s,t,exchange,meal=false){
  // speed. Still reserve the whole trip to the lips and the swallow.
  const ready=pace(c),short=t-s.due>8&&ready>.72;
  const horizon=(exchange?1.45:short?(meal?1.02:1.15):1.22)+(1-ready)*(exchange?.77:.22);
- if(c.sp.eng&&c.gear<c.sp.gears?.length&&c.thr>.4){
-  const easy=(c.easeUp||.45)+.2*c.thr;
-  const up=c.asst?.arc===0?.985*(c.thr>.8?1:.80+.12*c.thr):.975+(easy-.975)*shiftCalm(c,c.thr);
-  if(c.rpm*(1+horizon*a/v)>up*c.sp.eng.red)return false;
- }
+ if(c.thr>.4&&upshiftWithin(c,horizon))return false;
  const tr=c.tr;
  if(!tr?.k)return true;
  if(t<(s.recheck||0))return false;

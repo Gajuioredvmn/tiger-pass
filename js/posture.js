@@ -148,8 +148,8 @@ export function seatMotion(car,clock,dt,shift=0,other,column){
 
 // Both first-person sleeves and the outside driver's arms use the
 // dimensions of their own mesh. Shoulder glide absorbs excess reach.
-export function solveArm(wrist,shoulder,pole,fore,upper){
- const axis=shoulder.clone().sub(wrist);
+export function solveArm(wrist,shoulder,pole,fore,upper,elbow=wrist.clone(),axis=shoulder.clone()){
+ axis.copy(shoulder).sub(wrist);
  const span=axis.length();
  if(span<1e-7)axis.set(0,0,1);else axis.normalize();
  // Let the shoulder blade glide forward on a sudden full-lock input.
@@ -161,6 +161,6 @@ export function solveArm(wrist,shoulder,pole,fore,upper){
  pole.addScaledVector(axis,-pole.dot(axis));
  if(pole.lengthSq()<1e-9)pole.set(Math.abs(axis.x)<.9?1:0,0,Math.abs(axis.x)<.9?0:1).cross(axis);
  pole.normalize();
- return wrist.clone().addScaledVector(axis,along)
+ return elbow.copy(wrist).addScaledVector(axis,along)
    .addScaledVector(pole,Math.sqrt(Math.max(0,fore*fore-along*along)));
 }

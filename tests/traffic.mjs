@@ -7,7 +7,7 @@ import {Ground,lie} from '../js/open.js'
 import {Race,DT} from '../js/race.js'
 import {Line} from '../js/ai.js'
 import {join} from '../js/traffic-view.js'
-import {Traffic,KIND,lightAt,CYCLE,FLAG} from '../js/traffic.js'
+import {Traffic,KIND,lightAt,CYCLE,FLAG,stopAt} from '../js/traffic.js'
 const ROOT=new URL('../',import.meta.url),ok=(c,m)=>{if(!c)throw Error(m)}
 const pack=async f=>parsePack(await fetchBuf('data:image/png;base64,'+(await readFile(new URL(f,ROOT))).toString('base64')))
 const seeded=sd=>()=>{sd=(sd*16807)%2147483647;return sd/2147483647}
@@ -21,10 +21,10 @@ const box=b=>({x:b.x,z:b.z,c:Math.cos(b.psi),s:Math.sin(b.psi),l:b.sp.L/2,w:b.sp
 const me=(s,d,v)=>{const o=t.pos(s,d),h=t.th_(s);return{x:o.x,y:o.y+.5,z:o.z,psi:h,vx:Math.cos(h)*v,vz:Math.sin(h)*v,spd:v,zcg:.5,r:0,Iz:1800,sp:{L:4.2,W:1.7,m:1100,id:'x'},dent(){},s0:s,dir:1}}
 // ---- four minutes of an ordinary day at two places: they get on, stop for red, and keep out of each other
 for(const[at,sd]of[[1100,21],[3000,12]]){const T=new Traffic(t,{n:24,rnd:seeded(sd),land:t.land}),p=me(at,9,0);T.fill(p);let hit=0,red=0,wait=0,turns=0,worst='';for(let i=0;i<60*240;i++){const was=T.L.map(b=>[b,b.seg&&b.seg.j===0&&!b.turn?b.seg.s:null,b.seg&&b.seg.dir]);T.step(1/60,p,p);T.touch(p,1/60)
-  for(const[b,s,dir]of was){if(s===null||b.gone||!b.seg||b.seg.j||b.turn)continue;for(const l of T.net.S){if(!l.m||l.m.on)continue;const e=l.m.s-dir*(l.m.h+(b.K.two?4.8:8.2))-dir*(b.K.L/2-b.K.f);if((e-s)*dir>0&&(e-b.seg.s)*dir<=0&&lightAt(T.time,l.off,0)[0]===2&&lightAt(T.time-.4,l.off,0)[0]===2)red++}}
+  for(const[b,s,dir]of was){if(s===null||b.gone||!b.seg||b.seg.j||b.turn)continue;for(const l of T.net.S){if(!l.m||l.m.on)continue;const e=l.m.s-dir*stopAt(l.m,dir,b.K)-dir*(b.K.L/2-b.K.f);if((e-s)*dir>0&&(e-b.seg.s)*dir<=0&&lightAt(T.time,l.off,0)[0]===2&&lightAt(T.time-.4,l.off,0)[0]===2)red++}}
   if(i%10===0){const B=T.L.map(box);for(let a=0;a<B.length;a++)for(let b=a+1;b<B.length;b++)if(Math.hypot(B[a].x-B[b].x,B[a].z-B[b].z)<12){const m=deep(B[a],B[b]);if(m>.25){hit++;worst=T.L[a].kind+'/'+T.L[b].kind+' '+m.toFixed(2)}}}
   for(const b of T.L){if(b.turn&&!b.t_)turns++;b.t_=!!b.turn;wait=Math.max(wait,b.wait)}}
- console.log('at',at,'cars',T.L.length,'turns',turns,'through red',red,'overlaps',hit,worst,'longest jam',wait.toFixed(0),'s');ok(T.L.length>=20,'they keep coming');ok(turns>12,'they turn off');ok(red===0,'nobody drives through red');ok(hit<=6,'they do not drive through each other');ok(wait<60,'no jam');ok(T.L.every(b=>Number.isFinite(b.x+b.z+b.psi+b.y)),'numbers')}
+ console.log('at',at,'cars',T.L.length,'turns',turns,'through red',red,'overlaps',hit,worst,'longest jam',wait.toFixed(0),'s');ok(T.L.length>=20,'they keep coming');ok(turns>12,'they turn off');ok(red===0,'nobody drives through red');ok(hit===0,'they do not drive through each other');ok(wait<60,'no jam');ok(T.L.every(b=>Number.isFinite(b.x+b.z+b.psi+b.y)),'numbers')}
 // ---- a real car into the back of each of them
 const line=new Line(t,JSON.parse(await readFile(new URL(K.dir+'line.json',ROOT)))),far={}
 for(const kind of['hatch','taxi','truck','bus','dumper']){const R=new Race(t,line,{car:'tsubame',rival:'kitsune',rain:false,level:1,mode:'normal',seed:3});R.solo=true;R.phase='race';const p=R.p,T=new Traffic(t,{n:0,rnd:seeded(5),land:t.land});R.r.reset(26,-2,0);const b=T.add(kind,0,1130,1,0);b.temper=1e-4;p.reset(1130-b.K.L/2-9,T.net.off(0,1130,b.K),16);const x0=b.x,z0=b.z,v0=16;let v1=null,crash=0,lost=0;

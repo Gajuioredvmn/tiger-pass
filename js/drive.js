@@ -63,10 +63,11 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  // calm: in the street he drives like somebody who lives there (mood.js). The gas still pushes and the tail still comes, but he keeps both in hand
  const cm=C.calm||0;
  const open=!!t.root,own0=(A.loose??1)*(1-sm(open?16:8,open?29:16.5,V))*(open?1:1-C.bm*sm(8,14,V))/* in a bend that is taken at speed the road's hand was light already */,own=Math.max(own0*(1-sm(0,.5,C.kd)),open&&I.hb>.3?1-sm(10,18,V):0);
- // Keep the last bend for the lookahead inside the dead zone only.
- // The first live correction must already have the new sign, even
- // between 3% and 4% after the thumb crosses centre.
- const steering=as>.03;
+ // A live thumb already moves the rack through the first few percent
+ // of travel. Keep the same sign at the tyres, with a soft take-up
+ // around centre. Ignore uncommanded gamepad drift as before.
+ const held=I.steeringHeld??!!I.touch?.on;
+ const steering=held?as>0:as>.03;
  if(steering)C.sS=Math.sign(s0);
  C.sT=as>.06?0:C.sT+dt;const ss=C.sS,fresh=C.sT<.28;C.sv+=((as-C.s1)/dt-C.sv)*Math.min(1,dt*12);C.s1=as;
  // the bend on the side the wheel is turned to: how tight it gets within the next second, how fast that can be taken
@@ -94,7 +95,17 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  if(lift>0&&sl*ss>0&&C.kd<.2)w+=lift*(.36+.22*H.lift);
  if(sl*ss<0)w*=1+(H.swing-1)*.35*sm(0,1,C.kd);// across to the other side
  // bringing the nose back to the road takes hold harder than turning it away, and softly as it comes straight
- w*=1+DR.cb*sm(.03,.17,-wrap(C.psi-t.th_(S+V*.1))*ss);
+ // A rapid lane change should unwind right away, but not double the
+ // yaw rate simply because the car is still facing the previous way.
+ // Keep the faster recovery on loose rear tyres and near a barrier.
+ const stable=held&&A.mag>0?sm(6,15,V)*(1-sm(.025,.3,C.kd))*(1-sm(.12,.28,b))*(1-sm(.10,.35,I.hb||0)):0;
+ // Remember the previously loaded axle for a fraction of a second.
+ // Do not filter the first turn-in, a small correction or a slide.
+ const loaded=sm(.16,.52,Math.abs(C.wheelA)/Math.max(.03,p.lock*Math.PI/180));
+ const flip=stable*sm(.16,.66,as)*Math.max(loaded,sm(.04,.24,Math.abs(C.r)))*(ss*C.wheelA<0?1:0);
+ C.reverseLoad=Math.max(flip,Math.max(0,(C.reverseLoad||0)-dt*3.4));
+ const across=stable*sm(0,.56,C.reverseLoad)*sm(.14,.63,as);
+ w*=1+DR.cb*(1-.55*across)*sm(.03,.17,-wrap(C.psi-t.th_(S+V*.1))*ss);
  // room between the car and the edge on the side it is steered to, and on the other; steering off an edge that is coming up bites harder
  const d1=ss>0?C.loc.d:-C.loc.d,ra=t.lim(S+V*.3,ss>0)-d1-p.W/2,rb=t.lim(S+V*.3,ss<0)+d1-p.W/2,out=-V*Math.sin(wrap(hv-t.th_(S)))*ss;
  if(A.lim>0&&out>.4)w*=1+DR.esc*A.lim*(1-sm(.45,1.1,rb/out));
@@ -116,16 +127,38 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  {const M=(DR.bM+DR.bX*(1-A.lim)*2.5+(I.hb>.3?.08+(open?DR.uT*(1-sm(10,18,V)):0):0)+(tn.tire===2?.05:0)+H.wide)*(1-.72*cm),r=Math.max(0,C.rw*ss);if(w>r)w=mix(w,r,sm(M-.24+.10*cm,M,sl*ss));}
  // lying against a barrier with the wheel turned into it: nothing to gain there
  if(as>.04&&V>1){const rm=t.lim(S,ss>0)-(ss>0?C.loc.d:-C.loc.d)-p.W/2,hi=wrap(C.psi-t.th_(S))*ss,r=Math.max(0,kN);if(rm<.45&&hi>-.03&&w>r)w=mix(w,r,1-sm(.10,.45,rm));}
- let r=steering?ss*w:0;C.yk*=Math.exp(-dt/DR.kt);r+=C.yk;
+ // A dry U-turn cannot start turning the opposite way while the front
+ // axle is still pointing into the old turn. During an actual rear
+ // breakaway the yaw moment also comes from the sliding rear tyres.
+ // Keep this independent from the driver's hand animation and camera.
+ const rolling=cl(ss*C.wheelA/Math.max(.0002,Math.min(.012,as*.055)),0,1);
+ const sliding=sm(.055,.155,b)*sm(.06,.48,C.kd);
+ const loading=(1-(1-sliding)*(1-rolling)*(1-rolling))*(held?.33+.67*sm(0,.030,as):1);
+ let r=steering?ss*w*loading:0;C.yk*=Math.exp(-dt/DR.kt);r+=C.yk;
  if(C.swingBack){
   r+=C.swingBack*(1-sm(.12,.32,b));
   C.swingBack*=Math.exp(-dt*10);
   if(Math.abs(C.swingBack)<.001)C.swingBack=0;
  }
  if(I.hold)r=0;
- const sr=su===0?.84:su===2?1.16:1;if(back)C.r*=Math.max(0,1-dt*8);else C.r+=(cl(r,-4.4,4.4)-C.r)*Math.min(1,dt*(Math.abs(r)<Math.abs(C.r)&&r*C.r>=0?DR.yr:DR.yl)*sr*(H.nose+.33*bite*(A.mag||0)*(1-H.nose)));
+ const sr=su===0?.84:su===2?1.16:1;
+ if(back)C.r*=Math.max(0,1-dt*8);
+ else{
+  const rate=Math.abs(r)<Math.abs(C.r)&&r*C.r>=0?DR.yr:DR.yl;
+  const response=rate*sr*(H.nose+.33*bite*(A.mag||0)*(1-H.nose));
+  const delta=(cl(r,-4.4,4.4)-C.r)*Math.min(1,dt*response);
+  // Limit the angular acceleration, not travel. The limit fades
+  // completely once the tyres slide or the driver uses the handbrake.
+  const change=dt*(1.2+cap*(18.8-3.3*sm(20,40,V)))*sr*H.nose;
+  C.r+=mix(delta,cl(delta,-change,change),across);
+ }
  // ---- the mass follows ------------------------------------------------------------------------------------------------
- const sg=sl<0?-1:1,x=b/DR.b1;let aL=mix(aG*Math.min(1,b/(DR.b0*H.lag*(1+LOOSE.lean*LS))),aS*(x<1?x*(1.45-.45*x*x):1)*(1-(1-DR.bi)*(1-sm(.08,DR.bt,C.kT))*C.bi),K)+K*.6*H.pull*Math.max(0,C.fd/m)*Math.sin(b);
+ // At road speed the mass can lag a light change of direction well
+ // after the wheel has unwound. Load the tread earlier at small slip
+ // angles. Peak grip, water, the loose surface and a slide are unchanged.
+ const tread=C.streetDrive&&A.mag>0?sm(8,38,V)*(1-sm(.015,.16,C.kd))*
+  (1-sm(.02,.28,LS))*(1-sm(.06,.52,C.hydro||0)):0;
+ const sg=sl<0?-1:1,x=b/DR.b1;let aL=mix(aG*Math.min(1,b/(DR.b0*H.lag*(1+LOOSE.lean*LS)*(1-.27*tread))),aS*(x<1?x*(1.45-.45*x*x):1)*(1-(1-DR.bi)*(1-sm(.08,DR.bt,C.kT))*C.bi),K)+K*.6*H.pull*Math.max(0,C.fd/m)*Math.sin(b);
  // An assisted turn can start running wide before the power slide starts.
  // Use the same steering demand on both sides of that transition. The
  // path may only tighten when the driver is steering into the slip.

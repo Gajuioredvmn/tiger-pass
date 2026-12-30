@@ -396,23 +396,24 @@ export async function drivingGrip(){
  await loadGrips()
  const gl=document.createElement('canvas').getContext('webgl2')
  const {bind,capture}=feedback(gl,k.p.handL)
- let closest=1,furthest=0,poses=0,vertices=0,markers=0,maxGap=0,maxRadial=0,worst
+ let closest=1,furthest=0,poses=0,vertices=0,markers=0,maxGap=0,maxRadial=0,insideHolds=0,worst
  const drivers=['tsubame','shihu','kitsune','mikado','rusa','okami']
  for(const habit of drivers){
   const pk=await pack('cab/'+habit)
   k.dress({pk,h:pk.h,id:habit,face:{id:habit}})
   let attr,count,out
-  for(const mode of ['parked','city','suhua','beiyi']){
-   const parked=mode==='parked',mountain=mode==='suhua'||mode==='beiyi'
-   const speed=parked?0:25
-   const car={tr:{kit:{id:mode,city:!mountain}},sp:buildSpec(habit,{}),spd:speed,fwd:speed,asst:MODES.normal.asst,wheelA:0,steerA:0,brk:0,ax:0,ay:0,aS:15}
+  for(const mode of ['parked','city','suhua','beiyi','leftLock','rightLock']){
+   const lock=mode==='leftLock'?-1:mode==='rightLock'?1:0
+   const parked=mode==='parked',mountain=!!lock||mode==='suhua'||mode==='beiyi'
+   const speed=parked?0:lock?13:25
+   const car={tr:{kit:{id:lock?'suhua':mode,city:!mountain}},sp:buildSpec(habit,{}),spd:speed,fwd:speed,asst:MODES.normal.asst,wheelA:0,steerA:0,brk:0,ax:0,ay:0,aS:15}
    for(let i=0;i<=118;i++){
-    const axis=(mode==='beiyi'?-1:1)*(i<6?0:i<46?1:i<92?-1:0)
-    car.beta=!parked&&i>15&&i<59?-.24:0
+    const axis=lock?(i<6?0:i<75?lock:0):(mode==='beiyi'?-1:1)*(i<6?0:i<46?1:i<92?-1:0)
+    car.beta=!parked&&!lock&&i>15&&i<59?-.24:0
     car.kd=car.beta?.96:0
     for(let j=0;j<4;j++){
      car.steerA+=Math.max(-7.5*DT,Math.min(7.5*DT,axis*reach(car)-car.steerA))
-     rack(car,DT,axis)
+     rack(car,DT,axis,!!lock)
     }
     const t=i/60,road=habit==='okami'?2.28:0
     k.pose({habit,dt:1/60,driveTime:t,car,steer:steeringAngle(car),road,gesture:road||null,
@@ -437,6 +438,13 @@ export async function drivingGrip(){
      const grip=parkingGrip(k.st,side,!k.shuffling)
      const hold=k.passHold?.[side<0?'left':'right']
      const check=hold?!(hold.release||hold.feed||hold.lift):!k.slipContact&&!grip.release
+     if(lock&&i===63&&side===-lock&&!(hold?.reverse===1&&check))
+      throw Error('no inside contact '+[habit,mode,i])
+     if(hold?.reverse===1&&check){
+      const dir=hand.material.uniforms.gripOut.value
+      if(dir.x*q.x+dir.y*q.y>=0)throw Error('outward grip '+[habit,mode,i])
+      insideHolds++
+     }
      if(hold)grip.roll=0
      const target=Math.atan2(q.y,q.x)-grip.roll,ux=Math.cos(target),uy=Math.sin(target)
      for(let j=0;j<out.length;j+=3){
@@ -464,5 +472,5 @@ export async function drivingGrip(){
  }
  const error=gl.getError()
  if(error)throw Error('driver shader '+error)
- return {poses,vertices,closest,furthest,markers,maxGap,maxRadial,worst,error}
+ return {poses,vertices,closest,furthest,markers,insideHolds,maxGap,maxRadial,worst,error}
 }

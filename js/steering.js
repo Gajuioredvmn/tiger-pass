@@ -11,11 +11,39 @@ export function softLimit(x,lo,hi,width){
  const left=Math.max(width-Math.abs(x-lo),0),right=Math.max(width-Math.abs(x-hi),0);
  return clamp(x,lo,hi)+(left*left-right*right)/(4*width);
 }
-const tick=1/120;
+const tick=1/120, jointStep=1/240;
+// A slow display can span both a pull and a reversal. Keep the last
+// physics steps per live rack. Each camera has its own read cursor.
+// Nothing is recorded until a driver rig has actually used the car.
+const racks=new WeakMap(), historySize=32;
+function sampleRack(car,state,span,goal,cut){
+ let path=racks.get(car);
+ if(!path){
+  path={arc:new Float64Array(historySize),from:new Float64Array(historySize),end:0};
+  racks.set(car,path);
+ }
+ const first=state.lastStep,end=path.end;
+ state.lastStep=end;
+ state.steps=0;
+ if(!span||cut||first==null||path!==state.path||state.reset!==car.resetId){
+  state.path=path;state.reset=car.resetId;
+  return;
+ }
+ const count=end-first;
+ // Seek, replay, a paused simulation, or a different source of
+ // steering: there is no continuous history for this interval.
+ if(count<=0||count>=historySize||Math.abs(count*jointStep-span)>jointStep*1.05||
+    Math.abs(path.arc[(end-1)%historySize]-goal)>1e-8||
+    Math.abs(path.from[first%historySize]-state.goal)>1e-8)return;
+ state.steps=count;state.start=first;
+}
 const mix=(a,b,u)=>a+(b-a)*u;
+export function arcSample(column,i){
+ return column.path.arc[(column.start+i)%historySize];
+}
 // A critically damped release retains tendon velocity between samples.
 // The same motor works on forward and reverse loads without a cut on
-// sign changes. A speed limit only constrains the visual steering shaft.
+// sign changes. The rack speed limit applies to the whole column.
 function damp(p,name,target,w,h){
  const velocity=name+'V',x=p[name]-target,k=p[velocity]+w*x,e=Math.exp(-w*h);
  p[name]=target+(x+k*h)*e;
@@ -145,12 +173,12 @@ function advance(p,goal,slip,canFeed,h,direct,parking,loadSide=0){
  }
 }
 
-// Carry a fixed-step history per driver. Interpolate the scalar joint
-// controls between samples, then run IK once at the displayed pose.
-// Blending elbow coordinates would shorten bones between samples.
+// Reproduce the steps of the live rack before solving the arms once
+// per displayed frame. Interpolating elbows would shorten the bones.
 export function wheelMotion(cab,o,dt,canFeed){
- const car=o.car,body=o.posture;
- const target=o.steer+(body?.roadKick||0);
+ // Road shocks flex the wrist and the shoulders. Rotating the column
+ // again here would move the hands even at a fixed front wheel angle.
+ const car=o.car,target=o.steer;
  const slip=smooth(.056,.205,Math.abs(car?.beta||0))*smooth(5,15,car?.spd||0);
  if(!cab.column||cab.cutHands||(!dt&&Math.abs(target-cab.column.goal)>.0001)){
   const pose={angle:cab.st,speed:0,unwind:0,glide:0,sweep:0,hold:0,memory:0,guide:0,sliding:false,left:0,right:0,leftV:0,rightV:0,leftFeed:0,rightFeed:0,loose:false,leftBias:0,rightBias:0,grab:0,open:0,sweepV:0,glideV:0,grabV:0,charge:0,catchAge:0};
@@ -182,10 +210,12 @@ export function wheelMotion(cab,o,dt,canFeed){
  // No speculative contact change can be repeated on the next picture.
  let u=0;
  if(live){
-  for(let left=span;left>1e-9;){
-   const h=Math.min(tick,left);
-   left-=h;
-   advance(pose,mix(target,state.goal,left/span),slip,canFeed,h,true,cab.shuffling,Math.sign(car.beta||0));
+  sampleRack(car,state,span,target,cab.cutHands);
+  const steps=state.steps||Math.ceil(span/jointStep);
+  const h=state.steps?jointStep:span/(steps||1);
+  for(let j=0;j<steps;j++){
+   const at=state.steps?arcSample(state,j):mix(state.goal,target,(j+1)/steps);
+   advance(pose,at,slip,canFeed,h,true,cab.shuffling,Math.sign(car.beta||0));
   }
   state.acc=0;
   cab.st=target;
@@ -455,8 +485,8 @@ export function gear(a){
 export function steeringAngle(car){
  return softLimit(gear(frontAngle(car)),-LOCK,LOCK,.8);
 }
-// How far the front wheels are turned, for everybody who looks: the rim in his hands, the hands on it, the tyres from outside. Nothing here
-// reaches the physics. His thumb is what turns them, at once and always to the same side: held over they stay over, however the car lies.
+// One front angle for tyre contact, the visible wheels and both driver rigs.
+// A held input remains authoritative even when the tail swings out.
 // A slide used to take them back to the middle under a thumb that was still all the way round, and on the pass a car slides most of the time:
 // the wheel seemed to work in one bend and not in the next. Only when he lets go of it while the tail is out does it run after the car by
 // itself, and against the bend it goes to opposite lock.
@@ -506,7 +536,10 @@ export function rack(car,dt,st=0,steeringHeld=false){
  // At centre the ratio changes rapidly. A cap computed at the
  // beginning of a step allows the column to overspeed on its way
  // out. Limit the actual arc, with the same gearing used for drawing.
- const rimSpeed=mix(17.6,18.8,parking),limit=rimSpeed*dt;
+ // Give a returning rim more travel per second than the pull into
+ // a corner. Blend across centre so a correction never changes gear.
+ const unwind=smooth(0,.018,-Math.sign(a)*(goal-a))*smooth(0,.021,Math.abs(a));
+ const rimSpeed=mix(13.9+3.7*unwind,18.8,parking),limit=rimSpeed*dt;
  let cap=mix(1.5,3.8,Math.max(parking,drive));
  cap=Math.min(cap,rimSpeed/ratioAt(a));
  let step=clamp(next-a,-cap*dt,cap*dt);
@@ -524,6 +557,12 @@ export function rack(car,dt,st=0,steeringHeld=false){
  const velocity=((car.wheelV||0)-w*k*dt)*e;
  car.wheelV=clamp(velocity,-cap,cap);
  car.wheelA=a+step;
+ const path=racks.get(car);
+ if(path){
+  const i=path.end++%historySize;
+  path.from[i]=Math.abs(dt-jointStep)<1e-8?softLimit(gear(a),-LOCK,LOCK,.8):Infinity;
+  path.arc[i]=steeringAngle(car);
+ }
 }
 
 // Voluntary weight shift follows the actual direction of the rack,

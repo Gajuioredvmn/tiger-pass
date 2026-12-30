@@ -214,21 +214,33 @@ for(const [ord,id] of ids.entries()){
  // The driving and external rigs use the same live rack, even
  // during a grip change at full lock and an immediate countersteer.
  Object.assign(car,{sp:{id,wb:2.5,lock:39},wheelA:0,wheelV:0,steerA:0,ay:0,aS:15,asst:MODES.normal.asst})
- for(const v of [0,25,27]){
-  car.tr={kit:v===27?{id:'suhua'}:{id:'taipei',city:true}}
+ for(const v of [0,25,27,13])for(const direction of v===13?[-1,1]:[1]){
+  car.tr={kit:v===27||v===13?{id:'suhua'}:{id:'taipei',city:true}}
   car.spd=car.fwd=v
   for(let i=0;i<158;i++){
-   const side=i<7?0:i<63?1:i<122?-1:0
-   car.beta=v&&i>=27&&i<77?-.24:0
+   const side=direction*(i<7?0:i<63?1:i<122?-1:0)
+   car.beta=v&&v!==13&&i>=27&&i<77?-.24:0
    car.kd=car.beta?.96:0
    for(let j=0;j<4;j++){
     car.steerA+=T.MathUtils.clamp(side*reach(car)-car.steerA,-7.5*DT,7.5*DT)
-    rack(car,DT,side)
+    rack(car,DT,side,v===13)
    }
    const smoke=id==='okami'
    sample({steer:steeringAngle(car),road:smoke?2.28:0},!i)
-   near(interior.st,steeringAngle(car)+(car.posture.roadKick||0))
+   near(interior.st,steeringAngle(car))
    if(v===27&&i===30)assert.ok(interior.passHold&&ext.passHold,id+' mountain grip')
+   if(v===13){
+    const from=interior.passHold,to=ext.passHold
+    assert.ok(from&&to,id+' shared mountain pose')
+    for(let j=0;j<2;j++){
+     near(from.hands[j].reverse||0,to.hands[j].reverse||0)
+     near(from.hands[j].lift,to.hands[j].lift)
+    }
+    if(i===60){
+     const lower=from.hands[+(direction<0)]
+     assert.ok(lower.reverse===1&&!lower.lift,id+' backhand '+[direction,lower.phi,lower.reverse,lower.lift])
+    }
+   }
    near(interior.grab,ext.grab)
    near(interior.glide,ext.glide)
    for(const key of ['handL','handR']){

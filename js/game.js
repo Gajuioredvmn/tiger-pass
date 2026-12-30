@@ -480,7 +480,7 @@ export class Game{
       car.passAge=null;car.handRoutine=null;car.bites=car.spits=car.burn=car.ashLength=0;}
     }
    }
-   if(st!=='grid')driversStep(R.cars,R.ev,R.time,DT,!!this.damp);
+   if(st!=='grid')driversStep(R.cars,R.ev,R.time,DT,!!this.damp,R.autoGear);
    else for(const c of R.cars)c.response=null;
    if(st==='race'&&!this.only&&!this.hu)passResponse(R.cars,R.ev,DT);
    if(this.only){this.pev.push(...R.ev);R.ev.length=0;}else this.rec.step(DT,R.cars);if(R.ev.length){for(const e of R.ev){this.rec.event(e);this.pev.push(e);if(R.net)N.event(e,R.time);else if(e.t==='second'&&!e.w&&this.pal)this.pal.second(e.time);}R.ev.length=0;}}if(live&&R.net)N.send(dt,R);this.src=R.cars;this.ex=this.acc;

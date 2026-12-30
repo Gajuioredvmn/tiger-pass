@@ -2,6 +2,7 @@
 // knuckles follow the tangent, the wrist follows the elbow. Moving the
 // wrist first would drag the closed fingertips right through the rim.
 import * as T from '../lib/three.module.min.js'
+import {hoopProfile} from './grip-clearance.js'
 import {seatThumb,thumbRest} from './thumb.js'
 import {digitPoint,digitOpen,TIP,SHANK,BEYOND} from './finger-joints.js'
 
@@ -14,6 +15,7 @@ export function gripUniforms(){
   gripOut:{value:new T.Vector4()},
   rimAlong:{value:V()},
   spokeTurn:{value:new T.Vector2()},
+  gripClearance:{value:new T.Vector4()},
   thumbSet:{value:new T.Vector3(...thumbRest())},
   tipPush:{value:[V(),V(),V(),V()]},
   tipOpen:{value:new T.Vector4()},
@@ -24,19 +26,8 @@ export function gripUniforms(){
 // The extra leather at ten and two has a different section on each
 // car. Read it once from the active insert, including after a car swap.
 function palmRoll(cab){
- const wheel=cab.p?.wheel,position=wheel?.geometry?.attributes?.position
- if(!position)return 0
- if(cab.measuredHoop!==position){
-  let radius=0
-  for(let j=0;j<position.count;j++){
-   const x=position.getX(j),y=position.getY(j)
-   radius=Math.max(radius,x*x+y*y)
-  }
-  const thickness=Math.sqrt(radius)*wheel.material.uniforms.sc.value-cab.h.RR
-  cab.seatRise=T.MathUtils.clamp(thickness-.01545,0,.0023)
-  cab.measuredHoop=position
- }
- return cab.seatRise
+ const rim=hoopProfile(cab)
+ return rim?T.MathUtils.clamp(rim.radius-cab.h.RR-.01545,0,.0023):0
 }
 
 // Evaluate once per hand in the unrotated wheel plane. The new palm
@@ -56,7 +47,20 @@ export function guideGrip(cab,m,u,lever=0){
   dir.set(0,0,0,0)
   return
  }
- t.set(-e[13]/r,e[12]/r,0)
+ // Before the left hand is mirrored, choose the direction of
+ // the rim tangent from the thumb side of this grip. A backhand
+ // contact reverses both tangent and radial axes, not the wrist.
+ const fit=cab.passHold?.fit
+ // Centre the pad guide on this wheel's actual metal insert. Round
+ // out by a fingertip so a curved triangle cannot cut across the rim.
+ const edge=u.gripClearance.value
+ if(fit){
+  const {rim,lip,pads,pad}=fit
+  edge.set((rim.top+rim.bottom)*.5,(rim.top-rim.bottom)*.5+pad*2,
+   Math.max(.0035,lip-.012+.25*(pads[3]-.007)),Math.max(.014,rim.front+pad+.005))
+ }else edge.set(0,.037,0,.014)
+ const face=cab.passHold&&e[12]*e[5]-e[13]*e[4]<0?-1:1
+ t.set(-face*e[13]/r,face*e[12]/r,0)
  tmp.fromArray(e)
  tmp.addScaledVector(t,-t.dot(tmp))
  if(tmp.lengthSq()<.0001)tmp.set(e[12],e[13],0)
@@ -68,7 +72,7 @@ export function guideGrip(cab,m,u,lever=0){
  const peel=smoothstep(d,0,.025),away=1-smoothstep(d,.030,.123)
  // In the back row of the gate the knob itself gets close to the
  // leather. As the fingers close around it, it owns the palm pivot.
- const offset=Math.min(.043,Math.max(0,.025-component)*peel)*away*(1-smoothstep(lever,.39,.88))
+ const offset=(face<0?0:1)*Math.min(.043,Math.max(0,.025-component)*peel)*away*(1-smoothstep(lever,.39,.88))
  if(offset>0){
   // Roll about the wrist crease. The wrist, forearm and upper arm
   // keep their original trajectory through the release and the catch.
@@ -82,9 +86,13 @@ export function guideGrip(cab,m,u,lever=0){
   }
   basis.multiplyMatrices(inv,m)
   a.set(e[12],e[13],e[14],d)
-  t.set(-e[13],e[12],0).normalize()
+  t.set(-face*e[13],face*e[12],0).normalize()
   tmp.fromArray(e)
   tmp.addScaledVector(t,-t.dot(tmp)).normalize()
+ }
+ if(face<0){
+  const r=Math.hypot(a.x,a.y)||1
+  tmp.set(-a.x/r,-a.y/r,-.26).normalize()
  }
  dir.set(tmp.x,tmp.y,tmp.z,palmRoll(cab))
  placeThumb(cab,u,e,d)
@@ -128,7 +136,7 @@ function findTips(cab,u,e,d){
   // out of the way of the spoke at the tip, and with the knuckle back towards the leather, as far as the palm allows without a fold
   let more=0,bent=0
   const clear=()=>{let lo=0,hi=.86;for(let i=0;i<7;i++){more=(lo+hi)/2;if(ahead(j,more,bent)>far*(1-spoke))lo=more;else hi=more}more=hi}
-  if(spoke>0&&far>0){clear();bent=Math.max(0,Math.min(.11,air(j,more,0)/.047));if(bent)clear()}
+  if(spoke>0&&far>0&&(!cab.passHold||x.x*a.x+x.y*a.y>0)){clear();bent=Math.max(0,Math.min(.11,air(j,more,0)/.047));if(bent)clear()}
   // Nothing in its way: a hand at rest lays the pads on the leather. While the rim slides through it the fingers stay loose.
   else{const off=v=>{place(j,BEYOND[j],v,0);const r=Math.hypot(at[0],at[1])||1;return Math.hypot(r-R,at[2])-leather()-TIP[j]+.0006}
    if(off(0)>0){let lo=-.55,hi=0;if(off(lo)<0)for(let i=0;i<7;i++){const v=(lo+hi)/2;if(off(v)>0)hi=v;else lo=v}more=lo*(1-smoothstep(flex[j],.12,.34))}}
@@ -165,14 +173,14 @@ function placeThumb(cab,u,e,d){
 // of each fingertip along its nearest normal. The latter can send two
 // sides of a nail to opposite sides of the leather.
 export const seatFingers=`
-uniform vec4 wheelAt,gripOut;
+uniform vec4 wheelAt,gripOut,gripClearance;
 uniform vec3 rimAlong;
 uniform vec2 spokeTurn;
 uniform vec3 tipPush[4];
 uniform vec4 tipOpen,tipClose;
 vec3 digitPush=vec3(0.);/* set by openDigits (finger-joints.js) */
 vec3 guidePads(vec3 w, inout vec3 normal, mat3 frame, vec2 spread,
-               float grip,float pinch,float candy,float outside,inout float leather){
+               float grip,float pinch,float candy,float outside,float transfer,inout float leather){
  float a=wheelAt.w;
  float seam=1.-smoothstep(.028,.107,a);
  if(seam<=0.||dot(gripOut.xyz,gripOut.xyz)<.5)return w;
@@ -225,7 +233,26 @@ vec3 guidePads(vec3 w, inout vec3 normal, mat3 frame, vec2 spread,
  float tips=(1.-smoothstep(.036,.048,spread.x))*smoothstep(.008,.024,-spread.y);
  float level=mix(-.0092-.36*(.163-r),-.0014-.245*(.168-r),outside);
  float brace=spoke*inner*(1.-smoothstep(.065,.088,a));
- w.z-=brace*tips*max(0.,w.z-level+.003)*(1.-smoothstep(.005,.025,w.z));
+ if(transfer<.5){
+  w.z-=brace*tips*max(0.,w.z-level+.003)*(1.-smoothstep(.005,.025,w.z));
+  return w;
+ }
+ // The inside hold puts the heel of the palm above the spoke.
+ // Keep the thumb and wrist on the driver side of the insert.
+ float inside=step(0.,-dot(gripOut.xy,base.xy));
+ float padLift=inside*seam*(1.-smoothstep(R-.023,R-.006,r));
+ float edge=min(abs(local.y-gripClearance.x),local.y<0.?abs(local.x):.2);
+ float cover=1.-smoothstep(gripClearance.y,gripClearance.y+.038,edge);
+ float top=mix(.004,gripClearance.w,smoothstep(.055,.16,r));
+ w.z+=padLift*cover*max(0.,top-w.z);
+ leather+=gripClearance.z*cover*inside*seam*smoothstep(.002,.010,a);
+ leather+=.0025*smoothstep(.023,.042,spread.x);
+ float web=smoothstep(.033,.043,spread.x)*smoothstep(-.048,-.030,spread.y);
+ w.z+=web*seam*max(0.,.012-w.z);
+ float clear=smoothstep(.020,.041,a);
+ float ring=1.-smoothstep(.027,.062,abs(r-R));
+ w.z+=clear*ring*max(0.,.021-w.z);
+ w.z-=(1.-inside)*brace*tips*max(0.,w.z-level+.003)*(1.-smoothstep(.005,.025,w.z));
  return w;
 }
 `

@@ -6,7 +6,13 @@ const axisLeft=.021,axisWidth=.66
 const clamp=(t,l,h)=>Math.min(h,Math.max(l,t))
 const finite=Number.isFinite
 const rad=Math.PI/180
-const label=(x,u)=>!finite(x)?'—':(Math.round(Math.abs(x))?(x<0?'左 ':'右 '):'')+Math.round(Math.abs(x))+u
+export function turnLabel(x,u){
+ if(!finite(x))return '—'
+ const value=Math.abs(x).toFixed(u==='°'?1:0)
+ const side=+value?(x<0?'左 ':'右 '):''
+ return side+value+u
+}
+
 
 export function turnHistory(log){
  if(!log?.detail||log.count<5)return null
@@ -35,6 +41,24 @@ export function closestFrame(history,t){
  return l&&t-rows[l-1].time<rows[l].time-t?l-1:l
 }
 
+export function gripState(q){
+ if(!finite(q.wheel))return '無手位紀錄'
+ if(q.grab>.28)return '回抓'
+ if(q.glide>.28||q.unwind)return '滑回'
+ // Resting on the shifter and actually changing gear both move
+ // the right wrist to the lever. Identify the hand, not a shift
+ // inferred from the gearbox, which the game can operate earlier.
+ if(q.lap>.075)return '右手擱腿'
+ if(q.lever>.075)return '右手往排檔桿'
+ if(q.button>.075)return '左手按車窗'
+ if(q.hook)return (q.hook<0?'左手':'右手')+(Math.abs(q.hook)>1?'翻掌':'反握')
+ if(q.transfer){
+  if(!finite(q.left)||q.leftOpen>.45)return '左手換位'
+  if(!finite(q.right)||q.rightOpen>.45)return '右手換位'
+  return '雙手接穩'
+ }
+ return '手位'
+}
 function drawTurn(c,W,H,h,i){
  const {rows,start,end,span,scale}=h,q=rows[i]
  const x=t=>W*(axisLeft+(t-start)/span*axisWidth)
@@ -76,8 +100,8 @@ function drawTurn(c,W,H,h,i){
   }
  }
  line(cursor,H*.178,cursor,H*.85,'#19323bc0',1.5)
- lane(.293,'input',q.held?'操控・按住':q.input?'操控・回正':'操控・放開',blue,1,label(q.input*100,'%'))
- lane(.715,'wheel','方向盤',red,scale,label(q.wheel,'°'))
+ lane(.293,'input',q.held?'操控・按住':q.input?'操控・回正':'操控・放開',blue,1,turnLabel(q.input*100,'%'))
+ lane(.715,'wheel','方向盤',red,scale,turnLabel(q.wheel,'°'))
  text((span/1000).toFixed(1)+' 秒前',left,H*.936,.84)
  text('拖動查看',.5*(left+right),H*.936,.85,sea,'center')
  text('現在',right,H*.936,.84,ink,'right')
@@ -90,7 +114,7 @@ function drawTurn(c,W,H,h,i){
   rightText('無手位紀錄',.59)
   return
  }
- const state=q.grab>.28?'回抓':q.glide>.28?'滑回':q.transfer?'換手':'手位'
+ const state=gripState(q)
  rightText(state,.09,state==='手位'?ink:sea)
  const point=(a,d)=>[cx+d*Math.cos(a*rad),cy-d*Math.sin(a*rad)]
  const top=90-q.wheel
@@ -107,13 +131,19 @@ function drawTurn(c,W,H,h,i){
  // The reference stripe is under a hand for part of a full turn.
  // Leave a marker just inside the wheel so the angle stays readable.
  line(...point(top,r*.55),...point(top,r*.67),gold,r*.119)
- rightText('重心 '+label(q.lean,' mm'),.926)
+ rightText('重心 '+turnLabel(q.lean,' mm'),.926)
 }
 
 export class Notebook{
  constructor(pause){
   this.pause=pause
   const box=this.box=pause.querySelector('.box')
+  this.stepper=pause.querySelector('.turn-step')
+  const [prev,next]=this.stepper.querySelectorAll('button')
+  this.prev=prev;this.next=next
+  this.counter=this.stepper.querySelector('output')
+  prev.addEventListener('click',()=>this.select(this.index-1))
+  next.addEventListener('click',()=>this.select(this.index+1))
   this.tabs=pause.querySelector('.turn-tabs')
   this.tabs.querySelectorAll('button').forEach((b,i)=>b.addEventListener('click',()=>this.page(i===1)))
   this.header=box.querySelector('h3')
@@ -156,6 +186,7 @@ export class Notebook{
   this.showing=detail&&!!this.history
   const {note,canvas,header,showing,history}=this
   this.tabs.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===+showing)))
+  this.stepper.hidden=!showing
   note.classList.toggle('turn-note',showing)
   this.box.style.visibility=this.book.n>4||showing?'':'hidden'
   if(showing){
@@ -190,6 +221,9 @@ export class Notebook{
   n=clamp(n,0,history.rows.length-1)
   if(this.index===n&&!refresh)return
   this.index=n
+  this.counter.value=(n+1)+' / '+history.rows.length
+  this.prev.disabled=n===0
+  this.next.disabled=n===history.rows.length-1
   const q=history.rows[n],c=canvas.getContext('2d')
   const w=canvas.clientWidth,h=canvas.clientHeight
   if(!w||!h)return
@@ -197,9 +231,9 @@ export class Notebook{
   c.clearRect(0,0,w,h)
   drawTurn(c,w,h,history,n)
   note.firstChild.textContent=n===history.rows.length-1?'暫停前最後一幀':((history.end-q.time)/1000).toFixed(2)+' 秒前'
-  note.children[1].textContent='前輪 '+label(q.front,'°')
+  note.children[1].textContent='前輪 '+turnLabel(q.front,'°')
   note.lastChild.textContent='畫格間隔 '+q.ms.toFixed(1)+' ms'
   canvas.setAttribute('aria-valuenow',String(n+1))
-  canvas.setAttribute('aria-valuetext',[...note.children].map(e=>e.textContent).join('，')+(q.held?'，持續操控 ':'，已放開 ')+label(q.input*100,'%')+'，方向盤 '+label(q.wheel,'°')+'，重心 '+label(q.lean,' mm'))
+  canvas.setAttribute('aria-valuetext',[...note.children].map(e=>e.textContent).join('，')+(q.held?'，持續操控 ':'，已放開 ')+turnLabel(q.input*100,'%')+'，方向盤 '+turnLabel(q.wheel,'°')+'，'+gripState(q)+'，重心 '+turnLabel(q.lean,' mm'))
  }
 }

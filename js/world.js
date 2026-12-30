@@ -105,9 +105,8 @@ uniform sampler2D uSg;in vec3 vN;in vec3 vSD;flat in int vM;
   // stationary reference for speed and close up before the bend.
   // Positive d travels with increasing s. Read backwards on return.
   if(lay<.5&&split>.5){
-   float distB=d>=0.?min(abs(s-2781.),abs(s-3135.)):min(abs(s-1640.),abs(s-1398.));
    float u=d>=0.?(s<2950.?2827.:3177.)-s:s-(s<1510.?1357.:1600.);
-   if(distB<47.&&u>0.&&u<84.){
+   if(u>0.&&u<84.){
     float spacing=7.+.065*u;
     float beat=abs(fract(u*(.17-.00058*u)+.22)-.5)*spacing;
     float aaY=max(.04,.65*dv.y);

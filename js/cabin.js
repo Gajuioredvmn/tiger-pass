@@ -86,13 +86,17 @@ export function pickupLean(t,exit=0){
 }
 // Two fixed bone lengths, in metres. Solve for the elbow in the plane
 // through shoulder, wrist and a pole below and outside the rib cage.
+const sleeveFrame={
+ shoulder:new T.Vector3(),pole:new T.Vector3(),elbow:new T.Vector3(),
+ axis:new T.Vector3(),prev:new T.Vector3()
+};
 function fitSleeve(joints,wrist,side,lean,body,layer=0,rest=0,lag=0,elbowAngle=-.79,glide=0,seat=body?.anchors){
  // Rotate both shoulders around the spine. Transferring weight across
  // the console must not spread the two shoulder joints farther apart.
  // The sternum leads the pickup, the shoulder blade slides separately.
  const yaw=.31*lean+(body?.twist||0)+(body?.shoulderTurn||0);
  const roll=body?.roll||0,pitch=body?.pitch||0;
- const shoulder=new T.Vector3(.116*lean+side*.20*Math.cos(yaw)*Math.cos(roll),
+ const shoulder=sleeveFrame.shoulder.set(.116*lean+side*.20*Math.cos(yaw)*Math.cos(roll),
    -.185-(side<0?.041:.028)*lean,.167-.089*lean+side*.20*Math.sin(yaw));
  const shift=side>0?(body?.reach||0):0;
  shoulder.x+=(body?.right||0)+.031*shift-.041*rest;
@@ -122,23 +126,94 @@ function fitSleeve(joints,wrist,side,lean,body,layer=0,rest=0,lag=0,elbowAngle=-
  }else shoulder.z+=glide;
  const brace=(body?.load||0)*(1-Math.abs(layer));
  const angle=elbowAngle+.68*trail+.08*brace+.42*pass;
- const pole=new T.Vector3(side*Math.cos(angle),Math.sin(angle),.06);
- pole.lerp(side<0?new T.Vector3(-1,-.61,-.32):new T.Vector3(1,-.12,.12),lean);
- if(rest)pole.lerp(new T.Vector3(-1,.36,.16),rest);
- if(shift)pole.lerp(new T.Vector3(1,-.63,.34),shift);
+ const pole=sleeveFrame.pole.set(side*Math.cos(angle),Math.sin(angle),.06);
+ if(lean)pole.lerp(side<0?sleeveFrame.prev.set(-1,-.61,-.32):sleeveFrame.prev.set(1,-.12,.12),lean);
+ if(rest)pole.lerp(sleeveFrame.prev.set(-1,.36,.16),rest);
+ if(shift)pole.lerp(sleeveFrame.prev.set(1,-.63,.34),shift);
  // Dampen rapid changes of the elbow plane during a transfer. Project
  // the previous elbow onto the new circle of valid joint positions.
  // Interpolating the joint positions themselves would change bone length.
  if(lag>0){
-  const axis=shoulder.clone().sub(wrist).normalize();
-  const prev=new T.Vector3().fromArray(joints.elements,3).sub(wrist);
+  const axis=sleeveFrame.axis.copy(shoulder).sub(wrist).normalize();
+  const prev=sleeveFrame.prev.fromArray(joints.elements,3).sub(wrist);
   prev.addScaledVector(axis,-prev.dot(axis));
   pole.addScaledVector(axis,-pole.dot(axis)).normalize();
   if(prev.lengthSq()>.0004&&prev.normalize().dot(pole)>-.55)pole.lerp(prev,lag);
  }
- const elbow=solveArm(wrist,shoulder,pole,.28,.32);
+ const elbow=solveArm(wrist,shoulder,pole,.28,.32,sleeveFrame.elbow,sleeveFrame.axis);
  joints.set(wrist.x,elbow.x,shoulder.x,wrist.y,elbow.y,shoulder.y,wrist.z,elbow.z,shoulder.z);
 }
+
+// These solves are synchronous. Scratch space is shared by the two
+// arms and the two cameras. Only the previous rotation belongs to a joint.
+const passFrame={
+ wheel:new T.Matrix4(),goal:new T.Matrix4(),end:new T.Quaternion(),rot:new T.Quaternion(),
+ pivot:new T.Vector3(),along:new T.Vector3(),eye:new T.Vector3(),wrist:new T.Vector3(),
+ wr:new T.Vector3(),axis:new T.Vector3(),across:new T.Vector3(),straight:new T.Vector3()
+};
+function alignPass(cab,f,joint,ang,side,W,bend,other,picking,body,free,dt){
+ const reverse=ang.reverse||0;
+ const weight=(.79+.21*sm(.04,.69,Math.abs(ang.phi)))*(1-sm(.01,.53,free));
+ // Select the knuckle line on contact. In flight, rotate around
+ // the *forearm* below, to keep the wrist straight during the roll.
+ const {wheel,pivot,along,eye,wrist,wr,axis,across,straight,goal,end,rot}=passFrame;
+ wheel.multiplyMatrices(W,goal.makeRotationZ(ang.angle));
+ pivot.setFromMatrixPosition(f);
+ const trial=joint.trial??=new T.Matrix3();
+ wrist.fromArray(cab.rimWrist);
+ if(side<0)wrist.y=-wrist.y;
+ const top=sm(.35,1.30,ang.phi)*(1-sm(1.74,2.70,ang.phi));
+ const led=ang.over?ang:other;
+ const cross=sm(1.69,2.95,led.phi);
+ const high=Math.max(bend,0),low=Math.min(bend,0);
+ const show=ang.over?sm(.1,.96,other.reverse||0):0;
+ const below=sm(2.32,2.89,ang.over?other.phi:ang.phi);
+ const flare=mix(.73,1.84,cross)-.91*below*(1-cross);
+ const pole=ang.pole=-1.20+.078*show+.18*top+.16*reverse+flare*high+.03*low;
+ ang.fit=weight;
+ along.setFromMatrixColumn(wheel,1);
+ eye.setFromMatrixColumn(wheel,2);
+ wr.copy(pivot).addScaledVector(eye,.11);
+ const rotAngle=-side*Math.PI*reverse;
+ const cos=Math.cos(rotAngle),sin=Math.sin(rotAngle);
+ for(let i=0;i<3;i++){
+  fitSleeve(trial,wr,side,picking,body,bend,0,0,pole,0,null);
+  straight.fromArray(trial.elements,3).sub(wr).normalize();
+  straight.y+=mix(.105,.33,cross)*high+.39*low*(1-reverse);
+  straight.z+=mix(.19,.55,cross)*high+.30*low;
+  straight.addScaledVector(eye,.46*reverse*(1-sm(.04,.88,ang.lift)));
+  straight.normalize();
+  const dot=straight.dot(eye);
+  if(dot<.36)straight.addScaledVector(eye,.36-dot).normalize();
+  const turn=straight.dot(along);
+  const pit=softLimit(turn,-.67,.67,.14);
+  straight.addScaledVector(along,pit-turn).normalize();
+  axis.crossVectors(along,straight).normalize();
+  if(reverse>0){
+   across.crossVectors(straight,axis);
+   axis.multiplyScalar(cos).addScaledVector(across,sin);
+  }
+  across.crossVectors(straight,axis);
+  goal.makeBasis(axis,across,straight).setPosition(pivot);
+  wr.copy(wrist).applyMatrix4(goal);
+ }
+ end.setFromRotationMatrix(goal);
+ rot.setFromRotationMatrix(f).slerp(end,Math.max(weight,reverse,ang.lift));
+ const carry=joint.prevTurn??=rot.clone();
+ const open=sm(.018,.34,ang.lift);
+ if(open>0&&dt>0){
+  const spin=rot.angleTo(carry);
+  const cap=(ang.fromGrip||ang.scoop?20.5:21)*dt;
+  if(spin>cap*.56){
+   const step=softLimit(spin,0,cap,.44*cap);
+   rot.slerp(carry,open*(1-step/spin));
+  }
+ }
+ carry.copy(rot);
+ f.makeRotationFromQuaternion(rot).setPosition(pivot);
+}
+
+
 
 // Lay the existing cloth rings over the two bones. Turn each section and
 // its normal together through the elbow instead of pulling the cuff out.
@@ -234,7 +309,7 @@ ${cabinPoint} if(milk>.5&&gl_VertexID>=25865&&gl_VertexID<26480){
 const armVS=VCOM+sleeveCut+handFit+fingerSpace+relief+seatFingers+thumbGLSL+fingerJoints+packedCabin+`uniform float mk;uniform vec2 m2;
 uniform float hiddenHand,twist,tapAsh;uniform vec4 fingers;uniform vec3 uFlex;
 uniform mat4 rimInv;
-uniform vec3 wrist;uniform float pickupBlend;
+uniform vec3 wrist;uniform float pickupBlend,transferCurl;
 ${pickupSleeve}
 uniform float radius,releaseGrip,relaxed,rocker;
 uniform float thumb,pinch,candy,foil;in vec4 aPinch;in vec3 aPinchN;in vec4 aP2;in vec4 aN2;in vec4 aP3;in vec4 aN3;
@@ -257,6 +332,11 @@ void main(){float padLight=0.,back=aN3.x;vec2 skinAt=aP3.yz*sc*1000.;vK=mk==0.?i
   float fan=index-outer-little;
   float openHand=mix(flex*weight*(1.-m2.x),1.,m2.y);
   float uncurl=.58+.13*little+.07*index-.12*isThumb;
+  // On the short wheel-to-wheel transfer the fingertips clear the
+  // leather but stay loosely curved. Long reaches for props still open.
+  float cupHook=transferCurl*smoothstep(.011,.055,wheelAt.w);
+  uncurl*=1.-cupHook*(.59+.05*little-.052*index);
+  fan*=1.-cupHook;
   // Little and ring fingers catch first. The thumb closes last.
   // The last joints follow the knuckles as the grip opens.
   float distal=1.-smoothstep(-.075,-.025,spread.z);
@@ -483,7 +563,7 @@ void main(){float padLight=0.,back=aN3.x;vec2 skinAt=aP3.yz*sc*1000.;vK=mk==0.?i
    vec3 centre=vec3(w.xy*(radius/max(.001,length(w.xy))),0.);
    float hold=(1.-m2.x)*(1.-m2.y)*(1.-releaseGrip);
    float leather=mix(.0175,.0161,seatYoke);
-   vec3 fitted=guidePads(w,n,mat3(rimInv*modelMatrix),aP3.yz*sc,1.-releaseGrip,pinch,candy,seatYoke,leather);
+   vec3 fitted=guidePads(w,n,mat3(rimInv*modelMatrix),aP3.yz*sc,1.-releaseGrip,pinch,candy,seatYoke,transferCurl,leather);
    c.xyz+=transpose(mat3(rimInv))*(fitted-w);
    w=fitted;
    float hoop=radius-.004*seatYoke;
@@ -2417,7 +2497,7 @@ export class Cabin{
   this.hands={panel:v(0),seatYoke:v(0),handStyle:v(0),handTone:v(new T.Vector3()),armTone:v(new T.Vector3()),handShape:v(new T.Vector4())};
   const geo={};const mk=(k)=>{const p=H.parts[k]||{sc:1,us:1};let g=geo[k];if(!g&&!H.parts[k])g=geo[k]=new T.BufferGeometry();if(!g){g=geo[k]=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pk.get(p.p),4));g.setAttribute('aN',new T.BufferAttribute(pk.get(p.n),4,true));g.setAttribute('aU',new T.BufferAttribute(pk.get(p.u),2));g.setAttribute('aC',new T.BufferAttribute(pk.get(p.c),4,true));if(p.p2){g.setAttribute('aP2',new T.BufferAttribute(pk.get(p.p2),4));g.setAttribute('aN2',new T.BufferAttribute(pk.get(p.n2),4,true));}if(p.p3){g.setAttribute('aP3',new T.BufferAttribute(pk.get(p.p3),4));g.setAttribute('aN3',new T.BufferAttribute(pk.get(p.n3),4,true));}g.setIndex(new T.BufferAttribute(pk.get(p.i),1));}
    const arm=k==='hand'||k==='sleeve';
-   const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:arm?armVS:trimVS,fragmentShader:arm?armFS:trimFS,side:T.DoubleSide,uniforms:{...this.U,nearCut:v(0),uPortrait:v(null),uHasDriver:v(0),milk:v(0),tea:v(new T.Vector4()),hiddenHand:v(0),twist:v(0),tapAsh:v(0),...this.hands,...gripUniforms(),handSide:v(0),uFlex:v(new T.Vector3()),sc:v(p.sc),us:v(p.us),mk:v(p.p2?1:0),m2:v(new T.Vector2()),fingers:v(new T.Vector4(0,0,0,0)),thumb:v(0),pinch:v(0),candy:v(0),foil:v(0),releaseGrip:v(0),rocker:v(0),windowKey:v(new T.Vector2()),relaxed:v(0),wrist:v(new T.Vector3()),pickupArm:v(new T.Matrix3()),pickupBlend:v(0)}});const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;q.renderOrder=-5;this.g.add(q);return q;};
+   const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,vertexShader:arm?armVS:trimVS,fragmentShader:arm?armFS:trimFS,side:T.DoubleSide,uniforms:{...this.U,nearCut:v(0),uPortrait:v(null),uHasDriver:v(0),milk:v(0),tea:v(new T.Vector4()),hiddenHand:v(0),twist:v(0),tapAsh:v(0),...this.hands,...gripUniforms(),transferCurl:v(0),handSide:v(0),uFlex:v(new T.Vector3()),sc:v(p.sc),us:v(p.us),mk:v(p.p2?1:0),m2:v(new T.Vector2()),fingers:v(new T.Vector4(0,0,0,0)),thumb:v(0),pinch:v(0),candy:v(0),foil:v(0),releaseGrip:v(0),rocker:v(0),windowKey:v(new T.Vector2()),relaxed:v(0),wrist:v(new T.Vector3()),pickupArm:v(new T.Matrix3()),pickupBlend:v(0)}});const q=new T.Mesh(g,m);q.frustumCulled=false;q.matrixAutoUpdate=false;q.matrixWorldAutoUpdate=false;q.renderOrder=-5;this.g.add(q);return q;};
   this.p={};for(const k of['shell','face','mir','dm','bonnet','wiper','wheel','horn','lever','charm'])this.p[k]=mk(k);this.p.handR=mk('hand');this.p.handL=mk('hand');this.p.slR=mk('sleeve');this.p.slL=mk('sleeve');
   for(const side of ['L','R'])for(const part of ['hand','sl'])
    this.p[part+side].material.uniforms.handSide.value=side==='L'?-1:1;
@@ -2500,11 +2580,11 @@ export class Cabin{
   // Keep private gestures off the rack. The right palm opens a few
   // millimetres while the left steers a shallow, unloaded correction.
   const time=o.driveTime||0;
-  const safe=dt>0&&!o.car?.response?.button&&!this.press&&!o.activity&&!o.road&&!Number.isFinite(o.gesture)&&!o.reach&&!this.reach&&
+  const safe=!this.cutHands&&dt>0&&!o.car?.response?.button&&!this.press&&!o.activity&&!o.road&&!Number.isFinite(o.gesture)&&!o.reach&&!this.reach&&
    !this.phase&&!this.lean&&o.car?.spd>8&&!o.car.scr&&!o.car.shT&&o.car.brk<.04&&
    Math.abs(o.car.beta||0)<.04&&Math.abs(o.steer)<.27&&(o.posture?.pressure||0)<.3;
   const beat=(time+1.34)%8.7;
-  const one=safe&&style===5&&!bendAhead(o.car)?sm(1.6,2.08,beat)*(1-sm(2.73,3.13,beat)):0;
+  const one=safe&&style===5&&!this.passHold&&!bendAhead(o.car)?sm(1.6,2.08,beat)*(1-sm(2.73,3.13,beat)):0;
   if(this.cutHands||!dt)this.oneHand=0;
   // Seat the supporting palm before the other wrist leaves the rim.
   this.oneHand=mix(this.oneHand||0,one,1-Math.exp(-dt*(one?12:safe?24:42)));
@@ -2643,6 +2723,7 @@ export class Cabin{
   // same two-bone solve keeps both arm lengths through the handoff.
   const sitGrip=parked?(boarding?.leaving?sm(.003,.116,boarding.exitTime):sm(.28,1,this.sitDown||0)):0;
   const hand=(side,mesh)=>{
+   mesh.material.uniforms.transferCurl.value=passHands?1:0;
    if(passHands){
     const pose=side<0?passHands.left:passHands.right;
     mesh.material.uniforms.releaseGrip.value=pose.release;
@@ -2770,8 +2851,8 @@ export class Cabin{
    e[2]-=(o.posture?.forward||0)*.67;
   }
   El.r[0]+=.085*picking;El.r[2]-=.055*picking;
-  const stagger=sm(.37,.96,stage)*(1-sm(1.12,1.74,stage))*crossingArc;
-  const lag=dt&&!o.resetHands?Math.exp(-dt*25)*(1-.42*sm(.75,.97,stage)*(1-sm(1.06,1.27,stage)))*sm(.02,.18,stage)*(1-sm(1.78,2,stage)):0;
+  const stagger=sm(.25,.81,stage)*(1-sm(1.36,1.81,stage))*crossingArc;
+  const lag=dt&&!o.resetHands?Math.exp(-dt*(passHands?62:25))*(1-.42*sm(.75,.97,stage)*(1-sm(1.06,1.27,stage)))*sm(.02,.18,stage)*(1-sm(1.78,2,stage)):0;
   const layerFor=ang=>(ang.over?1:-1)*stagger;
   // the forearm carries straight on from the hand; the wrist may only give a little (natural range, never a hinge)
   const arm=(q,m,wl,el,k)=>{
@@ -2814,7 +2895,9 @@ export class Cabin{
    const collecting=side<0&&o.habit==='okami'&&!o.road&&o.gesture>=TURN_HAND&&o.gesture<3.16?
     1-sm(2.82,3.16,o.gesture):0;
    const back=pocketing?sm(-.35,-.07,wr.z)*.228:collecting?lightShoulder(wr)*collecting:0;
-   const pole=mix(angle+sitGrip*1.56*(flare-.334),-1.85,tuck);
+   const through=side>0?right:left;
+   const correction=through.fit||0;
+   const pole=mix(mix(angle+sitGrip*1.56*(flare-.334),through.pole||-1.14,correction),-1.85,tuck);
    fitSleeve(u.pickupArm.value,wr,side,picking,o.posture,layer,side<0?rest:0,lag,
      collecting?mix(pole,-.79-.12*sm(-.39,-.195,wr.y),collecting):pole,back);
    // Transport the forearm direction, never stretch either bone to
@@ -2878,7 +2961,7 @@ export class Cabin{
    joint.pit=x+hold(joint.pit-x,.11);
    // hand axes in the rim frame: z = towards the forearm, y = thumb side along the rim
    f.multiply(new T.Matrix4().makeRotationY(joint.yaw)).multiply(new T.Matrix4().makeRotationX(joint.pit));
-   if(ang.lift>0){
+   if(!passHands&&ang.lift>0){
     // Off the rim, let the palm unfold about its own wrist. Sample the
     // elbow on a copy so the damping history only advances once. Do this
     // before attaching props and taper to zero at both grip contacts.
@@ -2886,18 +2969,12 @@ export class Cabin{
     if(side<0)wr.y=-wr.y;
     wr.applyMatrix4(f);
     const trial=joint.trial??=new T.Matrix3();
-    // Plan the airborne palm in wheel space for both cameras. The
-    // separate shoulder anchors only shape the final sleeve. Sampling
-    // either camera's previous elbow moved this palm by up to 44 mm.
-    if(passHands){
-     fitSleeve(trial,wr,side,picking,o.posture,layerFor(ang),side<0?rest:0,joint.flying?lag:0,-1.11,0,null);
-    }else{
-     trial.copy((side>0?p.slR:p.slL).material.uniforms.pickupArm.value);
-     fitSleeve(trial,wr,side,picking,o.posture,layerFor(ang),side<0?rest:0,lag,-1.11);
-    }
+    trial.copy((side>0?p.slR:p.slL).material.uniforms.pickupArm.value);
+    fitSleeve(trial,wr,side,picking,o.posture,layerFor(ang),side<0?rest:0,lag,-1.11);
     followForearm(f,wr,trial,.52*ang.lift);
    }
-   joint.flying=!!passHands&&ang.lift>0;
+   if(passHands)alignPass(this,f,joint,ang,side,W,layerFor(ang),side<0?right:left,
+      picking,o.posture,side>0?rc:rest,dt);
    return f;
   };
   {

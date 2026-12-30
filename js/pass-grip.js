@@ -1,6 +1,8 @@
 // Mountain driving. Elevation is measured from 9 (left) or 3 (right)
 // towards 12. While closed, a palm advances by precisely the arc of
 // leather passing under it. Only a free hand uses an animation clock.
+import {arcSample} from './steering.js'
+import {gripProfile} from './grip-clearance.js'
 import {streetly} from './mood.js'
 
 const pi=Math.PI
@@ -9,28 +11,57 @@ const mix=(a,b,t)=>a+(b-a)*t
 const ease=x=>{const t=clamp(x,0,1);return t*t*(3-2*t)}
 const key=side=>side<0?'left':'right'
 const hand=(side,height,angle)=>({side,phi:height-side*angle,feed:0,lift:0,release:0})
-function project(h,r,upper){
+function project(h,r,upper,lead,fit){
  const a=h.angle=h.side<0?pi-h.phi:h.phi
  const l=h.lift
  h.over=h.side===upper
- const radius=r+(h.over?.026-.010*l:.012)*l
+ // Allow the palm to clear its partner's fingers without
+ // swinging the upper arm away from the wheel.
+ const radius=r+(h.over?.008-.029*l:.012)*l
  h.x=radius*Math.cos(a)
- h.y=radius*Math.sin(a)-(h.over?0:.214)*l
- h.z=(h.over?.143:.147)*l
+ const clear=h.over?ease((lead-1.62)/.89)*l:0
+ h.y=radius*Math.sin(a)-(h.over?0:h.fromGrip?.189:.241)*l+.044*clear
+ h.z=(h.over?.154:h.fromGrip?.132:.123)*l+.053*clear
+ if(!h.over){
+  const room=l*ease((lead-2.26)/.70)*ease((2.64-h.phi)/.82)
+  h.x-=h.side*(h.fromGrip?.072:.061)*room
+  // When the palm rolls free, carry the knuckles UNDER the opposite
+  // cuff before coming back up. Bank progressively into that arc.
+  if(h.fromGrip){
+   const clearance=fit?clamp(fit.cuff+fit.width*.5+fit.pad-.064,.022,.037):.027
+   h.y-=clearance*room*ease((h.reverse-.08)/.36)
+  }
+ }
+ if(h.scoop){
+  h.x=h.side*Math.cos(h.phi)*(r-.034*l)
+  h.y=Math.sin(a)*(r-.028*l)-.168*l
+  h.z=.097*l
+ }
 }
-const crossArc=pi+1.098
-const pushEnd=2.61
-const maxHeight=3.015
-const minHeight=-.93
+// The two palms meet across the top with space for the cuffs. Use a
+// material marker while pulling and a timed arc only for an unhooked hand.
+const crossArc=pi+.95
+const maxHeight=3.145
+const minHeight=-1.13
 function lift(q,h,up){
- const other=q[key(-h.side)]
  q.next=null
+ h.scoop=false
+ h.fromGrip=h.reverse||0
  q.moving=h
  q.over=up?h.side:-h.side
  q.start=h.phi
- q.guide=other.phi
- q.clock=q.u=q.v=0
- q.brake=q.cross=false
+ q.guide=q[key(-h.side)].phi
+ q.u=q.clock=q.v=0
+ q.cross=up
+ q.duration=up?.253:h.fromGrip?.284:.307
+}
+// During a big sweep, load the returning palm from the inside
+// only after the top hand has landed. A change of grip is a
+// rotation of the forearm in the air, never on a closed grip.
+function scoop(q,h){
+ lift(q,h,false)
+ h.scoop=true
+ q.duration=.251
 }
 function guide(h,phi,dt){
  const change=phi-h.phi
@@ -38,61 +69,128 @@ function guide(h,phi,dt){
  h.feed=Math.max(h.feed,ease(Math.abs(change)/(dt*.75)))
  h.phi=phi
 }
-// Cross through the air. The guide is on a marker, so it measures
-// the actual arc passed under the raised hand. Complete the movement
-// even if the driver pauses part way; never leave a hand in the air.
+// The driver may pause or back off in the middle of a reach. Turn the
+// airborne hand towards the near pad in that case, without replaying
+// the release or lifting the guide. One lift always has one landing.
 function move(q,h,other,dt,loose,d){
  const upper=h.side===q.over
- const high=other.phi
- const gap=pi-high
+ if(h.scoop){
+  const t=q.u=Math.min(1,q.u+dt/q.duration)
+  h.release=ease(t/.21)*ease((1-t)/.22)
+  h.lift=ease(t/.30)*ease((1-t)/.33)
+  h.reverse=stroke(clamp((t-.085)/.82,0,1))
+  const goal=clamp(q.last*q.over-.883,Math.max(1.74,4.086-other.phi),2.46)
+  h.phi=mix(q.start,goal,ease(t))
+  q.stage=1+.045*h.lift
+  if(t>=1){
+   h.lift=h.release=0
+   h.scoop=false
+   q.moving=null
+   q.landed=true
+   q.next=h
+   q.wait=.067
+   q.holdAngle=q.last
+   q.stage=0
+  }
+  return
+ }
+ const high=other.phi, gap=pi-high
  const travel=upper?high-q.guide:q.guide-high
- const room=upper?pushEnd-q.guide:q.guide+.77
- const passed=clamp(travel/Math.max(1.03,room),0,1)
- const v=-d*other.side/dt
- q.clock+=dt/(upper?.224:.305)
- const p=clamp(Math.max(q.clock,passed),0,1)
- // Do not make a heroic crossover on a small correction. The
- // releasing hand can still settle on its own side of the wheel.
- if(upper&&q.u<.46){
-  const lead=high+clamp(v*.135,-.50,1.95)
-  q.cross=!loose&&lead>(q.cross?1.63:1.95)
+ const into=d*q.over/dt
+ const p=q.clock=Math.min(1,q.clock+dt/q.duration)
+ if(upper&&p<.595&&q.cross){
+  if(loose||into<-.65&&high<2.05||p>.43&&high+clamp(into*.087,-.96,.56)<1.87)q.cross=false
  }
  const through=q.cross
- const landing=through?clamp(crossArc-high,1.22,2.79):Math.max(minHeight,Math.min(upper?.035:.22,gap-1.10))
- const from=clamp(q.start+(upper?-1:1)*clamp(travel,-.3,.38),minHeight,maxHeight)
+ const extra=h.fromGrip?.24*ease((high-1.47)/.74):0
+ const landing=through?clamp(crossArc-high,1.98,2.35):clamp(Math.min(upper?.24:.39,gap-1.20-extra),minHeight,maxHeight)
+ const from=clamp(q.start+(upper?-1:1)*clamp(travel,h.fromGrip?-.68:-.26,.28),minHeight,maxHeight)
  const aim=mix(from,landing,ease(p))
- const cap=upper?18.85:14.4
- // While the palm is in flight, pausing a turn or making a
- // correction can change which side to reach for. Bleed the
- // airborne hand's velocity through zero before reversing it.
- const required=clamp((aim-h.phi)/dt,-cap,cap)
- const change=dt*(upper?346:236)
- if(q.v*required<0&&q.u<.48)q.brake=true
- q.v=q.brake?clamp(required,q.v-change,q.v+change):required
- if(q.v===required||q.u>.91)q.brake=false
- const angle=h.phi=clamp(h.phi+q.v*dt,minHeight,maxHeight)
- const end=Math.max(.51,1-Math.max(.41*Math.abs(angle-landing),.63*(.93-Math.abs(gap-angle))))
- const u=q.u=clamp(Math.min(p,end),q.u-dt*3.6,q.u+dt*(upper?7.9:4.45))
- h.lift=ease(u/(upper?.334:.34))*ease((1-u)/.355)
- h.release=ease(u/.26)*ease((1-u)/.26)
+ // Move the airborne palm on a continuous arc. Follow a changing
+ // landing but do not chase it once a new piece of rim is in reach.
+ const cap=upper?15.65:13.2
+ const acc=upper?207:172
+ const maxDelta=acc*dt
+ const speed=Math.min(cap,Math.sqrt(2*acc*Math.abs(landing-h.phi)))
+ const requested=clamp((aim-h.phi)/dt,-speed,speed)
+ const vel=q.v=clamp(requested,q.v-maxDelta,q.v+maxDelta)
+ const proposed=clamp(h.phi+vel*dt,minHeight,maxHeight)
+ const closing=ease((q.u-.61)/.31)
+ const clearance=.30+(through?.64:.9+extra)*closing
+ const safe=through?Math.max(proposed,gap+clearance):Math.min(proposed,gap-clearance)
+ const goal=mix(proposed,safe,closing)
+ const angle=h.phi=clamp(goal,Math.max(minHeight,h.phi-cap*dt),Math.min(maxHeight,h.phi+cap*dt))
+ // Once there is room to close the fingers choose the actual landing,
+ // even if this is not the pad first aimed at. The other hand supplies
+ // the next anchor. Never chase the old marker through the spokes.
+ const space=through?angle-gap:gap-angle
+ const finish=.61+.39*ease((space-.38)/.48)
+ const u=q.u=Math.max(q.u,Math.min(p,finish,q.u+dt*4.12))
+ if(h.fromGrip)h.reverse=h.fromGrip*(1-stroke(clamp((u-.11)/.78,0,1)))
+ h.lift=ease(u/(upper?.39:.345))*ease((1-u)/.404)
+ h.release=ease(u/.25)*ease((1-u)/.25)
  q.stage=(upper?0:1)+u
  if(u<.999999)return
  q.moving=null
  q.landed=true
  h.release=h.lift=0
- q.cool=.060
+ q.cool=.154
+ q.settle=upper?null:other
+ q.setSpeed=0
+ q.setAge=0
  q.lastStroke=q.last
  if(through){
-  // Hold through the display boundary. A 20 Hz frame can contain
-  // both the landing and part of the other wrist departure otherwise.
   q.next=other
-  q.wait=.042
+  q.wait=.065
   q.stage=1
  }else q.stage=0
 }
-function advance(q,angle,dt,loose,busy,home,style){
+// An exchange along the rim starts and finishes with both hands
+// moving at rim speed. The free hand slides back along the leather.
+// This integral of a trapezoid with rounded edges has unit area.
+function stroke(t){
+ const w=.265
+ const u=clamp(Math.min(t,1-t)/w,0,1)
+ const a=(t<.5?1:-1)
+ const area=u<1?w*u*u*u*(1-u*.5):Math.min(t,1-t)-.5*w
+ return (t<.5?0:1)+a*area/(1-w)
+}
+function feed(q,inside,outside,angle,delta){
+ const dir=inside.side
+ const step=Math.abs(delta)
+ if(q.feedDir!==dir){
+  q.feedDir=dir
+  q.feedSide=0
+ }
+ if(!q.feedSide){
+  const a=inside.phi,b=outside.phi
+  const rollOut=b>(delta*angle<0?.82:1.62)&&(a>-.55||b>2.18&&a>-.90)
+  const rollIn=a<-.45&&b<2.17
+  if(!rollOut&&!rollIn)return 0
+  const side=rollOut?-dir:dir
+  if(q.used&&side!==q.used)return 0
+  const range=rollOut?a+.85:1.82-b
+  const arc=q.arc=clamp(range,.32,1.22)
+  const gain=rollOut?b+arc-.18:Math.min(1.99-a-b,.36+arc-a)
+  q.travel=0
+  // At a high rim speed there is too little time for a full push.
+  // Shorten the return stroke so the wrist does not jerk backwards.
+  const pace=ease((arc/Math.max(.001,q.speed)-.035)/.090)
+  q.gain=Math.min(Math.max(0,gain),mix(.73,rollOut?1.78:1.66,pace)*arc)
+  q.feedSide=side
+ }
+ const side=q.feedSide
+ q.used=side
+ const d=q.travel
+ q.travel=Math.min(q.arc,q.travel+step)
+ const travel=q.gain*(stroke(q.travel/q.arc)-stroke(d/q.arc))
+ if(q.travel>=q.arc)q.feedSide=0
+ return side*dir*travel
+}
+function advance(q,angle,dt,loose,busy,home,style,elapsed){
  const delta=angle-q.last
  const speed=delta/dt
+ q.speed=Math.abs(speed)
  if(loose)q.recover=.33
  else q.recover=Math.max(0,(q.recover||0)-dt)
  const dir=Math.sign(delta)||Math.sign(angle)||1
@@ -104,25 +202,45 @@ function advance(q,angle,dt,loose,busy,home,style){
    q.wait-=dt
    // Even if one low-rate picture contains several substeps, show
    // the catch before peeling the support hand off the leather.
-   const atLimit=q.next.phi>3.056&&q.next.side*speed<0||q.next.phi<1.53&&q.next.side*speed>0
-   if(atLimit||!q.landed&&(q.wait<=0||Math.abs(speed)>3.5||loose)){
-    lift(q,q.next,false)
+   if(!q.landed&&q.wait<=1e-6){
+    const returning=angle*q.over<2.46||speed*q.over<-.35||Math.abs(angle-q.holdAngle)>.17
+    if(q.next.reverse){
+     // Keep the backhand on the leather as long as this corner lasts.
+     if(returning||loose||busy)lift(q,q.next,false)
+    }else if(q.next.phi>2.42&&angle*q.over>2.6&&!loose&&!busy&&speed*q.over>-.85&&speed*q.over<4.7)scoop(q,q.next)
+    else lift(q,q.next,false)
    }
-  }else if(!q.landed&&!loose&&!busy&&(!q.recover||Math.abs(angle)>1.21)){
-   // A hard flick needs clearance sooner than the same angle on
-   // a long sweeping road. The hand on the outside is the support.
-   const rate=Math.abs(speed)
-   const trigger=clamp(1.78-.107*rate,.51,1.78)
-   if((!q.cool||outside.phi>1.95)&&outside.phi>trigger&&inside.phi<.58&&rate>.25&&
-      (Math.abs(angle)>.25||outside.phi>1.9)){
+  }else if(!q.landed&&!loose&&!busy&&!q.recover&&!q.cool){
+   // Small bends and minute corrections never need a flying hand.
+   // On the way back through centre, feed the leather instead of
+   // immediately recrossing. Require new travel before another pass.
+   const rate=q.speed
+   const trigger=clamp(1.67-.096*rate,.38,1.67)
+   const caught=inside.phi<-.72&&outside.phi>2.45&&rate<6.1
+   if(!caught&&(!q.used||q.used===dir)&&delta*angle>0&&Math.abs(angle)<4.95&&Math.abs(angle)>.55&&outside.phi>trigger&&inside.phi<.58&&
+      rate>.23&&(angle-q.lastStroke)*dir>.59){
     lift(q,inside,true)
-   }else if(!home&&!q.cool&&Math.abs(angle-q.lastStroke)>.33&&rate<.25&&Math.max(q.left.phi,q.right.phi)>2.06){
-    const high=q.left.phi>q.right.phi?q.left:q.right
-    lift(q,q[key(-high.side)],true)
    }
   }
  }
  const m=q.moving
+ // Open the hook once on a quick return, letting the rim run through
+ // a relaxed grip. Do not alternate extremely short push/pull strokes
+ // while it self centres. On the next pull retain the new contact.
+ const unwind=delta*angle<0&&q.speed>8.8
+ if(!q.next&&!loose&&!busy&&unwind&&Math.abs(angle)>.42&&
+    (Math.abs(angle)>1.18||outside.phi>.78||inside.phi<-.39))q.unwind=dir
+ if(dir!==q.unwind||loose||home||Math.abs(speed)<2.1||dir*angle>.04||q.next||m&&q.cross)q.unwind=0
+ const thread=!!q.unwind&&(!m||q.u>.38&&!m.scoop)
+ q.relax=thread
+ q.unwindAge=thread?(q.unwindAge||0)+dt:0
+ if(m)q.used=m.side
+ // Unwind on a hook rather than throwing the leading arm back
+ // over the rim. Alternate the feeding palm only as it runs out of
+ // reach. A small change of direction leaves the marker alone.
+ let carry=0
+ if(m||q.next||loose||q.landed||home||thread)q.feedSide=0
+ else if((!q.settle||Math.abs(speed)>.68)&&Math.abs(delta)>1e-10)carry=feed(q,inside,outside,angle,delta)
  const between=q.next||m&&(q.cross&&q.u>.42||q.over!==m.side&&q.u<.28)
  for(const h of q.hands){
   if(h===m)continue
@@ -131,27 +249,117 @@ function advance(q,angle,dt,loose,busy,home,style){
   // Both hands can guide the rim freely in an actual slide. If there
   // is still an arm crossing, finish the pass before changing sides.
   const slide=loose&&!between
-  const target=slide?old+clamp(((h.side===q.over?.08:.14)-old)*(1-Math.exp(-15*dt)),-6*dt,6*dt):h.phi
-  const protect=m&&q.cross&&q.u>.465
-  const limit=protect?Math.min(old,1.42):minHeight
-  guide(h,clamp(target,limit,q.next===h?3.07:maxHeight),dt)
+  const drifting=loose&&!!(m?.fromGrip||m?.scoop||q.next?.reverse)
+  let target=slide?old+clamp(((h.side===q.over?.08:.14)-old)*(1-Math.exp(-15*dt)),-6*dt,6*dt):h.phi+(h.side===q.used?carry:0)
+  if(drifting){
+   const pad=h.side===q.over?1.35:2.81
+   target=old+clamp((pad-old)*10,-3.6,3.6)*dt
+  }
+  if(thread&&(!m||h===outside)){
+   // The heel on the turning side trails a little below centre. Roll
+   // out the supporting wrist ready to take the next pull.
+   const lead=h===outside
+   const near=lead?-.16:-.55
+   const max=Math.min(11,Math.sqrt(200*Math.abs(near-old)))
+   // Hold the lower hand until it has covered a comfortable arc.
+   // Once near the driver's thigh, let the leather slip in its hook.
+   const roll=lead?clamp((near-old)*21*dt,-max*dt,max*dt):
+    -Math.min(Math.abs(delta),Math.sqrt(2*130*Math.max(0,old-near))*dt)
+   const time=q.unwindAge
+   target=mix(target,old+roll,ease((time+(lead?.005:0))/.038))
+  }
+  if(!m&&!q.next&&!slide&&!thread&&target>old){
+   const safe=pi-1.166-q[key(-h.side)].phi
+   if(h===outside&&h===q.hands[0])target=Math.min(target,safe+Math.abs(delta))
+   else if(h===outside)target=Math.min(target,safe)
+  }
+  const protect=m&&(q.cross&&q.u>.395||q.over!==m.side&&q.u<.25)
+  const limit=protect?Math.min(old,q.cross?1.46:.93):minHeight
+  // While uncrossing, use a loose hook on a fast return. The upper
+  // hand can continue along the rim after the other arm has cleared
+  // the spokes. Do not leave it parked at full reach at centre.
+  if(m&&!m.scoop&&m.side!==q.over&&q.u>.30&&(!q.recover||q.u<.72)&&!loose&&old>1.77&&q.over*angle<1.35){
+   const over=ease((old-1.77)/.67)
+   const phase=ease((q.u-.30)/.22)
+   const relax=over*phase*ease((1.35-q.over*angle)/.48)*ease((-q.over*speed-1.1)/2.8)
+   const drift=clamp((1.34-old)*10,-7.4,0)*dt
+   if(target>old+drift)target=mix(target,old+drift,relax)
+  }
+  // Never drag the supporting wrist back under a closing palm.
+  // Release a little leather while it still has clearance to land.
+  if(m?.fromGrip&&q.u>.31&&target>2.34&&q.speed>4.3){
+   const drift=ease((target-2.33)/.64)*ease((q.u-.31)/.20)
+   target=mix(target,Math.min(target,old-4.2*dt),drift)
+  }
+  if(m&&!m.scoop&&q.over!==m.side&&q.u>.405&&old>2.61&&Math.abs(angle)<.20&&q.speed<1.3){
+   const relax=ease((q.u-.405)/.35)*ease((old-2.61)/.44)
+   target=mix(target,old-3.6*dt,relax)
+  }
+  if(m&&q.cross&&q.u>.63&&target<old){
+   const room=m.phi+old-pi
+   const margin=ease((q.u-.63)/.18)
+   const spread=ease((room-.80)/.21)
+   const closing=Math.max(0,q.v*dt)
+   target=mix(target,Math.max(target,old-closing),margin*(1-spread))
+  }
+  const pending=q.next===h
+  // A countersteer during the two-hand catch must never force the
+  // palms together. The incoming hand holds its new marker and
+  // the outgoing one yields the excess until the arms can uncross.
+  guide(h,clamp(target,pending?Math.min(old,h.reverse?1.012:1.47):limit,maxHeight),dt)
+ }
+ // A turn may stop between two lock positions. Never leave the
+ // supporting arm across the instrument cluster after the crossing.
+ if(!q.settle&&!m&&!q.next&&!home&&!busy&&!loose&&!q.landed&&Math.abs(speed)<.57){
+  const high=q.left.phi>q.right.phi?q.left:q.right
+  if(high.phi>1.56){
+   q.settle=high
+   q.setSpeed=q.setAge=0
+  }
+ }
+ if(q.settle&&!q.landed){
+  const palm=q.settle
+  const add=palm.phi-.65
+  q.setAge+=dt
+  if(!m&&!q.next&&!loose&&!home&&Math.abs(speed)<.68&&(!q.used||q.used===palm.side)&&add>.001){
+   if(q.setAge>.045){
+    q.setSpeed=Math.min(4.9,q.setSpeed+dt*48,Math.sqrt(2*48*add))
+    guide(palm,palm.phi-Math.min(add,dt*q.setSpeed),dt)
+    q.used=palm.side
+   }
+  }else q.settle=null
+ }
+ if(q.next){
+  const caught=q[key(-q.next.side)]
+  const spacing=pi+.91-caught.phi
+  if(q.next.phi<spacing)guide(q.next,Math.min(maxHeight,spacing),dt)
+  if(caught.phi+q.next.phi<pi+.91)guide(caught,pi+.91-q.next.phi,dt)
  }
  if(m){
   const h=q[key(-m.side)]
-  if(q.cross&&h.phi<1.42&&q.u>.48&&Math.abs(speed)<.01)
-   guide(h,Math.min(1.42,h.phi+dt*4.1),dt)
-  move(q,m,h,dt,loose,delta)
+  if(q.cross&&h.phi<1.46&&q.u>.46)
+   guide(h,Math.min(1.46,h.phi+dt*4.4),dt)
+  // An airborne arm follows elapsed time, including on 90 Hz displays
+  // that alternate two and three physics ticks. The planted palm still
+  // sees every individual angle and its physical angular velocity.
+  move(q,m,h,elapsed,loose,delta)
  }else if(!q.next&&!loose&&!q.landed&&home&&!busy){
+  q.lastStroke=angle
   // Restore the customary heights one palm at a time after the catch.
   const a=style.left.angle+angle-q.left.phi,b=style.right.angle-angle-q.right.phi
   if(!q.restSide){
-   if(q.left.phi<minHeight+.022)q.restSide=-1
-   else if(q.right.phi<minHeight+.022)q.restSide=1
-   else q.restSide=a<-1e-8||a>1e-8&&b>=-1e-8?-1:1
+   if(q.left.phi<minHeight+.022&&q.right.phi<1.94)q.restSide=-1
+   else if(q.right.phi<minHeight+.022&&q.left.phi<1.94)q.restSide=1
+   else{
+    // Lower a high wrist before lifting the low one. Ignore minute
+    // changes in the relaxed hand height when choosing a side.
+    const left=a<-.01||(a>.01&&b>=-.01)||(Math.abs(b)<.01&&Math.abs(a)>=Math.abs(b))
+    q.restSide=left?-1:1
+   }
   }
   const h=q[key(q.restSide)]
   const change=h===q.left?a:b
-  if(Math.abs(change)>1e-8)guide(h,h.phi+clamp(change,-dt*4.1,dt*4.1),dt)
+  if(Math.abs(change)>1e-8)guide(h,h.phi+clamp(change,-dt*3.31,dt*3.31),dt)
  }
 }
 // Select a technique at neutral. Do not swap poses at a speed or map
@@ -170,25 +378,37 @@ export function passGrip(cab,o,style,prev,dt,busy){
  const centre=Math.abs(prev)<.22
  if(!q&&centre&&want&&!busy&&!cab.slipContact){
   const left=hand(-1,style.left.angle,prev),right=hand(1,style.right.angle,prev)
-  q=cab.passHold={left,right,hands:[left,right],last:prev,lastStroke:prev,cool:0,stage:0,wait:0,over:0}
+  q=cab.passHold={left,right,hands:[left,right],last:prev,lastStroke:prev,cool:0,stage:0,wait:0,over:0,fit:gripProfile(cab)}
  }
  if(!q)return null
  const loose=cab.column.pose.loose
  const home=centre&&!loose&&Math.abs(cab.stVelocity)<.55&&cab.grab<.11&&cab.glide<.12
  for(const h of q.hands){h.feed=0;h.before=h.phi;h.wasUp=h.release>.001}
+ q.used=q.moving?.side||0
  q.landed=false
  q.restSide=0
  const span=Math.min(dt,.1)
- const n=Math.max(1,Math.ceil(span*240))
- for(let i=1;i<=n;i++){
-  if(span>0)advance(q,mix(prev,angle,i/n),span/n,loose,busy,home,style)
+ const steps=cab.column.steps,n=steps||Math.ceil(span*240)
+ for(let i=0;i<n;i++){
+  const at=steps?arcSample(cab.column,i):mix(prev,angle,(i+1)/n)
+  advance(q,at,steps?1/240:span/n,loose,busy,home,style,span/n)
  }
- if(q.stage)cab.phase=q.over*q.stage
+ if(q.next?.reverse)cab.phase=q.over
+ else if(q.stage)cab.phase=q.over*q.stage
  for(const h of q.hands){
   if(h.release<.001&&!h.wasUp&&Math.abs(h.phi-h.before+h.side*(angle-prev))>1e-8)h.feed=Math.max(h.feed,.51)
-  project(h,cab.h.RR,q.over)
+  project(h,cab.h.RR,q.over,q[key(-h.side)].phi,q.fit)
  }
- if(home&&!q.stage&&(!want||busy)&&q.hands.every(h=>Math.abs(style[key(h.side)].angle-h.side*angle-h.phi)<.001)){
+ if(home&&!q.stage&&!q.next&&(!want||busy)&&q.hands.every(h=>Math.abs(style[key(h.side)].angle-h.side*angle-h.phi)<.001)){
+  // The mountain grip has already walked each wrist back to neutral.
+  // The city technique did not drive those wrists during the slide.
+  // Never apply its residual catch offset when a gear change, prop
+  // or route boundary gives it the wheel again.
+  const pose=cab.column.pose
+  if(pose.sliding){
+   pose.sliding=cab.slipContact=false
+   pose.leftBias=pose.rightBias=pose.leftFeed=pose.rightFeed=0
+  }
   cab.passHold=null
   return null
  }

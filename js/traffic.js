@@ -94,7 +94,7 @@ export class Streets{
    // Ease the path in before the kerb pinches. Front wheels steer,
    // but the rear axle of a bus still takes another 5.4 m to follow.
    const blend=sm(2843,2862,s)*(1-sm(2868,2886,s))
-   const width=w+(6.16-w)*blend
+   const width=w+(6.34-w)*blend
    return K?.two?width-.95:(width-.27)*(K?.quick?.25:.75)
   }
   const k=sm(5.9,6.7,w)
@@ -180,7 +180,7 @@ export class Traffic{
     // change of lateral position is filtered below and the rear wheels
     // trail the front axle, especially on the city buses.
     const preview=N.taipei&&!g.j&&g.s>2816&&g.s<2908?
-     Math.min(10,b.v*.43+K.wb*.25)*sm(2816,2835,g.s)*(1-sm(2890,2908,g.s)):0
+     Math.min(10,b.v*.40+K.wb*.25)*sm(2816,2835,g.s)*(1-sm(2890,2908,g.s)):0
     const w=N.off(g.j,g.s+g.dir*preview,K)+(b.over?b.over.k:0)+(b.halt&&b.halt.go?b.halt.k:0),q=w-b.d;const mv=.34*b.v*dt+Math.min(.002,b.v*.004);let e=cl(q*Math.min(1,dt*1.6),-mv,mv);if(Math.abs(q)>.06)for(const o of all){if(o===b||o.gone)continue;const dx=o.x-b.x,dz=o.z-b.z;if(dx*dx+dz*dz>90)continue;const c=Math.cos(b.psi),s=Math.sin(b.psi),u=dx*c+dz*s,y=dz*c-dx*s;if(Math.abs(u)<(o.sp.L+K.L)/2+.5&&y*e>0&&Math.abs(y)<(o.sp.W+K.W)/2+.45){e=0;break}}b.d+=e}if(b.plan&&g.dir*(g.s-b.plan.s0)>=0){b.turn=b.plan;b.turn.u=g.dir*(g.s-b.plan.s0)}}
   const o=b.turn?along(b.turn,b.turn.u,A):N.lane(b.seg.j,b.seg.s,b.seg.dir,A,b.d);if(b.turn)o.th=b.th;this.pose(b,o,dt)
   b.spin=(b.spin+ds/K.R)%(2*PI)

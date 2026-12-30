@@ -7,7 +7,7 @@ import {HD,hand} from '../js/drive.js'
 const live=(id,mode)=>{const g=programme(id,{},mode);let r;do r=g.next();while(!r.done);return r.value}
 const E={},N={};for(const id in CARS){E[id]=live(id,'expert');N[id]=live(id,'normal');console.log(CARS[id].name.split(' ')[0],Object.entries(E[id]).map(([k,v])=>k+' '+v.toFixed(2)).join('  '),'| bars',bars(E[id]).map(v=>v.toFixed(1)).join(' '))
  // the figures written down for the selection page are still the figures
- for(const k in STOCK[id])assert(Math.abs(STOCK[id][k]-E[id][k])<=Math.max(.02,Math.abs(E[id][k])*.01),`STOCK ${id}.${k}: written ${STOCK[id][k]}, measured ${E[id][k].toFixed(3)}`)
+ for(const k in STOCK[id])assert(Math.abs(STOCK[id][k]-E[id][k])<=.0005001,`STOCK ${id}.${k}: written ${STOCK[id][k]}, measured ${E[id][k].toFixed(3)}`)
  assert(SAY[id])}
 const top=(k,up=true)=>Object.keys(E).sort((a,b)=>up?E[b][k]-E[a][k]:E[a][k]-E[b][k])
 

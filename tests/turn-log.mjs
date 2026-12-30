@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {FrameLog} from '../js/frame-log.js'
 import {Box} from '../js/box.js'
-import {turnHistory,closestFrame} from '../js/turn-log.js'
+import {turnHistory,closestFrame,gripState,turnLabel} from '../js/turn-log.js'
 
 const car={spd:17,beta:-.06,steerA:-.45,wheelA:-.23,posture:{right:-.045,eyeRight:-.033}}
 const hand=(x,y)=>({material:{uniforms:{wheelAt:{value:{x,y,w:.001}},hiddenHand:{value:0}}}})
@@ -65,14 +65,74 @@ console.log('Twelve seconds at 13 frame rates, elapsed-time scrub, disconnected 
 log.reset()
 cab.reach=0
 cab.passHold={stage:.41}
+cab.glide=cab.grab=0
 const wrist=cab.p.handL.material.uniforms
 wrist.releaseGrip={value:.6}
 wrist.wheelAt.value.w=.023
 log.frame(16,0,car,cab,true)
 log.frame(17,0,car,cab,true)
 cab.passHold.stage=0
+cab.passHold.relax=true
 wrist.wheelAt.value.w=0
 log.frame(19,0,car,cab,false)
 const [active,free]=log.samples()
 assert.deepEqual([active.held,active.transfer,free.held,free.transfer],[1,1,0,0])
 assert.ok(Number.isNaN(active.left)&&Number.isFinite(free.left))
+
+assert.ok(active.leftOpen>.59)
+assert.equal(gripState(active),'左手換位')
+assert.equal(gripState({...active,left:180,leftOpen:.03,rightOpen:.65}),'右手換位')
+assert.equal(gripState({...active,left:180,leftOpen:.03}),'雙手接穩')
+assert.equal(gripState(free),'滑回')
+assert.equal(gripState({...free,grab:.9}),'回抓')
+assert.equal(gripState({...free,wheel:NaN}),'無手位紀錄')
+assert.equal(gripState({...free,unwind:0}),'手位')
+
+// Show sub-degree steering, without inventing a side at rounded zero.
+assert.equal(turnLabel(-.083,'°'),'左 0.1°')
+assert.equal(turnLabel(-.019,'°'),'0.0°')
+assert.equal(turnLabel(.112,'°'),'右 0.1°')
+assert.equal(turnLabel(1.76,'°'),'右 1.8°')
+assert.equal(turnLabel(NaN,'°'),'—')
+assert.equal(turnLabel(-23.61,' mm'),'左 24 mm')
+assert.equal(turnLabel(91.51,'%'),'右 92%')
+log.reset()
+cab.passHold=null
+cab.reach=.24
+log.push(16,0,car,cab)
+cab.reach=0
+cab.easing={lap:.9}
+log.push(17,0,car,cab)
+cab.easing.lap=0
+log.push(17,0,car,cab)
+const [lever,lap,back]=log.samples()
+assert.equal(gripState(lever),'右手往排檔桿')
+assert.equal(gripState(lap),'右手擱腿')
+assert.ok(Number.isNaN(lever.right)&&Number.isNaN(lap.right)&&Number.isFinite(back.right))
+assert.equal(gripState(back),'手位')
+
+cab.press=.7
+log.push(17,0,car,cab)
+cab.press=0
+log.push(16,0,car,cab)
+const [switching,returned]=log.samples().slice(-2)
+assert.equal(gripState(switching),'左手按車窗')
+assert.ok(Number.isNaN(switching.left)&&Number.isFinite(switching.right))
+assert.ok(Number.isFinite(returned.left)&&Number.isFinite(returned.right))
+assert.equal(gripState(returned),'手位')
+
+// Label a rollover separately from the two-palm contact that follows.
+for(const side of [-1,1]){
+ const log=new FrameLog(null,true)
+ const hand={side,reverse:1}
+ const moving={side,scoop:true}
+ const test={...cab,glide:0,grab:0,press:0,reach:0,easing:null}
+ for(const passHold of [{stage:1,moving},{stage:0,next:hand},null])
+  log.push(16,side,car,{...test,passHold},true)
+ const [roll,grip,rest]=log.samples()
+ const name=side<0?'左手':'右手'
+ assert.deepEqual([roll.hook,grip.hook,rest.hook],[2*side,side,0])
+ assert.deepEqual([roll.transfer,grip.transfer,rest.transfer],[1,1,0])
+ assert.equal(gripState(roll),name+'翻掌')
+ assert.equal(gripState(grip),name+'反握')
+}
