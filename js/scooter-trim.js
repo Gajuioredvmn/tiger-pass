@@ -1,15 +1,17 @@
 // The lamp cutouts in the two moving scooters need different caps. This
 // extends the existing compressed chassis buffers once, never per vehicle.
 // Coordinates are in the local frame (+x forward, y up, z to the right).
+import {roadShell,chassisCut} from './scooter-road.js'
 export function scooterTrim(mesh,mats,l,round,near){
  const g=mesh.geometry,P=g.attributes.position,N=g.attributes.aN,I=g.index
- const xyz=[],ns=[],tri=[]
- const point=([x,y,z],n,material,ao=122)=>{
+ const xyz=[],ns=[],tri=chassisCut(g,mats,l)
+ const point=([x,y,z],n,material,ao=122,bits=0)=>{
   const k=P.count+xyz.length/4,s=127/Math.hypot(...n)
-  xyz.push(Math.round(x/l.sc),Math.round(y/l.sc),Math.round(z/l.sc),mats.indexOf(material))
+  xyz.push(Math.round(x/l.sc),Math.round(y/l.sc),Math.round(z/l.sc),mats.indexOf(material)+bits)
   ns.push(Math.round(n[0]*s),Math.round(n[1]*s),Math.round(n[2]*s),ao)
   return k
  }
+ roadShell(round,near,point,tri)
  const quad=(a,b,c,d,swap=false)=>{
   if(swap)tri.push(a,c,b,a,d,c)
   else tri.push(a,b,c,a,c,d)
@@ -79,39 +81,10 @@ export function scooterTrim(mesh,mats,l,round,near){
    }
   }
  }
- if(near){
-  // Follow the moulded side panel with a narrow double pinstripe, then
-  // terminate it at the rear grab rail. The delivery case has a latch.
-  for(const side of [-1,1]){
-   const pin=(x,y,z,k)=>point([x,y,side*z],[0,.2,side],k)
-   for(const [y,k] of [[0,'black'],[.014,'chromed']]){
-    const row=[[-.313,.536,.163],[-.398,.564,.166],[-.46,.589,.165],[-.535,.616,.159],[-.61,.645,.149]]
-    let prev
-    for(const [j,[x,h,z]] of row.entries()){
-     const lip=j===0||j===row.length-1?.001:k==='black'?.016:.005
-     const a=pin(x,h+y,z,k),b=pin(x,h+y+lip,z,k)
-     if(prev)quad(prev[0],prev[1],b,a,side<0)
-     prev=[a,b]
-    }
-   }
-  }
-  if(round){
-   const latch=(x,y,z,k)=>point([x,y,z],[-1,0,0],k)
-   for(const [x,y,w,h,k] of [[-.976,1.028,.044,.038,'black'],[-.979,1.029,.037,.031,'chromed'],[-.98,1.031,.019,.006,'gap']]){
-    quad(latch(x,y-h,-w,k),latch(x,y-h,w,k),latch(x,y+h,w,k),latch(x,y+h,-w,k))
-   }
-  }
- }
- const append=(a,tail,offset=a.array.length)=>{
-  const array=new a.array.constructor(a.array.length+tail.length)
-  array.set(a.array.subarray(0,offset))
-  array.set(tail,offset)
-  array.set(a.array.subarray(offset),offset+tail.length)
-  return new a.constructor(array,a.itemSize,a.normalized)
- }
  // A squeezed lever still needs clearance ahead of the fingers.
  // Keep the brake pivot at the housing and sweep the outer end out.
- const coords=append(P,xyz)
+ // Retain the pack arrays without modifying shared instanced data.
+ const coords=new P.constructor(P.array.slice(),4)
  for(let i=0;i<P.count;i++){
   if(P.getY(i)*l.sc<1||P.getX(i)*l.sc<.055||N.getW(i)<0)continue
   const part=mats[P.getW(i)],side=Math.abs(P.getZ(i))*l.sc
@@ -136,10 +109,28 @@ export function scooterTrim(mesh,mats,l,round,near){
    coords.setZ(i,Math.sign(P.getZ(i))*Math.round((.315+z*.70)/l.sc))
   }
  }
- g.setAttribute('position',coords)
- g.setAttribute('aN',append(N,ns))
- // Keep every occupant after the chassis cut. Parked bikes and moving
- // bikes with articulated riders can still share the same instance list.
- g.setIndex(append(I,tri,l.frame))
- mesh.frame=l.frame+tri.length
+ // Compact the two attributes once. No GPU memory or upload cost for
+ // removed cowls, and no freed vertex can be referenced by the rider.
+ const order=new I.array.constructor(tri.length+I.count-l.frame)
+ order.set(tri)
+ order.set(I.array.subarray(l.frame),tri.length)
+ const map=new Uint16Array(P.count+xyz.length/4)
+ let used=0
+ for(let j=0;j<order.length;j++){
+  const k=order[j]
+  if(!map[k])map[k]=++used
+  order[j]=map[k]-1
+ }
+ function pack(name,attr,added){
+  const dst=new attr.array.constructor(used*4)
+  for(let k=0;k<map.length;k++)if(map[k]){
+   const src=k<P.count?attr.array:added,i=(k<P.count?k:k-P.count)*4,j=(map[k]-1)*4
+   for(let h=0;h<4;h++)dst[j+h]=src[i+h]
+  }
+  g.setAttribute(name,new attr.constructor(dst,4,attr.normalized))
+ }
+ pack('position',coords,xyz)
+ pack('aN',N,ns)
+ g.setIndex(new I.constructor(order,1))
+ mesh.frame=tri.length
 }

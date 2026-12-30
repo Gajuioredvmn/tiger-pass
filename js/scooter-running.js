@@ -60,8 +60,10 @@ export function running(f,b){
    bead([[.065,r+.088,z-d*.54],[.088,r+.147,z-.083],[.096,r+.23,z-.101],[.075,.59,z-.124]],.005,seam,4)
   }
  }
- wheel(rear,rr,small?.046:.059,false)
- wheel(front,fr,small?.046:.055,true)
+ if(!b.traffic){
+  wheel(rear,rr,small?.046:.059,false)
+  wheel(front,fr,small?.046:.055,true)
+ }
  if(far)return
  // The steering head sits BEHIND the front axle. A cast lower slider
  // overlaps the stanchion above the boot. The foot well clears the tyre.
@@ -108,6 +110,15 @@ export function running(f,b){
   for(const line of [guard[0],guard.at(-1)]){
    skin([line,line.map(([x,y,z],j)=>[x*.84,y-(j<4?.046:.023),z-.006])],commute?boot:shade)
   }
+ }
+ if(b.traffic){
+  if(near){
+   // Moving two-wheelers carry their own wheel packs (with a brake
+   // disc). The caliper stays with the fork, not the spinning rim.
+   tube([.06,fr+.027,front-.1],[.06,fr+.088,front-.062],.023,sport?[169,45,29,0,.33,38]:gold,6,.02,3)
+   bead([[.062,fr+.083,front-.064],[.092,.368,front-.079],[.096,.468,front-.101],[.078,.609,front-.119]],.005,seam,4)
+  }
+  f.forkEnd()
  }
  // Tyre hugger, suspension and crankcase. The belt housing on the left
  // is a wide, oblong casting. The separate muffler is on the right.
@@ -185,6 +196,7 @@ export function running(f,b){
  tube(pt(1.036),pt(1.042),.053,trim,10,.029)
  tube(pt(1.042),pt(1.051),.029,brushed,9,.020)
  tube(pt(1.051),pt(1),.02,[4,5,6,0,.91,43],9,.019,2)
+ if(b.traffic)return
  // Rubber feet at pavement level. Plane correction is applied by chassis().
  tube([-.143,.24,-.186],[-.266,.025,-.279],.012,rim)
  tube([-.266,.024,-.31],[-.266,.024,-.238],.012,seam,5)

@@ -116,5 +116,5 @@ export function chassis(lean,detail){
  function finalize(){
   return {sc:.0001,p:new Int16Array(p),n:new Int8Array(n),c:new Uint8Array(c),u:new Int16Array(u),g:new Uint8Array(p.length),i:new Uint16Array(i)}
  }
- return {near,far,skin,cap,quad,panel,volume,loft,lathe,tube,bead,finalize}
+ return {near,far,vertices:()=>p.length/4,skin,cap,quad,panel,volume,loft,lathe,tube,bead,finalize}
 }

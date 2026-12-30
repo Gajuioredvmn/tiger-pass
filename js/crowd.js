@@ -108,11 +108,11 @@ void scooter(inout vec3 p,inout vec3 n,int m,int g,float t){
   p.x*=side;n.x*=side;
   // Ankle clears the footboard before the boot drops. Knee follows
   // the pole in front of the hip. Blend around both trouser folds.
-  float lift=sin(PI*t),outward=sin(1.570796*min(1.,t/.73));
+  float lift=sin(PI*t),outward=sin(1.570796*min(1.,t/.63));
   vec3 hip=vec3(.108,.805,-.003),knee=vec3(.152,.790,.395),ankle=vec3(.155,.386,.389);
   vec3 H=hip+vec3(0.,-.015,.022)*t*t;
   // Rest the whole sole on the board and then on the road.
-  vec3 A=vec3(.108+.197*outward,.414-.344*f+.068*lift,.357-.087*t+.080*lift);
+  vec3 A=vec3(.108+.197*outward,.414-.344*f+.083*lift,.357-.087*t+.080*lift);
   vec3 d=A-H,dir=normalize(d),pole=vec3(.067+.055*t,0.,.397);
   float along=.5*(length(d)+.005621/length(d));
   vec3 K=H+dir*along+normalize(pole-dir*dot(pole,dir))*sqrt(max(0.,.164025-along*along));

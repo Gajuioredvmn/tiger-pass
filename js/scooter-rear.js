@@ -24,22 +24,22 @@ const saddles={
 export function deck(f,b){
  const {loft,skin,quad,near,far}=f
  const {box,classic,tour,sport,commute}=b
- const low=box?.348:classic?.329:tour?.346:sport?.349:.328
+ const low=b.traffic?.352:box?.348:classic?.329:tour?.346:sport?.349:.328
  const wide=box?.225:sport?.185:.194
  if(far){
   loft([[-.36,.179,.343,.143],[.373,.228,.387,.162]],boot,.54,5)
   return
  }
  const deck=[[-.462,.267,.37,.119],[-.282,.177,.3,.145],[-.152,.162,low-.021,wide*.945],
-  [.196,.164,low-.023,wide],[.271,.18,.314,wide*.978],[.423,.292,.394,.146]]
+  [.196,.164,low-.023,wide],[.271,.18,.314,wide*.978],[b.traffic?.395:.423,.292,.394,.146]]
  loft(deck,sport?boot:classic||box?shade:trim,.34,near?8:6,0)
  const mid=box?-.513:-.38
  loft([[mid,.219,.292,.099],[-.201,.138,.221,.156],[.206,.135,.198,.152],[.337,.193,.279,.134]],black,.51,near?8:6)
  // The floor turns up into the inner leg shield. Mat and lower
  // kick moulding occupy separate physical layers.
- const z=commute?.24:.26
+ const z=b.traffic?.292:commute?.24:.26
  const mat=[[-.222,low+.032,.163],[-.133,low-.007,wide*.943],[.185,low-.009,wide*.946],
-  [z,low+.019,.19],[.34,.488,.181],[.314,.521,.169]]
+  [z,low+(b.traffic?-.007:.019),.19],[.34,.488,.181],[.314,.521,.169]]
  const rows=mat.map(([z,y,w])=>[-1,1].map(s=>[s*w,y,z]))
  const lips=rows.map(q=>q.map(([x,y,z])=>[x,y-.029,z+.006]))
  skin(rows,[41,43,47,0,.77,42])
@@ -53,7 +53,8 @@ export function deck(f,b){
    if(sport||classic||tour)skin([lower,lower.map(([x,y,z])=>[x,y-.012,z])],sport?[194,55,42,0,.37,30]:brushed)
    for(let k=0;k<4;k++){
     const x=s*(.07+.026*k)
-    quad([x,low-.005,-.123],[x+.008,low-.005,-.123],[x+.008,low-.007,.173],[x,low-.007,.173],black)
+    const tread=b.traffic?.008:.005
+    quad([x,low-tread,-.123],[x+.008,low-tread,-.123],[x+.008,low-tread-.002,.173],[x,low-tread-.002,.173],black)
    }
   }
  }
@@ -77,10 +78,9 @@ function seat(f,b){
  }
  if(box)loft([[-.87,.638,.73,.133],[-.78,.634,.761,.174],[-.59,.626,.752,.171],[-.505,.624,.706,.152]],fabric,.59,near?10:6)
 }
-function side(f,b){
+export function side(f,b,ribs=bodies[b.name]){
  const {loft,skin,near,bead}=f
- const {name,box,classic,sport,commute,tour}=b
- const ribs=bodies[name]
+ const {box,classic,sport,commute,tour}=b
  // Underseat bucket. The front rises out of the floor instead of a
  // single barrel connecting the saddle to the rear wheel.
  const foot=box?-.373:sport?-.295:commute?-.298:-.31

@@ -76,9 +76,19 @@ void main(){load();vec3 p=position.xyz*modelMatrix[0].x,n=normalize(aN.xyz);vM=i
  // A signed AO tags all occupants, including shoes and accessories.
  // A parked and a moving vehicle may share a single instanced draw.
  if(aN.w<0.&&(vPk.w>.5||(vLb&16)!=0||((vFl&(128|512))!=0&&!uTrafficMirror))){gl_Position=vec4(2.,2.,2.,1.);return;}
- // The steering assembly stays on its own wheel column. Cloth extends
- // from the stationary elbow to the moving cuff without changing hands.
- if(vM>=128){
+ // Tagged parts use the same axle as the front wheel. Rotate the
+ // entire mudguard, sliders and brake hardware together and carry
+ // road travel through to the steering head, independent of wheel spin.
+ bool slider=vM>=256;
+ if(slider){
+  vM-=256;
+  const vec2 hub=vec2(.645,.001);
+  float c=cos(fork),s=sin(fork);
+  mat2 steer=mat2(c,s,-s,c);
+  p.xz=steer*(p.xz-hub)+hub;n.xz=steer*n.xz;
+ }else if(vM>=128){
+  // The steering assembly stays on its column. Cloth extends from
+  // the stationary elbow to the moving cuff without changing hands.
   vM-=128;
   vec3 axis=vec3(uColumn.w,-sqrt(max(0.,1.-uColumn.w*uColumn.w)),0.);
   float a=.37*tanh(4.*fork),s=sin(a),c=cos(a);
@@ -102,7 +112,14 @@ void main(){load();vec3 p=position.xyz*modelMatrix[0].x,n=normalize(aN.xyz);vM=i
   p.x-=.395;p.xz=mat2(u,v,-v,u)*p.xz;p.x+=.395;
   n.xz=mat2(u,v,-v,u)*n.xz;
  }
- crumple(p,n);p=lean(p);n=lean(n);vN=vec4(turnY(n),(vFl&1024)!=0&&!uTrafficMirror?aN.w:abs(aN.w));place(org+turnY(p));}`
+ if(slider){
+  vCr=0.;
+  vec2 angles=vec2(R2.w,R1.y);
+  p=tilt(p,angles);n=tilt(n,angles);
+ }else{
+  crumple(p,n);p=lean(p);n=lean(n);
+ }
+ vN=vec4(turnY(n),(vFl&1024)!=0&&!uTrafficMirror?aN.w:abs(aN.w));place(org+turnY(p));}`
 // The same trouser/boot topology in both stances, one instance per rider.
 // The sole swings out past the footboard before coming down onto the road.
 const LEGV=VCOM+GET+CRUMP+`in vec4 position,aN,aStop,aStopN;
@@ -114,15 +131,23 @@ void main(){
  t=t*t*(3.-2.*t);
  vec3 p=mix(position.xyz,aStop.xyz,t)*modelMatrix[0].x;
  vec4 normal=mix(aN,aStopN,t);
- float lift=4.*t*(1.-t)*(1.-smoothstep(.40,.90,position.y*modelMatrix[0].x));
- p.z+=sign(p.z)*lift*.072;
- p.x-=lift*.033;p.y+=lift*.024;
+ // The packed riders sit 38 mm lower than the articulated rider.
+ // Lift the resting boots onto this board, then swing each heel clear
+ // of its edge. Keep both final contacts unmodified at the road.
+ float ankle=1.-smoothstep(.40,.90,position.y*modelMatrix[0].x);
+ float lift=4.*t*(1.-t)*ankle,rest=(1.-t)*ankle;
+ p.z+=sign(p.z)*(lift*.101-.031*rest);
+ p.x-=lift*.033+.034*rest;p.y+=lift*.107+.0385*rest;
  vec3 n=normalize(normal.xyz);
  vM=int(position.w+.5);vP=p;crumple(p,n);
  vN=vec4(turnY(lean(n)),normal.w);place(org+turnY(lean(p)));
 }`
 const WHEELV=VCOM+GET+`in vec4 position;in vec4 aN;in vec4 aW;out vec4 vN;out vec3 vP;flat out int vM;out float vCr;
-void main(){load();vCr=0.;vec4 e=row(7);vec3 p=position.xyz*modelMatrix[0].x,n=normalize(aN.xyz);vM=int(position.w+.5);vP=vec3(0.,.95,aW.y);float sg=sign(aW.y),a=e.y,c=cos(a),s=sin(a);p=vec3(p.x*c+p.y*s,p.y*c-p.x*s,p.z*sg);n=vec3(n.x*c+n.y*s,n.y*c-n.x*s,n.z*sg);if(aW.w>.5){float b=e.z;c=cos(b);s=sin(b);p=vec3(c*p.x-s*p.z,p.y,s*p.x+c*p.z);n=vec3(c*n.x-s*n.z,n.y,s*n.x+c*n.z);}
+void main(){load();vCr=0.;vec4 e=row(7);vec3 p=position.xyz*modelMatrix[0].x,n=normalize(aN.xyz);vM=int(position.w+.5);vP=vec3(0.,.95,aW.y);
+ // Two-wheelers have no crash displacement on their spinning wheels.
+ // Keep the bind position for their tread and machined brake surfaces.
+ if((vFl&256)!=0){vCr=-1.;vP=p;}
+ float sg=sign(aW.y),a=e.y,c=cos(a),s=sin(a);p=vec3(p.x*c+p.y*s,p.y*c-p.x*s,p.z*sg);n=vec3(n.x*c+n.y*s,n.y*c-n.x*s,n.z*sg);if(aW.w>.5){float b=e.z;c=cos(b);s=sin(b);p=vec3(c*p.x-s*p.z,p.y,s*p.x+c*p.z);n=vec3(c*n.x-s*n.z,n.y,s*n.x+c*n.z);}
  // Mirroring across the axle also reverses triangle winding. Restore the
  // outward normal before the two-sided fragment shader flips back faces.
  // A single-track wheel leans about its contact patch together with
@@ -182,6 +207,26 @@ void main(){${''}float thr=h21(gl_FragCoord.xy*.731);if(vO2.w<.995&&vO2.w<thr)di
  if(paint&&uBn.x>0.&&abs(vP.z)>uBox.z*.72){float w=max(px,.0015);a=mix(a,uBa,smoothstep(uBn.x-w,uBn.x+w,vP.y)*smoothstep(uBn.y+w,uBn.y-w,vP.y));a=mix(a,uBb,smoothstep(uBn.z-w,uBn.z+w,vP.y)*smoothstep(uBn.w+w,uBn.w-w,vP.y));}
  if(uPl.w>0.&&vP.x<-uBox.x*.8&&abs(vP.y-uPl.z)<uPl.w*.25&&abs(vP.z)<uPl.w*.5){float t=number(vec2(vP.z/uPl.w,(vP.y-uPl.z)/uPl.w*2.)+.5,px/uPl.w);a=mix(a,uCa,t);ro=mix(ro,.6,t);}
  /* what the road throws up, and what the crash did to the varnish */float dirt=(1.-smoothstep(.12,.75,vP.y))*(.10+.12*vns(vP.xz*5.+vP.y*3.));if(kind==0)a=mix(a,vec3(.10,.088,.070),dirt*(1.-met)*(paint?1.:.28));if(vCr>.02&&kind==0){float s=vns(vP.xy*31.+vP.z*23.);float bare=smoothstep(.62,.92,vCr*(.45+.8*s));a=mix(a*(1.-.45*vCr),vec3(.085,.085,.09),bare*.42);cc*=1.-.8*vCr;ro=mix(ro,.5,vCr);}
+ // Bind-space chevrons follow spin, the double groove follows the rim.
+ // Fade at a distance to suppress flicker on small screens.
+ if(vCr<-.5){
+  float d=length(vP.xy),z=abs(vP.z);
+  float nearWheel=1.-smoothstep(.002,.008,px);
+  if(vM==uTire){
+   float t=atan(vP.y,vP.x)*4.29718;
+   float phase=t-10.6*z+.36*step(0.,vP.z);
+   float centre=1.-smoothstep(.026,.048,z);
+   float grooves=smoothstep(.289,.465,abs(fract(phase)-.5))*smoothstep(.0,.012,z);
+   float bead=1.-smoothstep(.002,.005,abs(d-.167));
+   float rib=1.-smoothstep(.001,.004,abs(z-.008));
+   a*=.76+.46*centre+nearWheel*(.34*bead-centre*(.76*grooves+.37*rib));
+   ro=.87-.15*uRain;
+  }else if(vM==uDisc){
+   float holes=step(.58,cos(atan(vP.y,vP.x)*18.))*(1.-smoothstep(.002,.005,abs(d-.073)));
+   a*=.91+nearWheel*(.082*cos(d*990.)-.76*holes);
+   ro=.39;met=.74;
+  }
+ }
  // Ribs fade as soon as the lens is too small to resolve them.
  if(vM==uTurnF && uInsert.y>0.){
   float d=(vP.y-uInsert.x)*uInsert.y,w=px*uInsert.y;
@@ -302,7 +347,7 @@ export class TrafficView{
   this.drop={aP:[0,0,0,0],aV:[0,0,0,0],aT:[0,0,0,0]};this.g=new T.Group();this.g.matrixAutoUpdate=false
   this.data=new Float32Array(ROWS*COLS*4);this.tex=new T.DataTexture(this.data,COLS,ROWS,T.RGBAFormat,T.FloatType)
   const n=h.mats.length,m=new Float32Array(n*2*4);h.mats.forEach((k,i)=>{const s=STUFF[k]||STUFF.black;m.set(s.slice(0,4),i*4);m.set([s[4],s[5],s[6],0],(n+i)*4)});const mt=new T.DataTexture(m,n,2,T.RGBAFormat,T.FloatType);mt.needsUpdate=true
-  const U=this.U=Object.assign({},sh,{uCar:{value:this.tex},uDriverTone:{value:Array.from({length:4},()=>new T.Vector3(.42,.26,.18))},uTrafficMirror:{value:false},uMt:{value:mt},uEnv:{value:null},uMip:{value:1},uSg:{value:writing(this.route)}}),def=`const int uHandTint=${h.mats.indexOf('skin')},uTurnF=${h.mats.indexOf('turnf')},uPos1=${h.mats.indexOf('posl')},uLower=${h.mats.indexOf('fogw')},uPlate=${h.mats.indexOf('plate')},uCover=${h.mats.indexOf('cover')},uFilm=${h.mats.indexOf('film')};\n`
+  const U=this.U=Object.assign({},sh,{uCar:{value:this.tex},uDriverTone:{value:Array.from({length:4},()=>new T.Vector3(.42,.26,.18))},uTrafficMirror:{value:false},uMt:{value:mt},uEnv:{value:null},uMip:{value:1},uSg:{value:writing(this.route)}}),def=`const int uTire=${h.mats.indexOf('rubber')},uDisc=${h.mats.indexOf('disc')},uHandTint=${h.mats.indexOf('skin')},uTurnF=${h.mats.indexOf('turnf')},uPos1=${h.mats.indexOf('posl')},uLower=${h.mats.indexOf('fogw')},uPlate=${h.mats.indexOf('plate')},uCover=${h.mats.indexOf('cover')},uFilm=${h.mats.indexOf('film')};\n`
   const mk=(vs,fs,o={})=>new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,vertexShader:vs,fragmentShader:fs,side:T.DoubleSide,...o}),bodyF=put(BODYF,def).replace('CABIN',['int','cloth','cloth2','leather','metal','gauge','suit'].map(k=>'vM=='+h.mats.indexOf(k)).join('||')),bodyV=put(BODYV,`const int uChrome=${h.mats.indexOf('chrome')},uFilm=${h.mats.indexOf('film')},uSkin=${h.mats.indexOf('skin')},uGlove=${h.mats.indexOf('glove')},uHair=${h.mats.indexOf('hair')},uWipeA=${h.mats.indexOf('wipeA')},uWipeB=${h.mats.indexOf('wipeB')};\n`)
   const blend={transparent:true,depthWrite:false,blending:T.CustomBlending,blendEquation:T.AddEquation}
   this.parts={};const pk0=pk;for(const id in h.cars){const c=h.cars[id],pk=c.pk||pk0,P=c.parts,box=new T.Vector3(c.L/2,c.H,c.W/2),X=TEXT[id],Y=BAND[id],v4=(a)=>({value:new T.Vector4(...a)}),v3=a=>({value:new T.Vector3(...a)}),pane=c.pane||[],u=Object.assign({},U,{uScreen:v4(pane[0]||[]),uSpindles:v4(pane[1]||[]),uSweep:v4(pane[2]||[]),uBox:{value:box},uHead:v3(driverSeat[id]||[]),uColumn:v4(column[id]?[...column[id].hub,column[id].nx]:[]),uPw:{value:id==='moto'||id==='scoot'?.26:.33},uDc:v4(X?X[0]:[0,-9,1,1]),uInsert:v3(FRONT_LENS[id]||[0,0,0]),uCa:v3(X?X[1]:[1,1,1]),uCb:v3(X?X[2]:[1,1,1]),uBn:v4(Y?Y[0]:[0,0,0,0]),uBa:v3(Y?Y[1]:[1,1,1]),uBb:v3(Y?Y[2]:[1,1,1]),uPl:v4([...this.plates(pk,P.body[0],h.mats.indexOf('plate')),X&&X[4]?X[4][0]:0,X&&X[4]?X[4][1]:0])}),bm=mk(bodyV,bodyF,{uniforms:u}),gm=mk(bodyV,put(GLASSF,def),{uniforms:u,...blend,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor}),wm=mk(WHEELV,bodyF,{uniforms:u})

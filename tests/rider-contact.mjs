@@ -79,6 +79,67 @@ for(const key of ['rideM','rideW'])for(const side of [-1,1]){
 }
 console.log('Both riders and both handlebars clear, including brake levers and mirrors.')
 
+// Both the articulated atlas and the crowd fallback have boots. Run
+// each through the full release/plant path against the actual LOD,
+// measuring indexed surfaces rather than ankle or foot proxies.
+function riderSoles(kind,level,key){
+ const pack=tv.parts[kind],bike=pack.body[level],model=pack.legs[level]
+ const {a,q}=key?people.seats.at(key,0):{q:model.geometry}
+ const {position:p,aG:group,aStop:end}=q.attributes,ids=q.index.array
+ const k=key?a.l[0].sc:model.matrix.elements[0],shoes=[],panels=[]
+ const {attributes:{position:B},index:{array:I}}=bike.geometry,s=bike.matrix.elements[0]
+ const point=(p,i,k)=>new V().fromBufferAttribute(p,i).multiplyScalar(k)
+ const face=(a,b,c)=>({tri:new Triangle(a,b,c),box:new Box3().setFromPoints([a,b,c])})
+ for(let j=0;j<bike.frame;j+=3){
+  const t=face(point(B,I[j],s),point(B,I[j+1],s),point(B,I[j+2],s))
+  const {min,max}=t.box
+  if(max.x>=-.13&&min.x<=.402&&min.y<.55&&max.y>=0)panels.push(t)
+ }
+ for(let j=0;j<ids.length;j+=3){
+  const v=ids[j]
+  if(key?![1,2].includes(group.array[v*4]):p.getY(v)*k>.524)continue
+  shoes.push([v,ids[j+1],ids[j+2]])
+ }
+ const name=kind+' '+level+' '+(key||'packed')
+ assert.ok(panels.length>30&&shoes.length>=130,name)
+ const marked=new Set(shoes.flat())
+ for(let i=0;i<=100;i++){
+  const t=i/100,f=t*t*(3-2*t),points=[]
+  let low=Infinity
+  for(const i of marked){
+   let v=point(p,i,k)
+   if(key){
+    // crowd.js maps the same foot path to either side at a small
+    // phase offset. Test each phase on both sides.
+    const z=Math.sign(v.x),out=Math.sin(Math.PI*.5*Math.min(1,t/.63)),lift=Math.sin(Math.PI*t)
+    v.set(v.z-.389+.357-.087*t+.080*lift-.26,v.y-.386+.414-.344*f+.083*lift,
+     -v.x+z*(.155-.108-.197*out))
+   }else{
+    const weight=1-T.MathUtils.smoothstep(v.y,.40,.90)
+    const lift=4*f*(1-f)*weight,rest=(1-f)*weight
+    v.lerp(point(end,i,k),f)
+    v.z+=Math.sign(v.z)*(lift*.101-.031*rest)
+    v.x-=lift*.033+.034*rest
+    v.y+=lift*.107+.0385*rest
+   }
+   points[i]=v
+   low=Math.min(low,v.y)
+  }
+  if(!i)assert.ok(low>=.344&&low<.351,name+' floats off mat '+low)
+  if(i===100)assert.ok(low>=-.001&&low<.017,name+' floats off road '+low)
+  for(const [i,j,k] of shoes){
+   const a=face(points[i],points[j],points[k])
+   for(const b of panels)if(a.box.intersectsBox(b.box)){
+    if(crosses(a.tri,b.tri)||crosses(b.tri,a.tri))assert.fail(name+' intersects at '+t+' '+hit.toArray())
+   }
+  }
+ }
+}
+for(const kind of ['scoot','moto'])for(const lod of [0,1]){
+ for(const key of ['rideM','rideW',null])riderSoles(kind,lod,key)
+}
+console.log('Boots clear the deck, lip, cubby and shroud through 101 steps per rider and LOD.')
+
 const cam={position:{x:0,y:1,z:0},fov:60}
 const bus=(x,kind='bus')=>({kind,K:KIND[kind],no:1150+x,v:4,x,y:0,z:0,psi:0,pit:.03,rol:0,
  spin:1,steer:.1,fade:1,gr:.01,ls:180,ld:2,paint:[.3,.44,.22],flags:0,lamp:15,dents:[],hurt:0})

@@ -133,10 +133,10 @@ const racer=[
  [.622,.237,.726,.703,.641,.272],[.702,.246,.703,.686,.604,.292],
  [.807,.22,.629,.605,.493,.264],[.894,.186,.493,.464,.381,.222],
  [.938,.149,.38,.329,.294,.208]]
-export function apron(f,b){
+export function apron(f,b,shape=null){
  const {skin,volume,tube,bead,panel,near,far}=f
  const {h,bar,commute,sport,box,classic,tour}=b
- const rows=sport?racer:box?delivery:commute?commuter:round
+ const rows=shape||(sport?racer:box?delivery:commute?commuter:round)
  if(far){
   volume([rows[0],rows[2],rows[5]].map(([y,w,z,a,d,l])=>[y,(z+l)*.5,w,(z-l)*.5]),paint,.52,5)
   volume([[h-.082,bar,.118,.059],[h+.059,bar+.031,.18,.108]],sport?boot:paint,.55,5)
@@ -224,6 +224,7 @@ export function apron(f,b){
    }
    if(sport)part(4.22,5.19,1.62,1.79,[186,52,40,0,.33,30],.004)
   }
+  if(b.traffic)continue // Different lamps and contact points on the rider rig.
   if(sport){
    const slant=[[.016,.661,.728],[.116,.712,.697],[.177,.764,.635],[.204,.803,.541]]
    const border=(d,z)=>slant.map(([x,y,t])=>[x*s,y+d,t+z])
@@ -272,14 +273,20 @@ export function apron(f,b){
  volume([[.84,.312,.099,.092],[.922,bar+.054,.107,.083],[h,bar+.02,.081,.063]],black,.69,near?8:5)
  if(near)volume([[.876,.315,.131,.098],[.922,bar+.066,.118,.079]],tour||classic?paint:boot,.68,8)
  if(near){
-  volume([[.534,.289,.135,.057],[.669,.254,.162,.065]],classic||tour?shade:boot,.61,8)
-  panel(0,.67,.221,.22,.028,seam,1.74,-1)
+  if(b.traffic){
+   // Slim cubby. A wide box at knee height would occupy the rider's shin.
+   volume([[.523,.306,.107,.038],[.655,.298,.138,.052]],boot,.55,8)
+   panel(0,.663,.259,.208,.013,seam,1.74,-1)
+  }else{
+   volume([[.534,.289,.135,.057],[.669,.254,.162,.065]],classic||tour?shade:boot,.61,8)
+   panel(0,.67,.221,.22,.028,seam,1.74,-1)
+  }
   tube([.086,.793,.33],[.086,.793,.226],.035,brushed,10,.031,2)
   tube([.086,.793,.226],[.086,.793,.215],.019,black,7,.020,2)
   bead([[0,.809,.258],[0,.77,.19],[0,.753,.176],[0,.779,.165]],.009,trim,5,3)
  }
  if(classic)basket(f)
- head(f,b)
+ if(!b.traffic)head(f,b)
 }
 
 
