@@ -59,9 +59,26 @@ class Body{
   const hue=HUE[kind];this.paint=hue?Array.isArray(hue[0])?hue[rnd()*hue.length|0]:hue:(K.two?BIKE[rnd()*BIKE.length|0]:PAINT[rnd()*PAINT.length|0]);this.temper=.88+.26*rnd();this.blink=0;this.rx=this.rz=0;this.no=1000+rnd()*8999|0}
  get spd(){return this.mode==='road'||this.mode==='back'?this.v:Math.hypot(this.vx,this.vz)}
 }
+// The painted scooter lane ends before a short taper. Give traffic room
+// to merge over a few vehicle lengths. Sample it once along the main road
+// in both directions, independent of the player's speed or position.
+function laneTaper(t){
+ const end=Math.ceil(t.P?.[0][1]??t.L)
+ const width=new Float32Array(end+1)
+ let w=Infinity
+ for(let i=0;i<=end;i++){
+  // The road flares out behind the mouth of the tunnel. Its outer
+  // shoulders are still shielded by the portals, even at the wide end.
+  const portal=t.types[t.tl[i]]==='tunnel'&&t.types[t.tr[i]]==='tunnel'
+  const span=(t.hl[i]+t.hr[i])*.5
+  width[i]=w=Math.min(span,portal?5.78:Infinity,w+.082)
+ }
+ for(let i=end-1;i>=0;i--)width[i]=Math.min(width[i],width[i+1]+.082)
+ return width
+}
 /** the streets as those see them who live there */
 export class Streets{
- constructor(t){this.t=t;this.taipei=t.kit?.id==='tp';const P=this.P=(t.P||[[0,t.L]]).map(([a,b],i)=>i?[a,b]:[a,b+(t.ext||0)]).map(([a,b],i)=>({i,a,b,len:b-a,hw:(t.hl[(a+b)/2|0]+t.hr[(a+b)/2|0])/2,out:[],dead:false}));for(const q of P)q.thin=!!q.i&&q.hw<2.95/* an alley: only two wheels come through here */
+ constructor(t){this.t=t;this.taipei=t.kit?.id==='tp';this.taper=t.kit?.id==='kh'?laneTaper(t):null;const P=this.P=(t.P||[[0,t.L]]).map(([a,b],i)=>i?[a,b]:[a,b+(t.ext||0)]).map(([a,b],i)=>({i,a,b,len:b-a,hw:(t.hl[(a+b)/2|0]+t.hr[(a+b)/2|0])/2,out:[],dead:false}));for(const q of P)q.thin=!!q.i&&q.hw<2.95/* an alley: only two wheels come through here */
   this.M=(t.info&&t.info.mouths||[]).map(([s,sd,h,p,u=3.0,x0=0,x1=0])=>{/* u: from the end of the side street back to its stop line; x0, x1: how much further its corners reach along the main road, before and behind */const m={s:t.far(s),sd,h,p:t.far(p),u,x0,x1};m.on=t.P?t.pi[m.s|0]:0;m.of=t.pi[m.p|0];m.end=Math.abs(m.p-P[m.of].a)<4?0:1;return m});
   for(const m of this.M){P[m.on].out.push(m);P[m.of].out.push({...m,own:1})}
   for(const q of P)if(q.i)q.dead=q.out.filter(m=>m.own).length<2
@@ -74,6 +91,18 @@ export class Streets{
   const t=this.t,w=(t.at(t.hl,s)+t.at(t.hr,s))/2
   const one=w>4.2?Math.min(w-1.7,w*.5):Math.max(.95,Math.min(w-1.15,w*.49))
   if(this.oneway(j,s))return K?.two?w-.95:K?.quick?-w*.22:w*.34
+  if(this.taper&&!j){
+   const a=this.taper,i=cl(Math.floor(s),0,a.length-2)
+   const span=a[i]+(a[i+1]-a[i])*cl(s-i,0,1)
+   // At 10 m the divider extends to 1.85 m. The through lanes
+   // divide at 4.15 m and scooters run outside the 7.35 m line.
+   if(K?.two)return span-1.08-.26*sm(7.5,10,span)
+   if(K?.quick){
+    const inner=1.61+.23*(span-6)*sm(6,7,span)
+    return inner+(2.99-inner)*sm(8.35,9.95,w)
+   }
+   return 3.35+.55*(span-5.6)-.22*sm(6.6,8.6,span)*(1-sm(8.6,10,span))
+  }
   // Keep right on clear, broad stretches of Taipei's quay and on
   // the last straight. No invitation to pass in the market, at the
   // temple junction, or where the kerb runs into a crossing.
@@ -154,9 +183,34 @@ export class Traffic{
   for(let i=1;i<n;i++){const k=Math.abs(wrap(W[i][2]-W[i-1][2]))/Math.max(1,W[i][3]-W[i-1][3]);if(k>.004){const v=Math.sqrt((K.big?1.5:2.3)/k+2*BRAKE*.6*Math.max(0,W[i][3]));if(v<vmax)vmax=v}}
   if(b.plan&&!b.turn){const d=g.dir*(b.plan.s0-g.s),v=Math.sqrt((K.big?9:16)+2*1.9*Math.max(0,d));vmax=Math.min(vmax,v)}if(b.turn)vmax=Math.min(vmax,K.big?3.4:4.9)
   // who is in the way
+  let merge=0;
   let gap=1e9,dv=0,who=null;for(const q of all){if(q===b||q.gone)continue;const dx=q.x-b.x,dz=q.z-b.z,R=LOOK+8;if(dx*dx+dz*dz>R*R||Math.abs((q.yb??q.y)-b.y)>2.6)continue;const c=Math.cos(b.psi),s=Math.sin(b.psi);if(dx*c+dz*s<-1-(q.sp.L>5?q.sp.L/2:0))continue;const qc=Math.cos(q.psi),qs=Math.sin(q.psi),sq=b.turn&&b.wait>4&&!q.me/* half round the corner and the other one waits for him: he squeezes by */,l=q.sp.L/2+(sq?.12:.5),w=q.sp.W/2+K.W/2+(sq?-.02:b.wait>5?.10:K.two||q.K&&q.K.two?.17:.32)+(q.turn&&q.turn.from.j!==g.j&&!b.turn&&(q.spd||0)>.3?.9:0)+(q.man?/* on foot, he may take another step */.12+Math.min(1.5,(q.spd||0)*.75):0)
+   // A narrowing may no longer fit two vehicles side by side. When
+   // paths converge, the trailing NPC yields gradually. Never intervene
+   // on the player car or put a through lane on hold for a parked car.
+   if(N.taper&&!g.j&&!b.turn&&!b.plan&&!b.over&&!q.me&&q.mode==='road'&&
+      q.K&&!q.turn&&!q.plan&&!q.halt&&q.seg?.j===0&&g.dir===q.seg.dir&&!N.oneway(0,g.s)&&
+      (K.two!==q.K.two||K.quick!==q.K.quick)){
+    const length=(K.L+q.K.L)*.5
+    const lead=g.dir*(q.seg.s-g.s)+K.f-q.K.f
+    if(lead<length+2.7*b.v+4&&(lead>0||lead===0&&b.id>q.id)){
+     const at=g.s+g.dir*(12+3.65*b.v)
+     const near=g.s+g.dir*(5+1.4*b.v)
+     const width=(K.W+q.K.W)*.5+.43+Math.max(K.wb,q.K.wb)*.075
+     if(Math.abs(N.off(0,near,K)-N.off(0,near,q.K))<width||
+        Math.abs(N.off(0,at,K)-N.off(0,at,q.K))<width){
+      const extra=length+1.9+1.08*b.v-lead
+      const relative=b.v-q.v
+      if(extra>0||relative>0){
+       const yieldRate=relative*1.27+extra*.34
+       merge=Math.max(merge,Math.min(3.03,yieldRate))
+      }
+     }
+    }
+   }
    for(let i=0;i<n;i++){const e=W[i],x=e[0]-q.x,z=e[1]-q.z,lx=x*qc+z*qs,lz=-x*qs+z*qc;if(Math.abs(lx)<l&&Math.abs(lz)<w){const along=(q.vx||0)*Math.cos(e[2])+(q.vz||0)*Math.sin(e[2]);/* somebody who comes towards me on his own side is not in my way */const f=Math.max(0,e[3]-.6);if(f<gap){gap=f;dv=b.v-Math.max(along,-3);who=q}break}}}
   const idm=(gp,rel,s0=GAP)=>{const want=s0+Math.max(0,b.v*1.15+b.v*rel/(2*Math.sqrt(K.a*2.2)));return K.a*(1-(want/Math.max(gp,.4))**2)};a=K.a*(1-(b.v/Math.max(vmax,.3))**4);if(b.v>vmax*1.04)a=Math.max(a,-3.4);if(gap<LOOK)a=Math.min(a,idm(who&&who.halt&&!b.over&&!b.halt?/* room to swing out */Math.max(.3,gap-(K.big?9:K.two?2.5:5)):gap,dv))
+  if(merge>0)a=Math.min(a,-merge)
   // lights, and giving way
   let hold=false;const stop=d=>{if(d>-1.4&&d<LOOK)a=Math.min(a,idm(Math.max(d,.25),b.v,.9));if(d<3)hold=true};const nose=K.L/2-K.f
   if(!b.turn){for(const m of N.P[g.j].out){const L=m.light;if(!L)continue;const d=g.dir*((m.own?m.p:m.s)-g.s)-stopAt(m,g.dir,K)-nose;if(d>LOOK||m.own&&(m.end?1:-1)!==g.dir)continue;const[c,left]=lightAt(this.time,L.off,m.own);if(d<-2.5){/* he stands on the crossing already, but nobody comes by there yet: he does not creep on when it turns red */if(!m.own&&d+stopAt(m,g.dir,K)-m.h>1.6&&(c===2&&b.v<1.8||c===1&&b.v<.5)){a=Math.min(a,-5);hold=true}continue}if(c===2||c===1&&(d>b.v*b.v/(2*3.0)||d>b.v*(left-.15)&&d>b.v*b.v/(2*5.2)))stop(d)}
@@ -181,7 +235,7 @@ export class Traffic{
   else{const k=t.at(t.k,g.s)*b.d*g.dir;g.s+=g.dir*ds/cl(1-k,.4,1.8);{// Anticipate the narrowing at the foot of the flyover. The
     // change of lateral position is filtered below and the rear wheels
     // trail the front axle, especially on the city buses.
-    const preview=N.taipei&&!g.j&&g.s>2816&&g.s<2908?
+    const preview=N.taper&&!g.j&&(!N.ring||Math.abs(g.s-N.ring.a)>14&&Math.abs(g.s-N.ring.b)>14)?Math.min(11,b.v*.45+K.wb*.30):N.taipei&&!g.j&&g.s>2816&&g.s<2908?
      Math.min(10,b.v*.40+K.wb*.25)*sm(2816,2835,g.s)*(1-sm(2890,2908,g.s)):0
     const w=N.off(g.j,g.s+g.dir*preview,K)+(b.over?b.over.k:0)+(b.halt&&b.halt.go?b.halt.k:0),q=w-b.d;const mv=.34*b.v*dt+Math.min(.002,b.v*.004);let e=cl(q*Math.min(1,dt*1.6),-mv,mv);if(Math.abs(q)>.06)for(const o of all){if(o===b||o.gone)continue;const dx=o.x-b.x,dz=o.z-b.z;if(dx*dx+dz*dz>90)continue;const c=Math.cos(b.psi),s=Math.sin(b.psi),u=dx*c+dz*s,y=dz*c-dx*s;if(Math.abs(u)<(o.sp.L+K.L)/2+.5&&y*e>0&&Math.abs(y)<(o.sp.W+K.W)/2+.45){e=0;break}}b.d+=e}if(b.plan&&g.dir*(g.s-b.plan.s0)>=0){b.turn=b.plan;b.turn.u=g.dir*(g.s-b.plan.s0)}}
   const o=b.turn?along(b.turn,b.turn.u,A):N.lane(b.seg.j,b.seg.s,b.seg.dir,A,b.d);if(b.turn)o.th=b.th;this.pose(b,o,dt)

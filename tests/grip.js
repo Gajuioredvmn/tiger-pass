@@ -163,6 +163,11 @@ for(const rate of [30,60,120]){
     if(sleeve.position.getZ(i)*k.h.parts.sleeve.sc<.299)continue
     const x=points[3*i]-.02,y=points[3*i+1]-.05,z=.12-points[3*i+2]
     if(!Number.isFinite(x+y+z))throw Error('invalid sleeve')
+    // A low trailing elbow used to send the open end of the sleeve
+    // past the shoulder and into the bottom corner of the picture.
+    const m=h.material.uniforms.pickupArm.value.elements
+    const tip=Math.hypot(points[3*i]-m[6],points[3*i+1]-m[7],points[3*i+2]-m[8])
+    if(Math.abs(tip-.043)>.001)throw Error('shoulder extension '+[j,rate,tip])
     for(const yaw of [-.56,.055,.68]){
      const depth=x*Math.sin(yaw)+z*Math.cos(yaw)
      const dist=depth*.985-y*.173
@@ -179,7 +184,7 @@ for(const rate of [30,60,120]){
 }
 // At full lean, check the rendered sleeve around the two bones as
 // well as the CPU pose. A long straight tube misses the bent elbow.
-// The last rings lie beyond the shoulder, out of his sight.
+// Beyond the shoulder seam the fabric closes over the joint.
 const lockPhase=k.phase
 k.pose({dt:1/60,resetHands:true,car:{spd:0,beta:0},habit:'rusa',gesture:.64,steer:0,ax:0,ay:0,a:0,b:0})
 const right=k.p.slR,arm=right.material.uniforms.pickupArm.value.elements

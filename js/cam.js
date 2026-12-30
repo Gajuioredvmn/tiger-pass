@@ -107,8 +107,42 @@ export class Cams{
    const counter=sm(.08,.38,Math.abs(nose))*sm(7,20,sp);
    const exit=cl(wrap(T.th_(c.s+cl(sp*.57,5,24))-T.th_(c.s)),-.34,.34);
    const apex=hood?0:exit*vk*.23*(1-counter)+(torso?.anticipate||0);
-   const want=psi+cl(apex+exit*counter*.24-nose*(FP.go+(hood?.115:.29)*counter)+cl((c.rw??c.r)*(hood?.02:.035),-.05,.05)*(1-this.kdS)+cl(ka*1.0,-.035,.035),-lim,lim);if(this.yaw===null){this.yaw=this.ph=want;this.yv=this.wv=0;}this.wv+=(cl(wrap(want-this.ph)/Math.max(dt,.004),-3,3)-this.wv)*Math.min(1,dt*FP.ff);this.ph=want;
-   const om=mix(26,FP.w,this.kdS),er=wrap(want-this.yaw);this.yv+=(er*om*om-(this.yv-this.wv)*2*om)*Math.min(dt,.02);if(ss&&this.kdS>.25&&this.yv*ss<0&&wrap(psi-this.yaw)*ss>-.12)this.yv*=Math.max(0,1-dt*30);this.yaw=wrap(this.yaw+this.yv*Math.min(dt,.05));
+   if(hood){
+    const lead=cl((c.rw??c.r)*.02,-.05,.05)*(1-this.kdS);
+    const want=psi+cl(exit*counter*.24-nose*(FP.go+.115*counter)+lead+cl(ka,-.035,.035),-lim,lim);
+    if(this.yaw===null){this.yaw=this.ph=want;this.yv=this.wv=0;}
+    this.wv+=(cl(wrap(want-this.ph)/Math.max(dt,.004),-3,3)-this.wv)*Math.min(1,dt*FP.ff);
+    this.ph=want;
+    const om=mix(26,FP.w,this.kdS),er=wrap(want-this.yaw);
+    this.yv+=(er*om*om-(this.yv-this.wv)*2*om)*Math.min(dt,.02);
+    if(ss&&this.kdS>.25&&this.yv*ss<0&&wrap(psi-this.yaw)*ss>-.12)this.yv*=Math.max(0,1-dt*30);
+    this.yaw=wrap(this.yaw+this.yv*Math.min(dt,.05));
+   }else{
+    // Follow the nose while manoeuvring, then look along the actual
+    // path. Predicting from yaw rate here makes the driver look back
+    // across the road a second time after each steering reversal.
+    const wake=sm(5,16,sp);
+    const flow=.58+.13*counter;
+    const want=psi+cl(apex+exit*counter*.24-nose*flow+cl(ka,-.035,.035),-lim,lim);
+    const arc=wrap(want-this.ph);
+    if(this.yaw===null||this.ph===null||Math.abs(arc)>1.6){
+     this.yaw=want;
+     this.yv=0;
+    }else if(dt>0){
+     // Integrate a moving target over the entire render interval. A
+     // dropped frame must not queue up a second turn after recentering.
+     const follow=mix(.97,.66,wake),u=mix(17,6.6,wake)*dt;
+     const next=wrap(want+wrap(this.yaw-this.ph)*Math.exp(-u)-arc*(1-follow)*(-Math.expm1(-u))/u);
+     const cap=Math.max(1.2,Math.abs(c.r||0)*1.18+.2);
+     const aim=cl(wrap(next-this.yaw)/dt,-cap,cap);
+     const outside=ss&&this.kdS>.25&&ss*aim<0&&wrap(psi-this.yaw)*ss>-.12;
+     const target=outside?aim*Math.max(0,1-dt*30):aim;
+     const gain=1-Math.exp(-dt*mix(86,mix(32,22,this.kdS),wake));
+     this.yv+=(target-this.yv)*gain;
+     this.yaw=wrap(this.yaw+this.yv*dt);
+    }
+    this.ph=want;
+   }
    this.look=cl(wrap(this.yaw-psi),-.62,.62);this.yaw=wrap(psi+this.look);const lk=this.look+(o.lookBack?Math.PI:0);
    // the dive under the brakes moves the dashboard, not the road
    const dy=Math.atan(c.free?c.fg||0:T.at(T.g,c.s))-c.pit;this.dv=(this.dv||0)+(cl(dy,-.09,.09)-(this.dv||0))*Math.min(1,dt*12);const lp=(hood?-.055:FP.lp-.016*sm(2,12,-this.gx)-this.glance(c,dt))+this.dv*FP.st;

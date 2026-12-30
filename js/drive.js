@@ -65,7 +65,7 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  const open=!!t.root,own0=(A.loose??1)*(1-sm(open?16:8,open?29:16.5,V))*(open?1:1-C.bm*sm(8,14,V))/* in a bend that is taken at speed the road's hand was light already */,own=Math.max(own0*(1-sm(0,.5,C.kd)),open&&I.hb>.3?1-sm(10,18,V):0);
  // A live thumb already moves the rack through the first few percent
  // of travel. Keep the same sign at the tyres, with a soft take-up
- // around centre. Ignore uncommanded gamepad drift as before.
+ // around centre. Other controls keep their original dead zone.
  const held=I.steeringHeld??!!I.touch?.on;
  const steering=held?as>0:as>.03;
  if(steering)C.sS=Math.sign(s0);
@@ -94,18 +94,30 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
     *sm(5,11,Math.abs(C.ay))*sm(.22,.65,as)*(1-sm(.05,.24,C.brk));
  if(lift>0&&sl*ss>0&&C.kd<.2)w+=lift*(.36+.22*H.lift);
  if(sl*ss<0)w*=1+(H.swing-1)*.35*sm(0,1,C.kd);// across to the other side
- // bringing the nose back to the road takes hold harder than turning it away, and softly as it comes straight
  // A rapid lane change should unwind right away, but not double the
  // yaw rate simply because the car is still facing the previous way.
  // Keep the faster recovery on loose rear tyres and near a barrier.
  const stable=held&&A.mag>0?sm(6,15,V)*(1-sm(.025,.3,C.kd))*(1-sm(.12,.28,b))*(1-sm(.10,.35,I.hb||0)):0;
  // Remember the previously loaded axle for a fraction of a second.
  // Do not filter the first turn-in, a small correction or a slide.
- const loaded=sm(.16,.52,Math.abs(C.wheelA)/Math.max(.03,p.lock*Math.PI/180));
+ const loaded=sm(.16,.52,Math.abs(C.wheelA)/Math.max(.03,(p.lock||40)*Math.PI/180));
  const flip=stable*sm(.16,.66,as)*Math.max(loaded,sm(.04,.24,Math.abs(C.r)))*(ss*C.wheelA<0?1:0);
  C.reverseLoad=Math.max(flip,Math.max(0,(C.reverseLoad||0)-dt*3.4));
  const across=stable*sm(0,.56,C.reverseLoad)*sm(.14,.63,as);
- w*=1+DR.cb*(1-.55*across)*sm(.03,.17,-wrap(C.psi-t.th_(S+V*.1))*ss);
+ // On a straight, a deliberate S-curve can still have grip in reserve.
+ // The second half needs more lock as the car accelerates. Use measured
+ // acceleration, independent of pedal position and nearby traffic.
+ const flex=sm(1,1.25,H.lag);
+ const cityLoad=C.streetDrive?stable:0;
+ const straight=open&&cityLoad>0?1-sm(.002,.009,Math.abs(t.at(t.k,S+V*.15))):0;
+ const gain=sm(1.6,5.8,C.ax||0);
+ const pull=gain*(.34*(1-sm(21,32,V))+.13+.4*flex);
+ const settle=cityLoad*straight*(.84+.16*sm(17,29,V))*(1-pull);
+ const angleBack=-wrap(C.psi-t.th_(S+V*.1))*ss;
+ // Under acceleration the same small correction happens at a higher
+ // road speed. Let it bite earlier without boosting large reversals.
+ const speedUp=cityLoad*straight*gain*(1-sm(21,35,V))*(1-sm(.24,.6,as));
+ w*=1+DR.cb*(1-.55*across)*(1-settle)*sm(.03-.025*speedUp,.17-.07*speedUp,angleBack);
  // room between the car and the edge on the side it is steered to, and on the other; steering off an edge that is coming up bites harder
  const d1=ss>0?C.loc.d:-C.loc.d,ra=t.lim(S+V*.3,ss>0)-d1-p.W/2,rb=t.lim(S+V*.3,ss<0)+d1-p.W/2,out=-V*Math.sin(wrap(hv-t.th_(S)))*ss;
  if(A.lim>0&&out>.4)w*=1+DR.esc*A.lim*(1-sm(.45,1.1,rb/out));
@@ -145,7 +157,8 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  if(back)C.r*=Math.max(0,1-dt*8);
  else{
   const rate=Math.abs(r)<Math.abs(C.r)&&r*C.r>=0?DR.yr:DR.yl;
-  const response=rate*sr*(H.nose+.33*bite*(A.mag||0)*(1-H.nose));
+  const takeUp=.24*cityLoad*sm(9,22,V)*flex;
+  const response=rate*sr*(H.nose+takeUp+.33*bite*(A.mag||0)*(1-H.nose));
   const delta=(cl(r,-4.4,4.4)-C.r)*Math.min(1,dt*response);
   // Limit the angular acceleration, not travel. The limit fades
   // completely once the tyres slide or the driver uses the handbrake.
@@ -156,9 +169,12 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  // At road speed the mass can lag a light change of direction well
  // after the wheel has unwound. Load the tread earlier at small slip
  // angles. Peak grip, water, the loose surface and a slide are unchanged.
- const tread=C.streetDrive&&A.mag>0?sm(8,38,V)*(1-sm(.015,.16,C.kd))*
+ const stableGrip=C.streetDrive&&A.mag>0?(1-sm(.015,.16,C.kd))*
   (1-sm(.02,.28,LS))*(1-sm(.06,.52,C.hydro||0)):0;
- const sg=sl<0?-1:1,x=b/DR.b1;let aL=mix(aG*Math.min(1,b/(DR.b0*H.lag*(1+LOOSE.lean*LS)*(1-.27*tread))),aS*(x<1?x*(1.45-.45*x*x):1)*(1-(1-DR.bi)*(1-sm(.08,DR.bt,C.kT))*C.bi),K)+K*.6*H.pull*Math.max(0,C.fd/m)*Math.sin(b);
+ // At high road speeds shorten the recovery of cars with softer
+ // steering. Keep their weight on turn-in and preserve peak grip.
+ const tread=stableGrip*(.27*sm(8,38,V)+.26*flex*sm(16,34,V));
+ const sg=sl<0?-1:1,x=b/DR.b1;let aL=mix(aG*Math.min(1,b/(DR.b0*H.lag*(1+LOOSE.lean*LS)*(1-tread))),aS*(x<1?x*(1.45-.45*x*x):1)*(1-(1-DR.bi)*(1-sm(.08,DR.bt,C.kT))*C.bi),K)+K*.6*H.pull*Math.max(0,C.fd/m)*Math.sin(b);
  // An assisted turn can start running wide before the power slide starts.
  // Use the same steering demand on both sides of that transition. The
  // path may only tighten when the driver is steering into the slip.

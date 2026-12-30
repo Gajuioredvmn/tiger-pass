@@ -1,4 +1,4 @@
-// Use the real Taipei alignment, steering, tyres, gearbox and traffic.
+// Use the real Taipei and Kaohsiung roads, steering, tyres, gearbox and traffic.
 // The lane change belongs ONLY to this test driver, never to the game.
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
@@ -14,12 +14,17 @@ import {steeringAngle,wheelMotion} from '../js/steering.js'
 import {Game} from '../js/game.js'
 import {shiftCalm,MANNER} from '../js/mood.js'
 
-const K=TRACKS.tp,t=trackFromPack(await packed(K.dir+'world.png'))
-t.dress(K,false)
-lie(t,new Ground(await packed(K.dir+'ground.png')))
-const line=new Line(t,JSON.parse(await readFile(new URL('../'+K.dir+'line.json',import.meta.url))))
+async function map(K){
+ const t=trackFromPack(await packed(K.dir+'world.png'))
+ t.dress(K,false)
+ lie(t,new Ground(await packed(K.dir+'ground.png')))
+ const line=new Line(t,JSON.parse(await readFile(new URL('../'+K.dir+'line.json',import.meta.url))))
+ return {t,line}
+}
+const taipei=await map(TRACKS.tp)
 
-function city(car,{v=26,s=1893,d=5.34,rain=false,drive='flow'}={}){
+function city(car,{v=26,s=1893,d=5.34,rain=false,drive='flow',route=taipei}={}){
+ const {t,line}=route
  const race=new Race(t,line,{car,rival:'okami',rain,mode:'normal',level:1,seed:5})
  race.solo=true;race.phase='race';race.time=14
  race.r.reset(26,-2,0)
@@ -33,7 +38,7 @@ function city(car,{v=26,s=1893,d=5.34,rain=false,drive='flow'}={}){
 }
 
 const smooth=x=>x<=0?0:x>=1?1:x*x*(3-2*x)
-function turn(p,goal){
+function turn(t,p,goal){
  const v=p.spd,k=t.at(t.k,p.s+.16*v)
  const a=Math.atan2(p.vz,p.vx)-t.th_(p.s)
  const slip=Math.atan2(Math.sin(a),Math.cos(a))
@@ -62,13 +67,18 @@ function finger(){
  }
 }
 
-let swaps=0,followed=0
+let leastClose=9
+let swaps=0,followed=0,outer=Infinity,median=Infinity
 let passes=0,impacts=0,steps=0,clearance=9
-function pass(car,{frames=[8],rain=false,start=.23,quay=false,back=false}={}){
- const s=quay?912:1893,d=quay?3.7:5.34,inside=quay?1.38:1.81
- const g=city(car,{s,d,v:quay?19:26,rain})
- const {race,tf,I}=g,p=race.p
- const b=tf.add('van',0,s+(quay?34:43),1,quay?9:11)
+function pass(car,{frames=[8],rain=false,start=.23,quay=false,back=false,route=taipei,close=false}={}){
+ const harbor=route!==taipei
+ const [s,d,inside,v]=harbor?[quay?4035:545,5.77,3.04,quay?(close?21:19):26]:
+  quay?[912,3.7,1.38,19]:[1893,5.34,1.81,26]
+ const g=city(car,{s,d,v,rain,route})
+ const {race,tf,I,t}=g,p=race.p
+ // Test both ends of the boulevard with a moving scooter alongside the bus.
+ const scooter=harbor&&tf.add('scoot',0,s+43,1,12)
+ const b=tf.add(harbor?'bus':'van',0,s+(quay?34:43),1,quay?9:11)
  const late=start>2
  let hit=false,led=false,min=10,seen=false
  const move=back?finger():null,view={st:0}
@@ -78,7 +88,7 @@ function pass(car,{frames=[8],rain=false,start=.23,quay=false,back=false}={}){
   const ticks=frames[i%frames.length],dt=ticks*DT
   const x=n*DT
   const goal=d-(d-inside)*smooth((x-start)/.72)*(back?1-smooth((p.s-b.s0-20)/25):1)
-  I.st=turn(p,goal)
+  I.st=turn(t,p,goal)
   const command=move?move(I.st,dt,p.spd):I
   g.manners(dt)
   seen||=p.passing
@@ -121,6 +131,17 @@ function pass(car,{frames=[8],rain=false,start=.23,quay=false,back=false}={}){
   led||=dx< -6
   if(!late){
    assert.ok(p.d>p.sp.W*.5&&p.d+p.sp.W*.5<t.at(t.hr,p.s),car+' stays on its side')
+   if(harbor){
+    const angle=p.psi-t.th_(p.s)
+    const extent=(Math.abs(Math.sin(angle))*p.sp.L+Math.abs(Math.cos(angle))*p.sp.W)*.5
+    // Check the rotated footprint against BOTH the painted lane and
+    // the ground distance field. No shortcut through the central island.
+    const point=t.pos(p.s,p.d-extent,0,{})
+    median=Math.min(median,t.land.sd(point.x,point.z))
+    outer=Math.min(outer,7.35-p.d-extent)
+    assert.ok(median>.1&&outer>0,[car,quay,x,outer,median])
+    if(x<2)assert.ok(scooter.d-scooter.K.W*.5>7.35)
+   }
    assert.ok(!p.scr&&p.kd<.28&&b.mode==='road')
   }
   n+=ticks;steps+=ticks
@@ -128,12 +149,15 @@ function pass(car,{frames=[8],rain=false,start=.23,quay=false,back=false}={}){
  assert.ok(seen,'hold gestures during an overtake')
  assert.equal(hit,late,car+' contact')
  if(late){impacts++;return}
- assert.ok(led&&min>.45&&min<5,car+' lateral clearance '+min)
+ // Arrive 2 m/s faster with the same 34 m initial gap and late flick.
+ // Keep this tighter pass separate from the regular clearance target.
+ if(close)leastClose=Math.min(leastClose,min)
+ assert.ok(led&&min>(close?.18:.45)&&min<5,car+' lateral clearance '+min)
  if(back){
   assert.ok(Math.abs(p.d-d)<.6&&count>=2,[car,count,p.d,d])
   swaps+=count
  }
- clearance=Math.min(clearance,min)
+ if(!close)clearance=Math.min(clearance,min)
  passes++
 }
 
@@ -222,4 +246,10 @@ for(const id of ids){
   }
  }
 }
-console.log({passes,impacts,steps,clearance,starts,swaps,followed})
+const kaohsiung=await map(TRACKS.kh)
+for(const id of ids){
+ for(const opt of [{frames:[12,4,8,2,3,6],rain:true,back:true},{frames:[4],back:true},
+  {frames:[12],back:true,quay:true},{frames:[12],back:true,quay:true,close:true},
+  {start:Infinity}])pass(id,{...opt,route:kaohsiung})
+}
+console.log({passes,impacts,steps,clearance,starts,swaps,followed,outer,median,leastClose})

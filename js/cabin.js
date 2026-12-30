@@ -230,6 +230,15 @@ vec3 sleevePoint(float t,vec3 axis,vec3 radial,inout vec3 normal){
  vec3 tangent=normalize(mix(a,b,smoothstep(.38,.62,t)));
  radial=bendRing(bendRing(radial,axis,a),a,tangent);
  normal=bendRing(bendRing(normal,axis,a),a,tangent);
+ // The last rings extend past the shoulder in the source mesh.
+ // Roll this excess fabric into a rounded shoulder cap. A straight
+ // extension pokes above the dash when the trailing elbow drops.
+ if(t>1.&&seatYoke<.5){
+  float angle=min(1.,(t-1.)*(.56/.15))*1.57079633;
+  float taper=max(0.,cos(angle)),rise=sin(angle);
+  normal=normalize(normal*taper+b*rise);
+  return pickupArm[2]+radial*taper+b*(.043*rise);
+ }
  // A seated figure wears the continuous outer garment. Tuck the
  // matching wrist insert inside its cuff, including on a prop grip.
  if(seatYoke>.5){
@@ -243,8 +252,8 @@ vec3 sleevePoint(float t,vec3 axis,vec3 radial,inout vec3 normal){
 // V62 placed the first 60 mm of the sleeve directly over the cuff.
 // Ease into the extension between cuff and shoulder. This pins the
 // original middle ring to the elbow (.15 -> .28) and the end to .56.
-// The last rings run on past the shoulder: with an arm on the window
-// ledge the driver looks straight down on that end of the sleeve.
+// Keep the cuff, elbow and shoulder seam pinned when the arm folds.
+// The shoulder cap uses the remaining .15 in the source parameter.
 const sleeveCut=`
 float sleeveDistance(float z){
  return z+.26*smoothstep(.06,.24,z)+.15*smoothstep(.255,.30,z);
