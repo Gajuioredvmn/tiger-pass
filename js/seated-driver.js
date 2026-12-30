@@ -4,6 +4,7 @@ import * as T from '../lib/three.module.min.js'
 import {Figure,loadActor,dropParcel} from './driver-model.js'
 import {expression} from './mirror-driver.js'
 import {pickupLean} from './cabin.js'
+import {lighter,FROM_AFAR,FROM_BEHIND} from './lighter.js'
 
 const V=(...q)=>new T.Vector3(...q)
 const quat=(x,y,z)=>new T.Quaternion().setFromEuler(new T.Euler(x,y,z,'YXZ'))
@@ -129,8 +130,11 @@ export class RoadSeat{
  }
  // Reuse the actual hands, their finger uniforms, arm joints and
  // utensils. Neither animation time nor wheel angle is integrated here.
- attach(cab,rig,s){
-  const cv=this.cv
+ attach(cab,rig,s,far){
+  const cv=this.cv,man=this.figure,fine=far===2?FROM_BEHIND:far?FROM_AFAR:null
+  this.full??=[man.skin.geometry,man.head.geometry]
+  man.skin.geometry=fine?lighter(this.full[0],fine[0]):this.full[0]
+  man.head.geometry=fine?lighter(this.full[1],fine[1]):this.full[1]
   cab.place(this.world.multiplyMatrices(cv.body.matrixWorld,this.frame))
   const u=cab.U
   // The other driver's hands may be drawn into our rear-view target.
@@ -143,6 +147,7 @@ export class RoadSeat{
   // Dashboard needles have their own mesh, even with the dashboard
   // hidden. Include only the arm rig and objects carried by the driver.
   const skip=new Set([...Object.values(cab.p),cab.live?.m])
+  const arms=new Map(fine?[[cab.p.handL,fine[2]],[cab.p.handR,fine[2]],[cab.p.slL,fine[3]],[cab.p.slR,fine[3]]]:[])
   for(const k of ['handL','handR','slL','slR'])skip.delete(cab.p[k])
   // Only pick up the cup while it is in the palm. Its parked position
   // belongs to the high-detail cockpit, outside the window silhouette.
@@ -162,7 +167,7 @@ export class RoadSeat{
     this.group.add(copy)
     this.links.set(src,copy)
    }
-   copy.geometry=src.geometry
+   copy.geometry=arms.has(src)?lighter(src.geometry,arms.get(src)):src.geometry
    copy.matrixWorld.copy(src.matrix)
    copy.visible=true
   }
@@ -201,10 +206,11 @@ export function prepareSeat(cv,cab,o,sh,inside){
  cv.u.uWindow.value=cab.U.uWindow.value
 }
 
-export function showSeat(cv,cab,show,rig,s){
+/** far: 1 some way off, 2 seen through the rear window from behind the car */
+export function showSeat(cv,cab,show,rig,s,far){
  const seat=cv.roadSeat
  const posed=!!(seat&&show)
  if(cv.parts.driver)cv.parts.driver.visible=!posed&&!cv.boarding
- if(posed)seat.attach(cab,rig,s)
+ if(posed)seat.attach(cab,rig,s,far)
  else seat?.hide()
 }

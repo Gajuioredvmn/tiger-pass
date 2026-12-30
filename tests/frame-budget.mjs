@@ -1,13 +1,21 @@
 import assert from 'node:assert/strict'
+import {Fit} from '../js/fit.js'
 import {View,QUAL} from '../js/view.js'
 import {FrameLog,frameLog} from '../js/frame-log.js'
 const view=(preset,w=900,h=406,dpr=1)=>{
- const v=Object.assign(Object.create(View.prototype),{q:QUAL[preset],qn:preset,ft:16,scale:1,bowed:true,
+ const v=Object.assign(Object.create(View.prototype),{q:QUAL[preset],qn:preset,sized:new Fit(),bowed:true,
   post:{size(...a){this.sizeAt=a}},r:{n:0,setSize(){this.n++}},cam:{updateProjectionMatrix(){}}})
  v.resize(w,h,dpr)
  return v
 }
-function feed(v,hz,n,busy=false){for(let i=0;i<n;i++)v.adapt(1000/hz,busy)}
+function feed(v,hz,n,busy=false){
+ for(let i=0;i<n;i++){
+  const before=v.r.n
+  v.adapt(hz?1000/hz:10+30*v.sized.scale,busy)
+  assert.equal(v.r.n,before,'changing size after the frame would erase the picture')
+  if(v.sized.take())v.resize(v.cw,v.ch,v.dpr)
+ }
+}
 for(const preset of ['low','mid','high'])for(const dpr of [1,2.625]){
  const v=view(preset,900,406,dpr)
  const native=v.pw*v.ph,full=v.post.sizeAt
@@ -16,21 +24,23 @@ for(const preset of ['low','mid','high'])for(const dpr of [1,2.625]){
  feed(v,60,365)
  v.adapt(118,true);v.adapt(2020);v.adapt(0);v.adapt(NaN)
  feed(v,60,75)
- assert.equal(v.scale,1,'one shader stall should not change resolution')
+ assert.equal(v.sized.scale,1,'one shader stall should not change resolution')
  assert.equal(v.r.n,1)
- feed(v,30,32,true)
+ feed(v,0,50,true)
+ assert.equal(v.r.n,1,'defer a change during a short brake')
+ feed(v,0,1)
  assert.ok(v.pw*v.ph<native*.81,'the first step must reduce actual pixels')
  assert.equal(v.r.n,2)
- feed(v,24,285,true)
+ feed(v,0,305)
  assert.ok(v.pw*v.ph>=190000)
  assert.ok(v.pw*v.ph<native*.57)
  assert.ok(v.pw%2===0&&v.ph%2===0)
  assert.ok(v.post.sizeAt[0]<=v.pw*1.04)
- const floor=v.scale,changes=v.r.n
+ const floor=v.sized.scale,changes=v.r.n
  feed(v,60,310)
- assert.equal(v.scale,floor)
- feed(v,60,7000)
- assert.equal(v.scale,1)
+ assert.equal(v.sized.scale,floor)
+ feed(v,60,12000)
+ assert.equal(v.sized.scale,1)
  assert.deepEqual(v.post.sizeAt,full)
  const count=v.r.n
  feed(v,60,600,true)

@@ -20,12 +20,14 @@ const read=async path=>parsePack(await fetchBuf('data:image/png;base64,'+
  (await readFile(new URL('../'+path+'.png',import.meta.url))).toString('base64')))
 let total=0,removed=0,batches=0,exercised=new Set(),views=0
 const scope=new StaticSpans()
-function validate(m,camera,label){
+function validate(m,camera,label,original){
  const g=m.geometry,{start,count}=m.visible?g.drawRange:{start:0,count:0}
  const I=g.index.array,P=g.attributes.position.array,M=m.matrixWorld.elements,k=m.userData.k
  assert.equal(start%3,0)
  if(!Number.isFinite(count)){assert.equal(start,0);return}
+ const length=Math.min(original,I.length)
  const end=start+count
+ assert(end<=length)
  assert.equal(count%3,0)
  assert(start>=0&&end<=I.length&&count>=0)
  const range=m.material.uniforms.uRange.value
@@ -35,7 +37,7 @@ function validate(m,camera,label){
  inv.copy(m.matrixWorld)
  inv.elements[3]=0
  const q=new T.Vector4()
- for(let i=0;i<I.length;){
+ for(let i=0;i<length;){
   if(i===start&&count>0){i=end;continue}
   b.makeEmpty()
   let reject=63
@@ -50,8 +52,8 @@ function validate(m,camera,label){
    assert.fail(label+' visible '+(k||'scenery')+' triangle removed at '+i/3)
   i+=3
  }
- if(I.length>count)exercised.add(k||'props')
- removed+=(I.length-count)/3
+ if(length>count)exercised.add(k||'props')
+ removed+=(length-count)/3
  if(!count)batches++
 }
 const full=process.argv.includes('--full')
@@ -64,7 +66,7 @@ for(const kit of full?[...Object.values(TRACKS),...Object.values(PLACES)]:[TRACK
  const props=buildProps(await read(kit.dir+'props'),U,{city:kit.city,sky:{}})
  const cam=new T.PerspectiveCamera(65,2.2,.07,1150)
  const data=kit.open?await read(kit.dir+'ground'):null
- const scene={cam,world,props,kit,q,hide:data?.h?.V?new Hide(data):null}
+ const scene={cam,post:{h:420},world,props,kit,q,hide:data?.h?.V?new Hide(data):null}
  const samples=full?17:6
  const saved=removed
  for(let n=0;n<samples;n++){
@@ -79,20 +81,21 @@ for(const kit of full?[...Object.values(TRACKS),...Object.values(PLACES)]:[TRACK
   frustum.setFromProjectionMatrix(vp)
   View.prototype.cull.call(scene)
   const list=scene._cl.filter(([m])=>m.visible&&frustum.intersectsObject(m))
-  for(const [m] of list)total+=m.geometry.index.count/3
+  const original=new Map(list.map(([m])=>[m,m.geometry.drawRange.count]))
+  for(const [m] of list)total+=Math.min(original.get(m),m.geometry.index.count)/3
   // On a cold cache the CPU budget may not permit all of this area
   // to be prepared at once. Unfinished index lists stay untouched.
   for(let j=0;j<9;j++){
    scope.begin(scene._cl,cam)
    if(!j||j===8)for(const [m] of list){
-    if(!j&&(!m.visible||m.geometry.drawRange.count!==Infinity))
+    if(!j&&(!m.visible||m.geometry.drawRange.count!==original.get(m)))
      assert.equal(scope.cache.get(m.geometry).ready,m.geometry.index.count)
-    if(j===8)validate(m,cam,kit.id+' '+n)
+    if(j===8)validate(m,cam,kit.id+' '+n,original.get(m))
    }
    scope.end()
    for(const [m] of list){
     assert.ok(m.visible,'main camera must release hidden batches')
-    assert.deepEqual(m.geometry.drawRange,{start:0,count:Infinity})
+    assert.deepEqual(m.geometry.drawRange,{start:0,count:original.get(m)})
    }
   }
   views++

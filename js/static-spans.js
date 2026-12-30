@@ -51,6 +51,7 @@ export class StaticSpans{
   this.box=new Box3()
   this.cache=new WeakMap()
   this.touched=[]
+  this.original=[]
   this.hidden=[]
  }
  begin(chunks,camera){
@@ -63,8 +64,11 @@ export class StaticSpans{
   for(let j=0;j<chunks.length;j++){
    const group=chunks[j],m=group[0]
    if(!m.visible)continue
-   const g=m.geometry,count=g.index?.count
-   if(!(count>=batch*3)||g.drawRange.start!==0||g.drawRange.count!==Infinity)continue
+   const g=m.geometry,length=g.index?.count
+   // The town LOD keeps a prefix of the index buffer. Cache the complete
+   // buffer once, then intersect the camera cut with this frame's prefix.
+   const previous=g.drawRange.count,count=Math.min(length,previous)
+   if(!(count>=batch*3)||g.drawRange.start!==0)continue
    const u=m.userData
    if((!u.k&&!u.sc)||g.attributes.position.itemSize!==4)continue
    const o=group[1]
@@ -79,20 +83,21 @@ export class StaticSpans{
     if(k===6)continue
    }
    let spans=cache.get(g)
-   if(!spans||spans.ready<count){
+   if(!spans||spans.ready<length){
     if(budget<batch)continue
     if(!spans){
-     spans={bounds:new Float32Array(Math.ceil(count/batch)*6),ready:0}
+     spans={bounds:new Float32Array(Math.ceil(length/batch)*6),ready:0}
      cache.set(g,spans)
     }
     budget-=extend(spans,m,budget)
-    if(spans.ready<count)continue
+    if(spans.ready<length)continue
    }
    const a=spans.bounds
-   let first=0,end=a.length
+   const stop=Math.ceil(count/batch)*6
+   let first=0,end=stop
    while(first<end&&!intersects(clip,box,a,first,p,limit))first+=6
    while(first<end&&!intersects(clip,box,a,end-6,p,limit))end-=6
-   if(!first&&end===a.length)continue
+   if(!first&&end===stop)continue
    if(first===end){
     // A zero index count still enters the render list and can switch
     // programs. Skip the batch entirely, just for this camera.
@@ -102,12 +107,13 @@ export class StaticSpans{
    }
    const start=first/6*batch
    g.setDrawRange(start,Math.min(count,end/6*batch)-start)
+   this.original.push(previous)
    touched.push(g)
   }
  }
  end(){
-  for(let i=0;i<this.touched.length;i++)this.touched[i].setDrawRange(0,Infinity)
+  for(let i=0;i<this.touched.length;i++)this.touched[i].setDrawRange(0,this.original[i])
   for(let i=0;i<this.hidden.length;i++)this.hidden[i].visible=true
-  this.touched.length=this.hidden.length=0
+  this.original.length=this.touched.length=this.hidden.length=0
  }
 }
