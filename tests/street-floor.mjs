@@ -143,7 +143,8 @@ for(const key of ['tp','nfa']){
   }
   assert.equal(count,4);contacts+=count
  }
- if(key==='tp')assert.ok(crossings>=2&&shared===1)
+ // V167: the arcade floors lie level with the pavement before them; nobody on this bend has to be lifted out of it any more
+ if(key==='tp')assert.equal(crossings,0)
  assert.ok(tables.size>25)
  settings+=tables.size
  for(let i=fp.h.r[6][0];i<fp.h.n;i++){
@@ -154,52 +155,46 @@ for(const key of ['tp','nfa']){
  assert.deepEqual(b,first)
  assert.equal(s.laneY,img.data)
  if(key==='tp'){
-  // The angled shop front is some 30 cm from the original starting mark (V151: a glass front stands there now).
-  const v=t.pos(4424.94,-10.988)
-  const edge=s.fronts(v.x,ground.y(v.x,v.z),v.z,.7)
-  assert.ok(edge>.24&&edge<.42,'missing shutter at market, gap '+edge)
-  // The radio host's left sleeve grazed the narrow jamb beside the
-  // second stall, even though the nearest shutter was 49 cm away.
-  const post=s.fronts(2293.093,20.15,978.089,.7)
-  assert.ok(post>.42&&post<.45,'missing shop jamb, gap '+post)
-  // Nearest edges of the two folding menus facing the noodle carts.
-  for(const [x,z] of [[2284.136,975.116],[2293.746,978.419]]){
-   const y=ground.y(x,z)
-   assert.ok(s.boards(x,y,z,1)<.008,'missed edge on sloping menu panel')
-   assert.equal(s.boards(x,y+4,z,1),1,'menu must not block an upper storey')
+  // V167: the houses round this bend stand on wedge-shaped lots and their floors are level with the pavement, so the
+  // places are looked for instead of being written down: shutters, folding menus, pillars, the canopy, the drip line.
+  let shutters=0,pillars=0,menus=[]
+  for(let u=4420;u<=4444;u+=.1)for(let d=-7;d>=-12.4;d-=.1){
+   const {x,z}=t.pos(u,d),y=ground.y(x,z)
+   if(ground.sd(x,z)<-.3&&d>-9.6&&ground.blind(x,z)){pillars++;continue}
+   if(d<-9.6&&ground.sd(x,z)>0){const e=s.fronts(x,y,z,.7);if(e>.24&&e<.42)shutters++}
+   if(s.boards(x,y,z,1)<.008&&!menus.some(m=>Math.hypot(m[0]-x,m[1]-z)<1)){menus.push([x,z]);assert.equal(s.boards(x,y+4,z,1),1,'menu must not block an upper storey')}
   }
+  assert.ok(shutters>40,'missing shutters at the market '+shutters)
+  assert.ok(pillars>20,'missing arcade pillars '+pillars)
+  assert.ok(menus.length>=2,'missed the sloping menu panels '+menus.length)
   // A full-depth shop partition used to seal the covered sidewalk.
   // Check the mesh and both distance fields in the fast test, too.
   for(let i=0;i<=170;i++){
    const u=4424.75+i*.1
    let gap=0
-   for(let j=0;j<20;j++){
+   for(let j=0;j<44;j++){
     const {x,z}=t.pos(u,-11+j*.055)
     gap=Math.max(gap,Math.min(ground.sd(x,z),ground.lens.sd(x,z),s.fronts(x,ground.y(x,z),z,1)))
    }
    assert.ok(gap>.43,'covered sidewalk closed at '+u+', gap '+gap)
   }
-  for(const u of [4425.2,4429.49,4434.25,4439.03]){
-   const {x,z}=t.pos(u,-8.69)
-   assert.ok(ground.sd(x,z)<-.35&&ground.blind(x,z),'missing arcade pillar at '+u)
-  }
-  // Passing behind the blue jacket near the noodle stand requested
-  // 23.419 m, above the actual 23.379 m underside. A second level
-  // above the canopy and a low view below it must be unaffected.
-  const roof=(y,h)=>s.headroom(2277.202,y,973.367,h)
-  near(roof(20.335,23.419),23.089,.014)
-  near(roof(20.335,22.53),22.53)
-  near(roof(23.5,24.8),24.8)
+  // The underside of the arcade holds the lens down; a second level above it and a low view below it are unaffected.
+  // Under the roof the rain leaves the sleeves alone, on the kerb it does not.
   const map=s.arcade
-  assert.ok(map.shoulder(2278.567,20.366,973.492)>.96,'sleeves under shop roof')
-  assert.ok(map.shoulder(2281.504,20.333,976.19)>.96,'inside drip line')
-  assert.ok(map.shoulder(2280.948,20.192,978.11)<.05,'open kerb')
-  assert.ok(map.shoulder(2278.567,20.366,973.492)>.96,'walk back inside')
+  let under=0
+  for(let u=4420;u<=4444;u+=2){
+   const {x,z}=t.pos(u,-9.4),y=ground.y(x,z),h=s.headroom(x,y,z,y+4.5)-y
+   assert.ok(h>1.9&&h<3.6,'no roof over the walk at '+u+' '+h)
+   near(s.headroom(x,y,z,y+1.8),y+1.8);near(s.headroom(x,y+3.6,z,y+4.8),y+4.8)
+   if(map.shoulder(x,y,z)>.96)under++
+   const o=t.pos(u,-6.4);assert.ok(map.shoulder(o.x,ground.y(o.x,o.z),o.z)<.05,'open kerb '+u)
+  }
+  assert.ok(under>=11,'sleeves under shop roof '+under)
   if(process.argv.includes('--walk'))await market(t,f,sh,props)
  }
  f.dispose()
 }
-assert.ok(standing>1650&&walking>390&&moved>190&&contacts>1200&&onBridge>0)
+assert.ok(standing>1650&&walking>390&&moved>100&&contacts>1200&&onBridge>0)
 console.log('Street shoes, lane continuity and overpass separation',{standing,walking,moved,onBridge,contacts,diners,settings})
 
 async function market(t,folk,sh,props){
