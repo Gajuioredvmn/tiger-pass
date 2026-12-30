@@ -61,7 +61,7 @@ export class Streets{
   // where lights hang: [chainage of the main road (as the file counts), offset of the cycle]
   this.S=((t.info&&t.info.lights)||(t.kit&&t.kit.lights)||[]).map(([s,off])=>{const S=t.far(s);let m=null,b=14;for(const q of this.M){const d=Math.abs(q.s-S);if(q.on===t.pi?.[S|0]||!t.pi){if(d<b){b=d;m=q}}}return{s:S,off,m}});for(const l of this.S)if(l.m)l.m.light=l}
  /** how far right of the middle one drives */
- off(j,s,K){const t=this.t,w=(t.at(t.hl,s)+t.at(t.hr,s))/2,one=w>4.2?Math.min(w-1.7,w*.5):Math.max(.95,Math.min(w-1.15,w*.49));if(this.oneway(j,s))return K&&K.two?w-.95:K&&K.quick?-w*.22:w*.34;const k=sm(5.9,6.7,w),m=k?/* two lanes: who is in a hurry takes the inner one; where the road opens they draw apart */one+((w-.27)*(K&&K.quick?.25:.75)-one)*k:one;/* two wheels keep to the edge */return K&&K.two?Math.max(m,Math.min(m+1.25,w-(k>.5?.95:.62))):m}
+ off(j,s,K){const t=this.t,w=(t.at(t.hl,s)+t.at(t.hr,s))/2,one=w>4.2?Math.min(w-1.7,w*.5):Math.max(.95,Math.min(w-1.15,w*.49));if(this.oneway(j,s))return K&&K.two?w-.95:K&&K.quick?-w*.22:w*.34;const k=sm(5.9,6.7,w),b=sm(9,9.6,w)/* a boulevard: two fast lanes and one for scooters */,m=k?/* two lanes: who is in a hurry takes the inner one; where the road opens they draw apart */one+((w-.27)*(K&&K.quick?.25:.75)*(1-b)+(K&&K.quick?2.6:5.75)*b-one)*k:one;/* two wheels keep to the edge */return K&&K.two?Math.max(m,Math.min(m+1.25,w-(k>.5?.95:.62))):m}
  /** may one only drive onward here, never back? */
  oneway(j,s){const R=this.ring;return!!R&&(j===R.j||j===0&&s>R.a&&s<R.b)}
  limit(j,s){if(j)return this.P[j].thin?5.4:7.6;const t=this.t,ty=t.typeAt(s,true),tl=t.typeAt(s,false);return ty==='street'||tl==='street'?10.8:ty==='curb'||tl==='curb'?12.2:13.4}
