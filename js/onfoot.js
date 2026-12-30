@@ -26,7 +26,20 @@ function weight(x){
 const LOW={rail:1,pipe:1,curb:1,bridge:1,stone:1,plaza:1}
 class Verge{constructor(t){this.t=t;this.o={};this.p={}}
  /** what stands beside the road, as he goes along */
- look(props,x,z){if(!props)return;if(this.g!==props){this.g=props;this.S=new Solids(props.children,(a,b)=>this.y(a,b))}this.S.near(x,z)}
+ look(props,x,z){
+  if(!props)return
+  if(this.g!==props){
+   this.g=props
+   const parked=props.userData?.parking
+   this.S=new Solids(parked?props.children.concat(parked):props.children,(a,b)=>this.y(a,b))
+   // Keep the entrance, cafe and full boardwalk in one distance field.
+   // Following the car through the middle of the crowd used to rebuild
+   // the entire map during a step and shift the grid under planted feet.
+   const D=this.t.kit?.deck
+   if(D)this.hub=this.t.pos((D.s[0]+D.s[1]+11)/2,D.kerb[0],0,{})
+  }
+  this.S.near(x,z,this.hub)
+ }
  /** between the parked cars as well, on foot */
  lim(s,r){const t=this.t,e=t.edge(s,r),B=t.bays;return B&&t.typeAt(s,r)==='plaza'?Math.max(e,t.at(r?t.hr:t.hl,s)+t.at(B[r?1:0],s)-.1):e}
  at(x,z){return this.t.locateFull(x,z,this.o)}
@@ -143,7 +156,7 @@ export class OnFoot extends Boarding{
   const interval=quality==='low'?4:quality==='mid'?2:1
   this.reflectStep=((this.reflectStep||0)+1)%interval
   let shadow
-  if(this.view.sh.uSunDir?.value.y>.02){
+  if(this.eve||this.view.sh.uSunDir?.value.y>.02){
    this.sunShade??=new RunnerShadow(this.figure)
    shadow=this.sunShade.update(this,behind)
   }

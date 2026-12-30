@@ -41,7 +41,7 @@ const GLAD={uncle:[1,12,9],granny:[21,19],fishman:[9,1],fishwife:[13,15],girl:[6
 const LINES={a1:[['girl','lady','auntie'],1.6,ACT.wow],a2:[['uncle','boy','porter','tourist'],1.5,ACT.point],a3:[['lady','auntie','girl'],2,ACT.point],a4:[['boy','tourist','uncle'],1.1],a5:[['child'],1.6,ACT.point],a6:[['uncle','boy','porter'],1.3,ACT.wave],a7:[['auntie','granny','lady'],2.1,ACT.clap],a8:[['boy','tourist','uncle'],1.6,ACT.wow],a9:[['lady','girl','auntie'],1.2],a10:[['uncle','porter','boy'],1.8,ACT.point]}
 export class EveCrowd{
  /** say: what one hears of them (firesound.js: folk): which sound, who, how loud */
- constructor(view,fw,say=()=>{}){this.say=say;this.hush=0;this.line=0;this.said=-1;const F=this.F=view.folk,C=this.C=F.C,t=view.track;this.view=view;this.fw=fw;/* nobody sits under a parasol to look at the sky */if(view.cafe?.fold)view.cafe.fold.value=1;this.U=F.U;this.L=[];this.busy=0;const R=F.rows,G=view.kit.guests,cast=F.cast,out=s=>{const h=t.th_(s),q=G.rail?G.rail[0]:1;return Math.atan2(-Math.sin(h)*q,Math.cos(h)*q)};let n=0;this.set_=new Set()
+ constructor(view,fw,say=()=>{}){this.say=say;this.hush=0;this.line=0;this.said=-1;const F=this.F=view.folk,C=this.C=F.C,t=view.track;this.view=view;this.fw=fw;/* nobody sits under a parasol to look at the sky */if(view.cafe?.fold)view.cafe.fold.value=1;this.U=F.U;this.L=[];this.busy=0;const R=F.rows,G=view.kit.guests,cast=F.cast,out=s=>{const h=t.th_(s),q=G.rail?G.rail[0]:1;return Math.atan2(-Math.sin(h)*q,Math.cos(h)*q)};let n=0;this.set_=new Set();this.atRail=new Set()
   this.was=[];const keep=i=>this.was.push([i,R.pa.slice(i*8,i*8+8),R.da.slice(i*16,i*16+16),cast[i],R.off[i]])
   const at=(s,d)=>{const p=t.pos(s,d,0,{});return{x:p.x,z:p.z,y:view.ground_(p.x,p.z)}};/* the van throws its light a little way over the boards */const van=view.cafe&&view.cafe.L.find(e=>!e.set&&Math.hypot(e.o.x-at(90,20).x,e.o.z-at(90,20).z)<40);this.light=e=>{const q=e.i*16,d=van?Math.hypot(e.x-van.o.x,e.z-van.o.z):99,k=125/(1+(d/2.7)**2);R.da[q+12]=k;R.da[q+13]=k*.78;R.da[q+14]=k*.52;R.da[q+15]=255}
   const glad=(a,i)=>GLAD[a]?GLAD[a][i%GLAD[a].length]:-1,add=(i,o)=>{const e={i,act:ACT.rest,until:0,cool:0,K:0,ph:0,v:0,seed:((Math.sin((i+3)*78.233)*43758.5453)%1+1)%1,...o};this.L.push(e);this.set_.add(i);return e}
@@ -138,6 +138,9 @@ export class EveCrowd{
   let move=false;for(const e of this.L){
    if(first){const j=e.i*4,a=U.uTask.value.image.data;a[j]=200;a[j+1]=now-9;e.gy=0;e.gp=.02;e.vy=e.vp=0;if(e.path){const D=e.path.reduce((s,p,k,L)=>k?s+Math.hypot(p.x-L[k-1].x,p.z-L[k-1].z):0,0);e.long=D;e.speed=1.12+.2*e.seed;e.go=e.t-D/e.speed;if(t>e.t){e.path=null}}if(e.free&&!e.path){if(e.turn!==undefined&&t>e.turn+2){e.yaw=e.face;e.turn=undefined}this.put(e);move=true}}
    if(e.path){this.walk(e,dt,t);move=true;continue}
+   // Once an onlooker has reached the rail there is nowhere further
+   // to step. Keep the drawn feet, telephone and occupied place together.
+   if(e.free&&e.gap<1.5)this.atRail.add(e.i)
    if(e.turn!==undefined&&t>e.turn){const d=wrap(e.face-e.yaw);if(Math.abs(d)<.02){e.turn=undefined;e.K=0;e.yaw=e.face}else{e.yaw+=Math.sign(d)*Math.min(Math.abs(d),dt*2.1);e.K=.45*sm(0,.4,Math.abs(d));e.ph+=dt*7}this.put(e);move=true}
    this.think(e,t)}
   this.eyes(dt);this.voice(t)

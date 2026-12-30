@@ -5,6 +5,7 @@ import {OnFoot} from './onfoot.js'
 import {pose,held,WAY,CAN,CUP,BAG,PHONE} from './lean.js'
 import {POSES,wayOf,take,between,REACH} from './posing.js'
 import {Seat} from './seat.js'
+import {railSpot,terraceRoute} from './terrace.js'
 import {EveCrowd} from './eve-crowd.js'
 import {Show,PARTS,BAR,LENGTH,spot} from './fireshow.js'
 import {VCOM,FCOM} from './glsl.js'
@@ -92,12 +93,28 @@ export class Evening extends OnFoot{
  /** a finger on the picture: he looks round for himself */
  look(dx,dy){if(this.mode==='walk')return super.look(dx,dy);if(this.free<=0&&this.cam_){const c=this.cam_,x=c.q.x-c.p.x,z=c.q.z-c.p.z,y=c.q.y-c.p.y;this.cy=Math.atan2(z,x);this.cp=cl(Math.atan2(y,Math.hypot(x,z)),-.6,.4);if(this.lens!=='eyes'){/* from in front one looks at him: come round behind him first */if(Math.cos(this.cy-this.out)<.1)this.cy=this.out}}this.free=7;super.look(dx,dy)}
  /** the stick: he gets up from his car and goes where he likes; a pose ends when he walks */
- move(f,s,...r){if(this.mode==='lean'||this.seat)return;if(Math.hypot(f,s)>.15){this.go=null;if(this.still)this.rise_();super.move(f,s,...r)}else if(!this.go&&!this.still)super.move(0,0)}
+ move(f,s,...r){if(this.mode==='lean'||this.seat)return;if(Math.hypot(f,s)>.12){this.go=null;if(this.still)this.rise_();super.move(f,s,...r)}else if(!this.go&&!this.still)super.move(0,0)}
  /** away from the car, on his own feet. What he held stands on the bonnet meanwhile */
- walk(){if(this.mode!=='lean')return;if(!this.R)this.pose();const h=this.hull,W=WAY[this.id],s=W.z<0?-1:1,yaw=-PI/2+W.turn;let to=null;/* beside the car, where there is room to stand */for(const[x,z]of[[W.x,h.w+.34],[W.x+.3,h.w+.40],[W.x-.4,h.w+.40],[W.x,h.w+.75],[h.x1+1.2,1.6]])if(this.stood([x,s*z,yaw])){to={x,z:s*z};break}if(!to)return;this.rest_();this.seat=new Seat(this.figure,this.id,{down:false,x:W.x,z:W.z,yaw,to,spot:this.spot_,floor:this.fl,look:this.gaze,t:this.age});this.pos.set(W.x,0,W.z);this.yaw=yaw;this.settle_();this.track(0);this.mode='walk';this.free=0;this.hold=null;this.still=this.go=this.from=null;this.bl=1;this.cy=this.out;this.cp=.02;this.quiet=0;this.ey=null;this.cd=2.9;this.view.cut=true;this.lens='walk';this.event('mode',null,'walk')}
+ walk(){if(this.mode!=='lean')return;if(!this.R)this.pose();const h=this.hull,W=WAY[this.id],s=W.z<0?-1:1,yaw=-PI/2+W.turn;let to=null;/* beside the car, where there is room to stand */for(const[x,z]of[[W.x,h.w+.34],[W.x+.3,h.w+.40],[W.x-.4,h.w+.40],[W.x,h.w+.75],[h.x1+1.2,1.6]])if(this.stood([x,s*z,yaw])){to={x,z:s*z};break}if(!to)return;this.rest_();this.seat=new Seat(this.figure,this.id,{down:false,x:W.x,z:W.z,yaw,to,spot:this.spot_,floor:this.fl,look:this.gaze,t:this.age});this.pos.set(W.x,0,W.z);this.yaw=yaw;this.settle_();this.track(0);this.mode='walk';this.free=0;this.hold=null;this.still=this.go=this.from=null;this.bl=1;this.cy=this.entrance(to);this.cp=-.084;this.quiet=0;this.ey=null;this.cd=2.9;this.view.cut=true;this.lens='walk';this.event('mode',null,'walk')}
+ // A forward push after standing should lead onto the boards. Looking
+ // straight out to sea here faces the low wall beyond the parking bay.
+ entrance(to){
+  const t=this.view.track,D=t.kit?.deck
+  if(!D)return this.out
+  const a=this.world(to.x,to.z,{}),b=t.pos(D.s[1]-1,D.d+1.85,0,{})
+  return Math.atan2(b.z-a.z,b.x-a.x)
+ }
+ // Near the open deck, the body collision field includes low stools,
+ // a waist-high rail and thin posts. They are not walls at eye level.
+ get onTerrace(){
+  const D=this.view.track.kit?.deck
+  if(!D||this.mode!=='walk')return false
+  const o=this.land.at(this.body.x,this.body.z)
+  return o.s>D.s[0]-3&&o.s<D.s[1]+11&&o.d>D.kerb[0]-6.5
+ }
  /** the feet under him, without a memory of an earlier walk */
  settle_(){
-  this.velocity.set(0,0,0);this.input.set(0,0,0);this.swing=this.landing=null
+  this.people.terrace=null;this.velocity.set(0,0,0);this.input.set(0,0,0);this.swing=this.landing=null
   this.stride=this.run=this.jog=this.phase=this.armDrive=this.armSpeed=this.dash=this.build=this.kick=0
   this.twistRate=this.anticipation=this.glance=this.pitch=this.beat=this.beatRate=0
   this.resetStance()
@@ -112,16 +129,68 @@ export class Evening extends OnFoot{
   if(P.id==='rail')g=this.railing();else{const o=this.out+P.az*(this.side_||1);g={x:this.pos.x,z:this.pos.z,cy:o,yaw:wrap(this.psi-(lens?o+PI:this.out))};/* the lens stands on the other side of his car: a few steps away from it, or it hides his legs */const h=this.hull,z=h.w+(P.id==='squat'?1.75:1.15);if(!this.still&&g.z>0&&g.z<z-.25&&g.x>h.x0-.6&&g.x<h.x1+.6){g.z=z;g.walk=1}}
   if(!g)return;this.go={...g,P,lens,t:0,then:'pose'};if(this.still)this.rise_();this.event('pose',null,id)}
  /** the nearest place at the railing: where he stands, which way he looks, how high its top is */
- railing(){const t=this.view.track,D=t.kit&&t.kit.deck;if(!D)return null;const w=this.world(this.pos.x,this.pos.z,{}),o=t.locateFull(w.x,w.z,{}),gap=REACH(this.id),F=this.o.folk,N={x:0,z:0},spot=s=>t.pos(s,(D.rail||D.e+.3)-gap,0,{}),/* not where somebody else stands already */free=s=>{const p=spot(s);return!(F&&F.close&&F.close(p.x,p.z,.85,N))};let s=cl(o.s,D.s[0]+1.2,D.s[1]-1.2);for(let k=1;k<24&&!free(s);k++)s=cl(o.s+(k&1?-1:1)*Math.ceil(k/2)*.55,D.s[0]+1.2,D.s[1]-1.2);const h=t.th_(s),q=spot(s),l=this.local(q.x,q.z,{}),cy=Math.atan2(Math.cos(h),-Math.sin(h));/* over the kerb where the boards are, not across the grass beside them */const via=[];if(o.d<D.kerb[0]&&(o.s>D.s[1]-1||o.s<D.s[0]+1)){const v=t.pos(s,Math.min(Math.max(o.d,8),D.kerb[0]-.8),0,{}),m=this.local(v.x,v.z,{});via.push({x:m.x,z:m.z})}return{x:l.x,z:l.z,via,yaw:wrap(this.psi-cy),cy:cy+.66*(this.side_||1),reach:gap,top:D.top||1.145,s}}
+ railing(){
+  const g=railSpot(this,REACH(this.id))
+  if(!g)return null
+  const cy=this.view.track.th_(g.s)+PI/2
+  return {...g,yaw:wrap(this.psi-cy),cy:cy+.66*(this.side_||1)}
+ }
+ // A smooth tangent to the bay leads up to the opening. Taper out
+ // only the component into the wall. Keep deliberate stops at the edge.
+ approach(input){
+  const D=this.view.track.kit?.deck
+  if(!D||this.go||input.z<=0)return super.approach(input)
+  const {x,z}=this.body,o=this.land.at(x,z)
+  if(o.s<D.s[1]-.6||o.s>D.s[1]+14||o.d<11.9)return super.approach(input)
+  const k=sm(12.03,13.27,o.d)*sm(D.s[1]-.53,D.s[1]+.16,o.s)
+  const target=input.clone(),v=input.length()
+  target.z*=1-k
+  const guide=sm(.29,.71,Math.abs(input.x)/v)
+  target.x=mix(target.x,Math.sign(target.x)*Math.sqrt(Math.max(0,v*v-target.z*target.z)),guide)
+  return super.approach(target)
+ }
  /** round the car, not through it */
  route(T){const p=this.pos,h=this.hull,w=h.w+.30,x0=h.x0-.30,x1=h.x1+.30,hit=(a,b)=>{for(let k=0;k<=24;k++){const u=k/24,x=a.x+(b.x-a.x)*u,z=a.z+(b.z-a.z)*u;if(x>x0&&x<x1&&Math.abs(z)<w)return true}return false},D=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);if(!hit(p,T))return T;const C=[[x0-.2,-w-.12],[x1+.2,-w-.12],[x0-.2,w+.12],[x1+.2,w+.12]].map(c=>({x:c[0],z:c[1]}));let best=T,m=1e9;for(const c of C){if(D(p,c)<.18||hit(p,c))continue;let l=1e8;if(!hit(c,T))l=D(c,T);else for(const e of C)if(e!==c&&!hit(c,e)&&!hit(e,T))l=Math.min(l,D(c,e)+D(e,T));l+=D(p,c);if(l<m){m=l;best=c}}return best}
  /** towards this.go: there first, then the right way round, then the pose */
- lead(dt){const G=this.go,p=this.pos;G.t+=dt;const home=G.then==='lean',far=Math.hypot(G.x-p.x,G.z-p.z),turn=Math.abs(wrap(G.yaw-this.yaw)),long=home||G.P.id==='rail'||G.walk;this.jog=this.burst=this.sprint=0;
-  if(long&&far>(home?.30:.16)&&G.t<22){const m0=G.via&&G.via[0];if(m0&&Math.hypot(m0.x-p.x,m0.z-p.z)<.45)G.via.shift();const T_=G.via&&G.via[0]||G,q=this.route(T_),x=q.x-p.x,z=q.z-p.z,l=Math.hypot(x,z)||1,v=q===G?cl(l*1.1,.22,1):1;this.input.set(x/l*v,0,z/l*v);this.jog=far>3.2?.72:0;/* he cannot get any nearer */const m=Math.hypot(p.x-(this.gx||0),p.z-(this.gz||0));if(m>.05){this.gx=p.x;this.gz=p.z;G.stuck=0}else G.stuck=(G.stuck||0)+dt;if(!(G.stuck>(home&&far<1?.25:1.2)))return;if(far>1.1){this.go=null;this.input.set(0,0,0);return}}
-  if(home)return this.sink_();
-  if(turn>.34&&(G.turn=(G.turn||0)+dt)<1.9){this.input.set(Math.cos(G.yaw)*.20,0,-Math.sin(G.yaw)*.20);return}
-  this.input.set(0,0,0);if(this.velocity.length()>.09&&(G.stop=(G.stop||0)+dt)<.5)return;
-  const at=G.P.id==='rail'&&far<1.1?{...G}:{...G,x:p.x,z:p.z};this.from=take(this.figure,p.x,p.z,this.yaw);this.bl=0;this.dur=.46+.1*turn+(G.P.id==='squat'?.18:0)+.5*Math.min(.6,far*(G.P.id==='rail'?1:0));p.x=at.x;p.z=at.z;this.yaw=G.yaw;this.settle_();this.track(0);const fl=(x,z)=>this.floor(x,z);this.still={P:G.P,lens:G.lens,K:wayOf(this.id,G.P.id,{x:at.x,z:at.z,yaw:G.yaw,reach:at.reach,rail:G.P.id==='rail'?fl(at.x,at.z)+at.top:0}),cy0:this.cy,cy1:G.cy,k:0};this.go=null}
+ lead(dt){
+  const G=this.go,p=this.pos,home=G.then==='lean',rail=G.P?.id==='rail'
+  const far=Math.hypot(G.x-p.x,G.z-p.z),turn=Math.abs(wrap(G.yaw-this.yaw))
+  this.jog=this.burst=this.sprint=0
+  if((home||rail||G.walk)&&far>(home?.306:.125)&&!G.arrived){
+   if(G.via===undefined)G.via=terraceRoute(this,G)
+   while(G.via?.length&&Math.hypot(G.via[0].x-p.x,G.via[0].z-p.z)<.33)G.via.shift()
+   const q=G.via?G.via[0]||G:this.route(G)
+   const x=q.x-p.x,z=q.z-p.z,l=Math.hypot(x,z)||1
+   const v=q===G?cl(l*1.32,.22,1):cl(l*1.35,.61,1)
+   this.input.set(x/l*v,0,z/l*v)
+   this.jog=.72*sm(.54,2.05,l)*sm(1.32,3.24,far)
+   // A long trip is fine. A blocked trip must never play the
+   // sit-down or rail pose at the wrong end of the lookout.
+   if(G.next!==q||l<G.dist-.042){
+    G.next=q;G.dist=l;G.stuck=0
+   }else if((G.stuck+=dt)>1.38){
+    if(!G.retried){G.retried=true;G.via=G.next=undefined}
+    else{this.go=null;this.input.set(0,0,0)}
+   }
+   return
+  }
+  if(home)return this.sink_()
+  G.arrived=true
+  if(turn>.34&&(G.turn=(G.turn||0)+dt)<1.9){
+   this.input.set(Math.cos(G.yaw)*.20,0,-Math.sin(G.yaw)*.20)
+   return
+  }
+  this.input.set(0,0,0)
+  if(this.velocity.length()>.09&&(G.stop=(G.stop||0)+dt)<.5)return
+  const at=rail?G.at:p
+  this.from=take(this.figure,p.x,p.z,this.yaw)
+  this.bl=0;this.dur=.46+.1*turn+(G.P.id==='squat'?.18:0)+(rail?.5*Math.min(.6,far):0)
+  this.yaw=G.yaw;this.settle_();this.track(0)
+  const K=wayOf(this.id,G.P.id,{x:at.x,z:at.z,yaw:G.yaw,reach:G.reach,
+    rail:rail?this.floor(at.x,at.z)+G.top:0})
+  this.still={P:G.P,lens:G.lens,K,cy0:this.cy,cy1:G.cy,k:0}
+  this.go=null
+ }
  /** out of a pose, onto his feet */
  rise_(){const S=this.still;if(!S)return;this.from=take(this.figure,this.pos.x,this.pos.z,this.yaw);this.bl=0;this.dur=S.P.id==='squat'?.5:.34;this.still=null}
  /** the can and the bag stand on the bonnet, within reach of his left hand, as long as he is away */
@@ -174,7 +243,16 @@ export class Evening extends OnFoot{
  draw(cam,dt=.016){const out=this.mode==='walk';if(out||this.free>0){super.draw(cam,dt)}else{this.frame();this.pose();this.wind.hair(this,dt);this.group.matrix.copy(this.space);this.group.updateMatrixWorld(true)}
   const f=this.figure;this.head_.copy(f.actor.centre).applyMatrix4(f.m[4]);const h=this.head_.clone();this.head_.applyMatrix4(this.group.matrix)
   if(this.wisp){const w=this.wisp,U=w.material.uniforms,cup=this.things.cup,c=out?null:this.R.hold.cup||this.R.hold.smoke,W=this.view.sh.uWind.value;w.visible=!!(c||cup);if(w.visible){if(c)U.uAt.value.copy(c.at).addScaledVector(c.axis,cup?CUP.h/2:.042);else U.uAt.value.copy(this.spot_.p).addScaledVector(this.spot_.n,CUP.h);U.uAt.value.applyMatrix4(this.group.matrix);U.uWsp.value.set(cup?.020:.010,cup?.20:.34,this.age%600,.10*W.x*(.3+W.z));U.uAmt.value=(cup?.34:.55)*(1-.6*this.lift)}}
-  if(out){this.lens='walk';this.shot(cam,dt);this.cam_=cam;return}
+  const look=this.view.sh.uTerrace.value
+  look.w=0
+  if(out){
+   this.lens='walk';this.shot(cam,dt);this.cam_=cam
+   if(this.onTerrace){
+    const {x,y,z}=this.head_
+    look.set(x,y-.54,z,1)
+   }
+   return
+  }
   if(this.free>0){this.lens='free';this.cam_=cam;return}
   /* which lens: the one he asked for, or the one of this bar */const b=this.T/BAR;let n=this.hold;if(!n){n='over';for(const[k,l]of CUTS)if(b>=k)n=l;if(b>160){const L=['over','face','high','shoulder'];n=L[Math.floor((b-160)/5)%4]}}
   if(n!==this.lens){this.lens=n;this.t0=this.age;this.cut=true}const K=WAY[this.id],t=14*(1-Math.exp((this.t0-this.age)/14)),s=((K.z<0?ACROSS:K.sit==='ground'?SEATED:LENS)[n]||LENS[n])(t,h),y0=this.at_.y,at=(x,y,z)=>{const w=this.world(x,z,{});return V(w.x,y0+y,w.z)},deck=r=>{const k=this.view.track,w=k.pos(r[0],r[1],0,{}),b=k.pos(r[0],19,0,{});return V(w.x,this.view.ground_(b.x,b.z)+r[2],w.z)},p=s.road?deck(s.road):at(...s.p);if(!s.road)p.y=Math.max(p.y,this.high(p.x,p.z)+.35);let q
@@ -185,8 +263,8 @@ export class Evening extends OnFoot{
  shot(cam,dt){const S=this.still;if(S)this.S_=S;const L=this.S_;this.sw=cl((this.sw||0)+(S?dt/.85:-dt/.55),0,1);if(S&&S.k<1&&!S.own){if(this.quiet<.05&&S.k>.02)S.own=true;else{const u=sm(0,1,S.k);this.cy=wrap(S.cy0+wrap(S.cy1-S.cy0)*u);this.cp+=(S.P.up-this.cp)*Math.min(1,dt*3.4)}}
   this.zm=(this.zm??1)+((ZOOM[this.zoom_||0])-(this.zm??1))*Math.min(1,dt*5);this.eye_.copy(cam.p);if(!this.sw||!L)return
   const u=sm(0,1,this.sw),c=Math.cos(this.cy),s=Math.sin(this.cy),k=Math.cos(this.cp),D=L.P.d*this.zm,H=this.head_,w=this.world(this.pos.x,this.pos.z,{}),g=this.high(w.x,w.z),tall=H.y-g,side=.17*D*(L.P.az<0?-1:1),C=V(H.x-s*side,mix(H.y-.12,g+tall*.62,sm(1.2,3.2,D))+.045*D,H.z+c*side);let d=D
-  for(let i=2;i<=14;i++){const x=C.x-c*k*D*i/14,z=C.z-s*k*D*i/14;if(this.land.blind?this.land.blind(x,z):this.land.sd(x,z)<.15){d=Math.max(.7,D*i/14-.18);break}}
+  if(!this.onTerrace)for(let i=2;i<=14;i++){const x=C.x-c*k*D*i/14,z=C.z-s*k*D*i/14;if(this.land.blind?this.land.blind(x,z):this.land.sd(x,z)<.15){d=Math.max(.7,D*i/14-.18);break}}
   const p=V(C.x-c*k*d,Math.max(C.y-Math.sin(this.cp)*d,g+.28),C.z-s*k*d);p.y=Math.max(p.y,this.high(p.x,p.z)+.28);/* his car between him and the lens: over it */{const l=this.local(p.x,p.z,{}),h=this.hull,m=this.local(C.x,C.z,{});let in_=0;for(let i=0;i<=12;i++){const x=l.x+(m.x-l.x)*i/12,z=l.z+(m.z-l.z)*i/12;if(x>h.x0-.2&&x<h.x1+.2&&Math.abs(z)<h.w+.2)in_=Math.max(in_,1)}this.ov=(this.ov||0)+(in_-(this.ov||0))*Math.min(1,dt*4);p.y=mix(p.y,Math.max(p.y,this.at_.y+1.80),this.ov)}
   const q=V(p.x+c*k*3,p.y+Math.sin(this.cp)*3-(p.y-Math.max(C.y-Math.sin(this.cp)*d,g+.28))*Math.min(1,2.2/d)*this.ov,p.z+s*k*3);cam.p.lerp(p,u);cam.q.lerp(q,u);cam.fov=mix(cam.fov,50,u);cam.dof=[.0011*u,d];this.eye_.copy(cam.p)}
- dispose(){const F=this.view.folk;if(this.crowd){this.crowd.dispose();this.crowd=null}if(F&&F.h_)F.hour(F.h_);for(const n in this.things){const m=this.things[n];m.geometry.dispose();m.material.dispose()}if(this.wisp){this.wisp.removeFromParent();this.wisp.geometry.dispose();this.wisp.material.dispose()}const v=this.view;super.dispose();v.blaze(false)}
+ dispose(){this.view.sh.uTerrace.value.w=0;const F=this.view.folk;if(this.crowd){this.crowd.dispose();this.crowd=null}if(F&&F.h_)F.hour(F.h_);for(const n in this.things){const m=this.things[n];m.geometry.dispose();m.material.dispose()}if(this.wisp){this.wisp.removeFromParent();this.wisp.geometry.dispose();this.wisp.material.dispose()}const v=this.view;super.dispose();v.blaze(false)}
 }

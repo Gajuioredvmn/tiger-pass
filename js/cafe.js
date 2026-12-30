@@ -1,13 +1,13 @@
 // 「看海咖啡」：觀景台邊的胖卡。整台是立體的（車身、開口、裡面的咖啡機和糕點、外面的椅子和招牌），燈光事先算好存在每一個點上，晚上從窗口透出來
 // The coffee van of the lookouts (built and lit by tools: a lofted body with real openings, everything in the room behind the hatch). One model for every place it stands; sky light and lamp light are stored per point, the sun throws its own shadow once.
 import * as T from '../lib/three.module.min.js'
-import {VCOM,FCOM} from './glsl.js'
+import {VCOM,FCOM,LOOKOUT} from './glsl.js'
 import {PROPF} from './props.js'
 const SKYR=PROPF.slice(PROPF.indexOf('  vec3 skyR('),PROPF.indexOf('  float retro('))
 const VERT=VCOM+`in vec4 position,aN;in vec3 aC,aE;in vec2 aU;uniform float uSc,uTime,uYard,uFold;uniform vec4 uWind;out vec3 vO,vN,vC,vE;out vec2 vU;out vec3 vT;flat out int vM;
  void main(){int w=int(position.w+.5);vM=w>>4;vT=vec3(float(w&15)/15.,max(aN.w,0.),0.);vec3 p=position.xyz*uSc;vO=p;vN=mat3(modelMatrix)*aN.xyz;vC=aC*aC;vE=aE*aE*16.;vU=aU;
   /* a parasol that is shut: the cloth hangs down the pole in eight folds, tied with a strap. set.py: 2.42 m high, 1.38 m from the pole to the edge, 1.47 m along a rib */
-  if(uFold>.5&&p.y>1.70&&p.y<2.46){float r=length(p.xz);if(r>.032){float t=min(r/1.38,1.),an=atan(p.z,p.x),l=1.47*t+max(0.,2.42-.50*pow(t,1.35)-p.y),pl=.5+.5*cos(an*8.),q=.030+(.026+.050*pl)*smoothstep(0.,.30,l)*(1.-.42*exp(-pow((l-1.02)/.07,2.)));vec2 d=vec2(cos(an),sin(an));p=vec3(d.x*q,2.41-l*.94,d.y*q);float w=.9*sin(an*8.);vN=normalize(mat3(modelMatrix)*vec3(d.x-d.y*w,.12,d.y+d.x*w));vT.y=.55+.45*pl;vO=p;}}
+  if(uFold>.5&&p.y>1.70&&p.y<2.46){float r=length(p.xz);if(r>.032){float t=min(r/1.38,1.),an=atan(p.z,p.x),l=1.47*t+max(0.,2.42-.50*pow(t,1.35)-p.y),pl=.5+.5*cos(an*8.),q=.030+(.026+.050*pl)*smoothstep(0.,.30,l)*(1.-.42*exp(-pow(abs(l-1.02)/.07,2.)));vec2 d=vec2(cos(an),sin(an));p=vec3(d.x*q,2.41-l*.94,d.y*q);float w=.9*sin(an*8.);vN=normalize(mat3(modelMatrix)*vec3(d.x-d.y*w,.12,d.y+d.x*w));vT.y=.55+.45*pl;vO=p;}}
   /* what stands outside stands on the ground there */if(p.z>1.33&&(p.y<1.05||p.x<-2.2))p.y+=uYard;
   if(vM==9){float k=clamp((p.x+2.50)/.53,0.,1.);float a=uTime*(2.2+2.4*uWind.z);p.z+=k*(.05+.10*uWind.z)*sin(a-k*3.1+p.y*1.3);p.x-=k*k*.05*uWind.z*(.5+.5*sin(a*.7));}
   place((modelMatrix*vec4(p,1.)).xyz);}`
@@ -15,12 +15,12 @@ const HEAD=`uniform sampler2D uTx,uSkyT,uLMs,uLM2;uniform float uSkyR,uSkyK,uShi
 ${SKYR}
  /* the sun gets here, and is not kept off by the van itself */
  float sunny(vec3 P,vec3 N){vec4 q=uVan*vec4(P+N*.012,1.);vec3 c=q.xyz;if(c.z>=1.||min(c.x,c.y)<.004||max(c.x,c.y)>.996)return 1.;float g=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),s=0.;for(int k=0;k<6;k++){float f=float(k),r=sqrt((f+.5)/6.)*.0030,t=f*2.39996+g;s+=texture(uVanT,vec3(c.xy+vec2(cos(t),sin(t))*r,c.z-.0011));}return s/6.;}
- float hill(){return dot(texture(uLMs,uVanL.xy).rgb,vec3(1.,0.,0.));}
+ float hill(){return textureLod(uLMs,uVanL.xy,0.).r;}
 `
-const FRAG=FCOM+HEAD+`in vec3 vO,vN,vC,vE;in vec2 vU;in vec3 vT;flat in int vM;uniform float uGlass;
+const FRAG=FCOM+LOOKOUT+HEAD+`in vec3 vO,vN,vC,vE;in vec2 vU;in vec3 vT;flat in int vM;uniform float uGlass;
  vec3 world(vec3 r,float ao){vec3 s=skyR(r),g=(shI(vec3(0.,1.,0.))+uSunCol*max(uSunDir.y,0.)*.32*hill())*vec3(.115,.105,.092);return mix(g,s,smoothstep(-.10,.05,r.y))*smoothstep(.0,.55,ao+.08);}
  float belt(vec3 p){float k=smoothstep(1.55,2.10,p.x),q=min(abs(p.z)/.80,1.);return 1.075-.40*k*(1.-q*q*(3.-2.*q));}
- void main(){if(beyondRange(vW,uRange.x)||holed(vW))discard;vec3 V=normalize(cameraPosition-vW),N=normalize(vN);if(!gl_FrontFacing)N=-N;float ro=mix(.06,1.,vT.x),ao=vT.y,f0=.04,cc=0.,met=0.;vec3 a=vC,em=vec3(0.),E=vE;float lamp=mix(.62,1.15,uEmis);
+ void main(){if(beyondRange(vW,uRange.x)||holed(vW)||inSight(vW))discard;vec3 V=normalize(cameraPosition-vW),N=normalize(vN);if(!gl_FrontFacing)N=-N;float ro=mix(.06,1.,vT.x),ao=vT.y,f0=.04,cc=0.,met=0.;vec3 a=vC,em=vec3(0.),E=vE;float lamp=mix(.62,1.15,uEmis);
   if(vM==1){float d=vO.y-belt(vO),w=max(fwidth(d),.0008);a=mix(vec3(.014,.150,.190),vec3(.78,.665,.445),smoothstep(-w,w,d));/* road dust along the sill */a=mix(a,vec3(.17,.145,.115),.34*smoothstep(.78,.42,vO.y)*(.55+.6*vns(vO.xy*vec2(5.,9.)+vO.z*4.)));ro=.30;cc=1.;}
   else if(vM==5||vM==9){vec4 t=texture(uTx,vU);if(t.a<.45)discard;a=t.rgb;}
   else if(vM==7){vec2 g=vec2(vO.x/.095,(vO.y-1.05)/.0745),q=abs(fract(g)-.5),w=max(fwidth(g),.001);float k=1.-smoothstep(.30,.9,max(w.x,w.y));float ln=max(smoothstep(.462-w.x,.478,q.x),smoothstep(.452-w.y,.470,q.y));float h=h21(floor(g));bool blue=mod(floor(g.x)+floor(g.y),2.)<.5;a=mix(blue?vec3(.055,.235,.275):vec3(.74,.76,.70),vec3(.33,.40,.38),1.-k);a*=1.+.16*(h-.5)*k;a=mix(a,vec3(.36,.35,.32),ln*k);ro=mix(.14,.6,ln*k);}
@@ -35,7 +35,7 @@ const FRAG=FCOM+HEAD+`in vec3 vO,vN,vC,vE;in vec2 vU;in vec3 vT;flat in int vM;u
   vec3 sp=mix(vec3(f0+(1.-f0)*F*(1.-ro)),a+(1.-a)*F,met);float open=smoothstep(.02,.5,ao);c+=world(R,ao)*sp*(met>.5?1.:(1.-ro)*.8);/* the lamps in what is polished */c+=E*lamp*(met*a*.30+.02*(1.-ro));
   if(cc>0.){float f=.045+.955*F;c=c*(1.-f*cc)+world(R,ao)*f*cc;c+=uSunCol*s*lit(uSunDir,N,V,vec3(0.),.10,.045)*cc;c+=E*lamp*.03*cc;}
   if(uFwK>0.)c+=fwR(R,mix(.12,.6,ro))*mix(vec3(.05+.6*F),a,met)*open;
-  vec3 l=texture(uLM2,uVanL.zw).rgb;c+=a*l*l*lampK(-9999.)*.22*ao*(.6+.4*N.y);
+  vec3 l=textureLod(uLM2,uVanL.zw,0.).rgb;c+=a*l*l*lampK(-9999.)*.22*ao*(.6+.4*N.y);
   c+=beams(vW,N,V,a,max(ro,.25))+tails(vW,N,a);fin(c+em,vW);}`
 const GROUND=FCOM+HEAD+`in vec3 vO,vN,vC,vE;in vec2 vU;in vec3 vT;flat in int vM;void main(){if(beyondRange(vW,uRange.x)||holed(vW))discard;float edge=smoothstep(5.,4.2,max(abs(vO.x),abs(vO.z-1.)));vec3 up=vec3(0.,1.,0.),I=shI(up);/* where the hill or a tree keeps the sun off already, the van adds nothing */float h=dot(texture(uLMs,uVanL.zw+uVanF*vec2(vO.x/512.,vO.z*4.*uTk.w)).rgb,vec3(1.,0.,0.)),s=sunny(vW,up)*mix(.12,1.,smoothstep(.05,.85,vT.y));/* a low sun that reaches in under the sill gives out on the way */vec3 S=uSunCol*max(uSunDir.y,0.)*h;float i=dot(I,vec3(.33)),q=dot(S,vec3(.33)),k=(i*mix(1.,vT.y,.9)+q*s)/(i+q+1e-5);k=mix(1.,min(k,1.),edge);
  /* the light from the hatch, as a share of what lies there already: grass stays green under it */vec3 c=vE*mix(.10,.85,uEmis)/PI/(I+S/PI+vec3(.004))*edge;oC=vec4(min(c,vec3(30.)),k);}`

@@ -57,21 +57,53 @@ export class Rig{
    M.set(.5/n,0,0,(i+.5)/n,0,.5,0,.5,0,0,.5,.5,0,0,0,1)
    M.multiply(c.projectionMatrix).multiply(c.matrixWorldInverse.copy(c.matrixWorld).invert())
    this.rt.viewport.set(i*1024,0,1024,1024);r.setRenderTarget(this.rt)
-   const car=!moving?.alone,walker=moving?.g||cv.walker
-   if(car)cv.shadow(true)
-   if(car)this.sc.children.push(cv.g)
-   if(walker)this.sc.children.push(walker)
-   try{r.render(this.sc,c)}
-   finally{
-    this.sc.children.length=0
-    if(car)cv.shadow(false)
-   }
+   this.cast(cv,moving,c)
   })
  }
- /** the shadows two fireworks throw at the same time, each in the colour of the other: squares 1 and 2. more: who stands beside the car */
- blaze(cv,more){const sh=this.sh,n=this.n,r=this.r,S=sh.uFwS.value,P=sh.uFwP.value,C=sh.uFwC.value;S.x=0;if(n<3||!cv||!sh.uFwK.value)return;sh.uCarN.value.x=1;S.set(0,1/n,1,4.25);const p=cv.g.position,c=this.fcam||(this.fcam=new T.OrthographicCamera(-2.75,2.75,2.75,-2.75,1,46)),d=this.fd||(this.fd=new T.Vector3());let k=0;
-  for(;k<2;k++){if(!(C[k].x+C[k].y+C[k].z>.012))break;d.set(P[k].x-p.x,P[k].y-p.y,P[k].z-p.z).normalize();c.position.set(p.x+d.x*20,p.y+.7+d.y*20,p.z+d.z*20);c.up.set(0,1,0);c.lookAt(p.x,p.y+.7,p.z);c.zoom=.52;c.updateProjectionMatrix();c.updateMatrixWorld();const M=sh.uFwM.value[k];M.set(.5/n,0,0,(k+1.5)/n,0,.5,0,.5,0,0,.5,.5,0,0,0,1);M.multiply(c.projectionMatrix).multiply(c.matrixWorldInverse.copy(c.matrixWorld).invert());
-   this.rt.viewport.set((k+1)*1024,0,1024,1024);r.setRenderTarget(this.rt);cv.shadow(true);const L=more?[cv.g,more]:[cv.g],par=L.map(o=>o.parent);this.sc.children=L;r.render(this.sc,c);this.sc.children=[];L.forEach((o,i)=>{o.parent=par[i]});cv.shadow(false)}S.x=k;}
+ // The same pose casts the directional shadow and both bursts. Once
+ // the driver walks away we only need their welded silhouette, even
+ // when the camera still sees a distant car across the street.
+ cast(cv,moving,c){
+  const car=!moving?.alone,walker=moving?.g||cv.walker
+  if(car)cv.shadow(true)
+  if(car)this.sc.children.push(cv.g)
+  if(walker)this.sc.children.push(walker)
+  try{this.r.render(this.sc,c)}
+  finally{
+   this.sc.children.length=0
+   if(car)cv.shadow(false)
+  }
+ }
+ // The two brightest shells share the atlas with the moon. Match
+ // penumbra width to the world-space coverage of one shadow square.
+ blaze(cv,runner){
+  const {sh,n,r}=this,S=sh.uFwS.value
+  S.x=0
+  if(n<3||!cv||!sh.uFwK.value)return
+  const P=sh.uFwP.value,C=sh.uFwC.value
+  const p=runner?.focus||cv.g.position
+  const c=this.fcam??=new T.OrthographicCamera(-2.75,2.75,2.75,-2.75,1,46)
+  const d=this.fd??=new T.Vector3()
+  c.zoom=runner?2.75/runner.half:.52
+  c.updateProjectionMatrix()
+  sh.uCarN.value.x=1
+  S.set(0,1/n,1,4.25*c.zoom/.52)
+  for(let k=0;k<2;k++){
+   if(C[k].x+C[k].y+C[k].z<=.012)break
+   d.set(P[k].x-p.x,P[k].y-p.y,P[k].z-p.z).normalize()
+   c.position.set(p.x+d.x*20,p.y+.7+d.y*20,p.z+d.z*20)
+   c.up.set(0,1,0)
+   c.lookAt(p.x,p.y+.7,p.z)
+   c.updateMatrixWorld()
+   const M=sh.uFwM.value[k]
+   M.set(.5/n,0,0,(k+1.5)/n,0,.5,0,.5,0,0,.5,.5,0,0,0,1)
+   M.multiply(c.projectionMatrix).multiply(c.matrixWorldInverse.copy(c.matrixWorld).invert())
+   this.rt.viewport.set((k+1)*1024,0,1024,1024)
+   r.setRenderTarget(this.rt)
+   this.cast(cv,runner,c)
+   S.x=k+1
+  }
+ }
  // one face per frame keeps reflections moving for a sixth of the cost
  // plain sky cube for the other car while the live cube is being drawn
  skyCube(sky,p){this.cc.position.copy(p);this.cc.updateMatrixWorld(true);const s=new T.Scene();s.matrixWorldAutoUpdate=false;s.children=[sky.mesh];const par=sky.mesh.parent;for(let f=0;f<6;f++){const c=this.cc.children[f];this.r.setRenderTarget(this.base,f);this.r.setClearColor(0,1);this.r.clear(true,true,false);c.matrixWorldInverse.copy(c.matrixWorld).invert();this.r.render(s,c);}s.children=[];sky.mesh.parent=par;}

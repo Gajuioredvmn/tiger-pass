@@ -146,7 +146,16 @@ export class Fireworks{
    const N=SLOTS*NS,D=new Float32Array(N*4),Q=new Float32Array(N*4);let sd=7;const rnd=()=>{sd=(sd*16807)%2147483647;return sd/2147483647},mix=n=>{const a=Array.from({length:n},(_,i)=>i);for(let i=n-1;i>0;i--){const j=rnd()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
    /* the sparks of one shell in no order: any part of them is spread over the whole ball */
    for(let s=0;s<SLOTS;s++){const R=mix(NS);for(let i=0;i<NS;i++){const j=(s*NS+i)*4,y=1-2*(i+.5)/NS,q=Math.sqrt(1-y*y),a=2.39996323*i+s,x=Math.cos(a)*q+(rnd()-.5)*.09,z=Math.sin(a)*q+(rnd()-.5)*.09,h=y+(rnd()-.5)*.09,l=Math.hypot(x,h,z);D.set([x/l,h/l,z/l,rnd()],j);Q.set([s,R[i]/NS,0,0],j)}}
-   b.setAttribute('aD',new T.InstancedBufferAttribute(D,4));this.iq=new T.InstancedBufferAttribute(Q,4);this.iq.setUsage(T.DynamicDrawUsage);b.setAttribute('aI',this.iq);b.instanceCount=N
+   // The sky and water share the same draw list. Keep each shell's
+   // deterministic directions and random ranks, even across a seek.
+   this.directions=D;this.ids=Q
+   this.active=new Uint16Array(SLOTS)
+   for(const key of ['aD','aI']){
+    const attr=new T.InstancedBufferAttribute(new Float32Array(N*4),4)
+    attr.setUsage(T.DynamicDrawUsage)
+    b.setAttribute(key,attr)
+   }
+   b.instanceCount=0
    const m=this.stars=new T.Mesh(b,new T.RawShaderMaterial({...add,side:T.DoubleSide,vertexShader:VS.replace(/NS\./g,NS+'.'),fragmentShader:FS}));m.renderOrder=62;g.add(m)}
   {const m=this.wet=new T.Mesh(this.stars.geometry,new T.RawShaderMaterial({...add,side:T.DoubleSide,vertexShader:VS.replace(/NS\./g,NS+'.').replace('/*MIRROR*/','\n#define MIRROR'),fragmentShader:FS.replace('void main(){float a=','/* the ripples let only pieces of it through */void main(){float a=smoothstep(.34,.66,vns(vec2(dot(vW.xz,vec2(.8,.6))*.16+uTime*.5,dot(vW.xz,vec2(-.6,.8))*.16-uTime*.3)))*')}));m.renderOrder=59;g.add(m)}
   const card=new T.BufferAttribute(new Float32Array([-1,-1,1,-1,-1,1,1,1]),2)
@@ -165,8 +174,48 @@ export class Fireworks{
  fire(o){const K=KINDS[o.kind];let i=this.S.findIndex(s=>!s);if(i<0||!K)return null;const s={...o,K,i,t0:this.now-(o.late||0),climb:o.climb??(K.low?0:2.0),r:o.r||110,a:SALT[o.a]||o.a||SALT.gold,b:SALT[o.b]||o.b||SALT[o.a]||o.a||SALT.gold,seed:o.seed??Math.random(),gain:o.gain??1,life:o.life??K.life,burst:false,up:false};this.S[i]=s;
   const U=this.U,d=o.face||[1,0];U.uS0.value[i].set(o.at[0],o.at[1],o.at[2],-9);U.uS1.value[i].set(K.k,s.r,s.seed,s.life);U.uS2.value[i].set(...s.a,s.gain);U.uS3.value[i].set(...s.b,(K.k===9&&s.r>60?.8:K.tail)*(o.tail||1));U.uS4.value[i].set(...o.from,s.climb)
   if(K.k===8)U.uS5.value[i].set(o.sweep||0,o.lean??.35,(o.way||0)+(o.mid?10:0),Math.min(o.count||22,this.NS));else if(K.k===9)U.uS5.value[i].set(o.rate||.62,0,o.rainbow?1:0,0);else U.uS5.value[i].set(K.drag,K.sink,...d)
-  if(K.k===7){const n=this.NS,P=this.pts[o.what]||(this.pts[o.what]=written(o.what,n)),Q=this.iq.array;for(let j=0;j<n;j++){Q[(i*n+j)*4+2]=P[j*2];Q[(i*n+j)*4+3]=P[j*2+1]}this.iq.addUpdateRange(i*n*4,n*4);this.iq.needsUpdate=true}
+  if(K.k===7){
+   const n=this.NS,P=this.pts[o.what]||(this.pts[o.what]=written(o.what,n)),Q=this.ids
+   for(let j=0;j<n;j++){Q[(i*n+j)*4+2]=P[j*2];Q[(i*n+j)*4+3]=P[j*2+1]}
+   this.repack=true
+  }
   return s}
+ // Skip exactly the inactive instances that the vertex shader would
+ // discard. A rising shell uses four trails. A palm, row or salute uses
+ // fewer sparks than a full burst. Only rewrite the buffer when this
+ // set changes, in the original order for additive blending.
+ pack(){
+  const n=this.NS,slots=this.active
+  let changed=this.repack
+  for(let i=0;i<SLOTS;i++){
+   const s=this.S[i]
+   let count=0
+   if(s){
+    const k=s.K.k
+    count=this.U.uS0.value[i].w<0?(s.K.low||k===12?0:4):
+     k===3?22:k===8?this.U.uS5.value[i].w:k===13?46:n
+    count=Math.min(n,Math.floor(count+.5))
+   }
+   if(count!==slots[i]){slots[i]=count;changed=true}
+  }
+  if(!changed)return
+  const g=this.stars.geometry,{aI,aD}=g.attributes,Q=this.ids,D=this.directions
+  let p=0
+  for(let i=0;i<SLOTS;i++)if(slots[i]){
+   const limit=slots[i],end=(i+1)*n*4
+   for(let j=i*n*4;j<end;j+=4){
+    if(limit<n&&Math.round(Q[j+1]*n)>=limit)continue
+    for(let k=0;k<4;k++,p++){aI.array[p]=Q[j+k];aD.array[p]=D[j+k]}
+   }
+  }
+  g.instanceCount=p/4
+  if(p)for(const attr of [aI,aD]){
+   attr.clearUpdateRanges()
+   attr.addUpdateRange(0,p)
+   attr.needsUpdate=true
+  }
+  this.repack=false
+ }
  /** how much light it throws at this moment: its colour, and how strong */
  shine(s,t,o){const K=s.K,q=t-(K.late||0);o[0]=o[1]=o[2]=o[3]=0;if(t<0)return o;let e=q<0?.05:sm(0,.05,q)*Math.exp(-Math.pow(q/K.fade,1.6));if(K.steady)e=sm(0,1.5,t)*(1-sm(s.life-2.4,s.life-.2,t))*(.85+.15*Math.sin(this.now*23)*Math.sin(this.now*7.3));const f=K.low?0:(K.k===13?2.2:.9)*Math.exp(-t*(K.k===13?9:13)),m=sm(.34,.55,t/s.life),k=e*K.lum*s.gain*(K.low?1:Math.pow(s.r/125,s.big?1.35:1.15));for(let j=0;j<3;j++)o[j]=(s.a[j]+(s.b[j]-s.a[j])*m)*k+[1,.9,.76][j]*f;if(s.rainbow){o[0]=o[1]=o[2]=k*.6}o[3]=Math.max(0,o[0])*.3+Math.max(0,o[1])*.55+Math.max(0,o[2])*.35+.25*Math.max(o[0],o[1],o[2]);return o}
  puff(x,y,z,size,life,a){const i=this.pi++%PUFFS;this.pp.array.set([x,y,z,this.now],i*4);this.pq.array.set([size,life,Math.random(),a],i*4);this.pp.needsUpdate=this.pq.needsUpdate=true}
@@ -181,6 +230,7 @@ export class Fireworks{
    if((K.k===5&&t>1.15||K.k===6&&t>.5||K.k===11&&t>.8)&&!s.crack){s.crack=true;this.tell('crackle',s,s.at)}
    if(t>s.life){this.S[i]=null;U.uS1.value[i].w=0;g.set(0,0,0);continue}
    this.shine(s,t,c);g.set(Math.max(0,c[0]),Math.max(0,c[1]),Math.max(0,c[2]));if(c[3]>.004)best.push({s,k:c[3]*(this.lights.includes(s)?1.5:1),c:[c[0],c[1],c[2]],t})}
+  this.pack()
   if(any)this.last=this.now+22;this.g.visible=any||this.now<this.last
   // the three that shine most are lamps for the whole world; the first two throw shadows, and keep their place while they do
   best.sort((a,b)=>b.k-a.k);const top=best.slice(0,3),P=sh.uFwP.value,C=sh.uFwC.value,out=[null,null,null];for(const b of top){const i=this.lights.indexOf(b.s);if(i>=0)out[i]=b}for(const b of top)if(!out.includes(b)){const i=out.indexOf(null);out[i]=b}
@@ -189,6 +239,6 @@ export class Fireworks{
   /* a sky full of gold is brighter than one flower, but nobody's eyes are blinded by it */{const e=1.15/(1+sum/5.5);for(const c of C){c.x*=e;c.y*=e;c.z*=e}sum*=e}
   sh.uFwK.value=any?1:0;this.sum=sum;return any}
  tell(what,s,at){for(const f of this.ears)f(what,s,at)}
- clear(){this.S.fill(null);this.lights.fill(null);for(const v of this.U.uS1.value)v.w=0;for(const v of this.sh.uFwC.value)v.set(0,0,0,0);this.sh.uFwK.value=0;this.pp.array.fill(-1e6);this.pp.needsUpdate=true;this.g.visible=false;this.last=0}
+ clear(){this.S.fill(null);this.active.fill(0);this.stars.geometry.instanceCount=0;this.lights.fill(null);for(const v of this.U.uS1.value)v.w=0;for(const v of this.sh.uFwC.value)v.set(0,0,0,0);this.sh.uFwK.value=0;this.pp.array.fill(-1e6);this.pp.needsUpdate=true;this.g.visible=false;this.last=0}
  dispose(){this.clear();if(this.masts){this.masts.removeFromParent();this.masts.geometry.dispose();this.masts.material.dispose()}this.g.removeFromParent();for(const m of this.g.children){m.geometry.dispose();m.material.dispose()}}
 }

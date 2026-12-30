@@ -106,7 +106,7 @@ void turnedFork(inout vec3 p,inout vec3 n,float a){
 // Use distinct volumes for the chassis, rear overhang, front wheel,
 // controls and mirrors. The latter two turn with the fork. All coordinates
 // are relative to the same packed anchor used by lights and foot blockers.
-function footprint(b,x,y,z,yaw,scale){
+export function footprint(b,x,y,z,yaw,scale){
  const dx=Math.cos(yaw),dz=-Math.sin(yaw)
  const lean=-Math.sin(b.lean)
  const pieces=[]

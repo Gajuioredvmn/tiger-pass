@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import * as T from '../lib/three.module.min.js'
+import {Lots} from '../js/lots.js'
 import {StaticSpans} from '../js/static-spans.js'
 import {parsePack,fetchBuf} from '../js/pack.js'
 import {buildWorld} from '../js/world.js'
@@ -67,11 +68,15 @@ for(const kit of full?[...Object.values(TRACKS),...Object.values(PLACES)]:[TRACK
  const cam=new T.PerspectiveCamera(65,2.2,.07,1150)
  const data=kit.open?await read(kit.dir+'ground'):null
  const scene={cam,post:{h:420},world,props,kit,q,hide:data?.h?.V?new Hide(data):null}
+ const lots=kit.id==='suhua'?new Lots(kit.id,props.group,track):null
  const samples=full?17:6
  const saved=removed
  for(let n=0;n<samples;n++){
-  const s=n===0&&kit.id==='tp'?4480:20+(track.L-40)*(n+.3)/samples
-  const side=n%2?1:-1,eye=track.pos(s,side*2,1.28+n%3),at=track.pos(s+side*10,2*side,1.2)
+  // Reusing the old per-batch bounds would drop visible pieces of
+  // scenery when the street traffic replaces the low-detail cars.
+  if(lots)lots.show(n===1)
+  const s=lots&&n<3?72:n===0&&kit.id==='tp'?4480:20+(track.L-40)*(n+.3)/samples
+  const side=lots&&n<3?-1:n%2?1:-1,eye=track.pos(s,side*2,1.28+n%3),at=track.pos(s+side*10,2*side,1.2)
   cam.position.set(eye.x,eye.y,eye.z);cam.lookAt(at.x,at.y,at.z)
   if(n%3===1)cam.rotateY(Math.PI*.37)
   cam.rotateZ(.086*Math.sin(n))
@@ -90,7 +95,11 @@ for(const kit of full?[...Object.values(TRACKS),...Object.values(PLACES)]:[TRACK
    if(!j||j===8)for(const [m] of list){
     if(!j&&(!m.visible||m.geometry.drawRange.count!==original.get(m)))
      assert.equal(scope.cache.get(m.geometry).ready,m.geometry.index.count)
-    if(j===8)validate(m,cam,kit.id+' '+n,original.get(m))
+    if(j===8){
+     validate(m,cam,kit.id+' '+n,original.get(m))
+     if(!m.visible||m.geometry.drawRange.count!==original.get(m))
+      assert.equal(scope.cache.get(m.geometry).index,m.geometry.index)
+    }
    }
    scope.end()
    for(const [m] of list){

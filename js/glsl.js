@@ -9,6 +9,26 @@ export const NOISE=`
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 `;
+// The pole, umbrella or parked van between a walking player and the
+// lens should not shove the camera into the back of the player's head.
+// Use screen-door coverage just over the silhouette, without a new pass.
+export const LOOKOUT=`
+uniform vec4 uTerrace;
+bool inSight(vec3 p){
+ if(uTerrace.w<.01)return false;
+ vec3 ray=uTerrace.xyz-cameraPosition;
+ vec3 v=p-cameraPosition;
+ float t=dot(v,ray)/max(.001,dot(ray,ray));
+ if(t>=1.||t<0.)return false;
+ vec3 q=v-t*ray;
+ q.y*=.55;
+ float cover=1.-smoothstep(.23,.60,length(q)-.17*t);
+ float nearEye=1.-smoothstep(.34,.77,length(v));
+ float cut=max(cover,nearEye)*(1.-smoothstep(.81,1.,t))*uTerrace.w;
+ float h=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+ return cut>h;
+}
+`
 export const FCOM=HEAD+`
 uniform vec3 cameraPosition;uniform mat4 viewMatrix;
 uniform float uRain;uniform vec3 uSunDir,uSunCol,uSH[9];uniform vec4 uRange,uLmSel,uTk,uTs;/* road: tunnel from, to, 1/length of the parameter strip, 1/height of the light atlas; start, finish, tea */uniform vec3 uLampK;uniform float uNight,uTime,uEmis,uWetK;

@@ -124,7 +124,11 @@ function head(f,b){
   }
   const pane=at(.89,-.023)
   if(near)skin([back,pane],seam,true)
-  f.cap(pane,mirror)
+  let index=0
+  f.cap(pane,mirror,()=>{
+   const [x,y]=shell[index++]
+   return [.5+.5*x*s,.5+.5*y]
+  })
  }
 }
 // Heights, outer half widths and the z positions of the ridge, flank,

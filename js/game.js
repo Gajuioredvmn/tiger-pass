@@ -280,9 +280,12 @@ export class Game{
  turn(d){const D=this.dr,n=this.t.kit.gates.length;D.i=(D.i+d+n)%n;D.n=0;this.retry();}
  /** 自己下車走一走：車停好、左邊開得了門、這條路是開放的，才下得了車 */
  get canAlight(){const p=this.race&&this.race.p,O=this.ro;return!!(O&&this.state==='race'&&!this.foot&&!this.alighting&&(p.tr.root||!(this.t.kit||{}).city)&&!this.t.deck?.[p.s|0]&&p.spd<.6&&!O.sunk&&!O.lift&&!(O.fly>0)&&this.v.cpk.has(p.sp.id))}
+ // On Suhua the free-roam cars live in Lots even during the fireworks.
+ // The static road pack no longer contains their bodies once Lots loads.
+ footTraffic(){return this.tf||(this.v.lots?.on?this.v.lots.tf:null)}
  async alight(){if(!this.canAlight)return false;const p=this.race.p,g=placeOf(this.v.track);g.look&&g.look(this.v.props&&this.v.props.group,p.x,p.z);const c=Math.cos(p.psi),s=Math.sin(p.psi),w=p.sp.W/2;for(const[x,z]of[[-.35,.85],[.5,.95],[-.35,1.25],[-.9,.6]])if(g.sd(p.x+c*x+s*(w+z),p.z+s*x-c*(w+z))<.22){this.emit('note','左邊太貼了，車門開不了，往右停一點');return false}
   this.alighting=true;let a=null;try{a=await loadActor(p.sp.id)}catch(e){console.warn('actor',e)}this.alighting=false;if(!a||!this.canAlight)return false;
-  if(doorOccupied(p,this.v.folk?.street,this.tf||(this.v.lots?.on?this.v.lots.tf:null))){
+  if(doorOccupied(p,this.v.folk?.street,this.footTraffic())){
    this.emit('note','車門旁邊有人，等他走過再開門')
    return false
   }
@@ -291,7 +294,7 @@ export class Game{
   this.seatView=this.cam.mode;this.cam.mode='chase'
   this.v.cars[0].pose(poseOf(p,0,this.lamps(0,p)),0)
   this.v.cars[0].g.updateMatrixWorld(true)
-  this.foot=new OnFoot(this.v,a,this.emit.bind(this,'foot'),{car:p,traffic:()=>this.tf||(this.v.lots&&this.v.lots.on?this.v.lots.tf:null),folk:this.v.folk})
+  this.foot=new OnFoot(this.v,a,this.emit.bind(this,'foot'),{car:p,traffic:()=>this.footTraffic(),folk:this.v.folk})
   // Clear the previous draw at the start of the door shot, including
   // a cloud or a handoff interrupted by the get-out button.
   emptyGrip(p)
@@ -299,7 +302,7 @@ export class Game{
   return true
  }
  /** 從天上落下來的時候，他就站在自己停好的車旁邊 */
- stand(a){const O=this.ro,p=this.race&&this.race.p;if(!O||!a||this.state!=='race'||!this.v.cpk.has(p.sp.id)||!(p.tr.root||!(this.t.kit||{}).city))return false;p.vx=p.vz=p.r=p.spd=0;this.seatView=this.S.cam||'chase';const g=placeOf(this.v.track);g.look&&g.look(this.v.props&&this.v.props.group,p.x,p.z);this.v.cars[0].pose(poseOf(p,0,this.lamps(0,p)),0);this.v.cars[0].g.updateMatrixWorld(true);this.foot=new OnFoot(this.v,a,this.emit.bind(this,'foot'),{car:p,traffic:()=>this.tf||(this.v.lots&&this.v.lots.on?this.v.lots.tf:null),folk:this.v.folk,stand:[-2.35,-1.75,.35]});
+ stand(a){const O=this.ro,p=this.race&&this.race.p;if(!O||!a||this.state!=='race'||!this.v.cpk.has(p.sp.id)||!(p.tr.root||!(this.t.kit||{}).city))return false;p.vx=p.vz=p.r=p.spd=0;this.seatView=this.S.cam||'chase';const g=placeOf(this.v.track);g.look&&g.look(this.v.props&&this.v.props.group,p.x,p.z);this.v.cars[0].pose(poseOf(p,0,this.lamps(0,p)),0);this.v.cars[0].g.updateMatrixWorld(true);this.foot=new OnFoot(this.v,a,this.emit.bind(this,'foot'),{car:p,traffic:()=>this.footTraffic(),folk:this.v.folk,stand:[-2.35,-1.75,.35]});
   if(this.foot.noSpace){
    this.foot.dispose();this.foot=null;this.cam.mode=this.seatView
    this.emit('note','這裡太擠了，換個空位再下車')
@@ -308,7 +311,7 @@ export class Game{
   emptyGrip(p)
   this.foot.home=true;this.v.cut=true;this.emit('foot','stand');return true}
  /** 跨年夜：車停在觀景台，他斜靠在車上看煙火（newyear.js）。at: 零點之後幾秒開始，還沒到就是負的 */
- eve(a,o={}){const O=this.ro,p=this.race&&this.race.p;if(!O||!a||this.state!=='race'||this.t.kit.id!=='suhua'||!this.v.cpk.has(p.sp.id))return false;if(this.foot)this.offFoot();O.sunOrigin=O.sunTime=null;O.fly=0;p.reset(PLACE.s,PLACE.d,0);/* he has been standing there for a while: the springs have come to rest */for(let i=0;i<360;i++){p.step(1/240,{st:0,thr:0,brk:1,hb:1});p.vx=p.vz=p.r=0}p.ev.length=0;p.spd=0;this.seatView=this.S.cam||'chase';const g=placeOf(this.v.track);g.look&&g.look(this.v.props&&this.v.props.group,p.x,p.z);{const C=this.v.cars[0],q=poseOf(p,0,this.lamps(0,p,false));/* the lamps have long gone out, and their lids are down */for(let i=0;i<90;i++)C.pose(q,.05);C.g.updateMatrixWorld(true);}emptyGrip(p);this.foot=new Evening(this.v,a,this.emit.bind(this,'foot'),{car:p,traffic:()=>this.tf,folk:this.v.folk,...o});this.v.cut=true;this.emit('foot','eve');return true}
+ eve(a,o={}){const O=this.ro,p=this.race&&this.race.p;if(!O||!a||this.state!=='race'||this.t.kit.id!=='suhua'||!this.v.cpk.has(p.sp.id))return false;if(this.foot)this.offFoot();O.sunOrigin=O.sunTime=null;O.fly=0;p.reset(PLACE.s,PLACE.d,0);/* he has been standing there for a while: the springs have come to rest */for(let i=0;i<360;i++){p.step(1/240,{st:0,thr:0,brk:1,hb:1});p.vx=p.vz=p.r=0}p.ev.length=0;p.spd=0;this.seatView=this.S.cam||'chase';const g=placeOf(this.v.track);g.look&&g.look(this.v.props&&this.v.props.group,p.x,p.z);{const C=this.v.cars[0],q=poseOf(p,0,this.lamps(0,p,false));/* the lamps have long gone out, and their lids are down */for(let i=0;i<90;i++)C.pose(q,.05);C.g.updateMatrixWorld(true);}emptyGrip(p);this.foot=new Evening(this.v,a,this.emit.bind(this,'foot'),{car:p,traffic:()=>this.footTraffic(),folk:this.v.folk,...o});this.v.cut=true;this.emit('foot','eve');return true}
  /** 直接回到車上（走太遠、離開這個地方） */
  offFoot(back=false){
   const w=this.foot

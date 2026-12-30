@@ -18,7 +18,9 @@ vec3 stand(){fI=int(aI+.5);ivec2 q=ivec2(fI&${W-1},fI/${W});fP=texelFetch(uPos,i
  vec3 o=fP.xyz;fA_=fP.w;fU=0.;fK=0.;fTurn=0.;if(fW.x>.1){${people?`if(fB.r>.006){${streetPath}}else{${roam}}`:roam}}
  return o;}
 `;
-const VS=(main)=>VCOM+GET(false)+main;
+const VS=(main,verge=false)=>VCOM+GET(false)+(verge?`#define LOOKOUT_BIKE 1
+vec2 grade(){return (vec2(fA.a,fB.a)*255.-128.)/1024.;}
+`:'')+main;
 const MAIN=`in vec4 position;in vec4 aN;in vec4 aC;in vec2 aU;in vec4 aG;uniform vec4 uSwell;uniform float uSc,uWalk;uniform vec2 uPl;out vec4 vN;out vec3 vC;out vec2 vU;out vec4 vL;out vec3 vE;flat out int vM;flat out vec2 vH;flat out float vP;
  #ifdef TURN_STAND
  ${parkedTurn}
@@ -34,13 +36,21 @@ const MAIN=`in vec4 position;in vec4 aN;in vec4 aC;in vec2 aU;in vec4 aG;uniform
   #ifdef TURN_STAND
   if(aG.x>.5)turnedFork(p,n,fW.y);
   #endif
+  #ifdef LOOKOUT_BIKE
+  vec2 slope=grade();
+  p.y+=dot(p.xz,slope);n.xz-=n.y*slope;
+  #endif
   p*=fW.w;float c=cos(fA_),s=sin(fA_);p=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s);n=vec3(n.x*c+n.z*s,n.y,n.z*c-n.x*s);vN=vec4(n,aN.w);
   vC=aC.rgb;int k4=int(fA.a*255.+.5),k5=int(fB.a*255.+.5);if(sl==1)vC*=fA.rgb;else if(sl==2)vC*=fB.rgb;else if(sl==3)vC*=k4==0?vec3(.847,.659,.533):k4==1?vec3(.784,.596,.470):k4==2?vec3(.878,.706,.580):vec3(.722,.533,.408);else if(sl==4)vC*=k5==0?vec3(.078,.063,.055):k5==1?vec3(.110,.082,.070):k5==2?vec3(.165,.110,.078):k5==3?vec3(.29,.19,.125):vec3(.46,.45,.44);else if(sl==9||sl==10){int tag=sl==10?int(fW.z+.5):fI;vU+=uPl*vec2(float(tag&3),float((tag>>2)&1));}
   if(vM==36)vC.b=float((fI*73+int(vC.b*255.))&255)/255.;
   vL=fL;vE=fE.rgb;vH=vec2(0.);vP=0.;if(fE.a<.998){vC*=fE.r;vP=fE.a*255.;vM=29;if(vU.x<=0.)vU=vec2(-1.);}
   place(o+p);}`;
-const SHADE=`in vec2 position;uniform vec3 uSh;out vec2 vQ;flat out float vK;void main(){vec3 o=stand();vec2 q=position*(uSh.xy+.34);float c=cos(fA_),s=sin(fA_);vQ=q;vK=uSh.z;place(o+vec3(q.x*c+q.y*s,.022,q.y*c-q.x*s));}`;
-export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n+FREE+BEAST,h=Math.ceil(N/W),f=pk.get(H.f),d=pk.get(H.d),pa=new Float32Array(W*2*h*4),da=new Uint8Array(W*4*h*4);pa.set(f);da.set(d);
+const SHADE=`in vec2 position;uniform vec3 uSh;out vec2 vQ;flat out float vK;void main(){vec3 o=stand();vec2 q=position*(uSh.xy+.34);float c=cos(fA_),s=sin(fA_);vQ=q;vK=uSh.z;float rise=.022;
+ #ifdef LOOKOUT_BIKE
+ rise+=dot(grade(),q);
+ #endif
+ place(o+vec3(q.x*c+q.y*s,rise,q.y*c-q.x*s));}`;
+export function buildFolk(pk,sh,props,cp=null,faces=null,rig=null){const H=pk.h,n=H.n,N=n+FREE+BEAST,h=Math.ceil(N/W),f=pk.get(H.f),d=pk.get(H.d),pa=new Float32Array(W*2*h*4),da=new Uint8Array(W*4*h*4);pa.set(f);da.set(d);
  const off=new Uint8Array(N)
  const parking=H.r.map(([a,n],j)=>[a,n,H.k[j]?.n]).filter(([,,id])=>/^sc[ABC]$/.test(id))
  numberScooters(parking,pa,off);
@@ -67,8 +77,8 @@ export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n
   const get=b=>scooters?b:pk.get(b)
   // Each town has its own atlas. Keep the artist's plate UVs and
   // instance variants, even though the scooter geometry is shared.
-  let tag
-  if(scooters){
+  let tag=k.plate
+  if(scooters&&!tag){
    const orig=k.l[0],paint=pk.get(orig.c),uv=pk.get(orig.u)
    for(let i=3;i<paint.length;i+=4)if(paint[i]===9){
     const a=(i-3)/2
@@ -86,14 +96,20 @@ export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n
     q.setAttribute('aU',new T.BufferAttribute(uv,2))
    }
    q.setIndex(new T.BufferAttribute(get(l.i),1));const ar=new Float32Array(m),ia=new T.InstancedBufferAttribute(ar,1);ia.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',ia);q.instanceCount=0;
-   const u=Object.assign({},U,{uSc:{value:l.sc},uWalk:{value:i<4?1:k.sea?2:0},uPl:{value:new T.Vector2(...H.pl)},uRange:{value:new T.Vector4(k.far,k.far,k.far,k.far)}}),t=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:u,side:T.DoubleSide,vertexShader:VS(l.axis?`#define TURN_STAND 1\n`+MAIN:MAIN),fragmentShader:scooters&&props.common?props.common+scooterFinish:props.mat.fragmentShader}),o=new T.Mesh(q,t);
+   const u=Object.assign({},U,{uSc:{value:l.sc},uWalk:{value:scooters?0:i<4?1:k.sea?2:0},uPl:{value:new T.Vector2(...H.pl)},uRange:{value:new T.Vector4(k.far,k.far,k.far,k.far)}}),t=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:u,side:T.DoubleSide,vertexShader:VS(l.axis?`#define TURN_STAND 1\n`+MAIN:MAIN,H.verge),fragmentShader:scooters&&props.common?props.common+(rig?'#define STREET_GLASS 1\n':'')+scooterFinish:props.mat.fragmentShader}),o=new T.Mesh(q,t);
+   // Reuse the car's street capture. The stand is on layer 0 and
+   // the cube draws layer 1, so no feedback or per-mirror render.
+   if(scooters&&rig){
+    u.uStreetCube={value:rig.cube.texture}
+    u.uStreetMip={value:rig.mips}
+   }
    if(l.axis){
     u.uFork={value:new T.Vector3(...l.axis)}
     u.uSteerer={value:new T.Vector3(...l.pivot)}
    }
    q.boundingSphere=new T.Sphere(new T.Vector3(),1e5);o.frustumCulled=false;o.matrixAutoUpdate=false;g.add(o);return{q,ar,ia,n:0};});
   let S=null;if(k.sh[2]>0&&!cr){const q=new T.InstancedBufferGeometry();q.setAttribute('position',quad);q.setIndex([0,2,1,1,2,3]);q.boundingSphere=new T.Sphere(new T.Vector3(),1e5);const ar=new Float32Array(m),ia=new T.InstancedBufferAttribute(ar,1);ia.setUsage(T.DynamicDrawUsage);q.setAttribute('aI',ia);q.instanceCount=0;
-   const t=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:Object.assign({},U,{uSh:{value:new T.Vector3(...k.sh)}}),transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.ZeroFactor,blendDst:T.SrcColorFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,vertexShader:VS(SHADE),fragmentShader:`precision highp float;in vec2 vQ;flat in float vK;in highp float vZ;uniform vec3 uSh;layout(location=0) out highp vec4 oC;void main(){vec2 d=max(abs(vQ)-uSh.xy+vec2(.10),0.);oC=vec4(vec3(1.-vK*exp(-dot(d,d)*22.)*smoothstep(75.,45.,vZ)),1.);}`}),o=new T.Mesh(q,t);o.frustumCulled=false;o.matrixAutoUpdate=false;o.renderOrder=1;g.add(o);S={q,ar,ia,n:0};}
+   const t=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:Object.assign({},U,{uSh:{value:new T.Vector3(...k.sh)}}),transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.ZeroFactor,blendDst:T.SrcColorFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,vertexShader:VS(SHADE,H.verge),fragmentShader:`precision highp float;in vec2 vQ;flat in float vK;in highp float vZ;uniform vec3 uSh;layout(location=0) out highp vec4 oC;void main(){vec2 d=max(abs(vQ)-uSh.xy+vec2(.10),0.);oC=vec4(vec3(1.-vK*exp(-dot(d,d)*22.)*smoothstep(75.,45.,vZ)),1.);}`}),o=new T.Mesh(q,t);o.frustumCulled=false;o.matrixAutoUpdate=false;o.renderOrder=1;g.add(o);S={q,ar,ia,n:0};}
   // Keep a bound for the entire kit, the shadow pad and both ends
   // of a walking lane. The seated and standing crowd share the full
   // range of arm motion. Boats follow the swell outside this bound.
@@ -113,7 +129,7 @@ export function buildFolk(pk,sh,props,cp=null,faces=null){const H=pk.h,n=H.n,N=n
   D.push({k,a,m,L,S,cr,radius,hi:k.top*1.08+.15,n2:scooters?8.25*8.25:k.near*k.near,mid2:scooters?25*25:0,f2:(cr?1.35:1)*k.far*k.far});});
  const NO=[{n:0},{n:0}],up=e=>{if(!e.q)return;e.q.instanceCount=e.n;if(e.n){e.ia.clearUpdateRanges();e.ia.addUpdateRange(0,e.n);e.ia.needsUpdate=true;}},last=new T.Vector3(1e9,0,0),ld=new T.Vector3(),dir=new T.Vector3();
  // 人會閃車：車子衝過來就往旁邊跳開，走了再慢慢走回去。only the few in front of the car are looked at closely
- const walk=D.filter((c,i)=>H.k.indexOf(c.k)<4),base=pa.slice(),moved=new Map();
+ const walk=D.filter(c=>!H.verge&&H.k.indexOf(c.k)<4),base=pa.slice(),moved=new Map();
  const shy=(cars,dt,land,time)=>{if(!(dt>0))return;let put=false;
   for(const c of cars){if(!c||c.vis===false)continue;const v=c.spd||0,co=Math.cos(c.psi),si=Math.sin(c.psi),far=(7+v*1.3)**2;
    for(const w of walk)for(let i=w.a,e=w.a+w.m;i<e;i++){if(off[i])continue;const j=i*8,dx=base[j]-c.x,dz=base[j+2]-c.z,A=base[j+4];if(dx*dx+dz*dz>far+A*A+40)continue;if(Math.abs(base[j+1]-c.y)>3)continue;

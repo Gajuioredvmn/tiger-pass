@@ -3,6 +3,15 @@
 // registration plate samples a town atlas. No new image or light passes.
 export const scooterFinish=`
 uniform sampler2D uSg;
+#ifdef STREET_GLASS
+uniform samplerCube uStreetCube;
+uniform float uStreetMip;
+vec3 streetSample(vec3 r,float blur){
+ vec3 c=textureLod(uStreetCube,r,blur*uStreetMip).rgb;
+ float peak=max(c.r,max(c.g,c.b));
+ return c*min(1.,mix(4.2,2.5,uNight)/max(.001,peak));
+}
+#endif
 in vec4 vN,vL;
 in vec3 vC,vE;
 in vec2 vU;
@@ -200,5 +209,20 @@ void main(){
   c+=env*fr*ao*(1.-ro)*.95;
  }
  c+=vE*vE*uLampK*a/PI*2.2+beams(vW,n,V,a,max(ro,.25))+tails(vW,n,a);
+ #ifdef STREET_GLASS
+ if(vM==4&&vZ<16.){
+  // A slightly convex pane reflects more than one strip of sky.
+  vec3 U=normalize(cross(vec3(0.,1.,0.),n));
+  vec3 T=cross(n,U);
+  vec3 r=normalize(R+.52*uv.x*U+(.41*uv.y-.09)*T);
+  vec3 glass=streetSample(r,.065+.19*px);
+  glass=glass*vec3(.72,.785,.83)+vec3(.016,.024,.034)*(1.-.82*uNight);
+  c=mix(c,glass,.94*(1.-smoothstep(8.,16.,vZ)));
+ }else if(vZ<9.&&(vM==30||vM==38||vM==40||vM>=44)){
+  float edge=f0+(.46-f0)*pow(1.-nv,4.);
+  float gloss=(vM==38?.71:vM==30?.38:.29)*ao*(1.-smoothstep(4.,9.,vZ));
+  c+=streetSample(R,.18+.64*ro)*gloss*edge;
+ }
+ #endif
  fin(c,vW);
 }`

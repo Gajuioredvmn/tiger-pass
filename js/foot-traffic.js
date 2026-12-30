@@ -1,6 +1,7 @@
 // Local pedestrian steering and separation. Positions here are world
 // metres. A walker at a crossing, a customer leaving a shop and somebody
 // on a GPU path all have to reserve space in the same street.
+import {terracePass} from './terrace.js'
 import {contact,respond,sidestep} from './pedestrian-step.js'
 import {roomFor,stepSize,strideRoom} from './street-motion.js'
 const {sin,cos,hypot,abs,min,max}=Math
@@ -100,9 +101,12 @@ export class FootTraffic{
    p.prevX=p.x;p.prevZ=p.z
    p.baseX=x;p.baseZ=z;p.y=y
    p.x=x+p.dx;p.z=z+p.dz
-   p.yaw=yaw;p.k=k;p.u=u;p.fixed=fixed;p.speed=v
+   p.yaw=yaw;p.k=k;p.u=u;p.speed=v
+   // Do not ask a spectator filming at the rail to back into it.
+   // Walk around a settled row, while arrivals can still yield.
+   p.fixed=fixed||!!this.w.crowd?.atRail?.has(key)&&abs(p.dx)+abs(p.dz)<.0001
    p.scale=scale;p.chair=chair;p.turn=turn
-   p.stationary=stationary&&!fixed
+   p.stationary=stationary&&!p.fixed
    p.stride=stride||.62
    // A little space for a sideways step is reserved before it begins.
    // Changing the radius at every footfall would make a queue pulse.
@@ -740,14 +744,24 @@ export class FootTraffic{
   }
   // The 3.5 m neighbourhood is a search radius. A spectator out of
   // the path must not put an artificial speed limit on the whole plaza.
+  const pass=w.eve&&terracePass(this,x,z,cx,cz)
+  if(pass){
+   // Keep the short-range fan for walkers who are still arriving.
+   let free=pass.room,fx=cx*cos(pass.aim)-cz*sin(pass.aim),fz=cz*cos(pass.aim)+cx*sin(pass.aim)
+   for(const p of this.close)if(!p.fixed){
+    const dx=p.x-x,dz=p.z-z
+    free=min(free,reach(dx*fx+dz*fz,dz*fx-dx*fz,p.room+.05))
+   }
+   if(pass.halt||free>.43||free>room){aim=pass.aim;room=free}
+  }
   const approach=direct<ahead?min(room,direct+.44):9
   const aisle=ease((1.07-max(left,right))/.63)
   const roomAhead=9-(7.86+.86*this.tight)*aisle
   this.gap=corridor?min(room,direct+.44,1.185-this.tight):
    min(approach,roomAhead,9-8.18*ease((.43-min(nearest,arms))/.34))
   this.bias=damp(this.bias,aim,aim?9.1:12.5,dt)
-  if(!count&&!avoid&&abs(this.bias)<.002)return input
-  const stop=ease((room-.026)/.405)
+  if(!count&&!avoid&&!pass&&abs(this.bias)<.002)return input
+  const stop=pass?.halt?ease((room-.066)/.45):ease((room-.026)/.405)
   const slow=(1-0.34*this.tight)*stop
   const dx=input.x,dz=input.z,a=this.bias
   const adjusted=input.clone().set((dx*cos(a)-dz*sin(a))*slow,0,(dz*cos(a)+dx*sin(a))*slow)

@@ -33,7 +33,40 @@ export class Track{
  pos(s,d,h=0,o={}){const x=this.at(this.x,s),y=this.at(this.y,s),z=this.at(this.z,s),t=this.th_(s),c=Math.cos(t),sn=Math.sin(t);const e=this.at(this.e,s);const hl=d<0?this.at(this.hl,s):this.at(this.hr,s);const dc=Math.max(-hl-.3,Math.min(hl+.3,d));const over=(d<0?-d:d)-hl;o.x=x-sn*d;o.y=y-e*dc+h-(over>0&&this.typeAt(s,d>=0)==='plaza'?fall(over):0);o.z=z+c*d;o.th=t;return o;}
  // project a world point; hint = previous chainage
  locate(x,z,hint,o){let lo=0,hi=this.L-.01;if(this.P){const q=this.piece(hint);lo=q[0];hi=q[1]-.01+(lo?0:this.ext||0);}let s=hint<lo?lo:hint>hi?hi:hint,d=0;for(let k=0;k<4;k++){const i=s|0,f=s-i;const px=this.x[i]*(1-f)+this.x[i+1]*f,pz=this.z[i]*(1-f)+this.z[i+1]*f,t=this.th[i]+(this.th[i+1]-this.th[i])*f;const c=Math.cos(t),sn=Math.sin(t),dx=x-px,dz=z-pz;const a=dx*c+dz*sn;d=-dx*sn+dz*c;const kd=1-this.k[i]*d;const st=a/(kd<.25?.25:kd);s+=st;if(s<lo)s=lo;else if(s>hi)s=hi;if(st<.002&&st>-.002)break;}o.s=s;o.d=d;return o;}
- locateFull(x,z,o){let b=1e18,bi=0;for(let i=0;i<=this.L;i+=4){const q=(x-this.x[i])**2+(z-this.z[i])**2;if(q<b){b=q;bi=i;}}return this.locate(x,z,bi,o);}
+ // The pavement, feet and spectator contacts share this search. Keep the
+ // same four-metre samples, including the earlier sample on an exact tie.
+ // The centre line is immutable. A bend can bring a distant part of the
+ // road alongside, so reject blocks by their bounds, never by chainage.
+ locateFull(x,z,o){
+  const X=this.x,Z=this.z,L=this.L
+  let boxes=this.blocks_
+  if(!boxes){
+   boxes=this.blocks_=new Float64Array(4*(1+(L>>6)))
+   for(let i=0;i<=L;i+=64){
+    const k=i>>4
+    let a=X[i],b=a,c=Z[i],d=c
+    for(let j=i+4;j<=L&&j<i+64;j+=4){
+     a=Math.min(a,X[j]);b=Math.max(b,X[j])
+     c=Math.min(c,Z[j]);d=Math.max(d,Z[j])
+    }
+    boxes[k]=a;boxes[k+1]=b;boxes[k+2]=c;boxes[k+3]=d
+   }
+  }
+  // Seed only the bound. Visit the surviving samples in the old order.
+  let bi=this.nearest_||0,b=(x-X[bi])**2+(z-Z[bi])**2
+  for(let k=0;k<boxes.length;k+=4){
+   const dx=Math.max(0,boxes[k]-x,x-boxes[k+1])
+   const dz=Math.max(0,boxes[k+2]-z,z-boxes[k+3])
+   if(dx*dx+dz*dz>b)continue
+   const end=Math.min((k<<4)+64,L+1)
+   for(let i=k<<4;i<end;i+=4){
+    const q=(x-X[i])**2+(z-Z[i])**2
+    if(q<b||q===b&&i<bi){b=q;bi=i}
+   }
+  }
+  this.nearest_=bi
+  return this.locate(x,z,bi,o)
+ }
  // surface under a tyre: height, grip multiplier, roughness, gutter state
  surf(s,d,o){const i=s<0?0:s>this.E-1.01?this.E-1|0:s|0,f=s-i;const L=d<0;const hw=L?this.hl[i]*(1-f)+this.hl[i+1]*f:this.hr[i]*(1-f)+this.hr[i+1]*f;const ad=L?-d:d;const e=this.e[i]*(1-f)+this.e[i+1]*f;const over=ad-hw;const dc=over>.3?(L?-hw-.3:hw+.3):d;let y=this.y[i]*(1-f)+this.y[i+1]*f-e*dc;
   // gentle undulation and patchwork of an old mountain road

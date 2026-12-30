@@ -264,12 +264,23 @@ for(const id of ['scA','scB','scC'])for(const trim of id==='scC'?[0]:[0,1]){
 assert.equal(near.size,5)
 for(const city of ['tp','nfa']){
  const pk=await read(city+'/folk'),h=pk.h
- const W=buildFolk(pk,sh,{U:sh,mat:{fragmentShader:''}})
+ const rig={cube:{texture:new T.CubeTexture()},mips:4.8}
+ const W=buildFolk(pk,sh,{U:sh,mat:{fragmentShader:''},common:'\n'},null,null,rig)
  const cam=new T.PerspectiveCamera(60,2.2,.1,500)
  const bikes=W.group.children.filter(m=>models.has(m.geometry.attributes.position.array))
  assert.equal(bikes.length,13)
  for(const m of bikes){
+  assert.equal(m.layers.isEnabled(1),false,'cannot sample a reflection while rendering it')
+  assert.equal(m.material.uniforms.uStreetCube.value,rig.cube.texture)
+  assert.equal(m.material.uniforms.uStreetMip.value,rig.mips)
+  assert.match(m.material.fragmentShader,/#define STREET_GLASS/)
   const q=m.geometry,a=q.attributes.aC.array
+  const {position,aU}=q.attributes
+  const uv=[]
+  for(let k=0;k<position.count;k++)if(position.getW(k)===4)uv.push(aU.getX(k)/32000)
+  if(models.get(position.array).level<2){
+   assert.ok(uv.length>=10&&Math.max(...uv)-Math.min(...uv)>.85,'convex mirror panes')
+  }
   const v=a.findIndex((n,i)=>i%4===3&&n===10)
   const run=h.k[7].l[0]
   const src=pk.get(run.c).findIndex((n,i)=>i%4===3&&n===9)

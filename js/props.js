@@ -1,6 +1,6 @@
 // Roadside furniture: guard rails, signs, lamps, bridge, tunnel portals, tea house, shrine, hot-spring street
 import * as T from '../lib/three.module.min.js';
-import {VCOM,FCOM} from './glsl.js';import {TOWN,TOWNH} from './town.js';
+import {VCOM,FCOM,LOOKOUT} from './glsl.js';import {TOWN,TOWNH} from './town.js';
 /** how everything built by hand is painted: posts, houses, stone, and the little train (train.js) */
 export const PROPF=`uniform sampler2D uSg,uSkyT;uniform sampler2DArray uA,uN;uniform float uSkyR,uSkyK,uShift,uScr;in vec4 vN;in vec3 vC;in vec2 vU;in vec4 vL;in vec3 vE;flat in int vM;
   vec3 skyR(vec3 d){float el=asin(clamp(d.y,-1.,1.))*57.29578-uShift;float az=atan(d.z,d.x)/(2.*PI);vec3 e=textureLod(uSkyT,vec2(fract(az+uSkyR),1.-clamp(el,.5,89.)/90.),2.).rgb;vec3 c=e/max(1.-e,vec3(.03))*uSkyK;return mix(uFogA*.35,c,smoothstep(-.06,.04,d.y));}
@@ -128,7 +128,7 @@ export function buildProps(pk,sh,tex){const city=!!tex.city,common=(tex.clear||(
  const U=Object.assign({},sh,{uSg:tex.sg,uShop:tex.shop||tex.sg,uShopZ:tex.shopZ||tex.sg,uDeep:tex.deep||{value:0},uA:{value:tex.arrA},uN:{value:tex.arrN},uSkyT:tex.sky.uSkyT,uSkyR:tex.sky.uSkyR,uSkyK:tex.sky.uSkyK,uShift:tex.sky.uShift,uScr:{value:tex.scr??13}});
  const m=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:U,side:T.DoubleSide,vertexShader:VCOM+`in vec4 position;in vec4 aN;in vec4 aC;in vec2 aU;in vec4 aL;in vec4 aE;out vec4 vN;out vec3 vC;out vec2 vU;out vec4 vL;out vec3 vE;flat out int vM;${city?'flat out vec2 vH;flat out float vP;':''}
   void main(){vM=int(position.w+.5);vN=aN;vC=aC.rgb;vU=vM==5||vM>=10&&vM<30${city?'&&vM!=21&&vM!=22&&vM<28':''}?aU/200.:aU/32000.;vL=aL;vE=aE.rgb;${city?'vH=abs(vU);vP=aC.a*255.;':''}place((modelMatrix*vec4(position.xyz,1.)).xyz);}`,
- fragmentShader:common+(city?TOWNF:PROPF)});
+ fragmentShader:common+(city?TOWNF:LOOKOUT+PROPF.replace('holed(vW)','holed(vW)||inSight(vW)'))});
  /* panes of the shops: only what they mirror is laid over the room behind them */const gl=()=>gl.m||(gl.m=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:Object.assign({},U,{uRange:{value:new T.Vector4(150,150,150,150)}}),vertexShader:m.vertexShader,side:T.DoubleSide,transparent:true,depthWrite:false,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,fragmentShader:FCOM+TOWNF.slice(0,TOWNF.indexOf('  void main(){if(beyondRange'))+`  /* the other side of the street, as a pane sees it: houses a dozen metres off, their windows, the arcade under them, above them the sky. It slides along when one drives by */
   vec3 across(vec3 P,vec3 N,vec3 R){float t=min(15./max(dot(R,N),.05),120.);vec3 h=P+R*t;float u=dot(h.xz,vec2(-N.z,N.x)),y=h.y-cameraPosition.y+1.7,id=floor(u/5.2),r=h21(vec2(id,3.)),r2=h21(vec2(id,9.)),H=8.+13.*r,w=.02+t*.004;vec2 q=vec2(fract(u/2.6)-.5,fract((y-3.7)/3.12)-.5),c=floor(vec2(u/2.6,(y-3.7)/3.12));
    vec3 am=shI(vec3(-N.x,.2,-N.z)),ton=mix(vec3(.52,.48,.42),vec3(.34,.37,.40),r2)*(.75+.5*r);float win=smoothstep(.0,w,.33-abs(q.x))*smoothstep(0.,w,.27-abs(q.y))*step(3.7,y),e=smoothstep(.0,w*3.,min(fract(u/5.2),1.-fract(u/5.2)));

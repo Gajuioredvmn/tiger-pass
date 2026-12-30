@@ -100,7 +100,10 @@ export function supportedVelocity(w,v){
    const facing=(offset.x*Math.cos(shoe.yaw)-offset.z*Math.sin(shoe.yaw))/len
    const drop=clamp(-(shoe.grade||0)-.016,0,.12)
    const heel=drop+lift+(.106+.017*w.run)*roll-(1-facing)*shoe.footprint.travel(-.48*roll)
-   const level=.315+.116*w.stride+.061*w.run+.064*roll
+   // On the downhill step off a high kerb the back foot is still
+   // above the hips' ground plane. Let that knee extend horizontally
+   // until the toes release. The measured leg reach below still caps it.
+   const level=.315+.116*w.stride+.061*w.run+.064*roll+.92*drop
    const d=w.figure.actor.lengths[i?11:5]+w.figure.actor.lengths[i?12:6]
    const dy=drop+.075-.050*blend(.135,.71,Math.abs(turn(w.yaw,shoe.yaw)))+Math.max(0,shoe.footprint(-roll*.48))
    const slide=shoe.footprint.travel(-roll*.48)

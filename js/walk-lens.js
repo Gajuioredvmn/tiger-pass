@@ -68,10 +68,10 @@ export function walkLens(w,H,c,s,k,far,dt){
   }
  }
  w.boom=yaw
- const dx=-c*k-s*(side+yaw),dz=-s*k+c*(side+yaw)
+ const dx=-c*k-s*(side+yaw),dz=-s*k+c*(side+yaw),terrace=w.eve&&w.onTerrace
  function blocked(d){
   const x=x0+dx*d,z=z0+dz*d
-  if(L.blind?L.blind(x,z):L.sd(x,z)<.15)return true
+  if(!terrace&&(L.blind?L.blind(x,z):L.sd(x,z)<.15))return true
   if(T)for(const b of T.L){
    const X=x-b.x,Z=z-b.z
    if(X*X+Z*Z>49)continue

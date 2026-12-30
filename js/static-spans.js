@@ -83,10 +83,13 @@ export class StaticSpans{
     if(k===6)continue
    }
    let spans=cache.get(g)
+   // The same geometry can swap indices as a lookout changes from
+   // race traffic to the parked cars one can approach on foot.
+   if(spans&&spans.index!==g.index)spans=null
    if(!spans||spans.ready<length){
     if(budget<batch)continue
     if(!spans){
-     spans={bounds:new Float32Array(Math.ceil(length/batch)*6),ready:0}
+     spans={index:g.index,bounds:new Float32Array(Math.ceil(length/batch)*6),ready:0}
      cache.set(g,spans)
     }
     budget-=extend(spans,m,budget)
