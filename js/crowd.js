@@ -6,6 +6,7 @@ import {habitOf,streetMotion,shoeContacts} from './street-motion.js'
 import {PARTY,armsOf} from './party-pose.js'
 import {audienceMesh} from './crowd-arms.js'
 import {riderGrip} from './rider-grip.js'
+import {riderKit} from './rider-kit.js'
 import {streetHands} from './street-hands.js'
 import {portrait,fitProfile,streetFaces,faceColumns} from './town-head.js'
 import {fitMask} from './street-mask.js'
@@ -313,7 +314,7 @@ void main(){vec3 o=stand(),p=position.xyz*uSc,n=aN.xyz;vP=p;vM=int(position.w+.5
   else vC=value<.40?ink*.28:mix(ink,bright>.5?vec3(.74,.73,.7):vec3(.17,.161,.184),.67*value-.21);
   vPt=-2;
  }
- vF=vec4(mod(who.y,uFN),floor(who.y/uFN),sd,rider?1.:0.);vS=vec2(-1.,1.);vE=fE.rgb;
+ vF=vec4(mod(who.y,uFN),floor(who.y/uFN),sd,uDo==5?1.:0.);vS=vec2(-1.,1.);vE=fE.rgb;
  if(who.w>.5&&!(uParty.w>0.&&who.w>2.5)){vec4 a=texelFetch(uDat,ivec2((fI&127)*4+2,fI/128),0);vec2 r=vec2(fA.x*255.*256.+fA.y*255.,(fA.z*255.-127.)*.125);/* moves about: it stands in whatever light the road has there */vS.y=texture(uLMa,luv(r)).r;vSh=texture(uLMs,luv(r)).r;vec3 l=texture(uLM2,luv(r)).rgb;vE=l*1.7;}
  else{vSh=dot(fL,uLmSel);vS.y=fL.b;if(fE.a<.998){vS.x=fE.a*255.;vSh=0.;vS.y=fE.r;vE=vec3(0.);}}
  ${line?'float z=length(o+p-cameraPosition);float w=.72+.56*sin(vP.y*23.+vP.x*31.+sd*40.)*sin(vP.y*9.+vP.z*17.+sd*9.);/* the hand presses, and lets go */p+=n*clamp(.00150*z,.0026,.0100)*w*(vM==1?.85:1.);':'if(vM>10){vec3 e=cameraPosition-o-p;p+=e*clamp(.0007,.0,.012/length(e));}'}
@@ -431,36 +432,61 @@ void main(){if(beyondRange(vW,uRange.x))discard;vec3 N=normalize(vN.xyz),V=norma
  if(vM==11){vec3 c=vec3(.020,.015,.018)*(.55+.45*vS.y)*(1.-.5*uNight);if(vS.x>=0.)c=vec3(.03,.02,.02);fin(c,vW);return;}
  /* the tooth of the paper: colour lies a little uneven, as on the sheet of the six */
  if(px<.004){vec2 g=vP.xy*vec2(1.,.93)+vP.zx*.7;float q=vns(g*420.)*.6+vns(g*190.+7.)*.4;a*=1.+(q-.5)*(sk>.5?.10:.24)*(1.-smoothstep(.0016,.004,px));}
- // Cuff ribbing, sole, tongue and laces on close riders.
- if(vF.w>.5&&px<.012){
+ // Cuffs, heel wrap and trim on the same ink pass as the street.
+ if(vF.w>.5){
   float detail=1.-smoothstep(.0018,.011,px);
   if(vM==6){
    vec2 band=vec2(abs(vP.x)-.28,vP.y-1.043);
    float x=atan(band.y,band.x)*4.78;
    float knit=smoothstep(.42,.49,abs(fract(x)-.5));
-   a*=1.-detail*(.27*knit+.33*smoothstep(.494,.53,vP.z));
+   a*=.54-detail*(.18*knit+.11*smoothstep(.494,.53,vP.z));
   }else if(vM==5){
-   float dx=abs(vP.x)-.16;
-   float lace=(1.-smoothstep(.024,.034,abs(dx)))*smoothstep(.415,.435,vP.z)*
-    (1.-smoothstep(.475,.495,vP.z))*smoothstep(.38,.403,vP.y);
-   a*=1.-detail*(.27*lace+.31*(1.-smoothstep(.338,.353,vP.y)));
-   float cord=abs(fract(55.*(vP.z+.17*abs(dx)))-.5);
-   a=mix(a,vec3(.75,.70,.62),detail*lace*(1.-smoothstep(.072,.20,cord)));
-  }else if(vM==10&&vP.y<.35){
-   float sole=1.-smoothstep(.323,.336,vP.y);
-   a=mix(a,vec3(.059,.053,.048),detail*(.46+.43*sole));
-  }
- }
- // Straps run past the ears and under the jaw. A raised visor
- // catches the sky along its rim. Fade these lines long before aliasing.
- if(vF.w>.5&&vP.y>1.305&&px<.024){
-  float detail=1.-smoothstep(.005,.024,px);
-  float sheet=vP.z-.028+.48*(vP.y-1.445);
-  float band=1.-smoothstep(.005,.009+px,abs(sheet));
-  if(vM<=2&&abs(vP.x)>.035)a=mix(a,vec3(.019,.017,.025),.93*detail*band);
-  if(vM==8||vM==9){
-   float glint=smoothstep(.42,.7,N.y)*(1.-smoothstep(.68,.77,N.y));
-   a+=vec3(.20,.24,.29)*detail*(glint*.49+.20*pow(1.-abs(dot(N,V)),3.));
+   a*=.48;
+   if(vHair.w>.5&&detail>.0){
+    // Heel and toe overlays meet under the throat of the shoe.
+    vec3 q=vHair.xyz*vec3(.112,.112,.256)-vec3(.056,0.,.128);
+    float x=abs(q.x),w=.001+px*.61;
+    float vamp=q.z-.08+x*.39;
+    float heel=q.z+.088-(q.y-.06)*.35;
+    float cover=max(smoothstep(-w,w,vamp),1.-smoothstep(-w,w,heel));
+    float seam=1.-smoothstep(.001,.002+w,min(abs(heel),abs(vamp)));
+    float side=smoothstep(.020,.037,x);
+    float across=q.z+.042-.54*q.y;
+    float tape=side*(1.-smoothstep(.004,.008+w,abs(across)));
+    float stitch=side*(1.-smoothstep(.0004,.0015+w,abs(across+.013)));
+    float cord=abs(fract(56.*(q.z+.27*x))-.5);
+    float lace=(1.-smoothstep(.023,.032,x))*smoothstep(-.004,.018,q.z)*
+     (1.-smoothstep(.061,.081,q.z))*smoothstep(.055,.069,q.y);
+    a*=1.-detail*(.57*cover+.32*seam+.52*lace+.25*stitch);
+    a=mix(a,vec3(.52,.46,.37),detail*lace*(1.-smoothstep(.062,.16+px*26.,cord)));
+    a=mix(a,vec3(.023,.032,.048),.93*detail*tape);
+   }
+  }else if(vM==10&&vP.y<.53){
+   float side=1.-smoothstep(.059,.113,vHair.y);
+   a=mix(vec3(.198,.178,.145),vec3(.026,.022,.019),side);
+   float welt=1.-smoothstep(.008,.022+px*7.,abs(vHair.y-.151));
+   a*=1.-.72*welt*detail;
+  }else if(vM==8){
+   // A reflective rear stripe, a beaded edge and one narrow highlight.
+   float glint=1.-smoothstep(.014,.087,abs(N.y-.67));
+   float edge=1.-smoothstep(.008,.022+px*4.,vHair.y);
+   float stripe=smoothstep(.48,.69,vHair.x)*(1.-smoothstep(.009,.018+px*3.,abs(vHair.y-.158)));
+   a*=.70-.50*detail*edge;
+   a=mix(a,vec3(.51,.45,.36),detail*stripe*.66);
+   a+=vec3(.051,.055,.061)*glint*detail;
+   // The exposed underside around the face is padded all the way
+   // inside the shell, right up to the rubber edging.
+   if(dot(vN.xyz,V)<0.)a=vec3(.019,.019,.024);
+  }else if(vM==9&&vHair.z>.88){
+   float lip=1.-smoothstep(.026,.068+4.*px,vHair.y);
+   float line=1.-smoothstep(.025,.092,abs(vHair.y-.73-.16*abs(vHair.x-.5)));
+   a=mix(vec3(.024,.025,.037),vec3(.078,.112,.139),vHair.y);
+   a+=detail*(.10*line+.065*pow(1.-abs(dot(N,V)),3.));
+   a*=1.-lip*.68;
+  }else if(vM==10&&vP.y>1.3){
+   float d=length(vHair.xy-.5);
+   float pin=smoothstep(.161,.211+px*7.,d)*(1.-smoothstep(.337,.47,d));
+   a=mix(vec3(.034,.032,.036),vec3(.257,.242,.212),pin);
   }
  }
  float ao=vN.w,sn=vSh;vec3 L=uSunDir;float key=dot(N,normalize(L+vec3(.02,.22,.01)));
@@ -529,7 +555,7 @@ export function buildCrowd(pk,faces,get,U,n){
     if(!show)l=(!j&&streetHands(pk,a,arms[i]))||{...l,p:pk.get(l.p),g:pk.get(l.g),n:pk.get(l.n),i:pk.get(l.i)}
     if(!j&&a.n.startsWith('ride'))l=riderGrip(l)
     l=j?fitProfile(a,l):portrait(a,l)
-    l=fitMask(a,combTown(a,l,j),j)
+    l=fitMask(a,riderKit(a,combTown(a,l,j),j),j)
    }
    const q=new T.InstancedBufferGeometry()
    const at=(n,b,z)=>q.setAttribute(n,new T.BufferAttribute(show||dressed?b:pk.get(b),4,z))

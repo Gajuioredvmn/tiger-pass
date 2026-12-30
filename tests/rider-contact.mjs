@@ -2,6 +2,7 @@
 // the actual indexed triangles in one common frame. Both assemblies turn
 // rigidly about the same stem, so clearance here holds through a turn.
 import assert from 'node:assert/strict'
+import {faceTree,treeOverlap,faceHit} from './mesh-contact.js'
 import {readFile} from 'node:fs/promises'
 import {fetchBuf,parsePack} from '../js/pack.js'
 import {column} from '../js/street-grip.js'
@@ -330,3 +331,80 @@ for(const [j,m] of tv.crew.entries()){
  }
 }
 console.log('Fingers on the moving phone, lap and four satchels clear through brake and corner loads.')
+
+// The three-quarter helmet follows the head as a rigid part. Compare
+// packed surfaces in head space across both parked and moving rigs. Hair
+// can move in the wind below the lining. Include the outer ink pass.
+function headgear(name,lod){
+ const {a,q}=people.seats.at(name,lod),{position:p,aG:g,aN:n}=q.attributes
+ const unit=a.l[lod].sc,I=q.index.array,info=name+' LOD '+lod
+ const hats=[],face=[],temples=[],cheeks=[],P=new Float64Array(p.count*3),rest=new Float64Array(p.count*3)
+ const shoes=[new Set(),new Set()],soles=[new Set(),new Set()]
+ const groups=new Set(),mobile=[]
+ const B=new V(),C=new V(),A=new V(),W=new V()
+ for(let i=0;i<p.count;i++){
+  const index=i*3,group=g.array[i*4],id=p.getW(i)
+  A.fromBufferAttribute(p,i).multiplyScalar(unit).toArray(P,index)
+  if(group===5&&(id===2||id===12)&&g.array[i*4+1]>0)mobile.push(i)
+  if(group!==1&&group!==2||lod===2)continue
+  const h=P[index+1]-(name.endsWith('d')?.002:.317)
+  if(h>.0219&&h<.0291){
+   const v=p.getX(i)+','+p.getY(i)+','+p.getZ(i)
+   if(id===5)shoes[group-1].add(v)
+   if(id===10)soles[group-1].add(v)
+  }
+ }
+ for(let j=0;j<I.length;j+=3){
+  const i=I[j],bone=g.array[i*4],id=p.getW(i)
+  if(bone===5){
+   // Tapered locks are held under the temple pads, above the elastic.
+   if(id===2&&g.array[i*4+1]===0&&P[i*3+2]>.060)temples.push(j)
+   if(id===1||id===15||id===0)cheeks.push(j)
+   if(id===8||id===9||id===10){
+    hats.push(j);groups.add(id)
+   }else if(id<=2||id===12||id===15)face.push(j)
+   else continue
+  }
+  if(!(bone===5&&(id===8||id===9||id===10)||lod<2&&(bone===1||bone===2)))continue
+  A.fromArray(P,i*3);B.fromArray(P,I[j+1]*3);C.fromArray(P,I[j+2]*3)
+  B.sub(A).cross(C.sub(A))
+  W.set(0,0,0)
+  for(let z=j;z<j+3;z++){
+   const k=I[z]
+   assert.equal(p.getW(k),id,info+' mixed face')
+   assert.equal(g.array[k*4],bone,info+' mixed bone')
+   W.add(A.fromBufferAttribute(n,k))
+  }
+  assert.ok(B.lengthSq()>1e-12&&B.dot(W)>0,info+' folded panel '+j)
+ }
+ assert.ok(hats.length>40&&face.length>30&&groups.has(8)&&groups.has(9))
+ if(lod===0)assert.ok(groups.has(10)&&hats.length<700)
+ if(lod<2)for(let s=0;s<2;s++){
+  assert.ok(shoes[s].size===(lod?9:18),info+' no upper')
+  assert.deepEqual(shoes[s],soles[s],info+' upper and sole must meet')
+ }
+ rest.set(P)
+ const geom={attributes:{position:{array:rest}},index:q.index}
+ const rigid=faceTree(geom,hats,P)(),locks=faceTree(geom,face,P)
+ const hits=(u,v)=>{
+  const a=3*I[u],b=3*I[u+1],c=3*I[u+2],d=3*I[v],e=3*I[v+1],f=3*I[v+2]
+  return faceHit(P,a,b,d,e,f)||faceHit(P,b,c,d,e,f)||faceHit(P,c,a,d,e,f)||
+   faceHit(P,d,e,a,b,c)||faceHit(P,e,f,a,b,c)||faceHit(P,f,d,a,b,c)
+ }
+ if(name.startsWith('rideW')&&lod<2){
+  for(const side of [-1,1]){
+   assert.ok(temples.some(j=>P[3*I[j]]*side>.085&&P[3*I[j]+1]<1.476),info+' empty temple')
+  }
+  assert.equal(treeOverlap(faceTree(geom,temples,P)(),faceTree(geom,cheeks,P)(),hits),false,info+' hair through cheek or mask')
+ }
+ for(const [x,y,z] of [[0,0,0],[.036,.022,-.049],[-.036,.022,-.049],[0,.018,.037],[0,.026,-.082]]){
+  for(const i of mobile){
+   const w=g.array[4*i+1]/255,k=3*i
+   P[k]=rest[k]+w*x;P[k+1]=rest[k+1]+w*y;P[k+2]=rest[k+2]+w*z
+  }
+  const contact=treeOverlap(rigid,locks(),hits)
+  assert.equal(contact,false,info+' helmet contact at '+[x,y,z])
+ }
+}
+for(const name of ['rideW','rideM','rideWd','rideMd'])for(let i=0;i<3;i++)headgear(name,i)
+console.log('Four rider rigs, three detail levels, five hair loads. Checked helmet clearance and stitched soles.')
