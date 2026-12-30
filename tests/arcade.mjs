@@ -12,7 +12,7 @@ function roof(cx,y,cz,w=2){
  return {o:[cx,y,cz],r:2*w,sc:w*.01,P,I,over:[0,3,6]}
 }
 const A=new Arcade([roof(10,23.4,13),roof(1,21,13),roof(10,33,18),roof(-3,24,13)])
-const U={eaves:{value:null},roof:{value:new Vector4(0,0,0,0)}}
+const U={roofMap:{value:null},roofAt:{value:new Vector4(0,0,0,0)}}
 const check=(a,b)=>assert.ok(Math.abs(a-b)<1e-5,a+' vs '+b)
 check(A.shoulder(10,20,13),1)
 check(A.at(12,20,13),.5)
@@ -24,8 +24,9 @@ check(A.at(1,20,13),0)
 check(A.at(10,NaN,13),0)
 A.bind(U)
 const t=A.texture,version=t.version
-assert.equal(U.eaves.value,t)
-check(U.roof.value.w,1/19.2)
+assert.equal(U.roofMap.value,t)
+check(U.roofAt.value.z,1/19.2)
+check(U.roofAt.value.w,20)
 assert.equal(t.image.data.length,96*96)
 for(let x=10;x<11.96;x+=.08)A.shoulder(x,20,13)
 assert.equal(t.version,version,'no upload while standing, breathing or taking a step')

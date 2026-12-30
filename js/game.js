@@ -699,8 +699,8 @@ export class Game{
   const tunnel=this.t.kit?.tun
   const cover=walking&&Math.abs(pedestrian.stand?.value.y)>10?0:tunnelCover(tunnel,here)
   const arcade=walking?roofAt(pedestrian,d,cut):0
-  U.roof.value.w=0
-  U.eaves.value=null
+  U.roofAt.value.z=0
+  U.roofMap.value=null
   U.underRoof=arcade
   if(wet){
    const roof=walking?pedestrian.people?.street?.arcade:v.folk?.street?.arcade
@@ -742,7 +742,10 @@ export class Game{
   const braking=cl(Math.max(driver.brk||0,-(driver.ax||0)/11),0,1);
   // Mist hits the windshield only when following in the other car's wake.
   const rain=v.sh.uRain.value*(1-cover)
-  const onGlass=walking?wet*Math.max(wx.mode==='gale'?.62:.20,shower(driver.s,seconds))*(1-carCover):rain
+  // The lens can be across the street or on the other side of an
+  // underpass. Only the car's own roof may stop fresh glass drops.
+  const onGlass=wet&&v.roof?.dry(driver.x,driver.y-(driver.zcg||0)+1.42,driver.z)?0:
+   walking?wet*Math.max(wx.mode==='gale'?.62:.20,shower(driver.s,seconds))*(1-carCover):rain
   const rival=v.cars[1-focus];
   const carWet=walking?(damp?now.w*waterLevel(driver.s,seconds)*(1-carCover):0):U.roadWet.value
   const plume=carWet&&rival?.g.visible?tyreWake(driver,lead,carTunnel,rival.water,crosswind(lead?.s??driver.s,seconds)):0;

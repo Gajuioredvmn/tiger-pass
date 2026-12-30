@@ -17,7 +17,7 @@ export const TOWN=`else if(vM==19){// walls. vP: 0 long tiles in bond, 1 upright
      if(st<5){vec2 sz=st==0?vec2(.235,.066):st==1?vec2(.105,.205):st==2?vec2(.052):st==3?vec2(.225,.068):vec2(.60,.30);vec2 q=u/sz;if(st==0||st==3)q.x+=.5*mod(floor(q.y),2.);vec2 id=floor(q),f=.5-abs(fract(q)-.5),w=fw/sz+1e-4,j=vec2(st==3?.0052:.0040)/sz;float k=1.-sat(max(w.x,w.y)*1.25-.25);
       float jo=1.-min(sat((f.x-j.x)/w.x+.5),sat((f.y-j.y)/w.y+.5));jo=mix(min(1.,2.*(j.x+j.y)),jo,k);float r=h21(id+floor(vW.y*.01)),r2=h21(id*1.7+9.);
       a*=1.+(r-.5)*(st==3?.62:st==0?.30:.15)*k;if(st==3)a=mix(a,a*vec3(.62,.60,.66),step(.82,r2)*k*.8);
-      vec3 jc=st==2?a*1.22+.02:st==3?vec3(.26,.245,.215):a*.34;a=mix(a,jc,jo*(st==2?.45:.85));ro=st==3?.86:mix(.26,.9,jo);N=normalize(N+(tu*(r-.5)+tv*(r2-.5))*(st==3?.10:.045)*k);}
+      vec3 jc=st==2?a*1.22+.02:st==3?vec3(.26,.245,.215):a*(st==4?.44:.58);a=mix(a,jc,jo*(st==2?.45:.80));ro=st==3?.86:mix(.26,.9,jo);N=normalize(N+(tu*(r-.5)+tv*(r2-.5))*(st==3?.10:.045)*k);}
      else if(st==5){float g=vns(u*61.),g2=vns(u*133.);float k=1.-sat(max(fw.x,fw.y)*60.-.4);a*=1.+k*((g-.5)*.55+(g2-.5)*.4);vec2 f=.5-abs(fract(u/vec2(1.24,1.04))-.5);a*=1.-.45*sat(1.-min(f.x*1.24,f.y*1.04)/(.008+max(fw.x,fw.y)));ro=.95;}
      else if(st==6){a*=.92+.16*vns(u*.9);a*=1.-.10*smoothstep(.55,.8,vns(u*3.3+5.));ro=.93;}
      else{a*=.86+.24*vns(u*1.3);vec2 f=.5-abs(fract(u/vec2(1.8,.92))-.5);a*=1.-.22*sat(1.-min(f.x*1.8,f.y*.92)/(.006+max(fw.x,fw.y)));ro=.93;}

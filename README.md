@@ -160,6 +160,7 @@
 | `js/town-head.js`、`js/town-tailor.js`、`js/town-ink.js` | 路人的側臉、領口、袖口和衣物上的筆觸 |
 | `js/town-fit.js`、`js/street-floor.js`、`js/walk-lens.js` | 路人的頭身比例、騎樓地面與天花板、步行跟拍鏡頭 |
 | `js/foot-traffic.js`、`js/street-encounter.js` | 路人避讓、視線與招呼 |
+| `js/way-back.js` | 下車後按「回車上」：在地面圖上找出繞過攤子、機車和牆角的路 |
 | `js/daylight.js`、`js/day-shadow.js` | 自由行駛的時鐘、日月星空與陰影 |
 | `js/driver-model.js`、`js/seated-driver.js`、`js/driver-response.js` | 六位駕駛的動作、表情，以及車內外視角與重播的同步 |
 | `tools/drivers.py`、`tools/hands.py` | 從 Blender 匯出 `data/drivers/` 和 `data/driver-hands.bin` |
@@ -211,6 +212,7 @@ python3 -m http.server 8000   # 然後打開 http://localhost:8000/
 | `node tests/rider-contact.mjs` | 檢查路車司機握盤、騎士握把及乘客拿手機、扶包包和放在腿上的手 |
 | `node tests/arcade.mjs`、`node tests/street-encounter.mjs` | 檢查騎樓遮雨範圍與路人招呼玩家避雨的時機 |
 | `node tests/town-fit.mjs` | 以六位主角的頭寬、肩寬和身高為基準，檢查路人模型及各距離的版本 |
+| `node tests/way-back.mjs --full` | 從車子四周四百個地方按「回車上」，每一次都要走得回車門 |
 | `node tests/street-floor.mjs --walk` | 檢查地面與天橋，再讓六人分別在白天、晚上走過台北騎樓，檢查衣袖與手指是否穿過店面或其他人 |
 | `node tests/no-clipping.mjs` | 取樣待機、下車後起步、加速和收步，找手臂與身體交疊的姿勢 |
 | `node tests/personal-space.mjs --full` | 讓主角穿過 54 位路人組成的人群，逐幀檢查讓路動作和間距 |

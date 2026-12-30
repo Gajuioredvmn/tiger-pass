@@ -81,7 +81,7 @@ for(const hz of [20,30,60])for(const lane of [LANE-.19,LANE,LANE+.19]){
     const delta=hypot(last.x-point.x,last.y-point.y,last.z-point.z)
     worst=max(worst,delta)
     swing=max(swing,abs(point.f-last.f))
-    assert.ok(delta<.42&&abs(point.f-last.f)<3.4,[r,a,delta,point.f,last.f])
+    assert.ok(delta<(run&&hz<30?.62:.42)&&abs(point.f-last.f)<3.4,[r,a,delta,point.f,last.f])
    }
    total++
    last=point

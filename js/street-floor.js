@@ -46,7 +46,8 @@ function shopFronts(street,meshes){
   if(over.length)soffits.push({o,sc,r,P,I,over:Uint32Array.from(over)})
  }
  street.headroom=canopy(soffits)
- if(soffits.length)street.arcade=new Arcade(soffits)
+ const packed=street.land?.g?.canopy||street.land?.canopy
+ if(packed||soffits.length)street.arcade=new Arcade(soffits,packed)
  let cx=Infinity,cz=Infinity
  const walls=[]
  function nearby(x,z){

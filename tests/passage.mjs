@@ -88,7 +88,7 @@ for(const k of [.69,1,1.1]){
 const rows=(n,m,fn)=>Array.from({length:n*m},(_,j)=>fn(j%n,Math.floor(j/n)))
 const wall=(x,z)=>({x,z,fixed:true})
 const realWalkers=await packed('data/crowd.png')
-const routes=await Promise.all([['tp',[1901.8,1329.1],3749.07,-3.67,-2.17,-.8],
+const routes=await Promise.all([['tp',[2162.37,1021.3],4303.3,-3.67,-1,Math.PI],
  ['nfa',357,926.2,-3.67,.36,.55205]].map(async ([key,ref,s,dx,dz,angle])=>{
  const K=TRACKS[key],t=trackFromPack(await packed(K.dir+'world.png'))
  const ground=await packed(K.dir+'ground.png')

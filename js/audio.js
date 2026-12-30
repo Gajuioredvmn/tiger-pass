@@ -302,7 +302,9 @@ export class Sound{
   this.lastStroke=moving?stroke:null;
   // A roof high above the walker mutes the direct spray. Let the
   // softer patter overhead take its place as the player comes inside.
-  const awning=inside?0:U.underRoof||0
+  // The listener can be just under the lip while the walker is on the
+  // street. Weigh both positions once, without damping the same bus twice.
+  const awning=inside?0:Math.max(U.underRoof||0,.72*(game.v.shelter||0))
   const levels=[wet*(inside?.88+.22*wall+.16*speed:.16-.137*awning),wet*(inside?.43:.24+.071*awning),
     (rolling+1.25*this.splash)*(inside?.96:1.27),moving?1.18+2.75*travel:0,
     wet*(inside?.60:.08-.071*awning),moving?.77+.39*(1-travel):0];

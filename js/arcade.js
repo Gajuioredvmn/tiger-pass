@@ -6,12 +6,18 @@ import {DataTexture,RedFormat,LinearFilter} from '../lib/three.module.min.js'
 const N=96,texel=.20,width=N*texel,inverse=1/texel
 const {abs,floor,ceil,min,max}=Math
 export class Arcade{
- constructor(parts){
+ constructor(parts,packed=null){
+  // In surveyed towns the player, crowd and camera share the same
+  // ground pack. Only unsurveyed towns rasterise the close shop fronts.
+  this.packed=packed
+  this.active=!!packed
+  if(packed)return
   this.parts=parts
   this.cx=this.cz=Infinity
   this.data=new Uint8Array(N*N)
  }
  refresh(x,y,z){
+  if(this.packed)return
   if(!Number.isFinite(x+y+z))return
   if(abs(x-this.cx)<2&&abs(z-this.cz)<2&&abs(y-this.floor)<.79)return
   this.cx=Math.round(x*inverse)*texel
@@ -37,7 +43,7 @@ export class Arcade{
     if(x0>x1||z0>z1)continue
     const u=bx-ax,v=bz-az,w=cx-ax,t=cz-az,det=u*t-v*w
     if(abs(det)<1e-6)continue
-    const code=Math.round(24*h)
+    const code=Math.round(10*h)
     for(let row=z0;row<=z1;row++){
      const dz=row-az
      for(let col=x0;col<=x1;col++){
@@ -53,12 +59,13 @@ export class Arcade{
   if(this.texture)this.texture.needsUpdate=true
  }
  at(x,y,z){
+  if(this.packed)return Number.isFinite(x+y+z)&&this.packed.dry(x,y+1.81,z)?1:0
   if(!this.active||!Number.isFinite(x+y+z)||abs(y-this.floor)>1.2)return 0
   const u=(x-this.x)*inverse-.5,v=(z-this.z)*inverse-.5
   if(u<0||v<0||u>=N-1||v>=N-1)return 0
   const i=floor(u),j=floor(v),k=j*N+i,a=u-i,b=v-j,D=this.data
   // Masks interpolate coverage, never height across a missing tile.
-  const h=(y+1.81-this.floor)*24
+  const h=(y+1.81-this.floor)*10
   return ((D[k]>=h)*(1-a)+(D[k+1]>=h)*a)*(1-b)+
     ((D[k+N]>=h)*(1-a)+(D[k+N+1]>=h)*a)*b
  }
@@ -70,14 +77,14 @@ export class Arcade{
    this.at(x,y,z-.22)+this.at(x,y,z+.22))
  }
  bind(U){
-  if(!this.active)return
+  if(this.packed||!this.active)return
   if(!this.texture){
    const t=this.texture=new DataTexture(this.data,N,N,RedFormat)
    t.minFilter=t.magFilter=LinearFilter
    t.needsUpdate=true
   }
-  U.eaves.value=this.texture
-  U.roof.value.set(this.x,this.floor,this.z,1/width)
+  U.roofMap.value=this.texture
+  U.roofAt.value.set(this.x,this.z,1/width,this.floor)
  }
  dispose(){this.texture?.dispose()}
 }
