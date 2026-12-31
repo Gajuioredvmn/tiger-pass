@@ -12,6 +12,7 @@ import {garment,garmentVS,garmentFS,tailored,threadColor} from './garment-ink.js
 import {looseEnds,fibreVS} from './hair-ends.js'
 import {hairUniforms,strandVS} from './hair.js'
 import {markDigits,signUniforms,SIGNS} from './hand-signs.js'
+import {WHO,changed,gifts,outfit,lookOf,setLook,same} from './wardrobe.js'
 
 const library=new Map()
 
@@ -230,20 +231,56 @@ export function decodeActor(id,buffer,prepared){
  body.setDrawRange(h.body.liningEnd,h.body.armsEnd-h.body.liningEnd)
  const joints=names.map(k=>h.joints[k].map(p=>V(...p)))
  const reach=joints[8][0].distanceTo(joints[8][1])+joints[9][0].distanceTo(joints[9][1])
+ // A sleeve from the wardrobe is fitted on the same bare rig later on.
+ const rig=joints.map(q=>q.map(p=>p.clone()))
  fitCuffs(id,body,joints,h.body.spans?.arms)
  const centre=V(...h.centre),mouth=V(...h.mouth)
  const y=face.attributes.position.array
  let crown=0
  for(let i=1;i<y.length;i+=3)crown=Math.max(crown,y[i]*.00001)
  const lengths=joints.map(([a,b])=>a.distanceTo(b))
- return {id,face,body,joints,reach,centre,mouth,crown,lengths,h}
+ return {id,face,body,joints,rig,reach,centre,mouth,crown,lengths,h}
+}
+// The figure as he came, and the same figure in other clothes. Only the
+// sections of the body mesh differ. Face, hair and joints are shared.
+const bases=new Map()
+async function clothe(base,look){
+ const g=await gifts(base.id,look)
+ const a=outfit(base,g)
+ if(g.tops)fitCuffs(a.id,a.body,base.rig.map(q=>q.map(p=>p.clone())),a.h.body.spans.arms)
+ delete a.torso;delete a.tailored;delete a.skinLine;delete a.lower;delete a.bib
+ a.costume=look.slice();a.base=base
+ return a
+}
+/** he puts something else on. Resolves with the figure to show; if the garment does not come he keeps what he wears */
+export async function wear(id,look){
+ const was=changed(id)
+ setLook(id,look)
+ const now=lookOf(id)
+ await loadActor(id)
+ const base=bases.get(id)
+ if(!base){setLook(id,was);return null}
+ try{
+  const a=changed(id)?await clothe(base,now):base
+  if(!same(lookOf(id),now))return library.get(id)
+  library.set(id,a)
+  return a
+ }catch(e){
+  console.warn('wardrobe',id,e)
+  if(same(lookOf(id),now))setLook(id,was)
+  throw e
+ }
 }
 export function loadActor(id,retry=false){
  // A failed request stays quiet in prepareSeat's frame loop. Returning
  // to the grid or explicitly walking up to the car can retry the asset.
  if(!library.has(id)||retry&&library.get(id)===null){
   const loading=fetchBuf('data/drivers/'+id+'.bin?v=18').then(b=>openDriver(b,true)).then(({buffer,cut})=>{
-   const actor=decodeActor(id,buffer,cut)
+   const base=decodeActor(id,buffer,cut)
+   bases.set(id,base)
+   const look=changed(id)
+   return look?clothe(base,look).catch(e=>{console.warn('wardrobe',id,e);return base}):base
+  }).then(actor=>{
    library.set(id,actor)
    return actor
   }).catch(error=>{
@@ -747,7 +784,7 @@ export function jointBend(root,want,pole,a,b){
 }
 export class Figure{
  constructor(actor,sh,racing=false){
-  this.actor=actor
+  this.actor=actor;this.sh_=sh;this.racing_=racing
   this.g=new T.Group()
   this.m=names.map(()=>new T.Matrix4())
   this.U={...sh,face:{value:new T.Vector4()},pose:{value:new T.Vector4()},shelter:{value:+racing},
@@ -764,7 +801,7 @@ export class Figure{
    const swatch=garment(walking)
    if(swatch){
     this.U.swatch={value:swatch}
-    this.U.threadColor={value:threadColor[actor.id]}
+    this.U.threadColor={value:threadColor[WHO[actor.costume?.[1]]||actor.id]}
    }
    if(body.attributes.ease)this.U.sitCloth={value:0}
    markDigits(actor,body)
@@ -812,6 +849,19 @@ export class Figure{
    this.head.add(ends)
   }
   this.spine(V(),Q(),Q(),Q())
+ }
+ // The same man in other clothes: every joint stays where it is in
+ // this very moment, only the sheets hung on them are exchanged.
+ redress(actor){
+  if(actor===this.actor||actor.id!==this.actor.id)return
+  const fresh=new Figure(actor,this.sh_,this.racing_)
+  const old=this.skin
+  for(const[k,u]of Object.entries(fresh.U))if(k==='swatch'||k==='threadColor'){if(this.U[k])this.U[k].value=u.value;else this.U[k]=u}
+  old.geometry=fresh.skin.geometry
+  const a=old.children.filter(c=>c.isMesh),b=fresh.skin.children.filter(c=>c.isMesh)
+  a.forEach((m,i)=>{if(b[i])m.geometry=b[i].geometry})
+  this.actor=actor
+  fresh.dispose()
  }
  // Position the pelvis, chest and neck. For a moving torso, start
  // each new joint at its parent's transformed tail, without scaling.

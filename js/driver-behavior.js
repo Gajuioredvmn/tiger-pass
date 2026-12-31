@@ -1,4 +1,5 @@
 import {roles,rise} from './driver-manner.js'
+import {topOf} from './wardrobe.js'
 import {repertoire} from './acting-book.js'
 import {performanceAt} from './gesture.js'
 
@@ -18,7 +19,7 @@ const force={run:10,door:9,walk:6,top:8,pants:8,shoes:8,sound:7,turn:5,pass:6,re
 export class Behavior{
  constructor(id){
   this.r=roles[id]
-  this.book=repertoire(id)
+  this.book=repertoire(id,topOf(id))
   this.age=this.idle=this.travel=this.strain=this.clock=this.next=this.round=0
   this.bags={}
   this.history=[]
@@ -36,6 +37,15 @@ export class Behavior{
   this.swivel=0
   this.lastStop=-100
   this.next=.34+.1*this.r.beat
+ }
+ // Another top: the same moods, without a strap or an apron to reach for.
+ retarget(top=topOf(this.r.id)){
+  const book=repertoire(this.r.id,top)
+  if(this.book===book)return
+  const refit=a=>a&&(book[a.cue.kind].find(next=>a.cue===next.cue)||null)
+  this.history=this.history.map(refit).filter(Boolean)
+  this.active=refit(this.active)
+  this.book=book
  }
  afterExit(){
   // The latch just clicked and the free hand is coming down. Give

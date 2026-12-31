@@ -2,6 +2,7 @@
 // around the leg in its bind pose, so the ink cannot slide on a turning
 // knee. Draw the two sides separately. Never generate a texture for a
 // racing torso, a mirror or the crowd.
+import {WHO} from './wardrobe.js'
 import {BufferAttribute,BufferGeometry,CanvasTexture,MathUtils} from '../lib/three.module.min.js'
 
 // Hem, top of the shoe, width at the ankle and strength of the wash.
@@ -14,6 +15,9 @@ const cuts={
  okami:  [.233,.303,.067,1.07]
 }
 const {clamp,lerp,smoothstep}=MathUtils
+// Trousers and shoes may come from two other people (wardrobe.js). The
+// drawing goes with the piece, not with whoever wears it.
+const owners=({id,costume:c})=>[WHO[c?.[1]]||id,WHO[c?.[2]]||id]
 
 // Only the full figure can bend all the way over the door sill. Keep
 // the lighter in-car mesh and all of the original joint pivots intact.
@@ -89,7 +93,15 @@ export function cutPanels(actor){
  const {legs,shoes}=h.body.spans
  const {position,paint}=body.attributes
  const a=new Int16Array(4*position.count)
- const [hem,boot,width]=cuts[id]
+ const [breeches,sole]=owners(actor)
+ let [hem]=cuts[breeches]
+ const [,boot,width]=cuts[sole]
+ if(breeches!==id||sole!==id){
+  // A cuff sits higher on a boot than on a running shoe.
+  let y=1e9
+  for(let i=legs[0];i<legs[0]+legs[1];i++)y=Math.min(y,position.getY(i))
+  hem=y/16000
+ }
  for(const span of [legs,shoes]){
   const [start,n]=span
   for(let i=start;i<start+n;i++){
@@ -379,7 +391,8 @@ export function garment(actor){
  if(!cuts[actor.id]||!actor.h.body.spans?.shoes||!actor.h.body.spans.legs)return
  if(typeof Path2D==='undefined'||typeof document==='undefined')return
  if(!actor.body.attributes.panel)cutPanels(actor)
- if(!swatches.has(actor.id)){
+ const [breeches,sole]=owners(actor),key=breeches+sole
+ if(!swatches.has(key)){
   // One local 512-square swatch per driver; the GPU supplies the
   // smaller filtered drawings used as the camera moves back.
   const cloth=document.createElement('canvas')
@@ -388,13 +401,17 @@ export function garment(actor){
   if(!g)return
   g.fillStyle='rgb(128,128,0)';g.fillRect(0,0,512,512)
   g.scale(.5,.5)
-  drawLeg(g,actor.id,false)
-  drawLeg(g,actor.id,true)
+  for(const[who,y,h]of breeches===sole?[[sole,0,1024]]:[[breeches,0,756],[sole,756,268]]){
+   g.save();g.beginPath();g.rect(0,y,1024,h);g.clip()
+   drawLeg(g,who,false)
+   drawLeg(g,who,true)
+   g.restore()
+  }
   const texture=new CanvasTexture(cloth)
   texture.flipY=false
-  swatches.set(actor.id,texture)
+  swatches.set(key,texture)
  }
- return swatches.get(actor.id)
+ return swatches.get(key)
 }
 
 export const garmentVS=`

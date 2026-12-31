@@ -1,5 +1,6 @@
 // A seat owns one gesture solver, even when the camera rides with
 // the other car. Only the final transformation changes between views.
+import {topOf} from './wardrobe.js'
 import * as T from '../lib/three.module.min.js'
 import {Figure,loadActor,dropParcel} from './driver-model.js'
 import {expression} from './mirror-driver.js'
@@ -114,7 +115,7 @@ export class RoadSeat{
   this.pane=cab.g.children[0]
  }
  prepare(cab,o){
-  if(this.figure.U.mailAway)this.figure.U.mailAway.value=+!!o.car.mailStowed
+  if(this.figure.U.mailAway)this.figure.U.mailAway.value=+(!!o.car.mailStowed||topOf('tsubame')>0)
   const refs=sit(this.figure,this.fit,cab,o,this.inverse)
   // Match the visible exterior knob (local to its actual gate pivot).
   const selector=V(-.006,.215,.002).applyEuler(new T.Euler(.12*o.b,0,.30*o.a))
@@ -196,9 +197,11 @@ export function prepareSeat(cv,cab,o,sh,inside){
  // Story cases use their own cast, even when the same car was just
  // driven by one of the six rivals in a duel.
  const known=o.habit===cv.id
- if(known&&!cv.roadSeat){
+ if(known){
   const actor=loadActor(cv.id)
-  if(actor?.face)cv.roadSeat=new RoadSeat(cv,cab,actor,sh)
+  // Somebody changed his clothes: the man at the wheel wears them too.
+  if(cv.roadSeat&&actor?.face&&cv.roadSeat.figure.actor!==actor&&!cv.boarding){cv.roadSeat.dispose();cv.roadSeat=null}
+  if(!cv.roadSeat&&actor?.face)cv.roadSeat=new RoadSeat(cv,cab,actor,sh)
  }
  if(inside)return
  if(known&&cv.roadSeat)cv.roadSeat.prepare(cab,o)

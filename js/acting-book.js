@@ -220,17 +220,52 @@ wait hipR back chin 耐心看著路口|calm beat loose 指尖悠悠打拍子|rel
 }
 
 // Compile the animation once per driver.
+// Matching hand tracks for the three alternate tops. Preserve the cue,
+// weight shift, face and length when an accessory disappears mid-action.
+const changed={
+ '低頭穩住背帶':'低頭攏緊衣角','理順報袋':'拉平衣襟','放鬆背帶':'鬆開領口',
+ '護住袋口回頭':'收手回頭','聞聲拉緊背帶':'聽到有人叫拉正領子',
+ '護住報袋喘氣':'手抵胸前喘氣','壓住袋口找車門':'手靠在腰側找車門',
+ '拉正背帶':'挺身拉正上衣','把袋口護緊':'急著側身擋雨','護頭也護報紙':'遮住頭縮回肩膀',
+ '整平圍裙':'撫平衣角','確認身前口袋':'看看衣服有沒有沾油','放鬆帽沿':'輕輕拉平衣領',
+ '順順襯衫領子':'順順上衣領子','看看襯衫下襬':'看看下襬','慢慢理襯衫':'慢慢整理衣襟',
+ '比較兩邊鞋帶':'比較兩邊鞋面','低頭看鞋帶':'低頭看鞋面'
+}
+function restyle(id,part,top){
+ const [stance,left,right,label]=part.split(' ')
+ // The folded hood stays on both the courier and the night owl.
+ function fit(track,side){
+  if(!top)return track
+  return track.split('>').map((key,i)=>{
+   if(id==='tsubame'){
+    if(key==='bag'){
+     if(track==='bag>grip')return 'hem'
+     if(track==='bag>strap')return 'edge'
+     if(stance==='bow'||stance==='tuck')return 'seam'
+     return side?'pocket':'edge'
+    }
+    if(key==='strap')return i?'chest':side?'collar':'edge'
+    if(track==='bag>grip'&&key==='grip')return 'hold'
+   }
+   if(id==='shihu'&&key==='apron')return track==='apron>hem'?'edge':'seam'
+   return key
+  }).join('>')
+ }
+ const copy=top||label.includes('鞋帶')?changed[label]||label:label
+ return [stance,fit(left,0),fit(right,1),copy].join(' ')
+}
 const books=new Map()
-export function repertoire(id){
- if(books.has(id))return books.get(id)
+export function repertoire(id,top=0){
+ const tag=id+'/'+top
+ if(books.has(tag))return books.get(tag)
  const list={}
  for(const line of directions[id].trim().split('\n')){
   const k=line.indexOf(' '),name=line.slice(0,k),group=situations[name]
   const parts=line.slice(k+1).split('|')
   if(!group||parts.length!==group.length||list[name])throw new Error(id+' / '+name)
-  list[name]=parts.map((part,j)=>script(group[j],part,roles[id]))
+  list[name]=parts.map((part,j)=>script(group[j],restyle(id,part,top),roles[id]))
  }
  for(const key in situations)if(!list[key])throw new Error(id+' / '+key)
- books.set(id,list)
+ books.set(tag,list)
  return list
 }

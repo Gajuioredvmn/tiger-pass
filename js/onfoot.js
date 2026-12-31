@@ -1,5 +1,6 @@
 // 下車後左手控制畫面上的移動方向，右手轉視角。回到車邊再坐進去。
 // The town, collision surface and follow camera for the player on foot.
+import {Fitting} from './fitting.js'
 import * as T from '../lib/three.module.min.js'
 import {jointBend} from './driver-model.js'
 import {Boarding,finish} from './boarding.js'
@@ -179,6 +180,7 @@ export class OnFoot extends Boarding{
    return
   }
   if(this.enter||this.mail?.playing)return
+  if(this.fit_&&!this.fit_.out)return
   const l=Math.hypot(f,s)
   if(l<=.12){this.input.set(0,0,0);this.waitReleased=false}
   else{
@@ -641,7 +643,28 @@ export class OnFoot extends Boarding{
   }
   else super.pose()
  }
+ /** he can try something on: beside his car, on his own two feet, with nothing else going on */
+ get canFit(){return !this.done&&!this.enter&&!this.leaving&&!this.auto&&!this.eve&&!this.inspecting&&!this.mail?.playing&&!this.mail?.pending&&this.far<5.5}
+ fit(on){
+  if(!on){if(this.fit_)this.fit_.out=true;return true}
+  if(!this.canFit)return false
+  this.input.set(0,0,0)
+  this.fit_=new Fitting(this)
+  return true
+ }
+ /** what he has just put on. k: 0 top, 1 trousers, 2 shoes, -1 everything */
+ dress(actor,k){
+  this.figure.redress(actor)
+  this.behavior.retarget()
+  if(this.mail)this.mail.place(this.o.car.mailStowed=(actor.costume?.[0]||0)>0)
+  this.behavior.observe(['top','pants','shoes'][Math.max(0,k)],5)
+  this.fit_?.look(k)
+ }
  draw(cam,dt=.016){
+  this.walkView(cam,dt)
+  if(this.fit_&&this.fit_.camera(cam,dt))this.fit_=null
+ }
+ walkView(cam,dt){
   this.frame()
   super.draw(cam,dt)
   if(this.leaving)this.alight.camera(cam,this.exitTime)

@@ -1,6 +1,6 @@
 import {frameLog,recordTurn} from './frame-log.js';
 import {wxOf,setWx} from './climate.js';import {toggleWindow,windowRequested} from './driver-response.js';
-import {loadActor} from './driver-model.js';import {EveUI} from './eve-ui.js';
+import {loadActor} from './driver-model.js';import {Closet} from './closet.js';import {setLook} from './wardrobe.js';import {EveUI} from './eve-ui.js';
 import {project} from './space.js';
 import {steeringPulse} from './steering.js';import {Notches,NOTCH} from './notch.js';
 // Glue: boot, loop, menus, race presentation, saving
@@ -18,7 +18,7 @@ const coarse=matchMedia('(pointer:coarse)').matches;const qs=new URLSearchParams
 const requestedFps=qs.get('fps');
 const initialFps=requestedFps==='1'?2:requestedFps==='0'?0:S.opt.fps;
 const Q=qs.get('q')||(S.opt.qual==='auto'?(coarse?'mid':'high'):S.opt.qual);
-const SAGA_={s:null};const app=$('#app'),g=new Game($('#c'),{q:Q,keep:qs.has('dev'),save:S,mb:S.opt.mb,fast:qs.has('dev'),scale:S.size&&S.size.q===Q?S.size.k:1}),snd=new Sound(),steps=new Footsteps(snd),song=new Song(snd),inp=new Input(app,()=>g.state==='board'||!!g.foot),ui=new UI($('#ui'),g);let busy_=0,desk=!coarse,paused=false,running=false,sinceSay=0,rec0=null,musT=0,tips=[],slow=1,wake=null;
+for(const id in S.look||{})setLook(id,S.look[id]);const SAGA_={s:null};const app=$('#app'),g=new Game($('#c'),{q:Q,keep:qs.has('dev'),save:S,mb:S.opt.mb,fast:qs.has('dev'),scale:S.size&&S.size.q===Q?S.size.k:1}),snd=new Sound(),steps=new Footsteps(snd),song=new Song(snd),inp=new Input(app,()=>g.state==='board'||!!g.foot),ui=new UI($('#ui'),g);let busy_=0,desk=!coarse,paused=false,running=false,sinceSay=0,rec0=null,musT=0,tips=[],slow=1,wake=null;
 const eve=new EveUI({g,ui,snd,song,inp,buzz:p=>buzz(p),/* nobody touches the glass for six minutes: it has to stay lit */stay(on){lit_=on;if(stayOn){stayOn.release().catch(()=>{});stayOn=null}if(on)relight()}});let lit_=false,stayOn=null;function relight(){try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>{if(lit_)stayOn=w;else w.release()}).catch(()=>{})}catch(e){}}document.addEventListener('visibilitychange',()=>{if(!document.hidden&&lit_)relight()});S.rubber=S.opt.rubber;
 function layout(){const w=innerWidth,h=innerHeight,rot=h>w&&coarse;app.classList.toggle('rot',rot);const W=rot?h:w,HH=rot?w:h;const u=cl(Math.min(W/844,HH/390)*(desk?.80:1),.62,2.3);app.style.setProperty('--u',u.toFixed(3));ui.u=u;ui.W=W;ui.H=HH;inp.steerLayout(rot,60*u);if(g.v.world)g.v.resize(W,HH,Math.min(3,devicePixelRatio||1));if(ui.car)ui.startHud(ui.car,desk);if(paused)ui.logbook.resize();if(typeof SAGA_==='object'&&SAGA_.s)SAGA_.s.fresh();if(g.book)book.fresh();}
 addEventListener('resize',()=>{layout();setTimeout(layout,250);});addEventListener('orientationchange',()=>setTimeout(layout,300));
@@ -165,6 +165,8 @@ const step_=()=>{
  else w.use(inp.walking()[2]>.5);
 };
 $('#bout').addEventListener('click',e=>{e.stopPropagation();step_();});$('#foot .fin').addEventListener('click',step_);
+/** 換衣服：車邊的衣桿（closet.js） */
+const closet=new Closet({g,ui,S,save,snd,rot:()=>app.classList.contains('rot')});$('#foot .fwear').addEventListener('click',e=>{e.stopPropagation();if(!paused)closet.open()});
 const mail=()=>{if(!paused&&g.state==='race'&&g.foot?.mail?.request())sfx.tick();};
 $('#foot .fmail').addEventListener('click',e=>{e.stopPropagation();mail();});
 addEventListener('keydown',e=>{if(e.code==='KeyB'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey)mail();});
@@ -313,6 +315,7 @@ function ease(p){
  if(g.ro)g.v.panels.on=calm>.35?0:Math.min(1,S.opt.comic??2)
 }
 function present(dt){const R=g.race,p=R.p;ease(p);{const b=$('#bout'),on=g.canAlight&&(still_+=dt)>.45;if(!g.canAlight)still_=0;if(b.hidden===!!on)b.hidden=!on;if(g.foot)ui.footHint(g.foot,inp.kind==='touch'&&desk?'key':inp.kind);}ui.hud(R,dt,{grid:g.state==='grid',t:g.time});if(R.hunt)hud.frame(dt,R);sinceSay+=dt;
+ closet.frame();
  if(g.foot)steps.follow(g.foot,g.cam);
  else if(steps.voice)steps.stopAir();
  {const D=R.net;if(D){if(g.state==='grid'&&!D.goAt){if(!pal.wait&&g.stT>.9){pal.wait=1;ui.tip('等朋友到起跑線',6e5);}}else if(pal.wait===1){pal.wait=2;ui.tip('');}if(g.state==='race'&&D.ghost.late>.7&&!(pal.weak>R.time)){pal.weak=R.time+9;ui.tip('朋友的訊號不穩');}}}

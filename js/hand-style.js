@@ -118,6 +118,7 @@ vec3 sleevePaint(float d,float angle,float rib,vec3 skin,inout vec3 spec,inout f
  // have a double turn of fabric instead, with ink under the top fold.
  if(handStyle==1.||handStyle==3.){
   vec3 ribbing=handStyle==1.?vec3(.0143,.0356,.0871):vec3(.0892,.0582,.114);
+  if(panel>0.)ribbing=armTone*.44;
   a=mix(ribbing*(1.+.085*rib),armTone,smoothstep(.047,.051,edge));
  }else if(handStyle>=2.&&handStyle<=6.){
   float roll=edge+.0035*sin(4.*angle+.7);

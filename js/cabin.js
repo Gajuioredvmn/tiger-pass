@@ -1,4 +1,5 @@
 import {prepareSeatTrim} from './cabin-visibility.js'
+import {WHO,topOf,sleeveOf} from './wardrobe.js'
 import {guideGrip,gripUniforms,seatFingers} from './wheel-contact.js';
 import {fitMat} from './dash-mat.js';
 import {studioHand,loadHands} from './hand-mesh.js';
@@ -2782,7 +2783,14 @@ export class Cabin{
    this.hands.handStyle.value=look.style;
    this.hands.handTone.value.fromArray(look.skin);
    this.hands.armTone.value.fromArray(look.cloth);
+   this.top_=0;this.hands.panel.value=0;
    this.hands.handShape.value.fromArray(look.shape);
+  }
+  // The sleeves on the wheel are those of the coat he has on (wardrobe.js).
+  const wearer=WHO[style-1],top=wearer?topOf(wearer):0;
+  if(top!==this.top_){
+   this.top_=top;this.hands.panel.value=top;
+   this.hands.armTone.value.fromArray(top?sleeveOf(wearer):look.cloth);
   }
   if(this.snacks)for(const obj of Object.values(this.snacks))obj.visible=false;
   this.drinkPose=null;

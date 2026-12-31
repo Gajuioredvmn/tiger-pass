@@ -1,5 +1,6 @@
 // A-Ming's newspaper satchel. The parcel and the worn version share
 // the exact same paper, strap and jacket-space vertices.
+import {topOf} from './wardrobe.js'
 import * as T from '../lib/three.module.min.js'
 import {parcelMesh,dropParcel} from './driver-model.js'
 import {DriverDoor,onDoor} from './car-door.js'
@@ -19,7 +20,7 @@ export class Mail{
   this.driver=w.start
   this.side=V(-.69,0,1.239)
   this.playing=this.pending=false
-  this.place(!!w.o.car.mailStowed)
+  this.place(!!w.o.car.mailStowed||topOf(w.car.id)>0)
  }
  place(stowed){
   const w=this.w
@@ -36,7 +37,7 @@ export class Mail{
  bag(){
   const {car,figure,view}=this.w
   if(!car.mailBag){
-   const bag=car.mailBag=parcelMesh(figure.actor,view.sh)
+   const bag=car.mailBag=parcelMesh(figure.actor.base||figure.actor,view.sh)
    bag.layers.enable(1)
    car.body.add(bag)
   }
@@ -44,7 +45,7 @@ export class Mail{
  }
  get available(){
   const w=this.w
-  return !w.done&&!w.enter&&!w.auto&&!w.eve&&!w.inspecting&&w.far<5.5
+  return !w.done&&!w.enter&&!w.auto&&!w.eve&&!w.inspecting&&w.far<5.5&&!topOf(w.car.id)
  }
  get edge(){return this.time<.303||this.time>duration-.303}
  get carrying(){return this.playing&&this.time>duration-.46?this.stowed:!this.stowed}

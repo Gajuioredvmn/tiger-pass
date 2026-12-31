@@ -1,5 +1,6 @@
 // Little actions ride on the actual steps. No extra root motion, input
 // delay, or second animation clock for the supporting foot.
+import {topOf} from './wardrobe.js'
 import {rise,mix,limit,roles} from './driver-manner.js'
 import {adjustPose,performArm} from './gesture.js'
 import {contacts} from './reach-points.js'
@@ -205,7 +206,7 @@ export class StrideActing{
   const early=bluster&&this.delay<(this.count?3.64:1.1)
   if(!this.action&&(this.delay<=0||early)&&clear&&moving&&quiet&&speed>.32&&this.idle===0){
    let key=quick?m.quick:bluster?w.wind.touch:m.moves[this.count%m.moves.length]
-   if(w.mail?.stowed&&(key==='strap'||key==='bag'))key=quick?null:'hem'
+   if((w.mail?.stowed||topOf(r.id))&&(key==='strap'||key==='bag'||key==='apron'))key=quick?null:'hem'
    if(!bluster&&!quick&&o.rain&&r.id==='kitsune'&&this.count===0)key='zip'
    if(key&&key===w.behavior.touched&&w.behavior.age-w.behavior.lastTouch<7)key=null
    // Start on the upswing, with one hand always free. At a sprint

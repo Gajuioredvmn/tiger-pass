@@ -58,7 +58,7 @@ export class UI{
    <button class="boardAct" data-a="walk"><span>自動上車</span></button>
    <button class="boardView" data-a="viewBoard" aria-pressed="false">看角色</button>
    <button class="boardSkip" data-a="skipBoard">略過</button>`);
-  A('foot',`<div class="fpad fl" aria-label="走路"><i></i></div><div class="fpad fr" aria-label="轉頭看"></div><div class="fcar"><span></span><i></i></div><button class="fmail" hidden><b>放到副駕</b></button><button class="fin" data-a="foot"><b>上車</b></button>`);
+  A('foot',`<div class="fpad fl" aria-label="走路"><i></i></div><div class="fpad fr" aria-label="轉頭看"></div><div class="fcar"><span></span><i></i></div><button class="fmail" hidden><b>放到副駕</b></button><button class="fwear" hidden><svg viewBox="0 0 40 30" aria-hidden="true"><path d="M20 12V9.5c4-1 4-7 0-7-2.6 0-3.6 1.8-3.6 3.4M20 12 4 23.5c-1.6 1.2-.8 3.5 1.2 3.5h29.6c2 0 2.8-2.3 1.2-3.5z"/></svg><b>換衣服</b></button><button class="fin" data-a="foot"><b>上車</b></button>`);
   A('film',`<button id="skip">略過</button>`).querySelector('button').addEventListener('click',()=>this.cb.skip());
   this.face={};this.last={};}
  /** on foot: how far the car is and which way, and the button that brings him back into it */
@@ -71,6 +71,7 @@ export class UI{
    const b=bag.firstElementChild,s=(input==='key'||input==='pad'?'B　':'')+(w.mail.stowed?'取回報袋':'放到副駕');
    if(b.textContent!==s)b.textContent=s;
   }
+  {const b=f.querySelector('.fwear'),h=!w.canFit||!!w.fit_;if(b.hidden!==h)b.hidden=h}
   if(f.dataset.input!==input)f.dataset.input=input;
   if(f.dataset.st!==st){
    f.dataset.st=st;

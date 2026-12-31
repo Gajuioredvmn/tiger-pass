@@ -145,4 +145,4 @@ export class Legs{
  }
  dispose(){this.g.removeFromParent();this.man.dispose();for(const q of this.all)q.material.dispose();this.pad.geometry.dispose()}}
 /** the legs that belong into this cabin, once his figure is here; null for somebody who has none */
-export function legsFor(cab,id,sh,sets,ready){if(cab.legs&&cab.legs.id===id)return cab.legs;if(!SEAT_Y[id]||!sets||!sets.P)return null;const a=loadActor(id);if(!a||!a.body)return null;if(cab.legs)cab.legs.dispose();cab.legs=new Legs(a,sh,sets,cab.h);cab.g.add(cab.legs.g);ready&&ready(cab.legs.g);return cab.legs}
+export function legsFor(cab,id,sh,sets,ready){const a=loadActor(id);if(cab.legs&&cab.legs.id===id&&(!a?.body||cab.legs.actor===a))return cab.legs;if(!SEAT_Y[id]||!sets||!sets.P)return null;if(!a||!a.body)return null;if(cab.legs)cab.legs.dispose();cab.legs=new Legs(a,sh,sets,cab.h);cab.legs.actor=a;cab.g.add(cab.legs.g);ready&&ready(cab.legs.g);return cab.legs}

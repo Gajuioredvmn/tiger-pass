@@ -1,3 +1,4 @@
+import {topOf} from './wardrobe.js'
 // Character accents sit on top of the same contact rules. Shoe length
 // still comes from the mesh, and the planted foot stays in road space.
 const styles={
@@ -59,7 +60,7 @@ export function clearSwing(w,side,root,shoulder,hand,pole,a,b,yaw=w.yaw){
  const mix=Math.max(smooth(.013,.31,k),.52*(w.byScooter||0))
  if(!mix)return 1
  const [wrist,elbow]=lanes[w.car.id]
- const bag=side>0&&w.car.id==='tsubame'&&(!w.mail||w.mail.carrying)
+ const bag=side>0&&w.car.id==='tsubame'&&!topOf('tsubame')&&(!w.mail||w.mail.carrying)
  const c=Math.cos(yaw),s=Math.sin(yaw),u=shoulder.x-root.x,v=shoulder.z-root.z
  const x=c*u-s*v+hand.x,z=side*(s*u+c*v)
  const tuck=r*smooth(.057,.491,x)
@@ -106,7 +107,7 @@ export function timing(g,age,side){
 // courier stays outside his bag, even when he accelerates into a turn.
 export function armSwing(w,side,phase,rest,a,b){
  const {gait:g,style:s,age,armSpeed:k,armDrive:r,anticipation}=w
- const carrier=side>0&&w.car.id==='tsubame'&&(!w.mail||w.mail.carrying)
+ const carrier=side>0&&w.car.id==='tsubame'&&!topOf('tsubame')&&(!w.mail||w.mail.carrying)
  const room=w.rim[+(side>0)].room
  const lead=side*g.side
  const act=w.acting
