@@ -30,7 +30,8 @@ for(const dir of [-1,1])for(const kind of Object.keys(KIND)){
    const x=b.x+u*K.L*c-v*K.W*s,z=b.z+u*K.L*s+v*K.W*c
    const p=t.locate(x,z,b.seg.s,point)
    const w=t.at(dir>0?t.hr:t.hl,p.s),d=dir*p.d
-   const seam=(w-.27)*.5
+   const g=Math.max(0,Math.min(1,(w-9)/.6)),k=g*g*(3-2*g)/* on the wide roads the inner lane ends at 4.15 m, as it is painted (world.js) */
+   const seam=(w-.27)*.5*(1-k)+4.15*k
    centre=Math.min(centre,d)
    kerb=Math.min(kerb,w-d)
    line=Math.min(line,K.quick?seam-d:d-seam)

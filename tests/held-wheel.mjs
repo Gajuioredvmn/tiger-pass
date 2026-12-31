@@ -1,6 +1,7 @@
 // Run from the project root with node tests/held-wheel.mjs.
 // A thumb held all the way over keeps the steering wheel over, whether the car grips or slides, in every car and every mode, and the car itself
-// goes on turning. The line is an experienced driver's; what reaches the car is a thumb: out, stay, back.
+// goes on turning. How far over goes by the speed: past half a turn at a hairpin, a quarter of a turn on a fast road, where the car itself
+// hardly turns either (the rim shows what the car does). The line is an experienced driver's; what reaches the car is a thumb: out, stay, back.
 // It has to be the player's own car: Driver() hands the rival's way of driving to whatever it is given (that is how this went unnoticed for so long).
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
@@ -24,9 +25,9 @@ for(const [id,mode,car] of [['tiger','normal','tsubame'],['suhua','normal','shih
   else if(B){if(B.t>.45)H.push(B);B=null}}
  assert.ok(p.kd>=0&&p.aS>0,'this is the player\'s model')
  assert.ok(H.length>8,`${id} ${mode} ${car}: enough bends`)
- for(const b of H){assert.ok(b.min>72,`${id} ${mode} ${car} at ${b.s} m: the wheel fell back to ${b.min.toFixed(0)}° under a held thumb`)
+ for(const b of H){assert.ok(b.min>60,`${id} ${mode} ${car} at ${b.s} m: the wheel fell back to ${b.min.toFixed(0)}° under a held thumb`)
   assert.ok(b.yaw/b.t>9,`${id} ${mode} ${car} at ${b.s} m: the car stopped turning, ${(b.yaw/b.t).toFixed(1)}°/s`)}
- assert.ok(at(H.map(b=>b.min),.5)>128,`${id} ${mode} ${car}: held over, the wheel stays far round`);assert.ok(at(H.map(b=>b.max),.5)>150)
+ assert.ok(at(H.map(b=>b.min),.5)>106,`${id} ${mode} ${car}: held over, the wheel stays far round`);assert.ok(at(H.map(b=>b.max),.5)>138)
  holds+=H.length;slid+=H.filter(b=>b.kd>.5).length}
 assert.ok(slid>holds*.5,'most of these are slides')
 console.log(`held wheel: ${holds} holds, ${slid} of them sliding; it never falls back and the car keeps turning`)

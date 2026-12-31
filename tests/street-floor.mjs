@@ -162,9 +162,11 @@ for(const key of ['tp','nfa']){
  if(key==='tp'){
   // V167: the houses round this bend stand on wedge-shaped lots and their floors are level with the pavement, so the
   // places are looked for instead of being written down: shutters, folding menus, pillars, the canopy, the drip line.
+  // Everything is counted from the kerb: V174 made this street a metre and a half wider on both sides.
+  const out=t.at(t.hl,4432)-5.5
   let shutters=0,pillars=0,menus=[]
   for(let u=4420;u<=4444;u+=.1)for(let d=-7;d>=-12.4;d-=.1){
-   const {x,z}=t.pos(u,d),y=ground.y(x,z)
+   const {x,z}=t.pos(u,d-out),y=ground.y(x,z)
    if(ground.sd(x,z)<-.3&&d>-9.6&&ground.blind(x,z)){pillars++;continue}
    if(d<-9.6&&ground.sd(x,z)>0){const e=s.fronts(x,y,z,.7);if(e>.24&&e<.42)shutters++}
    if(s.boards(x,y,z,1)<.008&&!menus.some(m=>Math.hypot(m[0]-x,m[1]-z)<1)){menus.push([x,z]);assert.equal(s.boards(x,y+4,z,1),1,'menu must not block an upper storey')}
@@ -178,7 +180,7 @@ for(const key of ['tp','nfa']){
    const u=4424.75+i*.1
    let gap=0
    for(let j=0;j<44;j++){
-    const {x,z}=t.pos(u,-11+j*.055)
+    const {x,z}=t.pos(u,-11-out+j*.055)
     gap=Math.max(gap,Math.min(ground.sd(x,z),ground.lens.sd(x,z),s.fronts(x,ground.y(x,z),z,1)))
    }
    assert.ok(gap>.43,'covered sidewalk closed at '+u+', gap '+gap)
@@ -188,11 +190,11 @@ for(const key of ['tp','nfa']){
   const map=s.arcade
   let under=0
   for(let u=4420;u<=4444;u+=2){
-   const {x,z}=t.pos(u,-9.4),y=ground.y(x,z),h=s.headroom(x,y,z,y+4.5)-y
+   const {x,z}=t.pos(u,-9.4-out),y=ground.y(x,z),h=s.headroom(x,y,z,y+4.5)-y
    assert.ok(h>1.9&&h<3.6,'no roof over the walk at '+u+' '+h)
    near(s.headroom(x,y,z,y+1.8),y+1.8);near(s.headroom(x,y+3.6,z,y+4.8),y+4.8)
    if(map.shoulder(x,y,z)>.96)under++
-   const o=t.pos(u,-6.4);assert.ok(map.shoulder(o.x,ground.y(o.x,o.z),o.z)<.05,'open kerb '+u)
+   const o=t.pos(u,-6.4-out);assert.ok(map.shoulder(o.x,ground.y(o.x,o.z),o.z)<.05,'open kerb '+u)
   }
   assert.ok(under>=11,'sleeves under shop roof '+under)
   if(process.argv.includes('--walk'))await market(t,f,sh,props)

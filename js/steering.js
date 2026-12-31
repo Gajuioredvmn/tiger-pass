@@ -499,10 +499,13 @@ const LEAN=.0034;
 export function reach(car){
  const v=car.spd||0,grip=car.aS||16;
  return Math.min((car.sp?.lock||40)*Math.PI/180,
-  Math.atan((car.sp?.wb||2.52)*grip/Math.max(9,v*v))+LEAN*grip+.07*smooth(14,30,v));
+  // Through a mountain bend there is some lock in hand beyond what the
+  // tyres take. At motorway speed there is none: a quarter turn of the
+  // rim there and a car that goes straight on do not belong together.
+  Math.atan((car.sp?.wb||2.52)*grip/Math.max(9,v*v))+LEAN*grip+(car.streetDrive?.035:.07)*smooth(14,30,v)*(1-.72*smooth(32,50,v)));
 }
 /** half over is a good deal less than half: round the middle the rim answers softly */
-const ask=st=>st*(.62+.38*Math.pow(Math.abs(st),1.5));
+export const ask=st=>st*(.62+.38*Math.pow(Math.abs(st),1.5));
 // A settled thumb defines the marker, regardless of the direction of
 // travel of the rear axle. Only a released wheel can go to opposite
 // lock by itself. Drivers still use the assisted tyre model in sim.js.

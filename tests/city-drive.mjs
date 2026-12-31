@@ -42,8 +42,9 @@ function turn(t,p,goal){
  const v=p.spd,k=t.at(t.k,p.s+.16*v)
  const a=Math.atan2(p.vz,p.vx)-t.th_(p.s)
  const slip=Math.atan2(Math.sin(a),Math.cos(a))
- const u=(v*v*k-9*(p.d-goal)-4.55*v*slip-.38*v*(p.r-v*k))/Math.max(12,p.aS||14)
- return Math.sign(u)*Math.pow(Math.min(1,Math.abs(u)),.78)
+ const u=(v*v*k-15*(p.d-goal)-6.2*v*slip-.38*v*(p.r-v*k))/Math.max(12,p.aS||14)
+ // the inverse of the soft start round the middle (steering.js, ask)
+ return Math.sign(u)*Math.pow(Math.min(1,Math.abs(u)),.70)
 }
 
 // Send an uninterrupted pointer stream, including the return lane
@@ -152,7 +153,7 @@ function pass(car,{frames=[8],rain=false,start=.23,quay=false,back=false,route=t
  // Arrive 2 m/s faster with the same 34 m initial gap and late flick.
  // Keep this tighter pass separate from the regular clearance target.
  if(close)leastClose=Math.min(leastClose,min)
- assert.ok(led&&min>(close?.18:.45)&&min<5,car+' lateral clearance '+min)
+ assert.ok(led&&min>(close?.50:.60)&&min<5,car+' lateral clearance '+min)
  if(back){
   assert.ok(Math.abs(p.d-d)<.6&&count>=2,[car,count,p.d,d])
   swaps+=count

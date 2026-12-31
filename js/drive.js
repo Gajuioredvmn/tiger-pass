@@ -5,9 +5,9 @@
 //     matter: both feet off, the car glides round; throttle pulls it out the way the nose points.
 // Help, where the driver asked for it, changes how much the wheel or the tyres give. It never turns the car by itself, least of all back.
 // Pure logic, 240 steps a second. The engine and the wheels are shared with the rival (arc.js).
-import {G,cl,sm,wrap,motor,roll} from './arc.js';import {gripAt} from './surface.js';
+import {G,cl,sm,wrap,motor,roll} from './arc.js';import {gripAt} from './surface.js';import {ask,reach} from './steering.js';
 const mix=(a,b,t)=>a+(b-a)*t;
-export const DR={rMin:4.6,
+export const DR={rMin:4.6,feel:.85,
  yl:18,yr:21,          // how fast the nose takes up the wheel, how fast it stops when the wheel is let go (1/s)
  ga:1.6,gp:2.4,sy:.20,sx:.5,// in a bend: how much harder than the bend a wheel turned all the way turns in, how early it gets there; extra bite while sliding
  b0:.055,b1:.62,gs:1.35,gh:1.18,// slip angle at which gripping and sliding tyres give everything (rad); sliding grip against gripping, slow and fast
@@ -73,8 +73,11 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  // the bend on the side the wheel is turned to: how tight it gets within the next second, how fast that can be taken
  let kb=0;if(V>3&&(as>.04||fresh))for(let i=0;i<5;i++){const q=t.at(t.k,S+V*(.04+.20*i)+i)*ss;if(q>kb)kb=q;}
  const inB=sm(.003,.010,kb);if(C.bs!==ss){C.bs=ss;C.bm=0;}C.bm=as>.04||fresh?Math.max(inB,C.bm-dt*1.2):Math.max(0,C.bm-dt*1.2);const vb=C.vb=kb>.002?Math.sqrt(aS*.96/kb):99;
- const cap=Math.min(aG/Math.max(V,3),V/DR.rMin),kN=V*t.at(t.k,S+V*.20)*ss;// what the tyres can turn; what the road turns, that way
- let w=as*cap*(1+DR.sx*(1-(A.mag||0))*C.kd)*H.turn;
+ const K0=sm(0,.5,C.kd),cap=Math.min(aG/Math.max(V,3),V/DR.rMin),kN=V*t.at(t.k,S+V*.20)*ss;// what the tyres can turn; what the road turns, that way
+ // In a town the car takes the bend that the rim shows: the same soft
+ // start round the middle, all of the grip at the end of the travel.
+ const town=A.mag>0?(open&&C.streetDrive?1:DR.feel)*(1-K0):0;
+ let w=mix(as,ask(as),town)*cap*(1+DR.sx*(1-(A.mag||0))*C.kd)*H.turn;
  // Fade out only the part of bend assistance that suppresses a deliberate
  // full turn. Keep the extra yaw it provides in tight hairpins.
  const lock=sm(.62,1,as);
@@ -129,7 +132,10 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
   // At high input give the driver room to change lanes. Restore the
   // full heading guard smoothly as the inside barrier approaches.
   const relief=lock*(A.mag||0)*sm(.5,2.6,ra)*(1-K);
-  w=mix(w,r,A.lim*(open?1-own:1-.45*own)*(1-relief)*mix(sm(al-.13,al+.01,wrap(C.psi-t.th_(a))*ss),sm(a2-.18,a2+.02,wrap(C.psi-t.th_(S+V*.1))*ss),ss===C.ks||inB>.4?K:0));}}
+  // Where there is room beside the car in a town nothing holds the nose
+  // back. The road lends a hand again when a wall is a second away.
+  const roomy=town*sm(.5,1.5,(ra-V*Math.max(0,Math.sin(wrap(C.psi-t.th_(S))*ss))*.75)/2);
+  w=mix(w,r,A.lim*(open?1-own:1-.45*own)*(1-relief)*(1-roomy)*mix(sm(al-.13,al+.01,wrap(C.psi-t.th_(a))*ss),sm(a2-.18,a2+.02,wrap(C.psi-t.th_(S+V*.1))*ss),ss===C.ks||inB>.4?K:0));}}
  // an open throttle works on a car that slides: driven rear wheels push the tail further round, driven front wheels pull the car straight
  // They take some of it, never all: with the wheel held over the nose still comes round, only slower than the car itself, and that is what closes the slide
  if(H.power&&K>.2&&V>6&&C.thr>.3){const q=H.power*K*sm(.3,.8,C.thr)*sm(.10,.30,b)*(sl*ss>0?1:0)*(H.power<0?(1-.85*C.gu)*Math.max(sm(.40,.66,b),sm(3.2,1.4,ra))/* they straighten what goes beyond their own angle, on any road, and what would run into the inside: the slide itself is his */:1);w=q<0?Math.max(w+q,Math.min(w,.56*Math.max(0,C.rw*ss))*sm(.35,.8,as)):w+q;}if(w<0)w=0;
@@ -146,7 +152,11 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  const rolling=cl(ss*C.wheelA/Math.max(.0002,Math.min(.012,as*.055)),0,1);
  const sliding=sm(.055,.155,b)*sm(.06,.48,C.kd);
  const loading=(1-(1-sliding)*(1-rolling)*(1-rolling))*(held?.33+.67*sm(0,.030,as):1);
- let r=steering?ss*w*loading:0;C.yk*=Math.exp(-dt/DR.kt);r+=C.yk;
+ // The hands move first, then the rim, then the car. A little of the turn
+ // comes at once; the rest only as far as the front wheels have come round.
+ const ratio=held&&A.lim>0&&V>4&&steering?cl(ss*(C.wheelA||0)/Math.max(.006,.86*ask(as)*reach(C)),0,1):1;
+ const follow=1-town*(1-ratio)*.42*(1-sm(.10,.35,I.hb||0));
+ let r=steering?ss*w*loading*follow:0;C.yk*=Math.exp(-dt/DR.kt);r+=C.yk;
  if(C.swingBack){
   r+=C.swingBack*(1-sm(.12,.32,b));
   C.swingBack*=Math.exp(-dt*10);

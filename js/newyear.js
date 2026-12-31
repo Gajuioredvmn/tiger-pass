@@ -68,9 +68,9 @@ const LENS={
  people:t=>({road:[91.9-.10*t,24.5,1.62],to_:[88.95-.07*t,21.8,1.30],fov:40}),
  couple:t=>({road:[97.3-.05*t,24.3,1.66],to_:[94.9-.02*t,21.7,1.28],fov:40})
 }
-/** 葉歸根 stands on the other side of the car */
+/** 陳茂源 stands on the other side of the car */
 const ACROSS={over:(t,h)=>({p:[1.75+.04*t,1.92,-2.5+.03*t],az:96,el:6,fov:54}),front:(t,h)=>({p:[3.5-.05*t,1.42,-3.0+.02*t],to:[h.x+.45,1.06,h.z+.25],fov:33}),low:(t,h)=>({p:[h.x-2.5+.03*t,.85,h.z-2.0],to:[h.x+.35,1.32,h.z+.3],fov:42}),face:(t,h)=>({p:[h.x+.95-.02*t,h.y+.06,h.z+2.15-.03*t],to:[h.x-.02,h.y-.09,h.z],fov:26}),bust:(t,h)=>({p:[h.x-1.15+.03*t,h.y+.12,h.z+2.45],to:[h.x+.05,h.y-.16,h.z],fov:31})}
-/** 白小夜 sits on the ground: beside her, not through the car */
+/** 沈映雪 sits on the ground: beside her, not through the car */
 const SEATED={shoulder:(t,h)=>({p:[h.x-1.62+.02*t,1.02,h.z+.18],az:63,el:9,fov:52}),beside:(t,h)=>({p:[h.x+1.65-.03*t,.92,h.z+.12],az:115,el:9,fov:52}),giant:(t,h)=>({p:[h.x-1.75+.02*t,.66,h.z+.10],az:73,el:17,fov:74}),front:(t,h)=>({p:[3.35-.05*t,.92,4.05-.03*t],to:[h.x+.35,.66,h.z-.05],fov:33}),harbour:(t,h)=>({...LENS.harbour(t,h),p:[h.x+.3,1.6,h.z+.8]}),quay:(t,h)=>({...LENS.quay(t,h),p:[h.x+.3,1.6,h.z+.8]}),bridge:(t,h)=>({...LENS.bridge(t,h),p:[h.x+.3,1.6,h.z+.8]}),sky:(t,h)=>({p:[h.x,1.5,h.z+.6],az:85,el:14,fov:44})}
 /** how close, one tap after another */
 const ZOOM=[1,.62,1.75]
@@ -233,7 +233,7 @@ export class Evening extends OnFoot{
  pose(){const f=this.figure,id=this.id,M=MOOD[id],a=this.age,S=this.still,W=WAY[id],floor=this.fl||(this.fl=(x,z)=>this.floor(x,z)),k=this.lift
   if(this.mode==='walk'&&!S&&!this.seat){super.pose();this.R=null}
   else{const K=S?S.K:this.aim>0?this.aimK:W,[y,p]=this.gaze,u=p+.06,R=this.R=pose(f,id,{t:a,look:this.gaze,up:k,floor,way:K,at:S&&S.lens?V(Math.cos(-(this.out-this.psi)),0,0).set(Math.cos(this.yaw)*.55,.95,-Math.sin(this.yaw)*.55):V(Math.cos(u)*Math.cos(y),Math.sin(u)+.14,-Math.sin(y)*Math.cos(u))})
-   const b=a%5.3,blink=Math.max(sm(.0,.07,b)*(1-sm(.10,.2,b)),sm(.0,.06,b-2.9)*(1-sm(.09,.18,b-2.9))),wow=this.joy*M.wow,pic=S&&S.lens?1:0;/* 尹良達 cannot stop talking */const say=!S&&id==='mikado'?Math.max(0,Math.sin(a*1.7)*Math.sin(a*.53+1)*.5+.45)*(.5+.5*Math.sin(a*11.3)*Math.sin(a*6.1+1)):0
+   const b=a%5.3,blink=Math.max(sm(.0,.07,b)*(1-sm(.10,.2,b)),sm(.0,.06,b-2.9)*(1-sm(.09,.18,b-2.9))),wow=this.joy*M.wow,pic=S&&S.lens?1:0;/* 陸承遠 cannot stop talking */const say=!S&&id==='mikado'?Math.max(0,Math.sin(a*1.7)*Math.sin(a*.53+1)*.5+.45)*(.5+.5*Math.sin(a*11.3)*Math.sin(a*6.1+1)):0
    f.features({blink:cl(blink-.35*wow*(1-blink),-.25,1),brow:M.brow+.55*wow+.10*pic,gaze:cl((this.goal_[0]-this.gaze[0])*-1.6,-.6,.6),jaw:k>.8?.22:.05+.20*Math.max(0,wow-.45)+.30*say+(S&&S.P.id==='cheer'?.30*M.wow:0),smile:cl(M.smile+.45*wow+pic*M.pic,0,1.25),down:0,attention:.3*wow},0)}
   if(this.seat){const Q=this.seat,E=Q.end,q=Q.set(Q.down?take(f,E.x,E.z,E.yaw):null);this.pos.set(q.x,0,q.z);this.yaw=q.yaw;this.R.hold=held(f,W)}
   else if(this.bl<1&&this.from){const p=this.mode==='walk'?this.pos:W;between(f,this.from,take(f,p.x,p.z,this.yaw),this.bl);if(this.R)Object.assign(this.R.hold,held(f,this.aim>0?this.aimK:W))}else this.from=null
@@ -247,7 +247,7 @@ export class Evening extends OnFoot{
   {/* the telephone comes out of the pocket on the way up and goes back on the way down */const m=T_.phone,h=this.R&&this.R.hold.phone;if(h&&away)this.tel=h.clone();const on=away&&this.tel&&(h?this.bl>.42||this.had:this.bl<.40&&this.had);m.visible=!!on;if(!on&&this.bl>=1)this.had=false;if(h&&this.bl>=1)this.had=true;if(on){m.matrix.multiplyMatrices(f.m[10],this.tel);m.matrixWorldNeedsUpdate=true}}}
  draw(cam,dt=.016){const out=this.mode==='walk';if(out||this.free>0){super.draw(cam,dt)}else{this.frame();this.pose();this.wind.hair(this,dt);this.group.matrix.copy(this.space);this.group.updateMatrixWorld(true)}
   const f=this.figure;this.head_.copy(f.actor.centre).applyMatrix4(f.m[4]);const h=this.head_.clone();this.head_.applyMatrix4(this.group.matrix)
-  if(this.wisp){const w=this.wisp,U=w.material.uniforms,cup=this.things.cup,c=out?null:this.R.hold.cup||this.R.hold.smoke,W=this.view.sh.uWind.value;w.visible=!!(c||cup);if(w.visible){if(c)U.uAt.value.copy(c.at).addScaledVector(c.axis,cup?CUP.h/2:.042);else U.uAt.value.copy(this.spot_.p).addScaledVector(this.spot_.n,CUP.h);U.uAt.value.applyMatrix4(this.group.matrix);U.uWsp.value.set(cup?.020:.010,cup?.20:.34,this.age%600,.10*W.x*(.3+W.z));U.uAmt.value=(cup?.34:.55)*(1-.6*this.lift)}}
+  if(this.wisp){const w=this.wisp,U=w.material.uniforms,cup=this.things.cup,c=out?null:this.R.hold.cup||this.R.hold.smoke,W=this.view.sh.uWind.value;w.visible=!!(c||cup&&this.spot_);if(w.visible){if(c)U.uAt.value.copy(c.at).addScaledVector(c.axis,cup?CUP.h/2:.042);else U.uAt.value.copy(this.spot_.p).addScaledVector(this.spot_.n,CUP.h);U.uAt.value.applyMatrix4(this.group.matrix);U.uWsp.value.set(cup?.020:.010,cup?.20:.34,this.age%600,.10*W.x*(.3+W.z));U.uAmt.value=(cup?.34:.55)*(1-.6*this.lift)}}
   const look=this.view.sh.uTerrace.value
   look.w=0
   if(out){

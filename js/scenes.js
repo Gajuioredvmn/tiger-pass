@@ -106,7 +106,7 @@ export const SCENES={
    {cut:['you','grit'],say:['you','坤哥是誰？']},
    {in:[['zai','shout','L']],say:['zai','我什麼都沒說！'],m:'shout'},
    {pic:'card',cap:'遮陽板上，掉下來一張名片',at:'BL',snd:'page',wait:.7},
-   {clear:1,in:[['you','set','R']],think:1,say:['you','石在坤……']}],
+   {clear:1,in:[['you','set','R']],think:1,say:['you','石正坤……']}],
   /** 天黑了，燈泡亮著 */
   stall:[
    {cam:'lamp',cap:'天黑以後，他回去拿那一份',wait:.8},
@@ -125,7 +125,7 @@ export const SCENES={
   /** 回到桌子旁邊 */
   back:[
    {cam:'all',cap:'當天晚上',wait:.6},
-   {in:[['xiu','set','R']],say:['xiu','石在坤，坤在砂石行的老闆。'],m:'talk'},
+   {in:[['xiu','set','R']],say:['xiu','石正坤，砂石行的老闆。'],m:'talk'},
    {say:['xiu','修橋、修廟、捐救護車，大家叫他坤哥。'],m:'talk'},
    {in:[['you','set','L']],say:['you','他說過\n他在賣什麼嗎？'],m:'talk'},
    {say:['xiu','說過，每次都同一句。'],m:'set'},
@@ -234,5 +234,5 @@ export const SCENES={
 export const LIST=[
  {id:'break',n:'第一桿',t:'開球',road:'beiyi',when:'凌晨三點五十',line:'有人衝過臨檢，往山上跑。車上有貨。',who:[1]},
  {id:'kiss',n:'第二桿',t:'顆星',road:'moon',when:'傍晚五點四十',line:'一堆不該在這裡的白石頭，一台不開燈的小貨車。',who:[2]},
- {id:'rail',n:'第三桿',t:'貼庫',road:'suhua',when:'上午十點二十',line:'石在坤請你喝茶。桌上少了一個杯子。',who:[3]},{id:'thin',n:'第四桿',t:'薄切',road:'hehuan',line:'球還在排。',soon:1},
+ {id:'rail',n:'第三桿',t:'貼庫',road:'suhua',when:'上午十點二十',line:'石正坤請你喝茶。桌上少了一個杯子。',who:[3]},{id:'thin',n:'第四桿',t:'薄切',road:'hehuan',line:'球還在排。',soon:1},
  {id:'combo',n:'第五桿',t:'組合球',road:'alishan',line:'球還在排。',soon:1},{id:'scratch',n:'第六桿',t:'洗袋',road:'beiheng',line:'球還在排。',soon:1},{id:'eight',n:'最後一桿',t:'黑八',road:'tiger',line:'只剩這條路還通。',soon:1}];

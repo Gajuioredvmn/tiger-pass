@@ -235,7 +235,7 @@ for(const offline of [true,false]){
 // The car remains reachable throughout the 5.5–30 metre gap. The
 // moving player can also stop before the door sequence takes control.
 {
- const nodes={'.fin b':{},'.fcar span':{},'.fcar i':{style:{}},'.fmail':{firstElementChild:{}}}
+ const nodes={'.fin b':{},'.fcar span':{},'.fcar i':{style:{}},'.fmail':{firstElementChild:{}},'.fwear':{}}
  const foot={dataset:{},classList:{toggle(){}},querySelector:key=>nodes[key]}
  const view={s:{foot}},pos={x:0,z:0}
  const state={world:(x,z)=>({x,z}),cy:0,start:pos,pos}

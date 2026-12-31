@@ -6,12 +6,12 @@ const PI=Math.PI,cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,k)=>a+(b-a)*k,sm=(a,b,x)=>{x
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),q=(x,y,z)=>new T.Quaternion().setFromEuler(new T.Euler(x,y,z,'YXZ')),UP=V(0,1,0)
 /** x, z: where the hips are; turn: how far he faces ahead instead of straight away from the car; out: how far the feet stand in front of the hips; tip: how far the back leans over the bonnet; L, R: what each arm does; legs: which one is crossed over */
 export const WAY={
- /* 包天亮：累了一夜的送報少年，管他的，一屁股坐上引擎蓋，駝著背，一手往後撐 */tsubame:{x:1.02,z:.655,turn:.10,out:0,tip:.13,sit:'wing',legs:'hang',L:'can',R:'edge',edge:[.775,.912,.734],seat:.820},
- /* 尤果香：坐不住。屁股只沾一點點車邊，邊吃邊抖腳，看到大朵的就指給你看 */shihu:{x:1.00,z:1.014,turn:.16,out:.25,tip:.10,legs:'step',L:'bag',R:'pick',lively:1},
- /* 白小夜：剛下大夜班，站都不想站，背靠著車門滑坐到地上，膝蓋屈起來捧一杯熱的 */kitsune:{x:.18,z:1.040,turn:.06,out:0,tip:-.16,sit:'ground',legs:'drawn',L:'knee',R:'cup'},
- /* 尹良達：主持人的樣子，手肘搭在車頂，腳踝交叉，另一隻手一直在講話 */mikado:{x:-.10,z:1.115,turn:.80,out:.05,away:[.02,.16],tip:.0,side:-.33,legs:'cross',L:'rest',R:'talk',room:.115,elbow:[-.24,.99,.72],wrist:[-.05,1.234,.455]},
- /* 林木森：雙手抱胸，兩腳站開，像在站崗，一動也不動 */rusa:{x:.98,z:.995,turn:.08,out:.31,tip:.05,legs:'apart',L:'fold',R:'fold'},
- /* 葉歸根：不急，繞到靠山那一邊，兩隻手臂趴在車頂上，隔著車看，偶爾吸一口菸 */okami:{x:-.42,z:-1.06,turn:.0,out:-.20,tip:-.34,legs:'step',L:'rest',R:'smoke',elbow:[-.15,1.412,-.65],wrist:[-.34,1.388,-.47],butt:[-.54,1.51,-.45]}
+ /* 江明彥：累了一夜的送報少年，管他的，一屁股坐上引擎蓋，駝著背，一手往後撐 */tsubame:{x:1.02,z:.655,turn:.10,out:0,tip:.13,sit:'wing',legs:'hang',L:'can',R:'edge',edge:[.775,.912,.734],seat:.820},
+ /* 許雅芬：坐不住。屁股只沾一點點車邊，邊吃邊抖腳，看到大朵的就指給你看 */shihu:{x:1.00,z:1.014,turn:.16,out:.25,tip:.10,legs:'step',L:'bag',R:'pick',lively:1},
+ /* 沈映雪：剛下大夜班，站都不想站，背靠著車門滑坐到地上，膝蓋屈起來捧一杯熱的 */kitsune:{x:.18,z:1.040,turn:.06,out:0,tip:-.16,sit:'ground',legs:'drawn',L:'knee',R:'cup'},
+ /* 陸承遠：主持人的樣子，手肘搭在車頂，腳踝交叉，另一隻手一直在講話 */mikado:{x:-.10,z:1.115,turn:.80,out:.05,away:[.02,.16],tip:.0,side:-.33,legs:'cross',L:'rest',R:'talk',room:.115,elbow:[-.24,.99,.72],wrist:[-.05,1.234,.455]},
+ /* 高振宇：雙手抱胸，兩腳站開，像在站崗，一動也不動 */rusa:{x:.98,z:.995,turn:.08,out:.31,tip:.05,legs:'apart',L:'fold',R:'fold'},
+ /* 陳茂源：不急，繞到靠山那一邊，兩隻手臂趴在車頂上，隔著車看，偶爾吸一口菸 */okami:{x:-.42,z:-1.06,turn:.0,out:-.20,tip:-.34,legs:'step',L:'rest',R:'smoke',elbow:[-.15,1.412,-.65],wrist:[-.34,1.388,-.47],butt:[-.54,1.51,-.45]}
 }
 /** the height of the bonnet of each car where a hand comes down on it (x≈.95, z from .55 to .70) */
 export const BONNET={tsubame:.832,shihu:.898,kitsune:.828,mikado:.81,rusa:.918,okami:.915}

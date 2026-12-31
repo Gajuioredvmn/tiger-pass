@@ -25,7 +25,7 @@ for(const id of['tp','nfa','kh']){
  // ---- round every corner that traffic may take, out of the side street and into it
  for(const m of t.P?N.M:[]){const q=N.P[m.of],big=q.hw>=4.3,k=KIND[big?'bus':q.thin?'scoot':'van']
   for(const way of['in','out'])for(const dir of[1,-1]){const b={K:k},own=way==='out',from=own?{own:1,j:m.of,s:m.p,dir:m.end?1:-1}:{j:m.on,s:m.s,dir,hw:m.h},to=own?{j:m.on,s:m.s,dir}:{own:1,j:m.of,s:m.p,dir:m.end?-1:1},c=T.curve(b,m,from,to),name=way+' '+(m.s|0)+(dir>0?'+':'-')
-   const a=N.lane(from.j,c.s0,from.dir,{},N.off(from.j,c.s0,k));b.rx=a.x-Math.cos(a.psi)*k.wb;b.rz=a.z-Math.sin(a.psi)*k.wb;b.at=c.s0;const road=t.land.y(a.x,a.z);let lift=0
+   const a=N.lane(from.j,c.s0,from.dir,{},N.off(from.j,c.s0,k)),r0=c.s0-from.dir*k.wb,a0=N.lane(from.j,r0,from.dir,{},N.off(from.j,r0,k));/* the back wheels stand where they came from, on the bend of the road and not on its tangent */b.rx=a0.x;b.rz=a0.z;b.at=c.s0;const road=t.land.y(a.x,a.z);let lift=0
    for(let u=0;u<=c.len;u+=.4){let i=1;while(i<c.n-1&&c.U[i]<u)i++;const f=(u-c.U[i-1])/(c.U[i]-c.U[i-1]);drag(b,{x:c.X[i-1]+(c.X[i]-c.X[i-1])*f,z:c.Z[i-1]+(c.Z[i]-c.Z[i-1])*f});lift=Math.max(lift,look(b,name,null))}turns++}}
  const w=Object.entries(tight).sort((a,b)=>a[1]-b[1]).slice(0,5).map(([n,v])=>n+' '+v.toFixed(2));out.push(`${id}: ${N.P.length} streets, ${metres} m swept, ${turns} turns, least room ${w.join(' · ')}`)
  if(process.env.SHOW)console.log(id,bad.length,JSON.stringify(bad.filter((_,i)=>i%6===0).slice(0,40)))

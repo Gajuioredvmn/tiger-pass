@@ -78,6 +78,7 @@ export function suspension(c,dt,spd,dn,Fx,Fy){
  if(Math.abs(c.pit)>.4){c.pit=cl(c.pit,-.4,.4);c.pv=0;}
  if(Math.abs(c.rol)>.3){c.rol=cl(c.rol,-.3,.3);c.rv=0;}
  c.y+=c.vy*dt;
+ sway(c,dt,load);
  // Use the actual axle plane (the mass centre is offset towards the
  // engine), rather than the lagged spring length. Resolve a compressed
  // corner in the vertical suspension travel. Wheel travel is measured from
@@ -102,6 +103,8 @@ export function suspension(c,dt,spd,dn,Fx,Fy){
   // springs up again on a short bump at a single tyre.
   c.vy=Math.max(c.vy,Math.min(c.gV,trackRate));
  }
+ // The lean that is only shown needs its own room above the road.
+ c.swUp=Math.max(0,1.80*Math.abs(c.swP||0)+.91*Math.abs(c.swR||0)-(c.y-floor-Math.max(sill,edge)));
  // A light spring can still carry the tread on the asphalt. Check all
  // four corners against the same droop travel as the rendered wheels
  // before starting a jump or playing a landing impact.
@@ -112,4 +115,16 @@ export function suspension(c,dt,spd,dn,Fx,Fy){
                        by+W[2].y*bank-rl,by+W[3].y*bank-rr);
  }else c.clearance=0;
  return support;
+}
+
+// What the eye reads as weight. The springs above are those of a stiff car, so that it answers at once; a road car leans three or four degrees,
+// dives under the brakes and sits down on its tail, and rocks once before it is still. That much more is given to the picture alone: body and
+// cabin lean, the tyres and the driving stay as they are (view.js poseOf, cam.js).
+const LEAN={tsubame:1.08,shihu:1.05,kitsune:1.12,mikado:.98,rusa:.86,okami:.94};
+export function sway(c,dt,load=1){
+ const k=(LEAN[c.sp.id]??1)*(1-.16*(c.sp.tune?.susp||0)),on=(1-c.unloaded)*(1-smooth(1.08,1.42,load))/* pressed into a dip there is no travel left to lean with */,town=1+.25*(c.calm||0);
+ const nose=cl((c.ax||0)/G,-1.25,.95)*(c.ax<0?.0165:.0135)*k*on*town,side=cl((c.ay||0)/G,-1.7,1.7)*.0205*k*on*town;
+ const w=10.5,z=.52;
+ c.swPv=(c.swPv||0)+(w*w*(nose-(c.swP||0))-2*z*w*(c.swPv||0))*dt;c.swRv=(c.swRv||0)+(w*w*(side-(c.swR||0))-2*z*w*(c.swRv||0))*dt;
+ c.swP=cl((c.swP||0)+c.swPv*dt,-.045,.04);c.swR=cl((c.swR||0)+c.swRv*dt,-.06,.06);
 }

@@ -40,7 +40,7 @@ for(const id of Object.keys(CARS))for(const sign of [-1,1]){
 }
 const normal=run('normal',20,100,1)
 assert.ok(normal[3]>17)
-const most=run('normal',20,100,.6)[3];assert.ok(most>8&&most<normal[3],'six tenths of the way '+most)
+const most=run('normal',20,100,.6)[3];assert.ok(most>7.5&&most<normal[3],'six tenths of the way '+most)
 console.log('Full lock on 100m radius bend after 0.5s',normal)
 
 // The first live correction used to use the previous turn's sign up

@@ -119,7 +119,7 @@ export class Streets{
   }
   // The 7 m pinch at the foot of the Taipei flyover still fits
   // two lanes. Don't sweep both streams into the same slot there.
-  const through=this.taipei&&!j&&s>=2820&&s<=2890
+  const through=this.taipei&&!j&&w<7.4&&s>=2820&&s<=2890
   if(through){
    // Ease the path in before the kerb pinches. Front wheels steer,
    // but the rear axle of a bus still takes another 5.4 m to follow.
@@ -130,7 +130,7 @@ export class Streets{
   const k=sm(5.9,6.7,w)
   // The wide boulevards in Kaohsiung have a separate scooter lane.
   const boulevard=sm(9,9.6,w)
-  const m=one+((w-.27)*(K?.quick?.25:.75)*(1-boulevard)+(K?.quick?2.6:5.75)*boulevard-one)*k
+  const m=one+((w-.27)*(K?.quick?.25:.75)*(1-boulevard)+(K?.quick?2.6:K?.big?5.88:5.75)*boulevard-one)*k
   return K?.two?Math.max(m,Math.min(m+1.25,w-(k>.5?.95:.62))):m
  }
  /** may one only drive onward here, never back? */
@@ -187,7 +187,11 @@ export class Traffic{
   for(let m=1;m<=reach+nose&&n<15;m+=m<10?2:4){let o;if(g){const q=u+m;if(q<g.len)o=along(g,q,A);else{const S=g.to.s+g.to.dir*(q-g.len);o=N.lane(g.to.j,S,g.to.dir,A,N.off(g.to.j,S,K))}}else{const S=s+dir*m;if(b.plan&&dir*(b.plan.s0-S)<0){const q=dir*(S-b.plan.s0);o=q<b.plan.len?along(b.plan,q,A):N.lane(b.plan.to.j,b.plan.to.s+b.plan.to.dir*(q-b.plan.len),b.plan.to.dir,A,N.off(b.plan.to.j,b.plan.to.s,K))}else o=N.lane(j,S,dir,A,b.over&&dir*(b.over.s-S)>0?N.off(j,S,K)+b.over.k+(b.d-N.off(j,s,K)-b.over.k)*Math.max(0,1-m/9):b.d)}
    const w=W[n]||(W[n]=[0,0,0,0]);w[0]=o.x;w[1]=o.z;w[2]=o.psi;w[3]=m-nose;n++}return n}
  /** a way round a corner */
- curve(b,m,from,to){/* from: on which road it is now, to: which road it wants */const N=this.net,t=this.t,h=from.hw??m.h,c=(from.own?5.2:4.6+m.h)+(b.K.big?4:0),e=(to.own?6.2:5.0+m.h)+(b.K.big?4:0)
+ /* something long looks first how it gets round: it swings out as far as this corner needs, no more */
+ curve(b,m,from,to){if(!b.K.big||!to.own||!this.t.land)return this.curve_(b,m,from,to,4,4);let best=null,most=-9;for(const[c,e]of[[4,4],[2.6,5],[5.4,5.4],[2,6.5]]){const q=this.curve_(b,m,from,to,c,e),r=this.room_(b,q);if(r>most+.02){most=r;best=q}if(r>.25)break}return best}
+ /** how much room the body has all the way round a curve */
+ room_(b,q){const K=b.K,L=this.t.land,g=q.from,s=q.s0-g.dir*K.wb,A=this.net.lane(g.j,s,g.dir,{},this.net.off(g.j,s,K));let rx=A.x,rz=A.z,m=9;for(let i=1;i<q.n*2-1;i++){const j=i>>1,f=(i&1)*.5,x=q.X[j]+(f?(q.X[j+1]-q.X[j])*f:0),z=q.Z[j]+(f?(q.Z[j+1]-q.Z[j])*f:0),dx=x-rx,dz=z-rz,l=Math.hypot(dx,dz)||1,c=dx/l,n=dz/l;rx=x-c*K.wb;rz=z-n*K.wb;const cx=x-c*K.f,cz=z-n*K.f;for(const u of[-.5,-.25,0,.25,.5])for(const w of[-.5,.5])m=Math.min(m,L.sd(cx+c*u*K.L-n*w*K.W,cz+n*u*K.L+c*w*K.W))}return m}
+ curve_(b,m,from,to,c_,e_){/* from: on which road it is now, to: which road it wants */const N=this.net,t=this.t,h=from.hw??m.h,c=(from.own?5.2:4.6+m.h)+(b.K.big?c_:0),e=(to.own?6.2:5.0+m.h)+(b.K.big?e_:0)
   const S0=from.s-from.dir*c,S1=to.s+to.dir*e,a=N.lane(from.j,S0,from.dir,{},N.off(from.j,S0,b.K)),z=N.lane(to.j,S1,to.dir,{},N.off(to.j,S1,b.K)),L=Math.hypot(z.x-a.x,z.z-a.z)*.46,p=[a.x+Math.cos(a.psi)*L,a.z+Math.sin(a.psi)*L],q=[z.x-Math.cos(z.psi)*L,z.z-Math.sin(z.psi)*L],n=15,X=new Float32Array(n),Z=new Float32Array(n),U=new Float32Array(n)
   for(let i=0;i<n;i++){const u=i/(n-1),v=1-u;X[i]=v*v*v*a.x+3*v*v*u*p[0]+3*v*u*u*q[0]+u*u*u*z.x;Z[i]=v*v*v*a.z+3*v*v*u*p[1]+3*v*u*u*q[1]+u*u*u*z.z;U[i]=i?U[i-1]+Math.hypot(X[i]-X[i-1],Z[i]-Z[i-1]):0}
   return{X,Z,U,n,len:U[n-1],u:0,s0:S0,to:{j:to.j,dir:to.dir,s:S1},turn:Math.sign(wrap(z.psi-a.psi)),m,from:{j:from.j,dir:from.dir}}}

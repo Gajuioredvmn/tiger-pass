@@ -14,6 +14,7 @@ import {DRAW,SPARK,rightTake,cigaretteTilt,makeBreath,poseBreath} from './smoke.
 export {DRAW};
 import {BETEL,handoff,handsAtRim,popPickup,lightingBusy} from './routine.js';
 import {separateDrink,showDrink,drinkPose,snackPose,urgentReturn} from './refreshments.js';
+import {spokesOf} from './passing.js';
 import {parkingGrip,wheelMotion,transfer,handTurn,steeringAngle,softLimit} from './steering.js';
 import {passGrip} from './pass-grip.js';
 import {rimRoutine,parkedHold,wristRest} from './rim-style.js';
@@ -700,11 +701,18 @@ float box1(float x,float a,float b,float e){return smoothstep(a-e,a+e,x)*(1.-smo
 float gateOf(vec3 P,vec3 L,float e){float g=0.;{vec3 e1=uT0-uB0,e2=uB1-uB0;vec3 n=normalize(cross(e1,e2));float d=dot(L,n);if(abs(d)>.02){float t=dot(uB0-P,n)/d;if(t>.0){vec3 q=P+L*t;float v=(q.y-uB0.y)/(uB1.y-uB0.y);float x0=mix(uB0.x,uB1.x,v)+.03,x1=mix(uT0.x,uT1.x,v)-.03;g=max(g,box1(v,.05,.93,.012+e*2.4)*box1(q.x,x0,x1,.008+e));}}}
  for(int i=0;i<2;i++){float X=i==0?-.545:1.085;if(abs(L.x)>.02){float t=(X-P.x)/L.x;if(t>0.){vec3 q=P+L*t;float zf=mix(-1.045,-.63,sat((q.y+.18)/.41));g=max(g,box1(q.y,-.150,.180,.008+e)*box1(q.z,zf+.05,.34,.012+e));}}}return g;}
 float gate(vec3 P){return gateOf(P,uSunL,0.);}
+uniform mat4 rimInv;uniform float radius;uniform vec4 uSpk,uLpP[3],uLpC[3];uniform vec3 uArmL[4];
+// How much of a light in the direction L (seen from the cabin) reaches P past the steering wheel and the two arms that hold it. e: how wide the light is
+float pastArm(vec3 P,vec3 L,vec3 A,vec3 B,float r0,float r1,float e){vec3 u=B-A,w=P-A;float b=dot(L,u),c=dot(u,u),d=dot(L,w),f=dot(u,w),D=max(c-b*b,1e-5);float t=(b*f-c*d)/D,s=clamp((f+t*b)/c,0.,1.);t=dot(A+u*s-P,L);if(t<.03)return 1.;float r=mix(r0,r1,s);return smoothstep(r-.004,r+.004+t*e,length(P+L*t-A-u*s));}
+float pastRim(vec3 P,vec3 L,float e){if(radius<.1)return 1.;vec3 o=(rimInv*vec4(P,1.)).xyz,d=mat3(rimInv)*L;float k=1.;if(abs(d.z)>.04){float t=-o.z/d.z;if(t>.014){vec2 q=o.xy+d.xy*t;float l=length(q),w=.0035+t*e,on=smoothstep(.014,.040,t);float c=(1.-smoothstep(.0135,.0135+w,abs(l-radius)));c=max(c,1.-smoothstep(.046,.046+w,l));
+   if(l<radius)for(int i=0;i<4;i++){if(uSpk[i]<-90.)break;vec2 v=vec2(cos(uSpk[i]),sin(uSpk[i]));float al=dot(q,v);if(al>0.)c=max(c,1.-smoothstep(.013,.013+w,abs(q.x*v.y-q.y*v.x)));}
+   k=1.-c*on;}}return k;}
 vec3 fwIn=vec3(0.);
 vec3 env(vec3 r,float l){vec3 c=textureLod(uEnv,r,l*uMip).rgb;float m=max(c.r,max(c.g,c.b));return c*(min(m,mix(8.,3.,uNight))/max(m,.001));}
 `;
 const cabinLight=` if(inside>.5)fwOn=0.;vec3 g0=vW-uTrk.xyz;vec4 K=uK;K.x*=texture(uLMs,luv(g0-uSunDir*(max(g0.y,0.)/max(uSunDir.y,.12)))).r;K.y*=mix(.35,1.,texture(uLMa,luv(g0)).r);vec3 ll=texture(uLM2,luv(g0)).rgb;ll=ll*ll*lampK(uTrk.w+g0.x*uTrk2.x+g0.z*uTrk2.y);
  vec3 L=uSunDir;float sun=inside>.5?gate(vP):1.;
+ if(sun>.01&&inside>.5){sun*=pastRim(vP,uSunL,.010);if(vM!=3&&vM!=5&&uArmL[0].z<0.)sun*=pastArm(vP,uSunL,uArmL[0],uArmL[1],.031,.045,.010)*pastArm(vP,uSunL,uArmL[2],uArmL[3],.031,.045,.010);}
  // Project a soft canopy pattern through the windshield only in partial shade.
  K.x=mix(K.x,dap(K.x,vW,vZ),.68);
  float canopy=4.*sat(K.x)*(1.-sat(K.x));
@@ -751,8 +759,15 @@ const cabinLight=` if(inside>.5)fwOn=0.;vec3 g0=vW-uTrk.xyz;vec4 K=uK;K.x*=textu
    float hardTrim=(vM==0||vM==1||vM==2||vM==14)?1.:0.;
    c*=mix(1.,mix(.58,1.06,returnShade),hardTrim);
    c*=mix(.43,1.10,smoothstep(-.47,-.12,vP.y))*mix(.34,1.,ao);
+   // By day the eye is set for the road: what hangs over the windscreen and stands beside it is nearly a silhouette, and what the sun does reach is all the brighter for it
+   {float day=1.-max(uNight,uEve*.6),up=smoothstep(.10,.34,vP.y),lit_=sat(K.x*sun*max(nl,0.)*1.6);c*=mix(mix(.86,.44,up),mix(mix(.84,.50,up),1.16,lit_),day);}
    c+=a*(uGlow*.12+vec3(.03,.045,.075))*uNight*ao*sat(-vP.z)*smoothstep(.12,-.25,vP.y);
  }
+ // The lamps we drive past: each comes in through its own part of the glass, runs over the dash, the wheel and the arms, and is gone
+ if(uLpP[0].w>0.&&inside>.5){for(int i=0;i<3;i++){if(uLpC[i].w<=0.)continue;vec3 F=uLpP[i].xyz-vW;float d2=dot(F,F);F*=inversesqrt(d2);vec3 lf=uInv*F;float w=gateOf(vP,lf,.018),n=dot(N,F);vec3 k=uLpC[i].rgb/(d2+1.5);
+   if(w>.01)w*=pastRim(vP,lf,.035);
+   float s=n>0.?min(ggx(sat(dot(N,normalize(F+V))),max(ro*ro,.04))*vis(n,nv+.02,max(ro*ro,.04)),5.):0.;
+   c+=k*(a*(w*sat(n*.90+.10)*1.05+.022*(.4+.6*ao)*(.65+.35*sat(vP.z*-1.1+.3)))+w*s*n*sp*2.2);}}
  if(fuzz>0.)c+=a*fuzz*pow(1.-sat(nv),2.5)*(shI(N)*K.y*open*ao*1.6+uSunCol*K.x*sun*.10);
 `
 const cabinOutput=` c+=em;if(inside<.5){c+=beams(vW,N,V,a,.5);c=fogC(c,vW);}oC=vec4(min(max(c,0.),vec3(40.)),-1./vZ);}`;
@@ -935,7 +950,7 @@ const armFS=cabinSurface+sleeveCut+handFinish+fingerSpace+skinDetail+cabinStart+
    if(handStyle==5.||handStyle==6.)ro+=.08;
  }
 `+cabinLighting;
-const trimFS=cabinSurface+'uniform sampler2D uPortrait;uniform float uHasDriver,wheelK,radius;uniform mat4 rimInv;\n'+cabinStart+`
+const trimFS=cabinSurface+'uniform sampler2D uPortrait;uniform float uHasDriver,wheelK;\n'+cabinStart+`
  if(vM==0||vM==2){
    bool leather=vM==2;
    // Unroll the curved crown along its rise and run. Adding Y and Z
@@ -2713,7 +2728,7 @@ function doorHand(cab,w,m,u,side){
 
 export class Cabin{
  constructor(sh,pk,tex){this.h=pk.h;this.g=new T.Group();this.g.matrixAutoUpdate=false;this.g.matrixWorldAutoUpdate=false;this.g.visible=false;const H=pk.h;const v=x=>({value:x});const V3=a=>new T.Vector3(...a);
-  this.U={...sh,rimInv:v(new T.Matrix4()),radius:v(H.RR),uWindow:v(0),uCab:v(new T.Matrix4()),uInv:v(new T.Matrix3()),uEnv:v(null),uMip:v(1),uFace:v(tex.face),uMir:v(tex.mirror),uSunL:v(new T.Vector3()),uB0:v(V3(WIN.B0)),uB1:v(V3(WIN.B1)),uT0:v(V3(WIN.T0)),uT1:v(V3(WIN.T1)),uRoad:v(new T.Vector3()),uPaint:v(new T.Vector3(.8,.8,.8)),uK:v(new T.Vector4(1,1,0,0)),uTrk:v(new T.Vector4()),uTrk2:v(new T.Vector4(1,0,0,0)),uTrim:v(tex.trim||null),uPat:v([new T.Vector3(.5,.5,.5),new T.Vector3(.5,.5,.5)]),uStitch:v(new T.Vector3(.5,.05,.03)),uGlow:v(new T.Vector3(1,.6,.25)),uHoodC:v(0),uAux:v(0)};
+  this.U={...sh,rimInv:v(new T.Matrix4()),radius:v(H.RR),uWindow:v(0),uCab:v(new T.Matrix4()),uInv:v(new T.Matrix3()),uEnv:v(null),uMip:v(1),uFace:v(tex.face),uMir:v(tex.mirror),uSunL:v(new T.Vector3()),uB0:v(V3(WIN.B0)),uB1:v(V3(WIN.B1)),uT0:v(V3(WIN.T0)),uT1:v(V3(WIN.T1)),uRoad:v(new T.Vector3()),uPaint:v(new T.Vector3(.8,.8,.8)),uK:v(new T.Vector4(1,1,0,0)),uTrk:v(new T.Vector4()),uTrk2:v(new T.Vector4(1,0,0,0)),uTrim:v(tex.trim||null),uPat:v([new T.Vector3(.5,.5,.5),new T.Vector3(.5,.5,.5)]),uStitch:v(new T.Vector3(.5,.05,.03)),uGlow:v(new T.Vector3(1,.6,.25)),uHoodC:v(0),uAux:v(0),uSpk:v(new T.Vector4(-99,-99,-99,-99)),uLpP:v([0,1,2].map(()=>new T.Vector4())),uLpC:v([0,1,2].map(()=>new T.Vector4())),uArmL:v([0,1,2,3].map(()=>new T.Vector3()))};
   this.g.add(cabinGlass(WIN,this.U));
   // Share one set of values through every grip and both sleeves,
   // including meshes created lazily when a prop first appears.
@@ -2753,7 +2768,7 @@ export class Cabin{
   for(const key of ['soft','race'])if(H.parts[key])prepareSeatTrim(p[key])
   separateDrink(this,k.id);
   fitMat(this,k);
-  this.h={...this.h,mc:H.mc};U.uFace.value=k.face;for(const q of Object.values(p))if(q.material&&q.material.uniforms.uFace&&q!==p.lever)q.material.uniforms.uFace.value=k.face;
+  this.spk=H.parts.wheel?spokesOf(k.pk.get(H.parts.wheel.p),H.parts.wheel.sc,H.RR||this.U.radius.value):[];this.h={...this.h,mc:H.mc};U.uFace.value=k.face;for(const q of Object.values(p))if(q.material&&q.material.uniforms.uFace&&q!==p.lever)q.material.uniforms.uFace.value=k.face;
   U.uPat.value[0].fromArray(y.pat?.[0]||[.5,.5,.5]);U.uPat.value[1].fromArray(y.pat?.[1]||[.5,.5,.5]);U.uStitch.value.fromArray(y.stitch||[.5,.05,.03]);U.uGlow.value.fromArray(y.glow||[1,.6,.25]);if(y.lever)paintShifter(p.lever,y.lever);this.live.dress(k);this.tune(this.tn);}
  /** what the garage did to the car shows in here too */
  tune(t){this.tn=t;const p=this.p,w=t?.weight||0;if(p.soft)p.soft.visible=!!this.kit?.h.parts.soft&&w<2;if(p.race)p.race.visible=!!this.kit?.h.parts.race&&w>=2;if(p.cage)p.cage.visible=!!this.kit?.h.parts.cage&&w>=1;this.U.uHoodC.value=w>=2?1:0;this.U.uAux.value=(t?.engine||0)>0?1:0;if(p.aux)p.aux.visible=!!this.kit?.h.parts.aux&&(t?.engine||0)>0;}
@@ -2826,7 +2841,7 @@ export class Cabin{
   const atRim=!lighting&&handsAtRim(o.habit,o.activity,o.actTime,o.road,true);
   const candyHeld=o.activity==='pop'&&o.actTime>=1.85&&o.actTime<=popPickup;
   wheelMotion(this,o,dt,(atRim||candyHeld)&&!o.reach&&!this.reach&&!this.lean&&!this.press);
-  const column=this.st;let s=handTurn(this);const turn=new T.Matrix4().makeRotationZ(-column);const wheel=W.clone().multiply(turn);this.set(p.wheel,wheel);this.set(p.horn,wheel);
+  const column=this.st;let s=handTurn(this);const turn=new T.Matrix4().makeRotationZ(-column);const wheel=W.clone().multiply(turn);this.set(p.wheel,wheel);this.set(p.horn,wheel);{const S=this.spk||[];this.U.uSpk.value.set(...[0,1,2,3].map(i=>i<S.length?S[i]-column:-99));}
   // Signed stages: home, arms crossed, then the lower hand regripped.
   // Complete each reach even when the driver holds a constant wheel angle.
   // Countersteering towards the slide calls for an earlier handoff.

@@ -14,10 +14,10 @@ import {PerspectiveCamera} from '../lib/three.module.min.js'
 export function* bends(id){
  for(const rain of [false,true]){
   // Enter the bend at 27 m/s. Time the release for each chassis.
-  // 65% countersteer on the wet front-drive car produces a second
+  // 75% countersteer on the wet front-drive car produces a second
   // breakaway. Check both the clean catch and a genuine correction.
   const doubles=id==='shihu'&&rain
-  for(const gain of id==='shihu'?(doubles?[.52,.65]:[.52]):[.65]){
+  for(const gain of id==='shihu'?(doubles?[.52,.75]:[.52]):[.65]){
    yield {rain,doubles,gain}
   }
  }
@@ -26,7 +26,8 @@ export function* bends(id){
 export function* suhuaFrames({t,line,pack,pk,id,rain,gain,hz,shift=false}){
  if(!(hz>0&&Number.isInteger(240/hz)))throw Error('invalid Suhua update rate '+hz)
  const interval=240/hz
- const advance=id==='kitsune'?15:id==='rusa'||id==='mikado'?9:0
+ // The wet front-drive car is held a moment longer before the big catch.
+ const advance=rain&&gain===.75?-5:id==='kitsune'?15:id==='rusa'||id==='mikado'?9:0
  const R=new Race(t,line,{car:id,rival:id==='tsubame'?'okami':'tsubame',rain,mode:'normal',level:0,auto:true})
  R.solo=true;R.phase='race';R.time=14
  const c=R.p

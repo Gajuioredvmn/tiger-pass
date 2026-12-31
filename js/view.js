@@ -1,3 +1,4 @@
+import {lampsIn,near} from './passing.js';
 import {StaticSpans} from './static-spans.js';
 import {drawAhead} from './sim.js';
 import {ReflectionDetail} from './reflection-detail.js'
@@ -73,7 +74,7 @@ export class View{
  /** lay one road into the scene; its files must be here already */
  async lay(K){this.sized.place();const{tx,pk,bm}=this.io(),ren=this.r,sh=this.sh,scene=this.scene,d=K.dir,vt=this.vt,sky=this.sky;const own=this.own=[],t2=async(...a)=>{const t=await tx(...a);own.push(t);return t;};this.kit=K;/* no leaves over a street: shade has hard edges there */sh.uDap.value=K.city?(this.flat_||(this.flat_=Object.assign(new T.DataTexture(new Uint8Array([128,128,128,255]),1,1),{needsUpdate:true}))):this.rig.dap;
   const wp=this.pack=pk(d+'world.png');this.track=trackFromPack(wp).dress(K);this.lots=null;this.hide=null;this.roof?.map.dispose();this.roof=null;if(K.open){const gp=pk(d+'ground.png');lie(this.track,new Ground(gp));if(gp.h.B)this.track.land.feet=new Feet(gp,this.track.land);if(gp.h.V)this.hide=new Hide(gp);if(gp.h.Ri!=null)this.roof=this.track.land.canopy=new Roof(gp,this.track.land);}if(this.signals){this.signals.dispose();this.signals=null;}if(this.track.info.sig)this.signals=new Signals(this.track.info,sh,this.scene);sh.uTk.value.set(K.tun?K.tun[0]:1e6,K.tun?K.tun[1]:1e6+99,1/K.fxL,1/K.lmH);sh.uTs.value.set(this.track.start,this.track.finish,K.files.includes('data/tea.png')?1:0,sh.uTs.value.w);
-  const lm=this.texs.lm={day:await t2(d+'lm_day.webp',0,0,0,4),dusk:await t2(d+'lm_dusk.webp',0,0,0,4),night:await t2(d+'lm_night.webp',0,0,0,4)};sh.uLMa.value=await t2(d+'lm_ao.webp',0,0,0,4);sh.uLM2.value=await t2(d+'lm2.webp',0,0);sh.uLMs.value=lm.day;const fx=await t2(d+'fx.png',0,false),tea=K.files.includes('data/tea.png')?await t2('data/tea.png',0,false):null;this.sg.value=await t2(K.signs,1,1,0,4);if(K.shops){/* what one sees through the panes: the pictures, and how deep they are */const S=this.goods||(this.goods={tex:{value:null},z:{value:null},deep:{value:0}});S.tex.value=await t2('tex/shops.webp',1,1,0,4);S.z.value=await t2('tex/shopz.webp',0,true);S.deep.value=this.qn==='low'?0:1;}
+  const lm=this.texs.lm={day:await t2(d+'lm_day.webp',0,0,0,4),dusk:await t2(d+'lm_dusk.webp',0,0,0,4),night:await t2(d+'lm_night.webp',0,0,0,4)};sh.uLMa.value=await t2(d+'lm_ao.webp',0,0,0,4);this.lamps=await this.readLamps(this.fl.get(d+'lm2.webp'));sh.uLM2.value=await t2(d+'lm2.webp',0,0);sh.uLMs.value=lm.day;const fx=await t2(d+'fx.png',0,false),tea=K.files.includes('data/tea.png')?await t2('data/tea.png',0,false):null;this.sg.value=await t2(K.signs,1,1,0,4);if(K.shops){/* what one sees through the panes: the pictures, and how deep they are */const S=this.goods||(this.goods={tex:{value:null},z:{value:null},deep:{value:0}});S.tex.value=await t2('tex/shops.webp',1,1,0,4);S.z.value=await t2('tex/shopz.webp',0,true);S.deep.value=this.qn==='low'?0:1;}
   const pt=K.plain?{map:await t2(d+'plain.webp',1,1,0,8),glow:await t2(d+'glow.webp',0,1),sky:sky.U,arrA:vt.arrA,arrN:vt.arrN}:null,pp=K.plain?pk(d+'plain.png'):null;if(pt)pt.f0=pp.h.f0;
   // open land: pictures of the terrain, three ground textures of its own, skies of its own
   this.texs.own=null;let ld=null,lp=null;if(K.land){lp=pk(d+'land.png');if(!K.nolx||K.lx)for(const[t,k]of[[vt.arrA,'a'],[vt.arrN,'n']]){const im=[];for(const i of[0,1,2])im.push(await bm((K.lx||d)+`lx${i}_${k}.webp`));setLayers(ren,t,13,im);im.forEach(b=>b.close());}ld={kind:K.land,nd:await t2(d+'nd.webp',0,1,0,8),gm:await t2(d+'gm.webp',0,1,0,4),fn:await t2(d+'fn.webp',0,1,0,4),fc:await t2(d+'fc.webp',0,1,0,4),nr:lp.h.nr,flood:lp.h.flood,arrA:vt.arrA,arrN:vt.arrN,sky:sky.U};if(K.sea){ld.shore=await t2(d+'shore.webp',0,1);ld.wave=await t2(d+'wave.webp',0,1,T.RepeatWrapping,8);ld.wave.wrapT=T.RepeatWrapping;ld.boats=K.sea;ld.quiet=!!K.harbour;}if(K.skies){this.texs.own={};for(const s of K.skies)this.texs.own[s]=await t2(d+`sky_${s}.webp`,1,0,T.RepeatWrapping);}}
@@ -317,6 +318,12 @@ export class View{
    this.tv?.front()
   }
  }
+ /** where the lamps of this road hang (passing.js), read from its picture of light */
+ async readLamps(buf){if(!buf)return[];try{const b=await createImageBitmap(new Blob([buf],{type:'image/webp'}),{premultiplyAlpha:'none',colorSpaceConversion:'none'}),c=typeof OffscreenCanvas==='function'?new OffscreenCanvas(b.width,b.height):Object.assign(document.createElement('canvas'),{width:b.width,height:b.height}),x=c.getContext('2d',{willReadFrequently:true});x.drawImage(b,0,0);b.close();const L=lampsIn(x.getImageData(0,0,c.width,c.height).data,c.width,c.height);c.width=c.height=1;return L}catch(e){return[]}}
+ /** the three that shine into the cabin at this moment, and the two arms that stand in their way */
+ passing(U,K,u){const P=U.uLpP.value,C=U.uLpC.value,T1=u.uTrk.value,T2=u.uTrk2.value,tk=this.sh.uTk.value,lk=this.sh.uLampK.value,tn=8.1,n=(this.sh.uFwK.value>0?0:1);const way=T2.x*K.fwd.x+T2.y*K.fwd.z>=0?1:-1,Q=n&&this.lamps?.length?near(this.lamps,T1.w,T2.z,way,[tk.x,tk.y]):[];
+  for(let i=0;i<3;i++){const q=Q[i],g=q?q.tun?tn:lk.x:0;if(!q||g*q.k<.02){C[i].set(0,0,0,0);P[i].w=i?P[i].w:Q.length?1:0;continue}const ds=q.p.s-T1.w,dd=q.p.d-T2.z,e=g*q.k*q.h*q.h*(q.tun?1.6:4.2);P[i].set(T1.x+T2.x*ds-T2.y*dd,T1.y+q.h,T1.z+T2.y*ds+T2.x*dd,1);C[i].set(q.p.c[0]*e,q.p.c[1]*e,q.p.c[2]*e,1)}
+  const A=U.uArmL.value;[K.p.slL,K.p.slR].forEach((m,i)=>{const j=m&&m.visible?m.material.uniforms.pickupArm.value.elements:null;if(j){A[i*2].fromArray(j,0);A[i*2+1].fromArray(j,3)}else{A[i*2].set(0,-9,-.01);A[i*2+1].set(0,-9.3,-.01)}})}
  /** first-person cabin: pose it, light it, and refresh the mirror every other frame */
  inside(k,cv,s,dt){const K=this.cabin,b=cv.body.matrixWorld.elements;const X=new T.Vector3(b[0],b[1],b[2]).normalize(),Y=new T.Vector3(b[4],b[5],b[6]).normalize(),Z=new T.Vector3(b[8],b[9],b[10]).normalize();
   // Register the detailed first-person wheel to the exterior column.
@@ -324,7 +331,7 @@ export class View{
   const m=locateCabin(this._cm??=new T.Matrix4(),cv,K.h,X,Y,Z);
   const p=this._origin??=new T.Vector3();
   p.setFromMatrixPosition(m);
-  K.place(m);K.pose({...k,eye:this.seatCam??k.eye,dt});{const L=k.habit===cv.id&&K.p.handL.visible&&k.car?legsFor(K,cv.id,this.sh,this.manga,g=>this.r.compile(g,this.cam)):null;if(K.legs)K.legs.g.visible=!!L;if(L)L.frame(m,k.car,k.handDt??dt,k.boarding)}cv.u.uWindow.value=K.U.uWindow.value;const U=K.U,u=cv.u;U.uEnv.value=this.rig.cube.texture;U.uMip.value=this.rig.mips;U.uTrk.value.copy(u.uTrk.value);U.uTrk2.value.copy(u.uTrk2.value);const n=this.sh.uNight.value;U.uK.value.set(1,1,n*.9,s.brake*n);this.cabin.live.step(k.car,this.time,this.sh.uNight.value);K.p.wiper.visible=!(this.post.U.motor.value.y>0);/* in the rain the moving blades belong to the wet glass */
+  K.place(m);K.pose({...k,eye:this.seatCam??k.eye,dt});{const L=k.habit===cv.id&&K.p.handL.visible&&k.car?legsFor(K,cv.id,this.sh,this.manga,g=>this.r.compile(g,this.cam)):null;if(K.legs)K.legs.g.visible=!!L;if(L)L.frame(m,k.car,k.handDt??dt,k.boarding)}cv.u.uWindow.value=K.U.uWindow.value;const U=K.U,u=cv.u;U.uEnv.value=this.rig.cube.texture;U.uMip.value=this.rig.mips;U.uTrk.value.copy(u.uTrk.value);U.uTrk2.value.copy(u.uTrk2.value);K.fwd=X;this.passing(U,K,u);const n=this.sh.uNight.value;U.uK.value.set(1,1,n*.9,s.brake*n);this.cabin.live.step(k.car,this.time,this.sh.uNight.value);K.p.wiper.visible=!(this.post.U.motor.value.y>0);/* in the rain the moving blades belong to the wet glass */
   this.reflection.draw(this.r,K,k);
   this.mt=(this.mt||0)+1;if(this.mt%2&&!this.cut&&K.U.uMir.value)return;const c=K.mcam;c.position.copy(p).addScaledVector(X,-.55).addScaledVector(Y,.08).addScaledVector(Z,-SEAT);c.up.copy(Y);c.lookAt(c.position.x-X.x*10+Y.x*-.35,c.position.y-X.y*10+Y.y*-.35,c.position.z-X.z*10+Y.z*-.35);c.updateMatrixWorld();c.matrixWorldInverse.copy(c.matrixWorld).invert();const r=this.r;cv.g.visible=false;const all=this.world.g;r.setRenderTarget(this.mrt);r.setClearColor(0,1);r.clear(true,true,false);this.renderRear(c);cv.g.visible=true;K.U.uMir.value=this.post.wetMirror(this.mrt);}
  /** what the mirror would show, for the lens outside the car. Every other picture, like the one in the cabin */
@@ -579,8 +586,8 @@ export function poseOf(c,ex=0,L={},near){
  const w=c.w,y=c.y+c.vy*ex;
  const st={ex,damage:c.damage,hurt:c.hurt,rpm:c.rpm,rearHeat:c.brkT?.[1],
   x:c.x+c.vx*ex,y,z:c.z+c.vz*ex,hcg:c.zcg,psi:c.psi+c.r*ex,
-  pit:c.pit,rol:c.rol,steer:frontAngle(c),steerIn:steeringAngle(c),
-  s:c.s,d:c.d,th:c.tr.th_(c.s),spd:c.spd,drop:c.sp.drop||0,
+  pit:c.pit+(c.swP||0),rol:c.rol+(c.swR||0),steer:frontAngle(c),steerIn:steeringAngle(c),
+  s:c.s,d:c.d,th:c.tr.th_(c.s),spd:c.spd,drop:(c.sp.drop||0)+(c.swUp||0),
   camber:.03+(c.sp.tune?.susp||0)*.014,
   w:w.map(q=>({y:(q.yr??(y-c.zcg))-(c.y-c.zcg),load:q.Fz,spin:q.spin,om:q.om})),
   shiftA:0,tilt:c.tilt,gate:c.gate_,load:c.load_,...L};

@@ -131,7 +131,7 @@ for(const hz of rates){
    assert.ok(c.s>3582&&jump<19.25&&Math.abs(steeringAngle(c))<.01,name+' did not settle')
    assert.ok(slip>.18&&glide>.87&&most>.8&&angle>2.70&&through>.26&&left<-.045,name+' missed the slide')
    assert.ok(when>61&&when<100,name+' unexpected catch')
-   const rebound=doubles&&gain===.65
+   const rebound=doubles&&gain===.75
    if(rebound)assert.ok(low<-.16&&high>.16,name+' two distinct breakaways')
    assert.equal(grabs,rebound?2:1,name+' catch count')
    assert.ok(crossed&&under&&planted>hz*.15,name+' missed handover '+[crossed,under,planted])
