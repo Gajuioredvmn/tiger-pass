@@ -1,6 +1,6 @@
 import * as T from '../lib/three.module.min.js';
 import {VCOM,HEAD} from './glsl.js';
-import {DRAW,reservedForWindow} from './routine.js';
+import {DRAW,reservedForWindow,bendTime,upshiftWithin} from './routine.js';
 
 const {smoothstep:sm}=T.MathUtils;
 export {DRAW};
@@ -25,31 +25,83 @@ export function emptyGrip(car){
  car.flick=car.lipDraw=car.exhaleTime=car.burn=car.ashLength=0;
 }
 
-// Use the start-line pickup, ignition and return, timed by physics.
-// Before the spark, lower the unlit item again if the driver pulls
-// away. Afterwards finish the catch quickly, without a second draw.
+// A stationary pickup is the grid animation. Once under way the left
+// hand delivers first. Both palms close again at DRAW.held. Only then
+// may the other hand pick up the lighter. Curves and shifts can extend
+// this stop at the lips for as long as necessary.
+export const SPARK=1.51,RETURN=2.62;
+// A queue crawling along a straight is different from pulling away
+// or backing into a space. Use the same test for lighting and for
+// the next draw so the filter cannot get stuck at the lips in traffic.
+export function slowCruise(c){
+ return !c.rev&&!(c.fwd<0)&&c.spd>=2.4&&c.thr<.34&&Math.abs(c.ax||0)<1.65;
+}
+function quietRoad(c,s,now,horizon){
+ if(now<(s.check||0))return !s.bend;
+ s.check=now+.07;
+ s.bend=bendTime(c,horizon)<=horizon||
+  c.ax>.25&&c.thr>.13&&upshiftWithin(c,horizon);
+ return !s.bend;
+}
+function ignitionDone(c,now,road){
+ c.relight=null;
+ // On departure the filter is still at the lips. Return via the normal
+ // catch so sharp steering can keep both hands on the rim until clear.
+ if(road)c.roadGesture=DRAW.wait;
+ c.handRoutine={last:now,reset:c.resetId,due:road?now:now+8,check:0,quiet:0};
+ if(c.routine)c.routine.due=Math.max(c.routine.due,now+(road?10:6));
+}
 export function parkedLight(c,now,dt){
- const s=c.relight;
- const safe=c.spd<.32&&!(c.thr>.03||c.scr||c.shT||c.hs||c.activity)&&
-  Math.abs(c.steerA)<.047&&Math.abs(c.r||0)<.15;
- if(!s.time){
-  const clear=safe&&!reservedForWindow(c,now)&&!(now<c.response?.handFree);
-  s.wait=clear?s.wait+dt:0;
-  if(s.wait<1.26)return;
+ const s=c.relight,stopped=c.spd<.32&&!(c.thr>.03);
+ const clear=!(c.rev||c.fwd<-.1||c.scr||c.shT||c.hs||c.activity||c.air||c.passing)&&
+  Math.abs(c.steerA)<.062&&Math.abs(c.r||0)<.22&&Math.abs(c.beta||0)<.075&&
+  Math.abs(c.ay||0)<5.2&&(stopped||c.brk<.13);
+ const available=clear&&!reservedForWindow(c,now)&&!(now<c.response?.handFree||
+   now<c.routine?.catching||now<c.routine?.regrip||now<c.routine?.shifted);
+ const parked=stopped&&clear&&Math.abs(c.steerA)<.047&&Math.abs(c.r||0)<.15;
+ const held=s.rolling&&s.time===DRAW.held;
+ if(!s.time||held){
+  const roll=held||!parked;
+  if(!s.time&&!!s.rolling!==!!roll){s.wait=0;s.rolling=roll;s.check=0;}
+  const cruising=c.spd>5.5||slowCruise(c);
+  const ready=available&&(parked||cruising&&quietRoad(c,s,now,held?1.94:1.25));
+  s.wait=ready?s.wait+dt:0;
+  if(s.wait<(held?.26:roll?.69:.86))return;
  }
- if(!safe&&!s.abort)s.abort=s.time<=1.51?-1:1;
+ if(s.rolling){
+  if(s.time<DRAW.held){
+   if(!clear&&s.time<DRAW.lips)s.abort=-1;
+   if(s.abort<0){
+    // The outside hand steers while the other comes back. Run
+    // quickly through the wait, not the reach past the camera.
+    s.time=Math.max(0,s.time-dt*(1.32+.44*sm(s.time,.46,.78)));
+    if(!s.time)s.abort=s.wait=s.check=0;
+    return;
+   }
+   s.time=Math.min(DRAW.held,s.time+dt*(clear?1:1.62));
+   if(s.time===DRAW.held)s.wait=s.check=0;
+   return;
+  }
+  const t=s.time-DRAW.held;
+  if(!clear&&!s.abort)s.abort=t<=SPARK?-1:1;
+  if(s.abort<0){
+   s.time=Math.max(DRAW.held,s.time-dt*(1.88+1.10*sm(t,.44,.91)));
+   if(s.time===DRAW.held)s.abort=s.wait=s.check=0;
+   return;
+  }
+  s.time+=dt*(s.abort?1.49+.84*(1-sm(t,1.55,2.12)):1.15);
+  if(s.time>=DRAW.held+RETURN)ignitionDone(c,now,true);
+  return;
+ }
+ if(!parked&&!s.abort)s.abort=s.time<=SPARK?-1:1;
  if(s.abort<0){
-  s.time=Math.max(0,s.time-dt*3.85);
+  s.time=Math.max(0,s.time-dt*(1.44+.88*sm(s.time,.74,1.28)));
   if(!s.time)s.wait=s.abort=0;
   return;
  }
- s.time+=dt*(s.abort?4.85:1);
+ s.time+=dt*(s.abort?1.74+.56*(1-sm(s.time,1.58,2.11)):1);
  if(s.time>LIGHT_EXHALE)c.exhaleTime=s.abort?(c.exhaleTime||0)+dt:s.time-LIGHT_EXHALE;
- if(s.time>=3.36){
-  c.relight=null;
-  // Preserve the first cloud when the ordinary road routine starts.
-  c.handRoutine={last:now,reset:c.resetId,due:now+8,check:0,quiet:0};
- }
+ if(s.time>=3.36)ignitionDone(c,now,false);
 }
 
 // Angles relative to the face, after the camera has already followed

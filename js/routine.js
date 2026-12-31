@@ -29,6 +29,10 @@ export function handsAtRim(id,kind,t,road,tapping=false){
  const stop=kind==='offer'?transferTimes[id].lips:takeTime;
  return Math.abs(t-stop)<1e-6;
 }
+export function lightingBusy(c){
+ const s=c?.relight;
+ return !!s?.time&&!(s.rolling&&s.time===DRAW.held);
+}
 export function reservedForWindow(c,t){
  const s=c.response;
  return s&&(t-s.pressAt<.84||s.button>.01||t<s.switchUntil||
@@ -46,7 +50,7 @@ export function handoff(id,kind,t){
 
 // Look ahead in seconds, sampling the actual road on both sides of
 // the car. Begin returning the drink before the approach to a hairpin.
-function bendTime(c,seconds){
+export function bendTime(c,seconds){
  const tr=c.tr;
  if(!tr?.k||c.spd<6)return Infinity;
  const limit=Math.min(.032,Math.max(.012,5.8/(c.spd*c.spd)));
@@ -141,10 +145,13 @@ function carry(c,s,t,h,steady,urgent){
   s.settle=0;
   if(s.cornerOnly){c.activity='retrieve';c.actTime=takeTime+h;return;}
  }
- // Do not race through the actual handoff under braking. Recover
- // time on the parts with no hand travel, where the stick is seated.
- const quick=at>stop-.10;
- const speed=returnNow&&at<stop?(quick?3.8:urgent?1.86:2.04):out&&at>=stop?takeRate(c):1;
+ // Keep the empty hand moving at its natural pace until its fingers
+ // curl back around the rim. A late burst as the right palm lands
+ // used to skip the end of the wrist roll on a sudden countersteer.
+ const returning=id==='okami'&&!out;
+ const back=returning?1.28:urgent?1.86:2.04;
+ const quick=at>stop-(returning?.038:.10);
+ const speed=returnNow&&at<stop?(quick?3.8:back):out&&at>=stop?takeRate(c):1;
  const next=at+h*speed;
  c.actTime=at<stop?Math.min(stop,next):next;
  if(c.actTime<span)return;
@@ -187,7 +194,7 @@ export function routine(c,t,h){
  // The hand that changed gear is back on the rim before the other one leaves it.
  if(c.shT>0)s.shifted=t+.92;
  if(Math.abs(c.steerA)>.09||Math.abs(c.beta)>.115)s.regrip=Math.max(t+.49,s.catching||0);
- if(c.roadGesture||c.flick)return;
+ if(c.roadGesture||c.flick||c.relight)return;
  // Wait for the wrist to leave the door before starting a new pickup.
  if(!c.activity&&c.response&&(t-c.response.pressAt<.84||c.response.button>.01))return;
  const active=c.activity,kind=active||list[s.i%list.length];
@@ -203,8 +210,9 @@ export function routine(c,t,h){
    // enough to put the cup back. Keep the longer warning on entry.
    const extra=active==='offer'?c.actTime-transferTimes[id].lips:
     active==='retrieve'&&c.actTime===takeTime?0:-1;
-   const remaining=active==='drink'?1.36:extra>=0?
-    Math.max(1.36,1.60-extra/takeRate(c)):1.95;
+   const cupReturn=id==='okami'?1.65:1.36;
+   const remaining=active==='drink'?cupReturn:extra>=0?
+    Math.max(cupReturn,1.60-extra/takeRate(c)):1.95;
    const until=bendTime(c,remaining);
    s.bend=until<=remaining;
    // A late handoff is worse than keeping the current grip.

@@ -8,6 +8,7 @@ import {CarView,carMaterials} from '../js/carview.js'
 import {fetchBuf,parsePack} from '../js/pack.js'
 import {decodeActor,loadActor} from '../js/driver-model.js'
 import {Cabin,decodeGrips} from '../js/cabin.js'
+import {DRAW,emptyGrip,parkedLight,SPARK} from '../js/smoke.js'
 import {decodeHands} from '../js/hand-mesh.js'
 import {rack,reach,steeringAngle} from '../js/steering.js'
 import {MODES,DT} from '../js/race.js'
@@ -285,6 +286,37 @@ for(const [ord,id] of ids.entries()){
    assert.ok(tray.z>knee.z&&tray.z<hip.z)
    assert.ok(knee.y>hip.y)
   }
+ }
+ if(id==='okami'){
+  // After re-entry the rolling pickup uses two hands in succession.
+  // Switch from the rear to the side window while the filter is at
+  // the lips. Both rigs must keep it there on their own face anchors.
+  emptyGrip(car)
+  let lit=false,fire=false,atLips=false
+  for(let i=0;i<7/dt&&car.relight;i++){
+   parkedLight(car,clock+dt,dt)
+   const t=car.relight?.time
+   sample({road:car.roadGesture,gesture:t||undefined},!i)
+   seat.attach(ext,rig,{},i%3)
+   const held=!car.relight||t>=DRAW.lips
+   for(const cab of [ext,interior]){
+    const {stick,flame,trail}=cab.props
+    assert.equal(stick.visible,!car.relight||t>=.39)
+    assert.equal(trail.visible,!car.relight||t>DRAW.held+SPARK)
+    if(held)near(V(-.024,0,0).applyMatrix4(stick.matrix).distanceTo(cab.mouth.at),0)
+    if(flame.visible)assert.ok(held&&t>DRAW.held)
+   }
+   for(const part of ['stick','body','flame','trail']){
+    const src=ext.props[part],copy=seat.links.get(src)
+    assert.equal(src.visible,interior.props[part].visible,part)
+    assert.equal(!!copy?.visible,src.visible,part)
+    if(src.visible)assert.ok(copy.matrixWorld.equals(src.matrix))
+   }
+   atLips ||= held&&!ext.props.trail.visible
+   fire ||= ext.props.flame.visible
+   lit ||= ext.props.trail.visible
+  }
+  assert.ok(atLips&&fire&&lit&&!car.relight&&car.roadGesture===DRAW.wait)
  }
  seat.hide()
  assert.equal(man.g.visible,false)

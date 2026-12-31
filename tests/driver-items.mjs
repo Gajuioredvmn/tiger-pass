@@ -11,7 +11,7 @@ import {Game,roadHands} from '../js/game.js'
 import {seatMotion} from '../js/posture.js'
 import {driversStep,toggleWindow} from '../js/driver-response.js'
 import {drinkPose} from '../js/refreshments.js'
-import {transferTimes} from '../js/routine.js'
+import {DRAW,transferTimes} from '../js/routine.js'
 import {Mood} from '../js/mood.js'
 import {sharedUniforms} from '../js/env.js'
 
@@ -22,6 +22,13 @@ decodeGrips(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength))
 const sh=sharedUniforms()
 sh.uNight={value:0}
 const cab=new Cabin(sh,await unpack('cabin'),{})
+// The first display of a cabin can precede the race reset. A Vector4
+// made without arguments has w=1, which folded the little finger back
+// through the leather on the very first two frames.
+for(const key of ['handL','handR']){
+ const u=cab.p[key].material.uniforms
+ for(const name of ['tipOpen','tipClose'])assert.deepEqual(u[name].value.toArray(),[0,0,0,0],key+' '+name+' digit starts neutral')
+}
 const kits=new Map()
 const dt=1/60
 async function swap(id,dt=1/60){
@@ -63,7 +70,7 @@ for(const hz of [20,30,60,120]){
  for(let i=1;i<=hz*7;i++){
   const t=i/hz,o=step(t,false,{spd:0})
   const {stick,flame,trail}=cab.props
-  if(t<1.25)assert.ok(!o.gesture&&!stick.visible&&!flame.visible&&!trail.visible)
+  if(t<.85)assert.ok(!o.gesture&&!stick.visible&&!flame.visible&&!trail.visible)
   if(stick.visible&&took<0)took=t
   if(flame.visible&&spark<0)spark=t
   if(trail.visible&&smoke<0)smoke=t
@@ -75,7 +82,7 @@ for(const hz of [20,30,60,120]){
   if(spark<0)assert.ok(!trail.visible&&!p.burn&&!p.exhaleTime)
   if(o.gesture)assert.ok(!p.activity&&!p.response.button)
  }
- assert.ok(took>1.5&&spark>took+.65&&smoke>spark&&puff>smoke,[hz,took,spark,smoke,puff])
+ assert.ok(took>1.15&&spark>took+.65&&smoke>spark&&puff>smoke,[hz,took,spark,smoke,puff])
  assert.ok(!p.relight&&p.burn>0&&cab.props.stick.visible)
  // An early departure can interrupt the hand on the way to the lips
  // or once the flame is already there. The unlit return never glows,
@@ -109,15 +116,78 @@ for(const hz of [20,30,60,120]){
   if(!lit)assert.equal(p.relight.time,0)
  }
  back()
- for(let i=1;i<=hz*14;i++){
-  // Press the pedal immediately. No flick, no phantom draw/sip transfer.
-  const o=step(43+i/hz,false,{spd:14,thr:.42})
-  assert.ok(!o.gesture&&!p.roadGesture&&!p.burn&&!p.exhaleTime&&!p.flick)
-  assert.ok(!cab.props.stick.visible&&!cab.props.trail.visible)
-  assert.ok(!['retrieve','offer'].includes(o.activity))
+ let queued=false,served=false,carry=false,fire=false,cloud=0,before=0,coals=false,atLip=false,lit=false,wentBack=false
+ for(let i=1;i<=hz*45;i++){
+  // Drive off before the parked gesture. Interrupt the first attempt
+  // at the lips to change gear; wait there, then resume on the straight.
+  const t=i/hz,corner=t>3.55&&t<5.3
+  // A missed presentation can leave the selector pending when the
+  // other hand has already brought the cigarette up to his mouth.
+  if(hz===20&&wentBack&&!queued&&p.relight?.time>DRAW.held+.46){
+   cab.pendingShift=true
+   queued=true
+  }
+  const o=step(43+t,false,{spd:14,thr:.42,shT:t>3.65&&t<3.81?.13:0,steerA:corner?.21:0})
+  const {stick,flame,trail,breath}=cab.props
+  const s=p.relight
+  const stamp=[hz,t,s?.time,s?.abort,p.roadGesture,p.activity].join(' ')
+  if(t<.68)assert.ok(!o.gesture&&!stick.visible&&!flame.visible&&!trail.visible,stamp)
+  if(s){
+   assert.ok(!p.activity&&!p.burn&&!p.exhaleTime&&!p.flick,stamp)
+   if(queued&&s.time>DRAW.held)assert.equal(cab.reach,0,stamp)
+   if(flame.visible)fire=true
+   if(s.time>DRAW.held+1.51)lit=true
+   if(!lit)assert.ok(!trail.visible,stamp)
+   if(s.time>=DRAW.lips)atLip=true
+   if(t>4&&corner)assert.ok(s.time===DRAW.held&&!flame.visible&&!trail.visible,stamp)
+   if(cab.reach>.96)wentBack=true
+   if(s.time>0)assert.ok(s.rolling,stamp)
+   if(s.time>=DRAW.lips){
+    const lip=new Vector3(-.024,0,0).applyMatrix4(stick.matrix)
+    assert.ok(lip.distanceTo(cab.mouth.at)<1e-5,stamp+' lips')
+   }
+   if(s.time>.055&&s.time<DRAW.held-.09)assert.equal(cab.reach,0,stamp)
+   const open=side=>cab.p['hand'+side].material.uniforms.releaseGrip.value>.10
+   if(!cab.phase&&!cab.reach)assert.ok(!open('L')||!open('R'),stamp+' no supporting grip')
+  }
+  if(stick.visible)carry=true
+  if(queued&&!s&&fire&&cab.reach>.96)served=true
+  if(carry)assert.ok(stick.visible,stamp+' lost cigarette')
+  if(trail.visible){assert.ok(fire&&atLip,stamp);coals=true}
+  if(coals)assert.ok(trail.visible,stamp+' lost ember')
+  if(!before&&p.exhaleTime>0){assert.ok(lit,stamp);cloud++}
+  before=p.exhaleTime
  }
+ if(hz===20)assert.ok(queued&&served&&!cab.pendingShift,[hz,queued,served,'deferred lever'])
+ assert.ok(carry&&coals&&lit&&wentBack&&cloud>=2&&p.burn>0&&!p.relight,[hz,carry,coals,lit,wentBack,cloud,p.burn])
 }
-console.log('Parked pickup, ignition, first breath and empty-handed departure passed')
+console.log('Parked pickup, departure, interrupted lighter, first breath and next draw passed')
+
+// Creeping past a line of traffic after boarding: keep both hands
+// for reversing, then light and return to ordinary repeated draws.
+// Re-enter with the chase camera selected. The same driver state
+// feeds the cockpit observed below.
+{
+ const step=await swap('okami'),p=step(0).car
+ const game={race:{p},foot:{seatMix:1,dispose(){}},seatView:'chase',cam:{inside:false,reset(){}},v:{},emit(){}}
+ Game.prototype.offFoot.call(game,true)
+ assert.equal(game.cam.mode,'chase')
+ let first=0,count=0,prev=false,lit=false
+ for(let i=1;i<=60*53;i++){
+  const t=i/60,reverse=t<3,joining=!reverse&&t<4
+  const o=step(14+t,false,{spd:4,thr:joining?.6:.13,ax:joining?2.5:0,fwd:reverse?-4:4,rev:reverse})
+  if(t<4)assert.ok(!o.gesture&&!cab.props.stick.visible,'lighter during reverse or launch')
+  if(cab.props.trail.visible)lit=true
+  if(p.exhaleTime>0&&!prev){
+   assert(lit,'exhaled without a light')
+   if(!count)first=t
+   count++
+  }
+  prev=p.exhaleTime>0
+ }
+ assert(first>4&&first<18&&count>=2&&!p.relight&&p.roadGesture===0,[first,count,p.roadGesture])
+}
+console.log('Reverse, slow traffic and repeated draws passed')
 
 for(const id of ['tsubame','shihu','kitsune','mikado','rusa','okami']){
  const light=await swap('okami')
@@ -516,3 +586,44 @@ for(const id of ['tsubame','kitsune','rusa','shihu','mikado','okami']){
  }
 }
 console.log('Six drivers reset the selector and regrip at 20, 30, 60 and 120 Hz')
+
+// The selector is offset to the right and the shift pose was authored
+// at one fixed seat height. Measure the solved elbow at both detents,
+// including on the way out of 2nd where the hand used to fold over.
+{
+ const hzList=process.argv.includes('--sweep')?[20,24,30,45,60,90,120]:[60]
+ const palm=new Vector3(),knob=new Vector3(),axis=new Vector3(),wrist=new Vector3(),forearm=new Vector3()
+ let held=0,moves=0,worst=0,travel=0,gap=0
+ for(const id of ['tsubame','shihu','kitsune','mikado','rusa','okami'])for(const hz of hzList){
+  const h=1/hz
+  for(const [gear,to] of [[1,2],[2,3],[3,4],[4,5],[5,4],[4,3],[3,2],[2,1]]){
+   const step=await swap(id,h),name=[id,hz,gear,to].join('/')
+   let onGate=false,returned=false
+   for(let i=0;i<2*hz;i++){
+    const t=i*h,shift=t-.21
+    step(t,false,{gear:shift<.08?gear:to,shT:shift>=0&&shift<.08?.08-shift:0,shTo:to,spd:26,thr:.51})
+    if(cab.reach===0){
+     if(onGate){returned=true;break}
+     continue
+    }
+    const m=cab.p.handR.matrix,j=cab.p.slR.material.uniforms.pickupArm.value.elements
+    wrist.fromArray(j)
+    forearm.fromArray(j,3).sub(wrist)
+    const bend=forearm.angleTo(axis.setFromMatrixColumn(m,2))*180/Math.PI
+    assert.ok(Math.abs(forearm.length()-.28)<1e-5&&Number.isFinite(bend),name+' reach')
+    travel=Math.max(travel,bend)
+    if(cab.reach<.99999)continue
+    const offset=palm.setFromMatrixPosition(m).distanceTo(knob.copy(cab.knob).applyMatrix4(cab.p.lever.matrix))
+    onGate=true
+    held++
+    worst=Math.max(worst,bend)
+    gap=Math.max(gap,offset)
+    assert.ok(offset<1e-6&&bend<25,name+' grip '+[offset,bend])
+   }
+   assert.ok(returned,name+' missed shift or return')
+   moves++
+  }
+ }
+ assert.ok(travel<40,'wrist angle on the way to the selector '+travel)
+ console.log(moves+' shifts, '+held+' holds, peak wrist angle '+worst.toFixed(1)+' degrees, peak travel '+travel.toFixed(1)+', offset '+(gap*1000).toFixed(1)+' mm')
+}

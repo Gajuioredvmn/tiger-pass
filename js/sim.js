@@ -1,6 +1,7 @@
 // Vehicle dynamics: 4 tyres with combined slip and load sensitivity, sprung body, clutch, gearbox, LSD, turbo, open-gutter hooking. Pure logic.
+import {suspension} from './suspension.js';
 import {waterLevel,puddle,hydroplane,fitting,slippery} from './weather.js';
-import {flood,weigh} from './climate.js';import {roam,meet} from './open.js';import {backs,backing} from './backing.js';import {curve,bodyBounds} from './cars.js';import {arc,arcReset} from './arc.js';import {drive} from './drive.js';import {rack,frontAngle} from './steering.js';import {feel,feelReset,rough as ground,patchAt,blow} from './surface.js';
+import {flood,weigh} from './climate.js';import {roam,meet,streetGround,projectHull} from './open.js';import {backs,backing} from './backing.js';import {curve,bodyBounds} from './cars.js';import {arc,arcReset} from './arc.js';import {drive} from './drive.js';import {rack,frontAngle} from './steering.js';import {feel,feelReset,rough as ground,patchAt,blow} from './surface.js';
 const G=9.81,PI=Math.PI,cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x);};
 const XF=[1,1,-1,-1],YR=[-1,1,-1,1];
 const mix1=(a,b,t)=>a+(b-a)*t;
@@ -18,7 +19,7 @@ export class Car{
   const dx=x-this.x,dz=z-this.z,s=Math.sin(this.psi),c=Math.cos(this.psi);
   this.damage={x:cl(dx*c+dz*s,-1.98,1.98),z:cl(-dx*s+dz*c,-.82,.82),k:Math.min(1,strength)};
  }
- reset(s,d,v0=0){this.gy=undefined;this.gV=0;this.lastSeam=null;this.streetDrive=this.passing=false;this.pullTime=this.lastPedal=this.upWait=0;this.free=this.offR=this.low=this.turnT=this.rev=this.rvT=0;this.powerSlide=false;this.reverseLoad=this.axleShift=this.pushWide=this.trailLoad=this.gravelWait=this.swingBack=this.slidePeak=this.catchWait=0;this.surfaceSlip=0;this.hydro=0;this.pullWater=0;this.damage=null;this.resetId=(this.resetId||0)+1;const o=this.tr.pos(s,d);this.x=o.x;this.z=o.z;this.psi=o.th;this.y=o.y+this.zcg;this.vx=Math.cos(o.th)*v0;this.vz=Math.sin(o.th)*v0;this.vy=v0*this.tr.at(this.tr.g,s);this.r=0;this.pit=Math.atan(this.tr.at(this.tr.g,s));this.rol=0;this.pv=this.rv=0;this.s=s;this.d=d;this.loc={s,d};this.gear=1;this.rpm=this.sp.eng.idle;this.we=this.rpm*PI/30;this.boost=0;this.shT=0;this.shTo=0;this.shLen=.2;this.clutch=1;this.cut=0;this.steerA=0;this.wheelA=0;this.wheelV=0;this.thr=0;this.brk=0;this.hb=0;this.beta=0;this.u=0;this.v=0;this.spd=0;this.ax=0;this.ay=0;this.drift=0;this.driftT=0;this.slip=0;this.wallT=0;this.hook=0;this.hookL=0;this.hookR=0;this.time=0;this.launch=1;this.hs=null;arcReset(this);this.wait=0;this.da=null;this.shH=0;this.folT=0;this.di=0;this.tcf=1;this.perfT=0;this.draft=0;this.w.forEach(w=>{w.om=v0/this.sp.Rw;w.lo=null;w.yr=undefined;w.fitting='';w.pool=w.floatK=0;w.T=v0>0||!this.asst.lim?62:44;w.Fx=w.Fy=0;w.sl=0;w.wear=0;});this.brkT=[180,180];this.fwd=0;this.latA=0;this.lastG=0;this.air=0;this.bump=0;this.thR=0;this.wr=v0/this.sp.Rw;if(v0>2){let g=1;while(g<this.sp.gears.length&&this.rpmIn(g)>this.sp.eng.red*.9)g++;this.gear=g;this.we=this.wr*this.ratio();this.rpm=this.we*30/PI;this.launch=0;}feelReset(this);}
+ reset(s,d,v0=0){this.gy=undefined;this.gV=this.unloaded=this.landingSpeed=0;this.lastSeam=null;this.streetDrive=this.passing=false;this.pullTime=this.lastPedal=this.upWait=0;this.free=this.offR=this.low=this.turnT=this.rev=this.rvT=0;this.powerSlide=false;this.reverseLoad=this.axleShift=this.pushWide=this.trailLoad=this.gravelWait=this.swingBack=this.slidePeak=this.catchWait=0;this.surfaceSlip=0;this.hydro=0;this.pullWater=0;this.damage=null;this.resetId=(this.resetId||0)+1;const o=this.tr.pos(s,d);this.x=o.x;this.z=o.z;this.psi=o.th;this.y=o.y+this.zcg;this.vx=Math.cos(o.th)*v0;this.vz=Math.sin(o.th)*v0;this.vy=v0*this.tr.at(this.tr.g,s);this.r=0;this.pit=Math.atan(this.tr.at(this.tr.g,s));this.rol=0;this.pv=this.rv=0;this.s=s;this.d=d;this.loc={s,d};this.gear=1;this.rpm=this.sp.eng.idle;this.we=this.rpm*PI/30;this.boost=0;this.shT=0;this.shTo=0;this.shLen=.2;this.clutch=1;this.cut=0;this.steerA=0;this.wheelA=0;this.wheelV=0;this.thr=0;this.brk=0;this.hb=0;this.beta=0;this.u=0;this.v=0;this.spd=0;this.ax=0;this.ay=0;this.drift=0;this.driftT=0;this.slip=0;this.wallT=0;this.hook=0;this.hookL=0;this.hookR=0;this.time=0;this.launch=1;this.hs=null;arcReset(this);this.wait=0;this.da=null;this.shH=0;this.folT=0;this.di=0;this.tcf=1;this.perfT=0;this.draft=0;this.w.forEach(w=>{w.om=v0/this.sp.Rw;w.lo=null;w.yr=undefined;w.fitting='';w.pool=w.floatK=0;w.T=v0>0||!this.asst.lim?62:44;w.Fx=w.Fy=0;w.sl=0;w.wear=0;});this.brkT=[180,180];this.fwd=0;this.latA=0;this.lastG=0;this.air=this.clearance=this.flightPeak=this.flight=0;this.bump=0;this.thR=0;this.wr=v0/this.sp.Rw;if(v0>2){let g=1;while(g<this.sp.gears.length&&this.rpmIn(g)>this.sp.eng.red*.9)g++;this.gear=g;this.we=this.wr*this.ratio();this.rpm=this.we*30/PI;this.launch=0;}feelReset(this);}
  ratio(g=this.gear){return g>0?this.sp.gears[g-1]*this.sp.fd:0;}
  // rpm the engine would have in gear g at the present road speed
  rpmIn(g){return this.wr*this.ratio(g)*30/PI;}
@@ -56,8 +57,15 @@ export class Car{
   const tunnel=t.kit?.tun;
   const rainTime=this.rainTime;
   let floatSum=0,imbalance=0,slipSum=0;
-  let Fzt=0,Mp=0,Mr=0;const cx=this.x,cz=this.z;let rough=0,hookL=0,hookR=0;const comp=[0,0,0,0];
-  for(let i=0;i<4;i++){const w=W[i];const wx=cx+c*w.x-sn*w.y,wz=cz+sn*w.x+c*w.y;const lo=t.locate(wx,wz,this.loc.s+w.x,w.lo||(w.lo={}));w.s=lo.s;w.d=lo.d;if(t.root){w.sf.off=0;t.surf(lo.s,lo.d,w.sf,wx,wz,this.y-this.zcg);}else t.surf(lo.s,lo.d,w.sf);let yr=w.sf.y;
+  let Fzt=0;const cx=this.x,cz=this.z;let rough=0,hookL=0,hookR=0;const comp=[0,0,0,0];
+  for(let i=0;i<4;i++){const w=W[i];const wx=cx+c*w.x-sn*w.y,wz=cz+sn*w.x+c*w.y;const lo=t.locate(wx,wz,this.loc.s+w.x,w.lo||(w.lo={}));w.s=lo.s;w.d=lo.d;if(t.root){w.sf.off=0;t.surf(lo.s,lo.d,w.sf,wx,wz,this.y-this.zcg);
+    // A wheel overhanging a closed edge is still this side of the
+    // retaining wall. The terrain behind it can be several metres
+    // higher than the carriageway. It is never a step for that wheel.
+    if(w.sf.off&&!this.offR&&!this.low&&!t.root.free(lo.s,lo.d>0)){
+     w.sf.off=0;t.surf(lo.s,lo.d,w.sf);
+    }
+   }else t.surf(lo.s,lo.d,w.sf);let yr=w.sf.y;
    const wet=rainTime!=null&&!(tunnel&&w.s>=tunnel[0]&&w.s<=tunnel[1])&&w.sf.edge<.16;
    // gravel, concrete rings, steel plates and the ford have no manholes, no drains and no paint
    const patch=t.pa?patchAt(t,w.s,w.d):null,bare=!!patch&&!patch.q.skin;
@@ -99,7 +107,7 @@ export class Car{
    // Long-wave pavement undulations shared by both axles at the same spot.
    // Distances are metres, so the ride frequency follows the car's speed.
    yr+=.0045*Math.sin(lo.s*1.08+lo.d*.26)+.002*Math.sin(lo.s*2.71-lo.d*.55);
-   w.y0=yr;const yo=w.yr;w.yr=yo===undefined?yr:yo+(this.vy*dt)+(yr-yo-this.vy*dt)*(1-Math.exp(-dt*42));const cv0=yo===undefined?this.vy:(w.yr-yo)/dt;yr=w.yr;const yb=this.y-this.zcg+w.x*Math.sin(this.pit)+w.y*Math.sin(this.rol);let cmp=this.rest[i]+(yr-yb);comp[i]=cmp;w.cn=cmp;w.vb=cl(cv0,-9,9)-(this.vy+w.x*this.pv+w.y*this.rv);rough=Math.max(rough,w.sf.rough*(spd>3?1:0));}
+   w.y0=yr;const yo=w.yr;w.yr=yo===undefined?yr:yo+(this.vy*dt)+(yr-yo-this.vy*dt)*(1-Math.exp(-dt*42));const cv0=yo===undefined?this.vy:(w.yr-yo)/dt;yr=w.yr;const yb=this.y-this.zcg+w.x*Math.sin(this.pit)+w.y*Math.sin(this.rol);let cmp=this.rest[i]+(yr-yb);comp[i]=cmp;w.cn=cmp;w.vb=cl(cv0,-26,26)-(this.vy+w.x*this.pv+w.y*this.rv);rough=Math.max(rough,w.sf.rough*(spd>3?1:0));}
   if(t.pa)feel(this,dt,spd);if(t.gale)blow(this,dt);if(this.sky)weigh(this,dt,spd);
   for(let i=0;i<4;i++){const w=W[i],fr=i<2,o=W[i^1];let F=0;if(w.cn>0){const kk=fr?p.kf:p.kr,cc=fr?this.cf:this.crr;F=kk*w.cn+(w.vb>0?cc*.79:cc*1.32)*w.vb+(fr?p.arbf:p.arbr)*(w.cn-Math.max(o.cn,0));/* the rubber at the end of the travel: hard on the way in, soft on the way out, or the car would bounce like a ball after the jump at 右昌 */const B=w.cn>.115?(w.cn-.115)*(w.vb>0?260000:30000):0;F=cl(F,0,p.m*G*1.05);F=Math.min(F+B,Math.max(p.m*G*1.05,Math.min(p.m*G*4,B)));}w.Fz=F;w.hub=w.cn-this.rest[i];}
   const dn=.5*1.2*spd*spd*p.cl*1.9;W[0].Fz+=dn*(1-(p.clR||.5))/2;W[1].Fz+=dn*(1-(p.clR||.5))/2;W[2].Fz+=dn*(p.clR||.5)/2;W[3].Fz+=dn*(p.clR||.5)/2;
@@ -204,8 +212,22 @@ export class Car{
    this.slidePeak=0;this.catchWait=.48;
   }
   // vertical, pitch, roll
-  let S=0;for(let i=0;i<4;i++){const w=W[i];S+=w.Fz;Mp+=w.Fz*w.x;Mr+=w.Fz*w.y;}{/* arcade grip pulls up to two g; the body only feels what springs and a real track width can carry, so no wheel leaves the road */const mg=p.m*G,q=this.asst.arc>0;Mp+=(q?mg*.95*Math.tanh(Fx/(mg*1.05)):Fx)*p.hcg*(q?1.06:.82);Mr+=(q?mg*.98*Math.tanh(Fy/(mg*1.15)):Fy)*p.hcg*(q?1.01:.80);}this.vy+=dt*((S-dn)/p.m-G);this.pv+=dt*(Mp/this.Ip-this.pv*1.2);this.rv+=dt*(Mr/this.Ir-this.rv*1.2);this.y+=this.vy*dt;/* steel on tarmac: however he comes down, the floor of the car stays above the road */{let ov=0,gy=0;for(let i=0;i<4;i++){ov=Math.max(ov,W[i].cn-this.rest[i]-.15);gy+=W[i].y0/4;}const go=this.gy===undefined?0:cl((gy-this.gy)/dt,-30,30);this.gy=gy;this.gV=(this.gV||0)+(go-(this.gV||0))*Math.min(1,dt*30);if(ov>0){this.y+=ov;if(this.vy<this.gV)this.vy=this.gV;}}this.pit+=this.pv*dt;this.rol+=this.rv*dt;this.pit=cl(this.pit,-.4,.4);this.rol=cl(this.rol,-.3,.3);
-  this.x+=this.vx*dt;this.z+=this.vz*dt;t.locate(this.x,this.z,lo.s,lo);this.s=lo.s;this.d=lo.d;this.slip=slm;{/* all four in the air: from where to where, and for how long */const up=this.air;this.air=S<p.m*G*.12?up+dt:0;if(!up&&this.air){this.lx=this.x;this.lz=this.z;}else if(up>.3&&!this.air){const e=Math.max(0,this.gV-this.vy);this.ev.push({t:'leap',v:spd,air:up,len:Math.hypot(this.x-this.lx,this.z-this.lz),k:cl(e/7,.15,1.2),s:this.s});}}
+  const S=suspension(this,dt,spd,dn,Fx,Fy);
+  this.x+=this.vx*dt;this.z+=this.vz*dt;t.locate(this.x,this.z,lo.s,lo);this.s=lo.s;this.d=lo.d;this.slip=slm;
+  // Keep unloaded tyres distinct from a scored jump. A long, gentle
+  // crest should neither trigger the crash sound nor shake the camera.
+  this.air=S<p.m*G*.12?this.air+dt:0;
+  if(this.clearance>(this.flight?0:.008)){
+   if(!this.flight){this.lx=this.x;this.lz=this.z;this.flightPeak=0;}
+   this.flight+=dt;
+   this.flightPeak=Math.max(this.flightPeak,this.clearance);
+  }else if(this.flight){
+   if(this.flight>.30&&this.flightPeak>.080){
+    const e=Math.max(0,this.gV-this.vy,this.landingSpeed);
+    this.ev.push({t:'leap',v:spd,air:this.flight,len:Math.hypot(this.x-this.lx,this.z-this.lz),k:cl(e/7,.09,1.2),s:this.s});
+   }
+   this.flight=0;
+  }
   // drift state
   const dg=adr>.17&&spd>8;this.driftT=dg?this.driftT+dt:0;this.drift+=((dg?1:0)-this.drift)*Math.min(1,dt*7);
   this.walls(dt);if(t.root)meet(this,dt);
@@ -219,9 +241,28 @@ export class Car{
   const c=Math.max(0,this.ta0)/v0,V=mix1(Math.max(v1,this.ta0),v0,sm(.35,.80,c))*.99;if(V<=v1)return;const q=bn>SL.bn?SL.bn/bn:1,b=Math.sqrt(Math.max(a*a,V*V-bn*bn*q*q));this.vx=ux*b+nx*q;this.vz=uz*b+nz*q;this.ease(V,v1);}
  /** hold the car under a speed that sinks from v to t within half a second */
  ease(v,t){if(this.cv>this.ct)t=Math.min(t,this.ct);if(v-t<.3)return;this.cv=v;this.ct=t;this.cr=Math.max(SL.er,(v-t)/SL.et);}
- walls(dt){if(this.cv>this.ct){this.cv=Math.max(this.ct,this.cv-this.cr*dt);const V=Math.hypot(this.vx,this.vz);if(V>this.cv){const k=this.cv/V;this.vx*=k;this.vz*=k;}}if(this.crT>0)this.crT-=dt;const t=this.tr,p=this.sp,hl=p.L/2*.94,hwid=p.W/2;const c=Math.cos(this.psi),sn=Math.sin(this.psi);this.scr=0;if(this.wallT>0)this.wallT-=dt;const u0=t.th_(this.loc.s),ux=Math.cos(u0),uz=Math.sin(u0),ta=this.ta0=this.vx*ux+this.vz*uz,v00=Math.hypot(this.vx,this.vz);let hit=0,hx=0;
+ walls(dt){
+  if(this.cv>this.ct){
+   this.cv=Math.max(this.ct,this.cv-this.cr*dt);
+   const V=Math.hypot(this.vx,this.vz);
+   if(V>this.cv){
+    const k=this.cv/V;
+    // A glancing hit sheds forward speed over several ticks. Take
+    // the same share of its uphill component. Keep the suspension's
+    // own motion, and leave the descent and clean jumps alone.
+    if(this.gV>0&&this.vy>0)this.vy-=Math.min(this.vy,this.gV,V*.26)*(1-k);
+    this.vx*=k;this.vz*=k;
+   }
+  }
+  if(this.crT>0)this.crT-=dt;
+  // A spin or tight turn releases the steering assist, not the guardrail.
+  // Until the centre actually leaves by an opening, resolve the rails in
+  // road space. Free steering reports the velocity heading and no limits.
+  const rail=this.free&&this.tr.root&&!this.offR&&!this.low?this.tr.root:null;
+  const t=rail||this.tr,p=this.sp,hl=p.L/2*.94,hwid=p.W/2;const c=Math.cos(this.psi),sn=Math.sin(this.psi);this.scr=0;if(this.wallT>0)this.wallT-=dt;const u0=t.th_(this.loc.s),ux=Math.cos(u0),uz=Math.sin(u0),ta=this.ta0=this.vx*ux+this.vz*uz,v00=Math.hypot(this.vx,this.vz);let hit=0,hx=0;
   for(let i=0;i<4;i++){const fx=i<2?hl:-hl,ry=(i&1?1:-1)*hwid*.93;const x=this.x+c*fx-sn*ry,z=this.z+sn*fx+c*ry;const o=t.locate(x,z,this.loc.s+fx,this._o||(this._o={}));const right=o.d>0;const ty=t.typeAt(o.s,right),bank=ty==='bank';
    // Stop at the toe of the bank, before the tyre reaches the inclined terrain.
+   if(rail&&rail.free(o.s,right))continue;
    const L=t.edge(o.s,right);
    const pen=Math.abs(o.d)-L;if(pen<=0)continue;hit=1;if((!bank||this.asst.lim>0)&&this.asst.arc>0&&i>1&&pen<.55){const back=bank?1:.55;/* a tail that brushes a slope is no other matter than a tail that brushes a barrier: struck like a nose, it never let the car turn in */const th=t.th_(o.s),nx=right?Math.sin(th):-Math.sin(th),nz=right?-Math.cos(th):Math.cos(th),vn=this.vx*nx+this.vz*nz,pl=this.asst.lim>0;if(!(pl&&vn<-SL.tail)){this.x+=nx*pen*back;this.z+=nz*pen*back;if(vn<0){this.vx-=nx*vn*.6;this.vz-=nz*vn*.6;/* a tap of the tail is nothing, leaning on the barrier through a whole bend is */const vq=Math.hypot(this.vx,this.vz),f=1-Math.min(.25,-vn*.6*SL.lean*(this.asst.wl||1)/Math.max(4,vq));this.vx*=f;this.vz*=f;}if(pl)this.psi+=(right?1:-1)*pen*.12/hl;/* the barrier pushes the tail back in: the car straightens a little */else{this.kd=Math.max(0,this.kd-dt*4);this.bT*=1-Math.min(1,dt*7);}this.vx*=1-dt*.05;this.vz*=1-dt*.05;this.scr=Math.max(this.scr,.5);this.scrP={x,z,right};this.dent(x,z,.54*this.scr);if(vn<-2.2&&this.wallT<=0){this.ev.push({t:'wall',v:Math.min(2.4,-vn*.6),x,z,right,ty:t.typeAt(o.s,right)});this.wallT=.3;this.wallV=Math.min(2.4,-vn*.6);}continue;}}
    const th=t.th_(o.s),nx=right?Math.sin(th):-Math.sin(th),nz=right?-Math.cos(th):Math.cos(th);const rx=x-this.x,rz=z-this.z;const vx=this.vx-this.r*rz,vz=this.vz+this.r*rx;const vn=vx*nx+vz*nz;
@@ -253,8 +294,7 @@ function support(points,x,z){
  for(const p of points)max=Math.max(max,p[0]*x+p[1]*z);
  return max;
 }
-// Separate interpolated replay poses without changing recorded velocities.
-export function separateCars(A,B){
+function contactHull(A,B){
  const dx=B.x-A.x,dz=B.z-A.z;
  const R=A.sp.L>6||B.sp.L>6?(A.sp.L+B.sp.L)*.5+.6:5.385;/* a lorry is felt from further away */
  if(dx*dx+dz*dz>R*R||Math.abs(A.y-B.y)>2.4)return null;
@@ -270,10 +310,50 @@ export function separateCars(A,B){
   if(depth<=0)return null;
   if(depth<best){best=depth;nx=X;nz=Z;}
  }
+ return {a,b,nx,nz,best};
+}
+// Separate interpolated replay poses without changing recorded velocities.
+export function separateCars(A,B,equal=false){
+ const contact=contactHull(A,B);
+ if(!contact)return null;
+ const {a,b,nx,nz,best}=contact;
  const mA=1/A.sp.m,mB=1/B.sp.m,tot=mA+mB;
+ // Transfer only the residual overlap equally in a multi-car jam.
+ // A normal collision and replay still share travel by inverse mass.
  const push=(best+.0001)/tot;
- A.x-=nx*push*mA;A.z-=nz*push*mA;B.x+=nx*push*mB;B.z+=nz*push*mB;
+ const da=equal?(best+.0001)*.5:push*mA,db=equal?da:push*mB;
+ A.x-=nx*da;A.z-=nz*da;B.x+=nx*db;B.z+=nz*db;
  return {a,b,nx,nz,mA,mB,tot};
+}
+// Rendering can be almost one physics tick ahead of the last contact
+// solve. Only shorten that remaining fraction when the predicted hull
+// enters a solid object. The moving camera and car use the same time.
+// No position, sound, steering or speed writes to either simulated car.
+const preview={streetWall:{}};
+function blocked(c,dt,g,near){
+ const p=preview,sp=p.sp=c.sp;
+ p.x=c.x+c.vx*dt;p.z=c.z+c.vz*dt;p.psi=c.psi+c.r*dt;
+ if(g){
+  const b=bodyBounds[sp.id],w=b?.[2]??sp.W/2;
+  if(projectHull(g,p,b?.[0]??sp.L/2,b?.[1]??sp.L/2,w,b?.[3]??w,.03))return true;
+ }
+ if(near)for(const b of near){
+  if(b.gone||!b.K||b.K.two)continue;
+  p.y=c.y-c.zcg;
+  if(contactHull(p,b))return true;
+ }
+ return false;
+}
+export function drawAhead(c,dt,near){
+ if(!(dt>0)||!c.tr?.root)return dt;
+ const g=streetGround(c);
+ if(!blocked(c,dt,g,near))return dt;
+ let lo=0,hi=dt;
+ for(let i=0;i<5;i++){
+  const mid=(lo+hi)*.5;
+  if(blocked(c,mid,g,near))hi=mid;else lo=mid;
+ }
+ return lo;
 }
 export function collide(A,B){
  const contact=separateCars(A,B);
@@ -281,5 +361,5 @@ export function collide(A,B){
  const {a,b,nx,nz,mA,mB,tot}=contact;
  // contact point: support corner average
  const sup=(C,k,sx,sz)=>{const f=(sx*k.c+sz*k.s),r=(-sx*k.s+sz*k.c);const lf=Math.abs(f)<.25?0:Math.sign(f)*k.l,rr=Math.abs(r)<.25?0:Math.sign(r)*k.w;return[C.x+k.c*lf-k.s*rr,C.z+k.s*lf+k.c*rr];};const pa=sup(A,a,nx,nz),pb=sup(B,b,-nx,-nz);const px=(pa[0]+pb[0])/2,pz=(pa[1]+pb[1])/2;
- const ax=px-A.x,az=pz-A.z,bx=px-B.x,bz=pz-B.z;const vx=(B.vx-B.r*bz)-(A.vx-A.r*az),vz=(B.vz+B.r*bx)-(A.vz+A.r*ax);const vn=vx*nx+vz*nz;if(vn>=0)return{v:0,x:px,z:pz};const ca=ax*nz-az*nx,cb=bx*nz-bz*nx;const J=-(1.12)*vn/(tot+ca*ca/A.Iz+cb*cb/B.Iz);const tx=-nz,tz=nx,vt=vx*tx+vz*tz;const Jt=Math.max(-J*.22,Math.min(J*.22,-vt/(tot*2)));const ix=nx*J+tx*Jt,iz=nz*J+tz*Jt;
+ const ax=px-A.x,az=pz-A.z,bx=px-B.x,bz=pz-B.z;const vx=(B.vx-B.r*bz)-(A.vx-A.r*az),vz=(B.vz+B.r*bx)-(A.vz+A.r*ax);const vn=vx*nx+vz*nz;if(vn>=0)return{v:0,x:px,z:pz,nx,nz};const ca=ax*nz-az*nx,cb=bx*nz-bz*nx;const J=-(1.12)*vn/(tot+ca*ca/A.Iz+cb*cb/B.Iz);const tx=-nz,tz=nx,vt=vx*tx+vz*tz;const Jt=Math.max(-J*.22,Math.min(J*.22,-vt/(tot*2)));const ix=nx*J+tx*Jt,iz=nz*J+tz*Jt;
  A.vx-=ix*mA;A.vz-=iz*mA;B.vx+=ix*mB;B.vz+=iz*mB;A.r-=(ax*iz-az*ix)/A.Iz*.55;B.r+=(bx*iz-bz*ix)/B.Iz*.55;return{v:-vn,x:px,z:pz,nx,nz};}

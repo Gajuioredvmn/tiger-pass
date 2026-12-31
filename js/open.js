@@ -73,32 +73,105 @@ function nearMouth(t,s,C){const M=t.mouths;if(!M)return false;for(const m of M)i
 /** 換到別條路上：開著開著，離另一條路比較近了 */
 const F={}
 function change(t,C){const l=C.loc,y=C.y-C.zcg,e0=gapTo(t,l.s,l.d,C.x,C.z)+(Math.abs(t.at(t.y,l.s)-y)>2.4?30:0);if(e0<.05)return false;const o=t.near.find(t,C.x,C.z,y,l.s,F);if(!o||o.e>e0-(e0>2.5?1.2:.35))return false;l.s=o.s;l.d=o.d;C.s=o.s;C.d=o.d;C.hop=(C.hop||0)+1;C.free=1;C.back_=0;return true}
-/** 開到路面以外拖住車子；碰到東西彈開、擦過去。每一步在輪胎之後做一次 */
-export function meet(C,dt){
- const t=C.tr.root;if(!t)return;const g=t.land,p=C.sp,v0=Math.hypot(C.vx,C.vz)
- {let dr=0;for(const w of C.w)if(w.sf.off&&w.Fz>150)dr+=(w.sf.drag||0)*.25;if(dr>0&&v0>.3){const a=dr*(.25+.75*cl(v0/16,0,1.7))*dt/v0;C.vx-=C.vx*Math.min(.5,a);C.vz-=C.vz*Math.min(.5,a)}}
- const s=cl(C.loc.s|0,0,t.n-1);if(t.deck[s]&&!C.low)return
- const inside=!C.low&&Math.abs(C.loc.d)<t.lim(C.loc.s,C.loc.d>0)&&!t.free(C.loc.s,true)&&!t.free(C.loc.s,false);if(inside)return
- if(g.sd(C.x,C.z)>3.4)return
- // The collision skin has to cover the rear overhang as well as the
- // nose. Sample both bumper faces, both flanks and the mirror line.
- // No per-step allocation for cars simply driving down the street.
- const c=Math.cos(C.psi),n=Math.sin(C.psi),body=bodyBounds[p.id]
- const front=body?.[0]??p.L/2,rear=body?.[1]??p.L/2,w=body?.[2]??p.W/2,mirror=body?.[3]??w
- let best=0,bx=0,bz=0,px=0,pz=0
- for(let i=0;i<16;i++){
-  const a=i<3?front:i<6?-rear:i<8?.25:i<10?.75:i<12?-.52:i<14?-rear*.62:(front+.75)*.5
-  const b=i<6?(i%3-1)*w:(i%2?1:-1)*(i<10?mirror:w)
-  const x=C.x+c*a-n*b,z=C.z+n*a+c*b,e=.045-g.sd(x,z)
-  if(e>best&&g.out(x,z,N)){
-   best=e;bx=N.x;bz=N.z;px=x;pz=z
-  }
+// The distance field is bilinear on a half-metre grid. A bumper can
+// straddle a raised corner even when the two ends and centre are clear.
+// Visit the grid crossings along each edge. Inside a cell the distance
+// along a line is quadratic, so an interior minimum costs one more probe.
+function nearby(g,h,x,z,d){
+ if(d<h.gap&&g.out(x,z,N)){
+  h.gap=d;h.nx=N.x;h.nz=N.z;h.px=x;h.pz=z
  }
- if(!best)return
- const push=Math.min(best,.6)
- C.x+=bx*push;C.z+=bz*push
+}
+function traceEdge(g,h,x,z,dx,dz){
+ const u=(x-g.x0)*2-.5,v=(z-g.z0)*2-.5
+ const du=dx?Math.abs(.5/dx):Infinity,dv=dz?Math.abs(.5/dz):Infinity
+ let tx=dx?(dx>0?Math.floor(u)+1-u:u-Math.ceil(u)+1)*du:Infinity
+ let tz=dz?(dz>0?Math.floor(v)+1-v:v-Math.ceil(v)+1)*dv:Infinity
+ let a=0,da=g.sd(x,z)
+ nearby(g,h,x,z,da)
+ while(a<1){
+  const b=Math.min(1,tx,tz),X=x+b*dx,Z=z+b*dz,db=g.sd(X,Z)
+  nearby(g,h,X,Z,db)
+  // Axis-parallel intervals are linear. Distant intervals cannot
+  // reach a kerb between two samples in the same cell.
+  if(dx*dz!==0&&b>a&&Math.min(da,db)<.8){
+   const m=(a+b)*.5,dm=g.sd(x+m*dx,z+m*dz)
+   const k=2*(da+db-2*dm)
+   if(k>1e-7&&Math.abs(da-db)<k){
+    const t=.5+(da-db)/(2*k),r=a+(b-a)*t
+    nearby(g,h,x+r*dx,z+r*dz,da-k*t*t)
+   }
+  }
+  if(tx<=b)tx+=du
+  if(tz<=b)tz+=dv
+  a=b;da=db
+ }
+}
+// One response for both the player's car and loose traffic. The hull
+// includes both bumper faces, flanks and the part that carries the mirrors.
+export function projectHull(g,o,front,rear,w,mirror,margin){
+ if(g.sd(o.x,o.z)>Math.hypot(Math.max(front,rear),mirror)+.45)return
+ const c=Math.cos(o.psi),s=Math.sin(o.psi),h=o.streetWall??={}
+ const x0=o.x,z0=o.z
+ let px=0,pz=0
+ // A rounded nose can have two normals on adjoining cells. Resolve
+ // any residual depth before integration returns, with one impulse.
+ for(let pass=0;pass<5;pass++){
+  h.gap=margin
+  for(let sign=-1;sign<=1;sign+=2){
+   const l=sign>0?front:-rear
+   traceEdge(g,h,o.x+c*l+s*w,o.z+s*l-c*w,-2*s*w,2*c*w)
+   traceEdge(g,h,o.x-c*rear-s*w*sign,o.z-s*rear+c*w*sign,c*(front+rear),s*(front+rear))
+   if(mirror>w)traceEdge(g,h,o.x+c*.25-s*mirror*sign,o.z+s*.25+c*mirror*sign,c*.5,s*.5)
+  }
+  const depth=margin-h.gap
+  if(depth<.00001)break
+  if(pass===0){px=h.px;pz=h.pz}
+  const push=Math.min(depth,.5)
+  o.x+=h.nx*push;o.z+=h.nz*push
+  if(depth>.5)break
+  if(g.sd(h.px+h.nx*push,h.pz+h.nz*push)>=margin-.002&&depth<.009)break
+ }
+ const dx=o.x-x0,dz=o.z-z0
+ if(!dx&&!dz)return
+ h.push=Math.hypot(dx,dz)
+ h.nx=dx/h.push;h.nz=dz/h.push;h.px=px;h.pz=pz
+ return h
+}
+// Physics and the fraction of a tick drawn by the camera must agree
+// about which side of an overpass or tunnel is solid.
+export function streetGround(C){
+ const t=C.tr?.root
+ if(!t?.land||!C.loc)return
+ const s=cl(C.loc.s|0,0,t.n-1);if(t.deck[s]&&!C.low)return
+ // A bumper may have reached the divider while the centre is
+ // still on the bridge. Keep the tunnel ceiling out of the test.
+ if(!C.low&&Math.abs(C.loc.d)<t.lim(C.loc.s,C.loc.d>0)&&!t.free(s,true)&&!t.free(s,false)){
+  if(t.types?.[t.tl[s]]==='tunnel'||
+     !t.free(s-3,true)&&!t.free(s-3,false)&&!t.free(s+3,true)&&!t.free(s+3,false))return
+ }
+ return t.land
+}
+// The tyre step and traffic step share a boundary. Only the tyre step
+// applies rolling resistance, impact damage, steering and sound.
+export function projectStreet(C){
+ const g=streetGround(C)
+ if(!g)return
+ const t=C.tr.root,p=C.sp
+ const body=bodyBounds[p.id],w=body?.[2]??p.W/2
+ const hit=projectHull(g,C,body?.[0]??p.L/2,body?.[1]??p.L/2,w,body?.[3]??w,.045)
+ if(!hit)return
  t.locate(C.x,C.z,C.loc.s,C.loc)
  C.s=C.loc.s;C.d=C.loc.d
+ return hit
+}
+/** 開到路面以外拖住車子；碰到東西彈開、擦過去。每一步在輪胎之後做一次 */
+export function meet(C,dt){
+ const t=C.tr.root;if(!t)return;const p=C.sp,v0=Math.hypot(C.vx,C.vz)
+ {let dr=0;for(const w of C.w)if(w.sf.off&&w.Fz>150)dr+=(w.sf.drag||0)*.25;if(dr>0&&v0>.3){const a=dr*(.25+.75*cl(v0/16,0,1.7))*dt/v0;C.vx-=C.vx*Math.min(.5,a);C.vz-=C.vz*Math.min(.5,a)}}
+ const wall=projectStreet(C)
+ if(!wall)return
+ const {px,pz,nx:bx,nz:bz}=wall,c=Math.cos(C.psi),n=Math.sin(C.psi)
  const rx=px-C.x,rz=pz-C.z,vx=C.vx-C.r*rz,vz=C.vz+C.r*rx,vn=vx*bx+vz*bz
  if(vn<0){const rn=rx*bz-rz*bx,im=1/p.m+rn*rn/C.Iz,J=-vn*1.22/im,tx=-bz,tz=bx,vt=vx*tx+vz*tz,Jt=cl(-vt*p.m*.5,-J*.12,J*.12),ix=bx*J+tx*Jt,iz=bz*J+tz*Jt;C.vx+=ix/p.m;C.vz+=iz/p.m;C.r=cl(C.r+(rx*iz-rz*ix)/C.Iz,-2.8,2.8)
   // glancing along a wall costs little, driving into it costs what it costs

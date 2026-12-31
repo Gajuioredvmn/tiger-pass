@@ -134,10 +134,17 @@ vec3 sleevePaint(float d,float angle,float rib,vec3 skin,inout vec3 spec,inout f
   a*=1.-.42*(1.-smoothstep(.001,.006,abs(edge-.035)));
  }
  if(handStyle==6.&&panel==0.){
-  vec2 b=abs(fract(vec2(u*25.67,edge*24.))-.5);
-  vec2 band=1.-smoothstep(vec2(.116),vec2(.16),b);
+  // Follow the weave down the sleeve, even on the compressed inside
+  // of a bent elbow. Subpixel stripes converge to their area coverage.
+  vec2 plaid=vec2(u*25.67,edge*24.);
+  vec2 b=abs(fract(plaid)-.5);
+  vec2 width=fwidth(plaid);
+  vec2 band=mix(1.-smoothstep(vec2(.116),vec2(.16),b),vec2(.276),
+                smoothstep(vec2(.11),vec2(.44),width));
+  vec2 line=mix(1.-smoothstep(vec2(.012),vec2(.049),abs(b-vec2(.237,.236))),vec2(.122),
+                smoothstep(vec2(.026),vec2(.18),width));
   a*=1.-.38*band.x-.32*band.y;
-  a+=vec3(.092,.064,.046)*(2.-smoothstep(.012,.049,abs(b.x-.237))-smoothstep(.012,.049,abs(b.y-.236)));
+  a+=vec3(.092,.064,.046)*(line.x+line.y);
  }
  if(handShape.w>0.&&edge<.002){
   float v=sin(2.*angle+14.*d);

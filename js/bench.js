@@ -31,10 +31,10 @@ export function* programme(id,tune={},mode='expert'){const t=roads(),o={},sp=bui
 export const STOCK={
  tsubame:{pull:8.358,exit:2.388,top:258.035,brake:65.688,turn:8.512,angle:33.554,open:2.238,loss:3.735,keep:5.658,lift:3.152,swing:0.2,grip:1.852},
  kitsune:{pull:5.979,exit:1.767,top:332.224,brake:71.081,turn:8.164,angle:53.408,open:3,loss:3.542,keep:6.071,lift:6.567,swing:0.196,grip:1.823},
- okami:{pull:6.017,exit:1.783,top:329.821,brake:74.384,turn:6.649,angle:27.349,open:1.975,loss:2.957,keep:4.733,lift:5.359,swing:0.3,grip:1.796},
- shihu:{pull:8.471,exit:2.292,top:295.285,brake:66.175,turn:10.212,angle:31.409,open:1.825,loss:3.557,keep:6.7,lift:24.535,swing:0.204,grip:1.909},
- mikado:{pull:6.179,exit:1.829,top:329.764,brake:68.017,turn:9.18,angle:35.052,open:2.258,loss:3.411,keep:5.792,lift:5.227,swing:0.167,grip:1.868},
- rusa:{pull:6.233,exit:1.808,top:319.49,brake:69.851,turn:7.626,angle:32.418,open:2.2,loss:2.494,keep:6.7,lift:5.086,swing:0.233,grip:1.815}};
+ okami:{pull:6.017,exit:1.783,top:329.821,brake:74.384,turn:6.649,angle:27.35,open:1.975,loss:2.957,keep:4.733,lift:5.359,swing:0.3,grip:1.796},
+ shihu:{pull:8.471,exit:2.292,top:295.285,brake:66.175,turn:10.212,angle:31.411,open:1.825,loss:3.557,keep:6.7,lift:24.535,swing:0.204,grip:1.909},
+ mikado:{pull:6.179,exit:1.829,top:329.764,brake:68.017,turn:9.18,angle:35.053,open:2.258,loss:3.411,keep:5.792,lift:5.227,swing:0.167,grip:1.868},
+ rusa:{pull:6.233,exit:1.808,top:319.49,brake:69.851,turn:7.626,angle:32.42,open:2.2,loss:2.494,keep:6.7,lift:5.086,swing:0.233,grip:1.815}};
 const done=new Map(),key=(id,t,m)=>id+m+Object.keys(TUNE_DEF).map(k=>(t||{})[k]??TUNE_DEF[k]).join('');
 for(const id in STOCK)done.set(key(id,{},'expert'),STOCK[id]);
 /** all at once */

@@ -1,4 +1,5 @@
 import {StaticSpans} from './static-spans.js';
+import {drawAhead} from './sim.js';
 import {ReflectionDetail} from './reflection-detail.js'
 import {seatTrim} from './cabin-visibility.js'
 import {prepareCrowdHair} from './town-hair.js'
@@ -8,7 +9,7 @@ import{TrafficView,join}from'./traffic-view.js';import {Cafe} from './cafe.js';i
 import {DriverReflection,loadHead} from './mirror-driver.js';
 // Everything on screen: asset loading, the shared scene, lighting rig, effects, post, and quality scaling
 import * as T from '../lib/three.module.min.js';
-import {parsePack,fetchBuf,assetURL} from './pack.js';import {bitmap,texArray,buildWorld,LAYERS} from './world.js';import {bend,seen} from './eyelens.js';import {riverOf} from './river.js';import {Fit} from './fit.js';import {frontAngle,steeringAngle} from './steering.js';import {legsFor} from './legs.js';import {Bore,LINK,linksOf} from './through.js';import {Vista,graft} from './vista.js';import {Fireworks} from './fireworks.js';import {buildVeg} from './veg.js';import {buildProps,finishStreet} from './props.js';import {buildFolk} from './folk.js';import {lookoutParking} from './lookout-parking.js';import {Bends} from './gatefx.js';import {KIND} from './traffic.js';import {Storm} from './storm.js';import {Air} from './air.js';import {Ground,lie} from './open.js';import {carMaterials,CarView} from './carview.js';import {Rig} from './light.js';import {makeSky,TOD} from './sky.js';import {Post} from './post.js';import {sharedUniforms,applyTOD} from './env.js';import {FX,makeWipers,wiperMotion} from './fx.js';import {trackFromPack} from './track.js';import {TRACKS} from './tracks.js';import {buildPlain} from './plain.js';import {buildLand} from './land.js';import {Belt} from './belt.js';import {Train} from './train.js';import {Wood} from './wood.js';import {Gorge} from './gorge.js';import {setLayers} from './world.js';import {Manga} from './manga.js';import {Panels} from './panels.js';import {Cabin} from './cabin.js';import {kitFiles,openKit,trimArray,putCloth,TRIM} from './cabins.js';import {EYE,SEAT} from './cam.js';import {PAINTS} from './cars.js';import {Shop} from './shop.js';
+import {parsePack,fetchBuf,assetURL} from './pack.js';import {bitmap,texArray,buildWorld,LAYERS} from './world.js';import {bend,seen} from './eyelens.js';import {riverOf} from './river.js';import {Fit} from './fit.js';import {frontAngle,steeringAngle} from './steering.js';import {legsFor} from './legs.js';import {Bore,LINK,linksOf} from './through.js';import {Vista,graft} from './vista.js';import {Fireworks} from './fireworks.js';import {buildVeg} from './veg.js';import {buildProps,finishStreet} from './props.js';import {buildFolk} from './folk.js';import {lookoutParking} from './lookout-parking.js';import {Bends} from './gatefx.js';import {KIND} from './traffic.js';import {Storm} from './storm.js';import {Air} from './air.js';import {Ground,lie} from './open.js';import {carMaterials,CarView,GEO,placeHub} from './carview.js';import {Rig} from './light.js';import {makeSky,TOD} from './sky.js';import {Post} from './post.js';import {sharedUniforms,applyTOD} from './env.js';import {FX,makeWipers,wiperMotion} from './fx.js';import {trackFromPack} from './track.js';import {TRACKS} from './tracks.js';import {buildPlain} from './plain.js';import {buildLand} from './land.js';import {Belt} from './belt.js';import {Train} from './train.js';import {Wood} from './wood.js';import {Gorge} from './gorge.js';import {setLayers} from './world.js';import {Manga} from './manga.js';import {Panels} from './panels.js';import {Cabin} from './cabin.js';import {kitFiles,openKit,trimArray,putCloth,TRIM} from './cabins.js';import {EYE,SEAT} from './cam.js';import {PAINTS} from './cars.js';import {Shop} from './shop.js';
 export const QUAL={high:{px:2.15e6,ms:4,far:1300,cube:128,smoke:1,fade:[46,60,96,140],prop:780,lod:0,near2:1,storm:.9},mid:{px:1.35e6,ms:4,far:1000,cube:96,smoke:.8,fade:[36,48,80,118],prop:600,lod:1,near2:1,storm:.7},low:{px:.62e6,ms:2,far:700,cube:64,smoke:.55,fade:[24,32,56,84],prop:450,lod:1,near2:0,storm:.45}};
 const cl=(v,a,b)=>v<a?a:v>b?b:v;
 /** the picture of crushed stone belongs to 北橫; other roads with a slide on them borrow it */
@@ -485,8 +486,107 @@ sh.uTime.value=this.time;if(this.fw)this.fw.step(dt,cam,this.ph);const night=sh.
 class Gauge{constructor(){const c=this.c=document.createElement('canvas');c.width=256;c.height=96;this.x=c.getContext('2d');this.t=new T.CanvasTexture(c);this.t.flipY=false;this.t.colorSpace=T.SRGBColorSpace;this.n=0;this.draw(1000,0,8000,1,0);}
  draw(rpm,kmh,red,gear,boost,lamp=0,q=0){if(this.n++%2)return;const x=this.x;x.fillStyle='#07080a';x.fillRect(0,0,256,96);const D=(cx,cy,r,f,a,rf)=>{x.lineWidth=2;x.strokeStyle='#c9c3b2';x.beginPath();x.arc(cx,cy,r,2.36,7.07);x.stroke();if(rf){x.strokeStyle='#ff3b20';x.lineWidth=5;x.beginPath();x.arc(cx,cy,r-3,2.36+4.71*rf,7.07);x.stroke();}for(let i=0;i<=a;i++){const q=2.36+4.71*i/a;x.strokeStyle='#e8e2cf';x.lineWidth=2;x.beginPath();x.moveTo(cx+Math.cos(q)*r,cy+Math.sin(q)*r);x.lineTo(cx+Math.cos(q)*(r-6),cy+Math.sin(q)*(r-6));x.stroke();}const q=2.36+4.71*Math.min(1.03,f);x.strokeStyle='#ff6a28';x.lineWidth=3;x.beginPath();x.moveTo(cx,cy);x.lineTo(cx+Math.cos(q)*(r-4),cy+Math.sin(q)*(r-4));x.stroke();x.fillStyle='#222';x.beginPath();x.arc(cx,cy,5,0,7);x.fill();};
   D(128,50,42,rpm/(red*1.1),9,1/1.1);D(44,54,34,kmh/200,10);D(212,54,34,Math.max(0,boost),5);x.fillStyle='#ffd9a0';x.font='bold 16px sans-serif';x.textAlign='center';x.fillText(gear<0?'R':gear<1?'N':gear,128,86);if(lamp){x.lineWidth=7;x.strokeStyle=lamp>1?'#ffc61a':this.n%8<5?'#39d3e6':'#1a6f7c';x.beginPath();x.arc(128,50,46,2.36,2.36+4.71*(lamp>1?1:Math.max(.12,q)));x.stroke();}this.t.needsUpdate=true;}}
-// sim car -> CarView pose
-export function poseOf(c,ex=0,L={}){const w=c.w,y=c.y+c.vy*ex;return{damage:c.damage,hurt:c.hurt,rpm:c.rpm,rearHeat:c.brkT?.[1],x:c.x+c.vx*ex,y,z:c.z+c.vz*ex,hcg:c.zcg,psi:c.psi+c.r*ex,pit:c.pit*1.09,rol:c.rol*1.12,steer:frontAngle(c),steerIn:steeringAngle(c),s:c.s,d:c.d,th:c.tr.th_(c.s),spd:c.spd,drop:c.sp.drop||0,camber:.03+(c.sp.tune?.susp||0)*.014,w:w.map(q=>({y:(q.yr??(y-c.zcg))-(c.y-c.zcg),load:q.Fz,spin:q.spin,om:q.om})),shiftA:0,tilt:c.tilt,gate:c.gate_,load:c.load_,...L};}
+// Spring samples are taken at the physical mass offset. Place the
+// rendered tyres on the road below their visible axles at display time,
+// including the fraction of the last tick. Do not use an adjacent road
+// on a crossing, or follow a gutter below the shoulder.
+const hubBody=new T.Object3D(),hubPoint=new T.Vector3(),hubLoc={};
+// The bottom of the arch extends beyond the contact patch, especially
+// at the trailing mudflap. A corner can just graze a sloping driveway
+// even with all four suspension samples on the road. Local metres at
+// the outer arch, measured on the same bodies as the wheel pivots.
+//                         rear x, half width, lip y, front x, width, lip y
+const archEdges={
+ tsubame:[-1.4956,0.7875,0.1398,1.4956,0.7875,0.1398],
+ shihu:[-1.5851,0.805,0.1411,1.5851,0.805,0.1411],
+ kitsune:[-1.574,0.8375,0.1478,1.574,0.8375,0.1478],
+ mikado:[-1.5214,0.84,0.1492,1.5214,0.84,0.1492],
+ rusa:[-1.6195,0.857,0.08,1.5802,0.8325,0.1505],
+ okami:[-1.6575,0.88,0.08,1.6269,0.8575,0.1515]
+};
+function archContact(st,t,cos,sin,edge,side){
+ let rise=0;
+ for(let j=0;j<6;j+=3){
+  const h=hubPoint.set(edge[j],edge[j+2],side*edge[j+1]).applyQuaternion(hubBody.quaternion).add(hubBody.position);
+  const x=st.x+cos*h.x-sin*h.z,z=st.z+sin*h.x+cos*h.z;
+  const {s,d}=t.locate(x,z,st.s,hubLoc);
+  const beyond=Math.abs(d)-t.at(d<0?t.hl:t.hr,s);
+  if(beyond<=0||!t.free(s,d>0)||t.deck?.[s|0])continue;
+  const y=t.pos(s,d,0,hubLoc).y;
+  const pavement=y+(t.land.y(x,z)-y)*T.MathUtils.smoothstep(beyond,0,.9);
+  const extra=pavement-(st.y-st.hcg+h.y)+.014;
+  // A retaining wall beside the arch is not a ramp.
+  if(extra>0)rise=Math.max(rise,extra*(1-T.MathUtils.smoothstep(extra,.052,.12)));
+ }
+ return rise;
+}
+
+function tyreContacts(st,c){
+ const geo=GEO[c.sp.id],t=c.tr.root||c.tr;
+ if(!geo||geo.axles||c.low||!t.y||!t.e||!t.locate)return;
+ hubBody.position.y=st.drop;
+ hubBody.rotation.set(-st.rol,0,st.pit,'YZX');
+ const cos=Math.cos(st.psi),sin=Math.sin(st.psi);
+ const offset=c.sp.tune?.kit===2?.044:0;
+ let bottom=0,left=false,right=false;
+ for(let i=0;i<4;i++){
+  const a=c.w[i];
+  const h=placeHub(hubPoint,hubBody,geo,i,undefined,offset);
+  const x=st.x+cos*h.x-sin*h.z,z=st.z+sin*h.x+cos*h.z;
+  const {s,d}=t.locate(x,z,st.s,hubLoc);
+  const w=t.at(d<0?t.hl:t.hr,s);
+  const edge=Math.abs(d)-w;
+  if(edge>-.65&&t.land&&t.free&&t.pos){
+   if(i%2)right=true;else left=true;
+  }
+  if(edge>0&&a.sf?.gut)continue;
+  let height=t.at(t.y,s)-t.at(t.e,s)*cl(d,-w-.3,w+.3);
+  // The axle can straddle the road and an apron while the physical
+  // contact patch is already on the far side. Match the same blend as
+  // open.surf at the visible tyre, never a deck or the grass below it.
+  const apron=edge>0&&t.land&&t.free?.(s,d>0)&&!t.deck?.[s|0];
+  if(apron){
+   const delta=t.land.y(x,z)-height;
+   if(edge>.9)height+=delta;
+   else height+=delta*T.MathUtils.smoothstep(edge,0,.9);
+  }else if(edge>1.08||edge>.12&&a.sf?.off&&c.offR)continue;
+  const rel=height-(st.y-st.hcg);
+  if(Math.abs(rel-st.w[i].y)<.28){
+   if(edge<=0||apron){
+    st.w[i].y=rel;
+    // If an axle meets the compression stop on a steep crossfall,
+    // let the sprung shell take the last few millimetres of travel.
+    // Keep this in the pose so neither replay nor a frame interpolation
+    // feeds the correction back into the next physics step.
+    bottom=Math.max(bottom,geo.R+rel-h.y-.070);
+   }else st.w[i].y=Math.max(st.w[i].y,rel);
+  }
+ }
+ // Compression and arch clearance share one bound, including the
+ // partial frame just before a landing. A lowered shell may need
+ // its static drop plus a few more millimetres on a banked road.
+ let rise=bottom;
+ const arch=archEdges[c.sp.id];
+ if(arch&&(left||right)){
+  const near=Math.max(left?archContact(st,t,cos,sin,arch,-1):0,right?archContact(st,t,cos,sin,arch,1):0);
+  rise=Math.max(rise,near);
+ }
+ st.drop+=Math.min(.036,rise);
+}
+
+export function poseOf(c,ex=0,L={},near){
+ ex=drawAhead(c,ex,near);
+ const w=c.w,y=c.y+c.vy*ex;
+ const st={ex,damage:c.damage,hurt:c.hurt,rpm:c.rpm,rearHeat:c.brkT?.[1],
+  x:c.x+c.vx*ex,y,z:c.z+c.vz*ex,hcg:c.zcg,psi:c.psi+c.r*ex,
+  pit:c.pit,rol:c.rol,steer:frontAngle(c),steerIn:steeringAngle(c),
+  s:c.s,d:c.d,th:c.tr.th_(c.s),spd:c.spd,drop:c.sp.drop||0,
+  camber:.03+(c.sp.tune?.susp||0)*.014,
+  w:w.map(q=>({y:(q.yr??(y-c.zcg))-(c.y-c.zcg),load:q.Fz,spin:q.spin,om:q.om})),
+  shiftA:0,tilt:c.tilt,gate:c.gate_,load:c.load_,...L};
+ tyreContacts(st,c);
+ return st;
+}
 
 // Local cockpit axes are right, up, back. Car axes are forward, up, right.
 // The exterior rim is tilted 22 degrees and the close-up rim is tilted WT.

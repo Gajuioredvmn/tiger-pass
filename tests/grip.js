@@ -372,9 +372,13 @@ gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER,target)
 gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER,data.byteLength,gl.STREAM_READ)
 gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER,0,target)
 gl.enable(gl.RASTERIZER_DISCARD)
+// The linked program is constant for this readback session. Cache
+// inactive uniforms too, so the sweep does not query each per vertex pass.
+const slots=new Map()
 function capture(h,count,data){
   for(let [name,u] of Object.entries({...h.material.uniforms,modelMatrix:{value:h.matrix}})){
-   let loc=gl.getUniformLocation(p,name)
+   if(!slots.has(name))slots.set(name,gl.getUniformLocation(p,name))
+   const loc=slots.get(name)
    if(!loc)continue
    let z=u.value
    if(typeof z==='number')gl.uniform1f(loc,z)

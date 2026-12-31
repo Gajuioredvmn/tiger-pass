@@ -1,6 +1,7 @@
 // 路上的車：計程車、小發財、公車、垃圾車、砂石車、一般人的車。照路走、看號誌、跟著前車、轉彎讓人；被撞到就照自己的重量被推開、打轉，停下來打雙黃燈，過一陣子再開走
 // The cars other people drive. Pure logic, runs headless too. They live on the road as the file has it (never turned round): s and side always mean the same place.
 import {collide,separateCars} from './sim.js'
+import {projectStreet,projectHull} from './open.js'
 import {Walkers} from './walkers.js'
 import {DOOR} from './street-door.js'
 const PI=Math.PI,cl=(v,a,b)=>v<a?a:v>b?b:v,wrap=a=>{while(a>PI)a-=2*PI;while(a<-PI)a+=2*PI;return a},sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x)}
@@ -149,10 +150,29 @@ export class Streets{
  lane(j,s,dir,o,d0){const t=this.t,d=dir*(d0??this.off(j,s)),q=t.pos(s,d,0,o);o.psi=q.th+(dir<0?PI:0);return o}
 }
 const A={},Bq={},C={}
+// One contact may have pushed the player towards a car already
+// processed this tick. Skip the pair sweep when nobody can touch.
+function nearbyCars(near,p,contact,chain){
+ if(chain)return true
+ if(!contact)return false
+ let one=false
+ for(const b of near){
+  if(b.gone||b.K.two)continue
+  const dx=p.x-b.x,dz=p.z-b.z,r=b.K.L/2+3.4
+  if(dx*dx+dz*dz>r*r)continue
+  if(one)return true
+  one=true
+ }
+ return false
+}
+function syncRoad(t,p){
+ t.locate(p.x,p.z,p.loc.s,p.loc)
+ p.s=p.loc.s;p.d=p.loc.d
+}
 export class Traffic{
  /** t: the road, never turned round; o: {n, rnd, hide, land} */
  constructor(t,o={}){this.t=t;this.net=new Streets(t);this.rnd=o.rnd||Math.random;this.want=o.n??12;this.kinds=o.kinds||null;this.L=[];this.ev=[];this.time=0;this.acc=0;this.land=o.land||t.land||null;this.hide=o.hide||null;this.cool=0;this.tick=0;this.near=[];this.mix=o.mix||{};this.areas=o.areas||null;this.walk=this.net.S.some(l=>l.m)?new Walkers(t,this.net,this.rnd):null}
- clear(){this.L.length=0;this.ev.length=0}
+ clear(){this.L.length=this.near.length=this.ev.length=0}
  /** which kinds belong here. areas: [from, to, {kind: how many times as common}] along the road, side streets by their name */
  local(j,s){for(const[a,b,m]of this.areas)if(typeof a==='number'?j===0&&s>=a&&s<b:j>0)return m;return this.mix}
  pick(big,j=0,s=0){const thin=this.net.P[j]?.thin;const m=this.areas?this.local(j,s):this.mix,E=Object.entries(KIND).filter(([k,K])=>(big||!K.big)&&(!thin||K.two)&&(m[k]??(K.wild?0:1))>0);let w=this.rnd()*E.reduce((a,[k,K])=>a+K.n*(m[k]??(K.wild?0:1)),0);for(const[k,K]of E)if((w-=K.n*(m[k]??(K.wild?0:1)))<=0)return k;return'sedan'}
@@ -275,19 +295,201 @@ export class Traffic{
   for(let i=0;i<n;i++){const u=i/(n-1),v=1-u;X[i]=v*v*v*fx+3*v*v*u*p[0]+3*v*u*u*r[0]+u*u*u*q.x;Z[i]=v*v*v*fz+3*v*v*u*p[1]+3*v*u*u*r[1]+u*u*u*q.z;U[i]=i?U[i-1]+Math.hypot(X[i]-X[i-1],Z[i]-Z[i-1]):0}
   b.rx=fx-Math.cos(b.psi)*K.wb;b.rz=fz-Math.sin(b.psi)*K.wb;b.seg={j,dir,s};b.v=0;b.mode='road';b.t=0;b.turn={X,Z,U,n,len:U[n-1],u:0,to:{j,dir,s:S},turn:0,m:{s:-9,of:0},from:{j,dir}}}
  /** walls, rails and what stands about */
- solid(b,dt){const t=this.t,g=this.land,K=b.K,c=Math.cos(b.psi),s=Math.sin(b.psi),l=K.L/2,w=K.W/2;let best=0,nx=0,nz=0,px=0,pz=0;const o=this.O||(this.O={x:0,z:0}),loc=t.locate(b.x,b.z,b.s0??0,C);b.s0=loc.s
-  const open=g&&!(t.deck&&t.deck[loc.s|0]);for(let i=0;i<6;i++){const a=[l,l,-l,-l,0,0][i],d=[w,-w,w,-w,w,-w][i],x=b.x+c*a-s*d,z=b.z+s*a+c*d;if(open){const e=.06-g.sd(x,z);if(e>best&&g.out(x,z,o)){best=e;nx=o.x;nz=o.z;px=x;pz=z}}else{const q=t.locate(x,z,loc.s+a,Bq),R=q.d>0,e=Math.abs(q.d)-t.lim(q.s,R);if(e>best){const h=t.th_(q.s);best=e;nx=R?Math.sin(h):-Math.sin(h);nz=R?-Math.cos(h):Math.cos(h);px=x;pz=z}}}
-  if(best<=0)return;best=Math.min(best,.5);b.x+=nx*best;b.z+=nz*best;const rx=px-b.x,rz=pz-b.z,vx=b.vx-b.r*rz,vz=b.vz+b.r*rx,vn=vx*nx+vz*nz;if(vn<0){const rn=rx*nz-rz*nx,J=-vn*1.2/(1/K.m+rn*rn/b.Iz);b.vx+=nx*J/K.m;b.vz+=nz*J/K.m;b.r=cl(b.r+(rx*nz*J-rz*nx*J)/b.Iz,-3,3);if(vn<-1.6){this.dent(b,px,pz,-vn);this.ev.push({t:'crash',v:-vn,x:px,y:b.y+.6,z:pz,kind:b.kind,wall:1})}}}
+ // Project the traffic hull without repeating an impulse when a car
+ // is already squeezed between the player and a solid street object.
+ projectBody(b){
+  const t=this.t,g=this.land,K=b.K,c=Math.cos(b.psi),s=Math.sin(b.psi)
+  const l=K.L/2,w=K.W/2,loc=t.locate(b.x,b.z,b.s0??0,C)
+  b.s0=loc.s
+  const i=loc.s|0
+  // The terrain above a tunnel is not a kerb inside it.
+  if(g&&!t.deck?.[i]&&t.types?.[t.tl?.[i]]!=='tunnel')
+   return projectHull(g,b,l,l,w,w,.06)
+  let best=0,nx=0,nz=0,px=0,pz=0
+  for(let i=-2;i<=5;i++){
+   const a=i<0?(i===-2?l:-l):l-K.L*(i>>1)/2
+   const d=i<0?0:i&1?w:-w,x=b.x+c*a-s*d,z=b.z+s*a+c*d
+   const q=t.locate(x,z,loc.s+a,Bq),R=q.d>0,e=Math.abs(q.d)-t.lim(q.s,R)
+   if(e>best){
+    const h=t.th_(q.s)
+    best=e;nx=R?Math.sin(h):-Math.sin(h);nz=R?-Math.cos(h):Math.cos(h)
+    px=x;pz=z
+   }
+  }
+  if(best<1e-7)return
+  const push=Math.min(best,.5)
+  b.x+=nx*push;b.z+=nz*push
+  const wall=b.streetWall??={}
+  wall.nx=nx;wall.nz=nz;wall.px=px;wall.pz=pz;wall.push=push
+  return wall
+ }
+ solid(b,dt){
+  const wall=this.projectBody(b)
+  if(!wall)return
+  const {nx,nz,px,pz}=wall,K=b.K
+  const rx=px-b.x,rz=pz-b.z,vx=b.vx-b.r*rz,vz=b.vz+b.r*rx,vn=vx*nx+vz*nz
+  if(vn>=0)return
+  const rn=rx*nz-rz*nx,J=-vn*1.2/(1/K.m+rn*rn/b.Iz)
+  b.vx+=nx*J/K.m;b.vz+=nz*J/K.m;b.r=cl(b.r+rn*J/b.Iz,-3,3)
+  if(vn< -1.6){
+   this.dent(b,px,pz,-vn)
+   if(!(this.touchTime<b.wallUntil))
+    this.ev.push({t:'crash',v:-vn,x:px,y:b.y+.6,z:pz,kind:b.kind,wall:1})
+   b.wallUntil=this.touchTime+.19
+  }
+ }
  /** a mark on the sheet metal, in the car's own frame */
  dent(b,x,z,v){const dx=x-b.x,dz=z-b.z,c=Math.cos(b.psi),s=Math.sin(b.psi),lx=cl(dx*c+dz*s,-b.K.L/2,b.K.L/2),lz=cl(-dx*s+dz*c,-b.K.W/2,b.K.W/2),k=cl((v-1.2)*(b.K.m>5000?.014:.027),0,.46);if(k<.02)return;b.hurt=Math.min(1,b.hurt+k*1.05);const near=b.dents.find(d=>Math.hypot(d[0]-lx,d[1]-lz)<.7);if(near)near[2]=Math.min(.46,near[2]+k*.6);else if(b.dents.length<3)b.dents.push([lx,lz,k]);else{b.dents.sort((p,q)=>q[2]-p[2]);b.dents[2]=[lx,lz,Math.max(k,b.dents[2][2])]}
   if(v>4&&Math.abs(lx)>b.K.L*.32)b.lamp&=~(lx>0?lz>0?1:2:lz>0?4:8)}
  /** the player and everybody close to him, as often as the tyres are asked. p: the player's car (sim.js) */
  /** an open door, with whoever stands in it, is as solid as the car it belongs to */
  wing(p,b){const D=DOOR[b.kind];if(!D)return null;const q=this.wg||(this.wg={sp:{L:1.35,W:.95,m:0,id:'*'}}),c=Math.cos(b.psi),s=Math.sin(b.psi),X=D.hinge-.62-b.K.x0,Z=D.side*(b.K.W/2+.46);q.sp.m=b.K.m;q.Iz=b.Iz;q.y=b.y;q.psi=b.psi;const x=q.x=b.x+c*X-s*Z,z=q.z=b.z+s*X+c*Z;q.vx=b.vx;q.vz=b.vz;q.r=b.r;const h=collide(p,q);if(!h)return null;b.x+=q.x-x;b.z+=q.z-z;b.vx=q.vx;b.vz=q.vz;b.r=q.r;return h}
- touch(p,dt){for(const b of this.near){if(b.gone)continue;if(b.K.two){this.dodge(b,p,dt);continue}if(b.mode==='free')this.slide(b,dt);const R=b.K.L/2+3.4;const dx=b.x-p.x,dz=b.z-p.z;if(dx*dx+dz*dz<R*R){const y=b.y,v0=Math.hypot(p.vx,p.vz),bv=[b.vx,b.vz];if(b.mode==='road'){b.vx=Math.cos(b.psi)*b.v;b.vz=Math.sin(b.psi)*b.v}b.y=y+p.zcg;const x0=b.x,z0=b.z,h=collide(p,b)||b.door>.15&&this.wing(p,b);b.y=y;if(h){const kick=Math.hypot(b.vx-bv[0],b.vz-bv[1]);if(b.mode==='road'){if(h.v<.7&&kick<.35){/* only leaning against it */b.x=x0;b.z=z0;b.v*=.9;b.rx+=0}else this.loose(b)}
-      if(h.v>.6){const s=this.last_===b.id&&this.time-this.when<.25;this.last_=b.id;this.when=this.time;this.dent(b,h.x,h.z,h.v);if(h.v>1.4)p.dent(h.x,h.z,h.v*.085);if(!s||h.v>3){this.ev.push({t:'crash',v:h.v,x:h.x,y:b.y+.6,z:h.z,kind:b.kind,me:1,m:b.K.m});if(this.time-(b.honk||-9)>1.2){b.honk=this.time+.4;this.ev.push({t:'horn',x:b.x,y:b.y+1,z:b.z,kind:b.kind,k:.9})}}}}}}
-  // those who were knocked knock others
-  for(let i=0;i<this.near.length;i++){const a=this.near[i];if(a.mode!=='free')continue;for(const b of this.L){if(a===b||b.gone||b.mode==='free'&&b.id<a.id)continue;if(b.K.two){if(a.spd>.4)this.dodge(b,a,dt);continue}const R=(a.K.L+b.K.L)/2+.5,dx=b.x-a.x,dz=b.z-a.z;if(dx*dx+dz*dz>R*R||a.spd<.2&&b.spd<.2)continue;if(b.mode==='road'){b.vx=Math.cos(b.psi)*b.v;b.vz=Math.sin(b.psi)*b.v}const h=collide(a,b);if(h&&h.v>.5){this.loose(b);this.dent(a,h.x,h.z,h.v);this.dent(b,h.x,h.z,h.v);if(!this.near.includes(b))this.near.push(b);this.ev.push({t:'crash',v:h.v,x:h.x,y:b.y+.6,z:h.z,kind:b.kind,m:b.K.m})}}}}
+ // A second car can push the player into a median AFTER the tyre step.
+ // Alternate the two wall constraints, returning blocked displacement
+ // along the contact axis without adding a second collision impulse.
+ pinned(p,b,h){
+  const t=p.tr?.root
+  if(!t&&!p.K)return
+  const {nx,nz}=h
+  if(t)syncRoad(t,p)
+  // Most contacts have no wall. At an oblique angle a long bus
+  // may be wedged against both edges at once: converge on that same
+  // physics tick rather than showing a frame inside either boundary.
+  for(let i=0;i<16;i++){
+   const wall=t?projectStreet(p):this.projectBody(p)
+   if(wall){
+    const {nx:bx,nz:bz,push}=wall
+    const vn=p.vx*bx+p.vz*bz
+    if(vn<0){p.vx-=vn*bx;p.vz-=vn*bz}
+    const back=push*(bx*nx+bz*nz)
+    if(back>0){
+     if(b.mode==='road')this.loose(b)
+     b.x+=back*nx;b.z+=back*nz
+     const approach=(p.vx-b.vx)*nx+(p.vz-b.vz)*nz
+     if(approach>0){b.vx+=approach*nx;b.vz+=approach*nz}
+    }
+   }
+   const other=b.mode==='free'&&this.projectBody(b)
+   if(other){
+    const {nx:bx,nz:bz,push}=other
+    const vn=b.vx*bx+b.vz*bz
+    if(vn<0){b.vx-=vn*bx;b.vz-=vn*bz}
+    const back=push*(bx*nx+bz*nz)
+    if(back<0){
+     p.x+=back*nx;p.z+=back*nz
+     if(t)syncRoad(t,p)
+     const approach=(p.vx-b.vx)*nx+(p.vz-b.vz)*nz
+     if(approach>0){p.vx-=approach*nx;p.vz-=approach*nz}
+    }
+   }
+   if(!wall&&!other)break
+  }
+ }
+ // A scrape can last dozens of physics ticks. Trigger the impact once
+ // per car, then require a physical break before another impact sound.
+ bump(p,b,h){
+  const now=this.touchTime
+  const held=b.pushId===p.resetId&&now<b.pushUntil
+  if(held)b.pushUntil=now+.19
+  if(h.v<=.6)return
+  if(held)return
+  b.pushId=p.resetId;b.pushUntil=now+.19
+  this.dent(b,h.x,h.z,h.v)
+  if(h.v>1.4)p.dent(h.x,h.z,h.v*.085)
+  this.ev.push({t:'crash',v:h.v,x:h.x,y:b.y+.6,z:h.z,kind:b.kind,me:1,m:b.K.m})
+  if(this.time-(b.honk??-9)>1.2){
+   b.honk=this.time+.4
+   this.ev.push({t:'horn',x:b.x,y:b.y+1,z:b.z,kind:b.kind,k:.9})
+  }
+ }
+ touch(p,dt){
+  this.touchTime=(this.touchTime||0)+dt
+  let contact=false,chain=false
+  for(const b of this.near){
+   if(b.gone)continue
+   if(b.K.two){if(dt)this.dodge(b,p,dt);continue}
+   if(dt&&b.mode==='free')this.slide(b,dt)
+   const R=b.K.L/2+3.4,dx=b.x-p.x,dz=b.z-p.z
+   if(dx*dx+dz*dz>=R*R)continue
+   const y=b.y,vx=b.vx,vz=b.vz
+   if(b.mode==='road'){b.vx=Math.cos(b.psi)*b.v;b.vz=Math.sin(b.psi)*b.v}
+   b.y=y+p.zcg
+   const x0=b.x,z0=b.z,h=collide(p,b)||b.door>.15&&this.wing(p,b)
+   b.y=y
+   if(!h)continue
+   if(b.mode==='road'){
+    if(h.v<.7&&Math.hypot(b.vx-vx,b.vz-vz)<.35){
+     // A light brush need not stop the bus. Let the player slide past it.
+     p.x-=b.x-x0;p.z-=b.z-z0;b.x=x0;b.z=z0;b.v*=.9
+    }else this.loose(b)
+   }
+   contact=true
+   this.pinned(p,b,h)
+   this.bump(p,b,h)
+  }
+  // A second car can squeeze the first back into the player even
+  // after the player contact has already been resolved for this tick.
+  for(let i=0;i<this.near.length;i++){
+   const a=this.near[i]
+   if(a.mode!=='free'||a.gone)continue
+   for(const b of this.L){
+    if(a===b||b.gone||b.mode==='free'&&b.id<a.id)continue
+    if(b.K.two){if(dt&&a.spd>.4)this.dodge(b,a,dt);continue}
+    const R=(a.K.L+b.K.L)/2+.6,dx=b.x-a.x,dz=b.z-a.z
+    if(dx*dx+dz*dz>R*R||a.spd<.2&&b.spd<.2)continue
+    if(b.mode==='road'){b.vx=Math.cos(b.psi)*b.v;b.vz=Math.sin(b.psi)*b.v}
+    const h=collide(a,b)
+    if(!h)continue
+    chain=true
+    if(b.mode==='road')this.loose(b)
+    if(!this.near.includes(b))this.near.push(b)
+    this.pinned(a,b,h)
+    const first=a.id<b.id?a:b,second=a.id<b.id?b:a
+    const held=this.touchTime<first.knocks?.get(second)
+    if(held||h.v>.5)(first.knocks??=new WeakMap()).set(second,this.touchTime+.19)
+    if(held||h.v<=.5)continue
+    this.dent(a,h.x,h.z,h.v);this.dent(b,h.x,h.z,h.v)
+    this.ev.push({t:'crash',v:h.v,x:h.x,y:b.y+.6,z:h.z,kind:b.kind,m:b.K.m})
+   }
+  }
+  if(nearbyCars(this.near,p,contact,chain))this.settle(p)
+ }
+ // Impulses above use vehicle mass. Only unload residual overlap here.
+ // Equal position shares converge even for a bus pushing a small car
+ // against the divider. Never replay the impact sound or damage.
+ settle(p){
+  const near=this.near
+  for(let step=0;step<20;step++){
+   let again=false
+   for(let i=-1;i<near.length;i++){
+    const a=i<0?p:near[i]
+    if(i>=0&&(a.gone||a.K.two))continue
+    for(let j=i+1;j<near.length;j++){
+     const b=near[j]
+     if(b.gone||b.K.two||i>=0&&a.mode!=='free'&&b.mode!=='free')continue
+     const r=(a.sp.L+b.sp.L)*.5+.7,dx=b.x-a.x,dz=b.z-a.z
+     if(dx*dx+dz*dz>r*r)continue
+     const y=b.y
+     if(i<0)b.y+=p.zcg||0
+     const h=separateCars(a,b,true)
+     b.y=y
+     if(!h)continue
+     again=true
+     if(i>=0&&a.mode==='road')this.loose(a)
+     if(b.mode==='road')this.loose(b)
+     const {nx,nz}=h
+     const closing=(a.vx-b.vx)*nx+(a.vz-b.vz)*nz
+     if(closing>0){
+      const u=closing*h.mA/h.tot,v=closing-u
+      a.vx-=u*nx;a.vz-=u*nz
+      b.vx+=v*nx;b.vz+=v*nz
+     }
+     this.pinned(a,b,h)
+    }
+   }
+   if(!again)break
+  }
+ }
  /** people on scooters are never hit: they see it coming, throw the scooter to the side and stop. q: what comes at them */
  dodge(b,q,dt){const vq=Math.hypot(q.vx,q.vz),slow=vq<1.2;if(slow&&b.mode==='road')return;const h=slow?q.psi:Math.atan2(q.vz,q.vx),c=Math.cos(h),s=Math.sin(h),dx=b.x-q.x,dz=b.z-q.z,u=dx*c+dz*s,w=-dx*s+dz*c,yaw=wrap(q.psi-h),L=Math.abs(Math.cos(yaw))*q.sp.L/2+Math.abs(Math.sin(yaw))*q.sp.W/2+1.0,W=Math.abs(Math.sin(yaw))*q.sp.L/2+Math.abs(Math.cos(yaw))*q.sp.W/2+.42,bv=b.mode==='road'?b.v:0,cs=vq-(Math.cos(b.psi)*c+Math.sin(b.psi)*s)*bv,far=slow?L:L+Math.max(0,cs)*.62;
   if(u<-L||u>far||Math.abs(w)>W+.30||Math.abs((q.yb??(q.y-(q.zcg||0)))-b.y)>2.4)return;if(u>L&&Math.abs(w)>W+.06&&b.mode==='road')return

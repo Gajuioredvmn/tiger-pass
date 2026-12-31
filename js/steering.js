@@ -259,8 +259,12 @@ const loosely=s=>.68*Math.sin(2*s);
 // Rows are [start, end, leather passed], all in radians. Use a
 // matched two-hand hold for the first .22 radians for both speeds.
 // The last feed runs past full lock so a reversal starts in a grip.
+// At a crawl the column travels further. Pass a little more rim through
+// the leading palm first, so the thumbs stay clear at the next reversal.
+// Keep the same contact windows and the original strokes at road speed.
+const parkLead=[[1.26,2.88,3.52],[4.58,6.55,3.37]];
 const leadStrokes=[[1.26,2.88,3.32],[4.58,6.55,3.57]];
-const followStrokes=[[.38,1.26,1.67],[2.88,4.58,3.6]];
+const followStrokes=[[.38,1.26,1.555],[2.88,4.58,3.455]];
 const driveFollow=[[.49,1.26,1.62],[2.88,4.58,3.65]];
 // Integral of smoothstep on [-w,w]. The wrist has continuous
 // velocity and acceleration as the next hand receives the load.
@@ -273,7 +277,7 @@ function corner(x,w){
 export function parkingGrip(angle,side,driving=false){
  const x=Math.abs(angle),sign=Math.sign(angle);
  const lead=side*sign<0;
- const strokes=lead?leadStrokes:driving?driveFollow:followStrokes;
+ const strokes=lead?(driving?leadStrokes:parkLead):driving?driveFollow:followStrokes;
  let offset=-x,release=0,roll=0;
  for(const [from,to,arc] of strokes){
   const w=from<.7?from-.22:.36,h=.36;

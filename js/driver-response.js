@@ -1,4 +1,4 @@
-import {handsAtRim,upshiftWithin} from './routine.js'
+import {handsAtRim,upshiftWithin,lightingBusy} from './routine.js'
 
 // Recorded on the simulation clock for both seats. None of the responses
 // below writes steering input, tyre force, grip, collision or vehicle speed.
@@ -58,7 +58,7 @@ function motor(s,c,now,dt,rain,automatic){
  // Count the lever stroke from the release of the prop, even if the
  // transmission has already engaged the new gear by then.
  if(c.shT||c.hs||s.queuedLever){
-  const busy=c.activity!=='beat'&&c.activity!=='cuff'&&
+  const busy=lightingBusy(c)||c.activity!=='beat'&&c.activity!=='cuff'&&
    !handsAtRim(c.sp.id,c.activity,c.actTime,c.roadGesture)
   s.queuedLever=busy||s.button>.01||now<s.switchUntil
   if(s.queuedLever)s.handFree=Math.max(s.handFree,now+.73)
@@ -72,7 +72,7 @@ function motor(s,c,now,dt,rain,automatic){
  const landed=!(now<s.handFree||settling)
  const free=landed&&handsAtRim(c.sp.id,c.activity,c.actTime,c.roadGesture,tapping)
  const extended=!!c.windowChoice||tapping
- const handsSafe=free&&!c.relight?.time&&!c.roadExit&&!c.flick&&!c.shT&&!c.scr&&!soaked&&
+ const handsSafe=free&&!lightingBusy(c)&&!c.roadExit&&!c.flick&&!c.shT&&!c.scr&&!soaked&&
   Math.abs(c.steerA||0)<(tapping?.059:extended?.044:.032)&&
   Math.abs(c.beta||0)<(extended?.093:.08)&&Math.abs(c.r||0)<(extended?.33:.29)&&
   ((c.brk||0)<(extended?.16:.11)||speed<.7)&&Math.abs(c.ay||0)<(extended?7:5.6)

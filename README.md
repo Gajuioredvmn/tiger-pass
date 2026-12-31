@@ -216,12 +216,27 @@ python3 -m http.server 8000   # 然後打開 http://localhost:8000/
 | `node tests/road-recovery.mjs --sweep` | 六台車在高雄、台北、南方澳雙向道路每兩公尺測一次內外車道，另測落水、車流、行人與無空位時的行為 |
 | `node tests/driver-items.mjs`、`node tests/replay-contact.mjs` | 六位駕駛在換檔途中擺正車子，檢查舊指令、當下的新指令、切換視角，以及倒回重播時雙手與檔位是否一致 |
 | `node tests/backhand.mjs --sweep` | 六人九種更新頻率，核對反握時機、上手肘彎、手腕偏折與兩段臂長 |
+| `node tests/cast.mjs` | 老陳上車起步後，交替檢查座艙、車側和車尾的手指、菸及打火機。確認濾嘴貼著各自的嘴形，點火後才冒煙 |
+| `node tests/smoker-wrist.mjs --mobile` | 高雄慢速交替轉向，讓遺漏的畫面分別落在 23 種時機，檢查老陳手離開窗台、叼菸與回握時的速度和腕角。這裡模擬不等長的畫面間隔，無法測出手機實際幀率 |
+| `node tests/smoker-wrist.mjs --sweep` | 以老陳的座艙視角，檢查停車與起步點菸、換手、左右反打及收手。分別記錄手腕的立體彎角和螢幕上的輪廓轉折 |
+| `await (await import('./tests/steering-clearance.js')).repeatedClearance({id:'rusa',parking:true,hz:30,from:2,to:9})` | 高雄慢速連續左右打方向，逐幀比對手和輪圈的實際網格，檢查兩拇指在換手時是否相交。可用 id 切換六位駕駛 |
+| `await (await import('./tests/steering-clearance.js')).repeatedClearance({city:true,hz:90,from:5.9,to:8.4})` | 老陳在高雄喝完飲料，方向盤轉到左右各約 125 度時，檢查右手把菸送回嘴邊的路徑和兩指的間距 |
+| `await (await import('./tests/steering-clearance.js')).repeatedClearance({hz:60,from:0,to:33})` | 連跑兩個方向各 33 秒，逐幀檢查老陳按側窗、取菸、點火、反打與回握時的手指、袖子和輪圈。另檢查食指與中指是否夾穩濾嘴，菸身是否穿進輪輻。用 `{hz:20,from:28.2,to:28.6}` 重播夾菸換手，也可用 `{hz:45,from:26.5,to:27.2}` 重現按到一半急轉的收手動作。 |
+| `await (await import('./tests/steering-clearance.js')).repeatedClearance({hz:90,from:27.7,to:31.9})` | 檢查老陳夾菸反打時，中指指尖有沒有穿過輪圈。同時量食指和中指到菸的中心線的距離，確認握住時兩指都緊貼濾嘴 |
 | `await (await import('./tests/steering-clearance.js')).steeringClearance({hz:60})` | 本機啟動遊戲後，在瀏覽器主控台取回 WebGL 變形後的頂點，檢查兩掌、袖口和輪圈三角面相交。只在測試時運行 |
+| `await (await import('./tests/steering-clearance.js')).steeringClearance({hz:24,cases:['counter'],phases:[0,.38,.74]})` | 以不同的起轉時刻重播左右反打，抓出低幀率時反握的虎口擦過輪輻的瞬間 |
+| `await (await import('./tests/steering-clearance.js')).steeringClearance({hz:90,cases:['turn'],phases:[0,.21,.46,.65,.83],catchOnly:true})` | 六人左右反握，錯開按下方向鍵的時間，逐幀檢查從手掌翻轉到手指扣緊的過程，包括小指避開輪輻的瞬間 |
+| `node tests/driver-items.mjs --sweep` | 六人從一檔升到五檔再降回，檢查不同更新頻率下手掌跟著排檔頭的位置、手腕彎角和回握 |
+| `await (await import('./tests/steering-clearance.js')).steeringClearance({shifts:true,hz:60})` | 比對直行、轉彎和反打時的雙手、袖口、方向盤、排檔頭與排檔防塵套，另可指定 20、30 或 120 Hz |
+| `await (await import('./tests/steering-clearance.js')).roadClearance({hz:60})` | 六人用相同觸控時序在蘇花乾、濕地甩尾。逐幀讀回手指與衣袖，檢查輪圈、輪輻、排檔桿和兩臂交會。可改成 20、30、40、80 或 120 Hz，或加 `elbows:true` 檢查袖子自身 |
 | `await (await import('./tests/steering-clearance.js')).steeringClearance({city:true,hz:20})` | 在市區連續反打，檢查低幀率下的虎口、指節和輪圈。可把更新頻率改成 30 或 60 |
 | `await (await import('./tests/steering-clearance.js')).steeringClearance({elbows:true,hz:30})` | 用實際彎曲後的兩側衣袖網格檢查手肘內側有沒有折疊穿模。加入 `city:true` 可改測市區換手 |
 | `node tests/kaohsiung-flow.mjs --sweep` | 六處車道縮窄路段的 408 組車流測試。用車身四角檢查路緣與分隔島，三車並行匯入時檢查急煞、擦撞或停住 |
+| `node tests/median-hull.mjs --sweep` | 用六台車從兩個方向接近高雄 11 段分隔島，沿前後保桿、車側和後視鏡檢查彎道擦撞及橋頭迎面碰撞 |
+| `node tests/traffic-pinch.mjs --sweep` | 讓車流從兩側擠向高雄分隔島，比對車身轉向後的四角與路緣，檢查連續接觸是否把車擠進島內 |
 | `node tests/pressure.mjs`、`node tests/city-drive.mjs` | 觸控踏板、台北和高雄的變換車道與超車、自排升降檔。刻意太晚切出時仍應撞到前車 |
 | `node tests/viaduct.mjs`、`node tests/taipei-flow.mjs` | 高架伸縮縫、輪胎與聲音觸發次數、匝道車流與路緣間距 |
+| `node tests/crest.mjs --sweep --dense` | 六車正反向通過柴山大道坡頂，逐步比對底盤、車輪、路面和路肩的高度，另測阿明表速 229 上坡擦撞左牆時的車身抬升和騰空計分 |
 | `node tests/pass-grip.mjs` | 左右逐度打盤、半途反打及手腕換位，核對握點跟著輪圈移動、兩掌分開 |
 | `node tests/touch-steer.mjs`、`node tests/wet-steering.mjs`、`node tests/steer-lock.mjs` | 區分回中與放手，檢查多指操控、細微反打、雨天入彎與過中線的反應 |
 | `node tests/road-grip.mjs --sweep --shift` | 讓六台車出彎後立即換檔，檢查右手離盤時左手的握點有沒有跳動 |

@@ -6,8 +6,8 @@ import {doorCamera} from './door-camera.js'
 import {Traffic} from './traffic.js';import {Errands} from './errands.js';import {Mood,streetly} from './mood.js';import {StreetSense} from './street-sense.js';import {Boarding} from './boarding.js';import {OnFoot,placeOf} from './onfoot.js';import {Evening,PLACE} from './newyear.js';import {Lots,LOTS} from './lots.js';import {loadActor} from './driver-model.js';
 import {driversStep} from './driver-response.js';
 import {steeringAngle} from './steering.js';
-import {LIGHT_EXHALE,FADE,exchangeAtLips,emptyGrip,parkedLight} from './smoke.js';
-import {BETEL,handoff,routine,reservedForWindow} from './routine.js';
+import {LIGHT_EXHALE,FADE,exchangeAtLips,emptyGrip,parkedLight,slowCruise} from './smoke.js';
+import {BETEL,handoff,routine,reservedForWindow,lightingBusy} from './routine.js';
 import {driverCues} from './foley.js';
 import {seatMotion,passResponse} from './posture.js';
 import {loadGrips,DRAW,pickupLean} from "./cabin.js";
@@ -29,7 +29,7 @@ export function roadHands(c,now,dt,dry=true){
  const id=c.sp.id;
  if(id==='rusa')c.chewTime=c.chewTime>0&&c.chewTime<7.5?c.chewTime+dt:0;
  if(id==='okami'&&c.relight){
-  if(!c.relight.time)routine(c,now,dt);
+  routine(c,now,dt);
   parkedLight(c,now,dt);
   return;
  }
@@ -94,8 +94,10 @@ export function roadHands(c,now,dt,dry=true){
  // during the reach, rather than needing a long straight after every bend.
  const committed=!smoke&&active&&!c.roadExit;
  const lifting=committed&&c.roadGesture>=.44&&c.roadGesture<BETEL.bite;
- const calm=!c.passing&&c.spd>(cup?5:8)&&!c.scr&&(!c.shT||lifting)&&!c.hs&&
-  c.brk<(smoke?.14:committed?.55:.26)&&Math.abs(c.beta)<(smoke?.085:committed?.155:.13)&&
+ const parked=smoke&&c.spd<.32&&!(c.thr>.03);
+ const speedOK=smoke?(!c.rev&&!(c.fwd<-.1)&&(parked||c.spd>8||slowCruise(c))):c.spd>(cup?5:8);
+ const calm=!c.air&&!c.passing&&speedOK&&!c.scr&&(!c.shT||lifting)&&!c.hs&&
+  (parked||c.brk<(smoke?.14:committed?.55:.26))&&Math.abs(c.beta)<(smoke?.085:committed?.155:.13)&&
   Math.abs(c.r||0)<(smoke?.32:committed?.68:.58)&&Math.abs(c.steerA)<(smoke?.09:committed?.169:.152);
  if(calm&&now>=h.check){
   h.check=now+.075;
@@ -104,7 +106,7 @@ export function roadHands(c,now,dt,dry=true){
   const limit=smoke?Math.max(.008,6/(c.spd*c.spd)):
    Math.min(.032,Math.max(active?.024:.017,8/(c.spd*c.spd)));
   h.bend=false;
-  if(tr?.k)for(let d=0;d<=dist;d+=4){
+  if(!parked&&tr?.k)for(let d=0;d<=dist;d+=4){
    if(Math.abs(tr.at(tr.k,c.s+d))>limit){h.bend=true;break;}
   }
  }
@@ -262,8 +264,29 @@ export class Game{
   const eye=this.cam.p
   return this.foot||Math.hypot(eye.x-me.x,eye.z-me.z)<50?eye:me
  }
- /** 車流的每一格：剛才撞到的先算，再讓大家往前開 */
- flow(d){const T=this.tf,E=T.ev;for(const e of E)if(e.t==='crash'&&e.me)this.pev.push({t:'hit',v:e.v,x:e.x,z:e.z,m:e.m,kind:e.kind});if(E.length)this.emit('street',E);const me=this.me_();T.step(d,me,this.streetEye(me));if(T.err){const E=this.eye_||(this.eye_={}),e=this.v.cam.matrixWorld.elements,l=Math.hypot(e[8],e[10])||1;E.x=this.cam.p.x;E.z=this.cam.p.z;E.fx=-e[8]/l;E.fz=-e[10]/l;T.err.step(d,T.meB,E);if(T.err.ev.length){T.ev.push(...T.err.ev);T.err.ev.length=0}}if(T.ev.length){this.emit('street',T.ev);T.ev.length=0;}}
+ /** 物理步進和畫面更新各自都可能先碰到對方。每次接觸只播一次。 */
+ flow(d){
+  const T=this.tf,E=T.ev
+  const events=()=>{
+   for(const e of E)if(e.t==='crash'&&e.me)
+    this.pev.push({t:'hit',v:e.v,x:e.x,z:e.z,m:e.m,kind:e.kind})
+   if(E.length){this.emit('street',E);E.length=0}
+  }
+  events()
+  const me=this.me_()
+  T.step(d,me,this.streetEye(me))
+  if(T.err){
+   const E=this.eye_||(this.eye_={}),e=this.v.cam.matrixWorld.elements,l=Math.hypot(e[8],e[10])||1
+   E.x=this.cam.p.x;E.z=this.cam.p.z;E.fx=-e[8]/l;E.fz=-e[10]/l
+   T.err.step(d,T.meB,E)
+   if(T.err.ev.length){T.ev.push(...T.err.ev);T.err.ev.length=0}
+  }
+  // Traffic on a planned path moves once per displayed frame, after
+  // the player's 240 Hz tyre loop. Catch an oncoming bumper now, before
+  // this movement is drawn, without advancing time or the tyres again.
+  if(!this.foot&&T.near.length)T.touch(this.race.p,0)
+  events()
+ }
  /** 掉頭：車子不動，路換一個方向算 */
  about(keep=true){const R=this.race,p=R.p,M=this.t;this.way(!this.t.up);const T=this.t;R.t=T;R.line=this.line;R.vSafe=this.line.profile(p.sp,.96,null,!!R.o.rain);R.ai.t=T;R.ai.line=this.line;if(R.two)R.pairs();if(R.surge)R.surge.to(T);for(const c of R.cars){c.tr=c===p&&T.land&&this.ro?hand(T,c):T;c.loc.s=M.mir(c.loc.s);c.loc.d=-c.loc.d;c.s=c.loc.s;c.d=c.loc.d;for(const w of c.w){if(w.s!==undefined)w.s=M.mir(w.s);if(w.d!==undefined)w.d=-w.d;}c.stk=0;}R.trial=[new Trial(T.kit?.gates),new Trial(T.kit?.gates)];if(keep){this.cam.yaw=null;this.emit('about',T.up);}}
  /** the same place on another track: a road, or the tunnel that lies over its end (through.js). f: from the metres of the one to those of the other, both counted forwards */
@@ -274,7 +297,7 @@ export class Game{
  /** cars and camera, all by the same distance */
  carry(d){for(const c of this.race.cars){c.x+=d.x;c.y+=d.y;c.z+=d.z;}const C=this.cam;for(const q of[C.p,C.q]){q.x+=d.x;q.y+=d.y;q.z+=d.z;}if(C.ylag!==null)C.ylag+=d.y;this.v.carry(d);}
  /** 離開路面，往天上去 */
- lift(){if(!this.ro)return;this.ro.lift=1e-3;if(this.cam.mode!=='chase'){this.cam.mode='chase';this.cam.reset();this.v.cut=true;}}
+ lift(){if(!this.ro)return;this.ro.roadView=null;this.ro.lift=1e-3;if(this.cam.mode!=='chase'){this.cam.mode='chase';this.cam.reset();this.v.cut=true;}}
  /** drive both cars to the viewpoint once after every rebuild */
  stage(){const K=this.t.kit&&this.t.kit.title,R=this.race;if(!K||R.ttl)return;R.ttl=1;R.cars.forEach((c,i)=>{c.reset(K.s-(i?1.2:0),(i?1.9:-1.9)*(K.fl||1),0);c.psi+=Math.PI;c.pit=-c.pit;});for(let i=0;i<240;i++)R.step(DT,this.I0);R.ev.length=0;R.time=0;for(const c of R.cars)c.vh=c.psi;this.v.cut=true;}
  garage(){this.go('garage');}
@@ -410,7 +433,7 @@ export class Game{
   // Pulling away can interrupt the lighter at the same time as the
   // gearbox requests a shift. Keep its destination until the catch.
   // Only the lever animation waits, never steering or transmission.
-  if(c.relight?.time){
+  if(lightingBusy(c)){
    L.h=0;
    if(m)m.delayed=true;
    return L;
@@ -648,7 +671,7 @@ export class Game{
   // Same simulation seconds for the lever, shoulders, eye and fingers
   // when either the replay controls or a comic inset slows the race.
   const handDt=this.handDt=st==='replay'||st==='race'?d*(this.bt??1):d;
-  const poses=C.map((c,i)=>{const L=this.shiftLever(i,c,handDt);const pose=poseOf(c,this.ex||0,this.lamps(i,c));pose.steerIn=steeringAngle(c);return pose;});if(this.only)poses[1]={...poses[1],vis:false};/* 往回開的時候，畫面還是用原來那個方向的里程 */if(this.t.up)for(const q of poses){q.s=this.t.mir(q.s);q.d=-q.d;q.th-=Math.PI;}if(this.t.loop){/* what is drawn lies along the streets of the town */const B=v.track;for(const q of poses){this.t.home(q.s,q.d,q);q.lth=B.th_(q.s);q.ls=B.raw(q.s);}}else if(this.t.land){const B=v.track;for(const q of poses){q.lth=B.th_(q.s);q.ls=B.raw(q.s);}}else if(this.pass.on){const B=this.base;for(const q of poses){q.lth=B.th_(q.s);q.ls=this.pass.metre(q.s);}}if(this.hu&&this.race.hunt){const H=this.race.hunt;if(H.sway)poses[1].rol+=H.sway;if(H.lay)poses[1].flip=H.lay;}const third=this.hu&&!this.dr&&v.cars[2]&&this.race.extra[0];if(v.cars[2])poses[2]=third&&!(third.heavy&&third.heavy.gone)?{...poseOf(third,this.ex||0),headOn:true,head:0,pos:1,tail:.5,brake:third.brk?1:0,turnL:0,turnR:0,rev:0,fog:0,glow:0,shiftB:0,hand:0}:{...poses[1],vis:false};
+  const poses=C.map((c,i)=>{const L=this.shiftLever(i,c,handDt);const pose=poseOf(c,this.ex||0,this.lamps(i,c),i===0?this.tf?.near:null);pose.steerIn=steeringAngle(c);return pose;});if(this.only)poses[1]={...poses[1],vis:false};/* 往回開的時候，畫面還是用原來那個方向的里程 */if(this.t.up)for(const q of poses){q.s=this.t.mir(q.s);q.d=-q.d;q.th-=Math.PI;}if(this.t.loop){/* what is drawn lies along the streets of the town */const B=v.track;for(const q of poses){this.t.home(q.s,q.d,q);q.lth=B.th_(q.s);q.ls=B.raw(q.s);}}else if(this.t.land){const B=v.track;for(const q of poses){q.lth=B.th_(q.s);q.ls=B.raw(q.s);}}else if(this.pass.on){const B=this.base;for(const q of poses){q.lth=B.th_(q.s);q.ls=this.pass.metre(q.s);}}if(this.hu&&this.race.hunt){const H=this.race.hunt;if(H.sway)poses[1].rol+=H.sway;if(H.lay)poses[1].flip=H.lay;}const third=this.hu&&!this.dr&&v.cars[2]&&this.race.extra[0];if(v.cars[2])poses[2]=third&&!(third.heavy&&third.heavy.gone)?{...poseOf(third,this.ex||0),headOn:true,head:0,pos:1,tail:.5,brake:third.brk?1:0,turnL:0,turnR:0,rev:0,fog:0,glow:0,shiftB:0,hand:0}:{...poses[1],vis:false};
   if(st==='race'||st==='grid'||st==='replay'||st==='finish'||st==='coast'){
    const clock=st==='replay'?this.pl.t-this.rec.start:st==='grid'?this.stT-3.6:this.race.time;
    C.forEach((c,i)=>seatMotion(c,clock,handDt,this.lev[i].h||0,C[1-i]));
@@ -672,7 +695,7 @@ export class Game{
   else if(st==='intro'){this.sT+=dt;let S=this.shots[this.si];if(!S||this.sT>S.t){this.si++;this.sT=0;cut=true;S=this.shots[this.si];if(!S){this.grid();return this.draw(dt);}S.on&&S.on();}cam.time+=dt;if(S.cab){v.cars[0].pose(poses[0],0);cab=S.cab(this.sT,dt,v.cars[0]);eye=2;mb=0;}else{cam.shot(S,this.sT,{a,b});eye=S.eye;mb=.2;}lb=.10;}
   else if(st==='finish'){const w=this.race.winner;focus=w;if(this.fT<2.6){cam.time+=d;cam.shot(this.fshot,this.fT,{a:C[w],b:C[1-w]});lb=.10;mb=.35;}else{if(!this.fc2){this.fc2=1;cut=true;}cam.time+=d;cam.shot({t:3,f:SHOTS.nose().f},this.fT-2.6,{a:C[w]});cam.safe(cam.p,C[w].s,.4,.25);lb=.10;}}
   else if(st==='bust'){cam.time+=d;focus=1;if(this.fT<1.9){cam.shot({t:1.9,f:this.bs[0].f},this.fT,{a:C[1],b:null});}else{if(!this.busted){this.busted=1;cut=true;}const S=this.bcam?this.bcam(Math.max(0,this.fT-(this.bT||0))):this.parked(this.fT-1.9);cam.shot({t:1,f:()=>S},0,{});if(!S.free)cam.safe(cam.p,S.s??C[1].s,.45,.35);}lb=.10;mb=.3;}
-  else if(st==='lost'){focus=1;cam.time+=d;cam.drive(a,v.cars[0],dt,{other:C[1],ex:this.ex||0,lean:0});lb=.10;mb=.4;}
+  else if(st==='lost'){focus=1;cam.time+=d;cam.drive(a,v.cars[0],dt,{other:C[1],ex:poses[0].ex,lean:0});lb=.10;mb=.4;}
   else if(st==='coast'||st==='result'){this.fc2=0;const w=this.race.winner??0;focus=w;const c=C[w];const t=this.stT;cam.time+=d;const an=this.t.th_(c.s)+.60+.12*Math.sin(t*.28);const R=6.3;cam.p={x:c.x+Math.cos(an)*R,y:c.y+.82,z:c.z+Math.sin(an)*R};cam.q=local(c,0,.62,0);cam.fov=38;cam.roll=0;cam.dof=[.004,R];cam.safe(cam.p,c.s,.4,.35);
    // Leave the right side of the frame clear for the result slip.
    if(st==='result'){
@@ -690,7 +713,7 @@ export class Game{
     cab={...this.cabI(a,0),dt:d,boarding:w}
    }
   }
-  else if(drive){cam.drive(a,v.cars[0],cam.mode==='cockpit'?handDt:dt,{other:C[1],ex:this.ex||0,lookBack:this.lookBack,lean:v.cabin.lean});eye=cam.inside?2:0;if(eye)mb=.23+.56*sm(6,34,a.spd)+.09*sm(34,53,a.spd);hideDrv=cam.mode==='hood'&&!cam.out;}
+  else if(drive){cam.drive(a,v.cars[0],cam.mode==='cockpit'?handDt:dt,{other:C[1],ex:poses[0].ex,lookBack:this.lookBack,lean:v.cabin.lean});eye=cam.inside?2:0;if(eye)mb=.23+.56*sm(6,34,a.spd)+.09*sm(34,53,a.spd);hideDrv=cam.mode==='hood'&&!cam.out;}
   if(this.ro&&drive){const O=this.ro,f=O.lift>0?O.lift*O.lift*(2-O.lift)*.9:O.fly*O.fly*O.fly;if(f>0){const s=a.s,th=this.t.th_(s),c=Math.cos(th),n=Math.sin(th),h=168*f,b=78*Math.pow(f,.8),y=a.y-a.zcg;if(eye){eye=0;cab=null;}cam.p={x:mix(cam.p.x,a.x-c*b,Math.min(1,f*6)),y:mix(cam.p.y,y+1.4,Math.min(1,f*6))+h,z:mix(cam.p.z,a.z-n*b,Math.min(1,f*6))};cam.q={x:mix(cam.q.x,a.x+c*10*f,Math.min(1,f*6)),y:mix(cam.q.y,y+.4,Math.min(1,f*6)),z:mix(cam.q.z,a.z+n*10*f,Math.min(1,f*6))};cam.fov=mix(cam.fov,54,Math.min(1,f*3));cam.roll*=1-Math.min(1,f*4);cam.dof=[0,30];mb=.5;}}
   // he has dropped in behind you: the lens rises over his roof instead of standing in his engine
   if(st!=='race')v.mirR=null;{const H=this.hu&&this.race.hunt,q=H&&H.q,w=st==='race'&&q&&H.phase==='fight'&&!q.out?1:0;cam.tight=(cam.tight||0)+(w-(cam.tight||0))*Math.min(1,d*(w?1.1:5));}
@@ -700,10 +723,11 @@ export class Game{
   // Jaw motion is felt at the eyes, with the sound locked to each bite.
   const moving=(st==='race'||st==='replay')&&C[focus].roadGesture;
   const relight=st==='race'&&!this.foot&&C[focus].relight?.time;
-  const jawTime=relight||(moving>0?moving:st==='grid'?this.stT:st==='replay'?this.pl.t-this.rec.start+3.6:99);
+  const staged=relight&&C[focus].relight.rolling;
+  const jawTime=staged?Math.max(0,relight-DRAW.held):relight||(moving>0?moving:st==='grid'?this.stT:st==='replay'?this.pl.t-this.rec.start+3.6:99);
   const habit=eye===2&&!this.race.net&&!this.hu&&C[focus].sp.id;
   const handsFree=habit&&C[focus].spd<1&&Math.abs(C[focus].steerA)<.1;
-  if((handsFree||relight)&&habit==='okami'&&jawTime<3.1){
+  if(!staged&&(handsFree||relight)&&habit==='okami'&&jawTime<3.1){
    // A short downward glance keeps the near hand and flame in view.
    const glance=sm(.48,.95,jawTime)*(1-sm(1.93,2.30,jawTime));/* eyes back on the road while the hand puts the lighter away */
    cam.q.y-=1.38*glance;
@@ -955,7 +979,7 @@ export class Game{
   if(!this.only&&!this.hu)this.rivalCut?.frame(this);
   if(eye===2&&(drive||st==='replay')&&v.cabin){
    const time=st==='grid'?this.stT-3.6:st==='replay'?this.pl.t-this.rec.start:this.race.time;
-   const gesture=relight||moving||((handsFree&&jawTime<3.45)?jawTime:0);
+   const gesture=staged?jawTime:relight||moving||((handsFree&&jawTime<3.45)?jawTime:0);
    this.lastCue=driverCues(this.lastCue,v.cabin,C[focus],time,gesture,e=>this.emit('ev',{...e,w:focus}));
   }else this.lastCue=null;
  }
