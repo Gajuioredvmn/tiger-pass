@@ -89,10 +89,20 @@ export function passingCar(w){
  }
  return notice
 }
-function gesture(id,key){
- const side=+right.has(key),pin=contacts[id][side][key]
+function gesture(id,key,quick){
+ const side=+right.has(key)
+ let pin=contacts[id][side][key]
+ // A runner steadies the load with the elbow tucked. Rotate the fingers
+ // about the strap contact so the sleeve still clears the ribs. The
+ // walking grip and the shared reach table must stay unchanged.
+ if(quick&&key==='strap'&&pin){
+  const grip=pin[1].slice()
+  grip[5]-=11
+  pin=[pin[0],grip,pin[2],pin[3]]
+ }
  const angles=pin?pin[1]:adjustPose(id,side,key)
- const elbow=key==='apron'?[.19,0,.14]:null
+ const elbow=key==='apron'?(quick?[.075,-.14,.06]:[.19,0,.14]):
+  quick&&key==='strap'?[0,-.18,0]:null
  // Reach past the moving cloth before crossing to the strap or tie.
  const sweep=key==='apron'?[.115,.059,.105]:
   key==='strap'?[.095,.044,-.17]:null
@@ -203,7 +213,7 @@ export class StrideActing{
    if(key&&(!quick||run<.69||this.load>.32)){
     const side=right.has(key)?1:-1
     if(side*Math.cos(w.beat-.74*run)>-.29||this.delay<-.56){
-     const a=this.action=gesture(r.id,key)
+     const a=this.action=gesture(r.id,key,quick)
      this.hands[a.side]=a
      a.t=0;a.out=0
      a.reach=(a.arc?.773:high.has(key)?.655:.548)*Math.sqrt(r.beat)

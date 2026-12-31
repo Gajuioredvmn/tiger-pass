@@ -130,7 +130,10 @@ export function armSwing(w,side,phase,rest,a,b){
  // Spread the reversal over the first short strides. A long stride
  // already has time to carry the hand past the hip. Keep both end
  // poses and the timing of the foot plants.
+ // Ease the middle of the hand swing through the first running strides.
+ // A fast roll here stacks with the arm lift as the jog takes over.
  const timing=.141-.11*w.lengthen-.089*w.effort-easy*(.047+.054*(1-w.lengthen))
+  -.018*r*k*(1-.4*w.effort)
  const swing=pose-weight*timing*Math.sin(2*pose)
  const wave=side*Math.cos(swing)
  const reflex=side*Math.cos(swing-.25-.79*g.lag)
@@ -146,14 +149,19 @@ export function armSwing(w,side,phase,rest,a,b){
  // Draw the elbow past the jacket on the backstroke. Allow the wrist
  // to keep rising for the first part of the return from the front.
  const sweep=arc*power
- const arm=walk+(drive-walk)*r-reserve*wave+push*(.302*wave-.094)+sweep*(wave-.13+.16*r*side*Math.sin(swing))
+ // A runner stops reaching down as soon as the arms take load.
+ // Keep the fist in front of the waist and swing the elbow behind
+ // it. Give the occupied shoulder a shorter arc beside the satchel.
+ const gather=free*(1-.64*w.lengthen)*(1-.85*w.effort)
+ const runTuck=gather*(.475+.62*(1.49-g.bend))
+ const arm=gather*(.07*wave-.318)+walk+(drive-walk)*r-reserve*wave+push*(.302*wave-.094)+sweep*(wave-.13+.16*r*side*Math.sin(swing))
  const bend=.409+.194*reflex+g.lag*.17-.019*wave*wave
  const lift=g.bend-.236*(1-w.lengthen)+.052*w.effort+.045*w.drive-.16*w.brace+(.121+.015*w.lengthen+.058*w.effort)*reflex+.073*side*Math.sin(swing)-.035*wave*wave
  // Open the elbow behind the hip, then fold toward the ribs.
  // The hand is still rising as the upper arm starts to come back.
  const pass=side*Math.sin(swing)
  const overlap=punch*(.5*(fold-extend+(fold+extend)*wave)+(.046+.11*g.lag)*pass)
- const fore=arm-.055*free*(1-.74*w.effort)*(.5-.5*wave)+overlap+bend+(lift-bend)*r+weight*(.068*Math.sin(swing-.45)*side+.112*side*act.sweep)
+ const fore=arm+runTuck-.055*free*(1-.74*w.effort)*(.5-.5*wave)+overlap+bend+(lift-bend)*r+weight*(.068*Math.sin(swing-.45)*side+.112*side*act.sweep)
   +push*(.192-.046*reflex-.046*side*Math.sin(swing))
   +sweep*(.46*reflex+.27*side*Math.sin(swing-.17))
  const x=a*Math.sin(arm)+b*Math.sin(fore)
@@ -197,6 +205,6 @@ export function armSwing(w,side,phase,rest,a,b){
   pole:side*(neutral.pole*(1-r)+(.31+4.07*room)*r+.22*k*(1-r)),
   pump:push+(1-push)*r*weight*(.33+.46*w.lengthen),
   gather:free*(.4+.12*w.lengthen+.13*w.effort+.12*w.drive)*(1-.65*release),
-  curl:neutral.curl*(1-k)+.13*k-free*relax*release+(.239+.048*reflex+.025*side+(.389+.038*g.drive+.025*wave)*r)*k+
+  curl:neutral.curl*(1-k)+.13*k+gather*(.058-.019*reflex)-free*relax*release+(.239+.048*reflex+.025*side+(.389+.038*g.drive+.025*wave)*r)*k+
    .059*weight*(1+Math.sin(1.67*age+side))*(1-.71*k)}
 }

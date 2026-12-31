@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import * as T from '../lib/three.module.min.js'
 import {Boarding} from '../js/boarding.js'
 import {OnFoot} from '../js/onfoot.js'
+import {contactProbe} from './mesh-contact.js'
 import {ids,joint,streetView} from './foot-scene.js'
 
 const range=(val,min,max,ex)=>assert.ok(val>=min&&val<=max,ex+' '+val)
@@ -28,7 +29,10 @@ for(const id of ids){
  let lastSpeed=0,lastStep=0,lastCadence=0
  for(const [stick,tempo,knee,flight,support,travel] of modes){
   const running=stick>.8
-  const swing=[]
+  const swing=[],tucks=[[],[]]
+  const cargo=stick===.90&&(id==='tsubame'?'strap':id==='shihu'?'apron':null)
+  const held=[]
+  let probe
   const pump=[0,0].map(()=>({rear:0,ribs:0,clear:0}))
   let tick=0,two=0,air=0,min=180,max=0,up=0,down=2,count=0
   let lastY,vertical,peak=0
@@ -76,12 +80,26 @@ for(const id of ids){
     if(wrist.x>.37&&wrist.y>.23)p.ribs++
     if(wrist.x<.08&&Math.abs(wrist.z)>.215)p.clear++
    }
+   // Check the occupied arm separately, including the entry and release.
+   const act=w.acting.action
+   if(cargo&&act?.key===cargo){
+    probe??=contactProbe(w)
+    const hit=probe()
+    assert.ok(!hit,id+' '+cargo+' '+tick+' '+JSON.stringify(hit))
+    if(act.weight>.9999){
+     const n=cargo==='strap'?8:14
+     const upper=joint(w,n+1).sub(joint(w,n))
+     held.push(Math.atan2(Math.abs(upper.z),Math.hypot(upper.x,upper.y))*toDegrees)
+    }
+   }
    // Compare only hands that are free. A driver might be checking a
    // watch or holding a strap in the middle of an ordinary stride.
-   if(stick===.61&&!w.acting.action&&!w.behavior.active)for(const n of [8,14]){
+   if((stick===.61||stick===.90)&&!w.acting.action&&!w.behavior.active)for(const [side,n]of [8,14].entries()){
     const shoulder=joint(w,n),elbow=joint(w,n+1),wrist=joint(w,n+2)
-    const bend=elbow.clone().sub(shoulder).angleTo(wrist.clone().sub(elbow))
-    swing.push([wrist.x-shoulder.x,bend*toDegrees])
+    const upper=elbow.clone().sub(shoulder)
+    const bend=upper.angleTo(wrist.clone().sub(elbow))*toDegrees
+    if(stick===.61)swing.push([wrist.x-shoulder.x,bend])
+    else tucks[side].push([bend,Math.atan2(upper.x,-upper.y)*toDegrees])
    }
    for(const j of [2,4,9,10,15,16]){
     const q=new T.Quaternion().setFromRotationMatrix(w.figure.m[j])
@@ -94,6 +112,25 @@ for(const id of ids){
    // Read from the rear as well as the side. A short elbow swing
    // hidden entirely by the shirt should not count as a sprint.
    assert.ok(p.rear>count*.13&&p.ribs>count*.14&&p.clear>count*.24,JSON.stringify(p))
+  }
+  if(cargo){
+   assert.ok(held.length>=16,key+' not holding '+cargo)
+   range(held.reduce((a,b)=>a+b,0)/held.length,20,cargo==='strap'?33:32,key+' elbow spreading on '+cargo)
+  }
+  if(stick===.90)for(const arm of tucks){
+   assert.ok(arm.length>24,key+' free arm')
+   const span=i=>{
+    const v=arm.map(row=>row[i]).sort((a,b)=>a-b)
+    return [.05,.5,.95].map(q=>v[Math.floor(v.length*q)])
+   }
+   const [low,typical,high]=span(0),[back,,forward]=span(1)
+   // Sample each free arm over the whole stride, ignoring cargo gestures.
+   // Allow individual timing, but catch a straight or rigid pendulum arm.
+   range(low,60,85,key+' jog elbow release')
+   range(typical,80,105,key+' jog elbow carriage')
+   range(high,94,125,key+' jog elbow flexion')
+   range(back,-75,-46,key+' jog backswing')
+   range(forward-back,48,78,key+' jog shoulder arc')
   }
   if(stick===.61){
    range(up-down,.011,.022,key+' relaxed stance')

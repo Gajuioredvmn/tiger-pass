@@ -208,6 +208,7 @@ python3 -m http.server 8000   # 然後打開 http://localhost:8000/
 
 | 指令 | 檢查內容 |
 |---|---|
+| `node tests/locomotion.mjs`、`node tests/running-arms.mjs` | 量六人走跑的步頻、足部支撐和擺臂。慢跑時分開檢查空手擺動、阿明扶包帶及阿芬按圍裙的手肘角度與衣袖接觸 |
 | `node tests/steering-sync.mjs` | 六人持續按住轉向，檢查原地打滿、左右反打及回正時的盤角、手位和身體側傾 |
 | `node tests/grip-cadence.mjs` | 六位車手各試十種轉法，交叉比對 20、30、60、90、120 Hz 的換手次數、離盤時間、兩手間距和交接順序 |
 | `node tests/rack-response.mjs` | 比較前輪、方向盤與車身在反打時過中線的時機。核對座艙和車外鏡頭各自取得同一段盤角紀錄 |
@@ -271,6 +272,9 @@ python3 -m http.server 8000   # 然後打開 http://localhost:8000/
 執行 `node tests/score.mjs` 可以檢查音樂切換、取消載入、失敗重試、循環點、固定曲目和靜音。再用手機點一下選車畫面，確認聽得到音樂。下車後應切成〈騎樓下的晚餐〉，走路時應能聽見腳步。選「只聽引擎」後配樂應淡出，腳步或車聲仍會保留。
 
 ## 素材與授權
+
+- 慢跑擺臂參考 [CMU Graphics Lab](http://mocap.cs.cmu.edu/) 的走路及慢跑量測（[02_01、02_02、02_03 的 BVH 轉檔](https://github.com/konyshevgmbh/cmu-mocap/tree/master/data/002)）。動捕檔只供開發時比對步頻、腿部擺幅和手肘角度。The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+- 手部和衣袖的表面碰撞另以 [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh)（MIT）交叉檢查。遊戲執行時無需載入這個套件。
 
 - 街邊機車的比例參考三陽機車公布的[全新迪爵 125](https://tw.sym-global.com/2022duke125)、[Fiddle 125](https://tw.sym-global.com/fiddle125)、[Fiddle LT](https://tw.sym-global.com/fiddle-lt)、[JET SL+](https://tw.sym-global.com/jetsl158) 與 [4MICA 125](https://tw.sym-global.com/4mica125) 的規格和多角度照片。遊戲自行建構車體、燈具、塗裝與網格，未收錄車廠照片。
 - 台灣地圖的地形：內政部 20 公尺網格數值地形模型（政府資料開放授權條款第 1 版），取自 [OsmHackTW/terrain-rgb](https://github.com/OsmHackTW/terrain-rgb)；海面底圖：NASA Blue Marble
