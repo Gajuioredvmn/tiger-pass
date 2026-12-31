@@ -29,12 +29,12 @@ export function* programme(id,tune={},mode='expert'){const t=roads(),o={},sp=bui
  * The workshop compares fitted parts with this cached stock measurement.
  * Run tests/feel.mjs and tests/parts.mjs whenever the vehicle physics changes. */
 export const STOCK={
- tsubame:{pull:8.358,exit:2.388,top:258.035,brake:65.688,turn:8.512,angle:33.554,open:2.238,loss:3.735,keep:5.658,lift:3.152,swing:0.2,grip:1.852},
- kitsune:{pull:5.979,exit:1.767,top:332.224,brake:71.081,turn:8.164,angle:53.408,open:3,loss:3.542,keep:6.071,lift:6.567,swing:0.196,grip:1.823},
- okami:{pull:6.017,exit:1.783,top:329.821,brake:74.384,turn:6.649,angle:27.35,open:1.975,loss:2.957,keep:4.733,lift:5.359,swing:0.3,grip:1.796},
- shihu:{pull:8.471,exit:2.292,top:295.285,brake:66.175,turn:10.212,angle:31.411,open:1.825,loss:3.557,keep:6.7,lift:24.535,swing:0.204,grip:1.909},
- mikado:{pull:6.179,exit:1.829,top:329.764,brake:68.017,turn:9.18,angle:35.053,open:2.258,loss:3.411,keep:5.792,lift:5.227,swing:0.167,grip:1.868},
- rusa:{pull:6.233,exit:1.808,top:319.49,brake:69.851,turn:7.626,angle:32.42,open:2.2,loss:2.494,keep:6.7,lift:5.086,swing:0.233,grip:1.815}};
+ tsubame:{pull:8.358,exit:2.388,top:258.035,brake:36.356,turn:8.512,angle:33.311,open:2.229,loss:3.696,keep:5.654,lift:3.152,swing:0.2,grip:1.852},
+ kitsune:{pull:5.979,exit:1.767,top:332.224,brake:38.984,turn:8.164,angle:53.278,open:3,loss:3.502,keep:6.062,lift:6.567,swing:0.192,grip:1.823},
+ okami:{pull:6.017,exit:1.783,top:329.821,brake:41.05,turn:6.649,angle:27.274,open:1.971,loss:2.935,keep:4.758,lift:5.359,swing:0.296,grip:1.796},
+ shihu:{pull:8.471,exit:2.292,top:295.285,brake:36.632,turn:10.212,angle:31.196,open:1.817,loss:3.521,keep:6.7,lift:24.535,swing:0.208,grip:1.909},
+ mikado:{pull:6.179,exit:1.829,top:329.764,brake:37.063,turn:9.18,angle:34.803,open:2.258,loss:3.37,keep:5.783,lift:5.227,swing:0.167,grip:1.868},
+ rusa:{pull:6.233,exit:1.808,top:319.49,brake:38.404,turn:7.626,angle:32.306,open:2.196,loss:2.473,keep:6.7,lift:5.086,swing:0.229,grip:1.815}};
 const done=new Map(),key=(id,t,m)=>id+m+Object.keys(TUNE_DEF).map(k=>(t||{})[k]??TUNE_DEF[k]).join('');
 for(const id in STOCK)done.set(key(id,{},'expert'),STOCK[id]);
 /** all at once */
@@ -42,6 +42,6 @@ export function bench(id,tune,mode='expert'){const k=key(id,tune,mode);let o=don
 /** a stage at a time between two pictures, so that nothing stutters; f(result) is called at once when it is known already. Returns a way to call it off */
 export function benchSoon(id,tune,f,mode='expert'){const k=key(id,tune,mode);if(done.has(k)){f(done.get(k));return()=>{};}let off=false;const g=programme(id,tune,mode),step=()=>{if(off)return;const r=g.next();if(r.done){done.set(k,r.value);f(r.value);}else setTimeout(step,0);};setTimeout(step,0);return()=>{off=true;};}
 /** four bars, 1 to 10: pull, corners, brakes, slides */
-export const bars=o=>[8.9-(o.pull-5.9)*1.88,5.4+(o.turn*Math.pow(o.grip/1.86,1.5)-6.7)*1.2,9-(o.brake-65.7)*.437,3+(o.angle-27)*.25+(o.open-1.1)*1.2].map(v=>cl(v,1,10));
+export const bars=o=>[8.9-(o.pull-5.9)*1.88,5.4+(o.turn*Math.pow(o.grip/1.86,1.5)-6.7)*1.2,9-(o.brake-36.36)*.79,3+(o.angle-27)*.25+(o.open-1.1)*1.2].map(v=>cl(v,1,10));
 /** the power bench: [rpm, horsepower, newton metres] at the engine, as the workshop would print it */
 export function dyno(id,tune){const e=buildSpec(id,tune).eng,o=[];for(let r=1500;r<=e.lim;r+=100){const b=e.turbo?sm(e.spool*.40,e.spool*.95,r):0,q=curve(e,r)*(1+(e.turbo||0)*b)/AR.push;o.push([r,q*r*2*Math.PI/60/735.5,q]);}return{red:e.red,lim:e.lim,p:o};}

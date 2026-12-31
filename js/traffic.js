@@ -491,7 +491,8 @@ export class Traffic{
   }
  }
  /** people on scooters are never hit: they see it coming, throw the scooter to the side and stop. q: what comes at them */
- dodge(b,q,dt){const vq=Math.hypot(q.vx,q.vz),slow=vq<1.2;if(slow&&b.mode==='road')return;const h=slow?q.psi:Math.atan2(q.vz,q.vx),c=Math.cos(h),s=Math.sin(h),dx=b.x-q.x,dz=b.z-q.z,u=dx*c+dz*s,w=-dx*s+dz*c,yaw=wrap(q.psi-h),L=Math.abs(Math.cos(yaw))*q.sp.L/2+Math.abs(Math.sin(yaw))*q.sp.W/2+1.0,W=Math.abs(Math.sin(yaw))*q.sp.L/2+Math.abs(Math.cos(yaw))*q.sp.W/2+.42,bv=b.mode==='road'?b.v:0,cs=vq-(Math.cos(b.psi)*c+Math.sin(b.psi)*s)*bv,far=slow?L:L+Math.max(0,cs)*.62;
+ dodge(b,q,dt){const vq=Math.hypot(q.vx,q.vz),slow=vq<1.2;if(slow&&b.mode==='road')return;const h=slow?q.psi:Math.atan2(q.vz,q.vx),c=Math.cos(h),s=Math.sin(h),dx=b.x-q.x,dz=b.z-q.z,u=dx*c+dz*s,w=-dx*s+dz*c,yaw=wrap(q.psi-h),L=Math.abs(Math.cos(yaw))*q.sp.L/2+Math.abs(Math.sin(yaw))*q.sp.W/2+1.0,W_=Math.abs(Math.sin(yaw))*q.sp.L/2+Math.abs(Math.cos(yaw))*q.sp.W/2+.42,bv=b.mode==='road'?b.v:0,cs=vq-(Math.cos(b.psi)*c+Math.sin(b.psi)*s)*bv,far=slow?L:L+Math.max(0,cs)*.62;
+  /* he turns while he jumps aside, and then he is as wide as he is long */let W=W_;{const q=Math.abs(wrap(b.psi-h)),r=Math.abs(Math.sin(q))*b.K.L/2+Math.abs(Math.cos(q))*b.K.W/2;W=Math.max(W,W-.42+r+.14)}
   if(u<-L||u>far||Math.abs(w)>W+.30||Math.abs((q.yb??(q.y-(q.zcg||0)))-b.y)>2.4)return;if(u>L&&Math.abs(w)>W+.06&&b.mode==='road')return
   let e=b.mode==='dodge'&&b.side?b.side:0;if(!e){e=Math.sign(w)||1;const g=this.land;if(g&&g.sd&&Math.abs(w)<W*.72){const r=k=>g.sd(b.x-s*k*(W+.5-k*w),b.z+c*k*(W+.5-k*w));const a=r(1),z=r(-1);if(Math.min(a,z)<.5)e=a>z?1:-1}}
   if(b.mode!=='dodge'){b.mode='dodge';b.turn=b.plan=b.over=null;b.t=0;b.side=e;b.dv=b.v;if(this.time-(b.honk||-9)>1.5){b.honk=this.time;this.ev.push({t:'horn',x:b.x,y:b.y+1,z:b.z,kind:b.kind,k:.7})}}b.t=Math.min(b.t,.3);b.side=e

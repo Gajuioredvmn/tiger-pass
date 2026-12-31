@@ -330,7 +330,7 @@ for(const id of ids){
    assert.ok(painted>50&&small>=-.002,id+' street '+key+' '+small)
    if(arcade){
     const along=(w.body.x-x)*Math.cos(angle)+(w.body.z-z)*Math.sin(angle)
-    assert.ok(along>5.1&&small>.36,id+' blocked at partition '+along+' m, gap '+small)
+    assert.ok(along>5.1&&small>.38,id+' blocked at partition '+along+' m, gap '+small)
    }else assert.ok(small<(key==='tp'?.15:.4),id+' missing encounter '+key+' '+small)
    gaps.push(small.toFixed(3))
    w.dispose()

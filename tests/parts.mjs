@@ -18,7 +18,7 @@ const WHAT={
  engine:[,[['top',2],['pull',-1.5]],[['exit',-1.5],['top',-9,1]]],
  pipe:[,[['pull',-2]],[['pull',-2.5],['top',-1,9]]],
  final:[,[['exit',-6],['top',-20,.5]],[['exit',6]]],
- susp:[[['turn',-7],['swing',10]],,[['turn',3],['swing',-6]]],
+ susp:[[['turn',-7],['swing',10]],,[['turn',3],['swing',-4.5]]],
  brake:[[['brake',-3],['angle',-3]],,[['brake',4],['angle',3],['loss',4]]],
  tire:[,[['grip',4],['brake',-3],['loss',12]],[['grip',-4],['brake',3],['loss',-8]]],
  diff:[[['turn',3],['keep',-25]],,[['turn',-4],['keep',-1,99]]],

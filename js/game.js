@@ -3,7 +3,7 @@ import {sundial,daylight} from './daylight.js'
 import {circuit} from './loop.js';import {doorOccupied} from './foot-traffic.js'
 import {cameraLane,roadRecovery} from './recovery.js'
 import {doorCamera} from './door-camera.js'
-import {Traffic} from './traffic.js';import {Errands} from './errands.js';import {Mood,streetly} from './mood.js';import {StreetSense} from './street-sense.js';import {Boarding} from './boarding.js';import {OnFoot,placeOf} from './onfoot.js';import {Evening,PLACE} from './newyear.js';import {Lots,LOTS} from './lots.js';import {loadActor} from './driver-model.js';
+import {Traffic} from './traffic.js';import {Errands} from './errands.js';import {Mood,streetly} from './mood.js';import {StreetSense} from './street-sense.js';import {Boarding} from './boarding.js';import {OnFoot,placeOf} from './onfoot.js';import {Evening,PLACE,yearOf} from './newyear.js';import {Fest} from './fest.js';import {Lots,LOTS} from './lots.js';import {loadActor} from './driver-model.js';
 import {driversStep} from './driver-response.js';
 import {steeringAngle} from './steering.js';
 import {LIGHT_EXHALE,FADE,exchangeAtLips,emptyGrip,parkedLight,slowCruise} from './smoke.js';
@@ -225,7 +225,7 @@ export class Game{
  setup(tod){if(!this.toRoam)this.lookout(false);{/* under snow the springs that run over the road are ice */const K=this.t.kit,h=K.tod&&K.tod[this.S.tod],cold=!!(h&&h.snow),fr=!!(this.hu&&(this.hu.frost||this.hu.hunt&&this.hu.hunt.frost));if(this.t.cold!==cold||!!this.t.frosty!==fr)this.t.pave(K.surf,cold,fr);this.v.sh.uFrost.value=fr?1:0;}const S=this.S,K0=this.hu,D=K0?null:this.pal,net=D&&D.stage==='film'?D:null;const tune=S.tune[S.car]||{};const wx=this.weather(D,K0);this.now=wx.c.at(wx.o);if(tod)this.v.tod(tod,this.now.k);this.v.setCar(0,S.car,this.cfg(S.car,tune));const rv=this.rv=D?D.him.car:K0?K0.car:S.rival;this.v.faceOf(D||K0?null:rv);(this.rivalCut??=new RivalCut()).load(D||K0?null:rv);let rl=D?{...D.him.look}:K0?{...RLOOK[rv],...K0.look}:{...RLOOK[rv]};if(!D&&!K0&&rv===S.car&&rl.paint===S.look[S.car].paint)rl.paint=(rl.paint+2)%PAINTS.length;const rt=D?D.him.tune:K0?K0.tune||{}:LEVELS[S.level].tune;this.v.setCar(1,rv,this.cfg(rv,rt,rl));this.v.extra(K0&&K0.hunt&&K0.hunt.second||null,K0&&this.cfg(K0.hunt&&K0.hunt.second||rv,{},rl));this.race=new Race(this.t,this.line,{car:S.car,rival:rv,rain:!!S.rain,wx,tune,mode:S.mode,level:D?2:S.level,rtune:D||K0?rt:undefined,hunt:K0?K0.hunt:null,net,side:net&&!D.host?-1:1,rubber:D?0:S.rubber,asst:S.asst,auto:S.auto,seed:(Date.now()%99991)+7});for(let i=0;i<240;i++)this.race.step(DT,this.I0||(this.I0={st:0,thr:0,brk:0,hb:0}));this.race.ev.length=0;this.race.time=0;this.v.fx.clear();this.src=this.race.cars;this.cam.reset();this.v.cut=true;}
  go(state,o={}){
   if(state!=='board'&&this.board){this.board.dispose();this.board=null;}
-  this.offFoot();
+  this.offFoot();this.endFest();
   if(this.v.panels&&state!=='finish'&&state!=='coast')this.v.panels.clear();this.prev=this.state;this.state=state;this.stT=0;this.rivalCut?.hide();this.sc=o;this.emit('state',state,this.prev);this.v.cut=true;}
  title(){this.quiet();this.go('title');}
  /** the line where it starts, painted across the street */
@@ -332,7 +332,8 @@ export class Game{
   this.seatView=this.cam.mode;this.cam.mode='chase'
   this.v.cars[0].pose(poseOf(p,0,this.lamps(0,p)),0)
   this.v.cars[0].g.updateMatrixWorld(true)
-  this.foot=new OnFoot(this.v,a,this.emit.bind(this,'foot'),{car:p,traffic:()=>this.footTraffic(),folk:this.v.folk})
+  {const say=this.emit.bind(this,'foot'),o={car:p,traffic:()=>this.footTraffic(),folk:this.v.folk}
+   /* 煙火還在放：下了車一樣可以擺姿勢；車沒動過就還能靠回去 */this.foot=this.fest?new Evening(this.v,a,say,{...o,fest:this.fest,seated:true,bay:this.inBay(p)}):new OnFoot(this.v,a,say,o)}
   // Clear the previous draw at the start of the door shot, including
   // a cloud or a handoff interrupted by the get-out button.
   emptyGrip(p)
@@ -349,7 +350,23 @@ export class Game{
   emptyGrip(p)
   this.foot.home=true;this.v.cut=true;this.emit('foot','stand');return true}
  /** 跨年夜：車停在觀景台，他斜靠在車上看煙火（newyear.js）。at: 零點之後幾秒開始，還沒到就是負的 */
- eve(a,o={}){const O=this.ro,p=this.race&&this.race.p;if(!O||!a||this.state!=='race'||this.t.kit.id!=='suhua'||!this.v.cpk.has(p.sp.id))return false;if(this.foot)this.offFoot();O.sunOrigin=O.sunTime=null;O.fly=0;p.reset(PLACE.s,PLACE.d,0);/* he has been standing there for a while: the springs have come to rest */for(let i=0;i<360;i++){p.step(1/240,{st:0,thr:0,brk:1,hb:1});p.vx=p.vz=p.r=0}p.ev.length=0;p.spd=0;this.seatView=this.S.cam||'chase';const g=placeOf(this.v.track);g.look&&g.look(this.v.props&&this.v.props.group,p.x,p.z);{const C=this.v.cars[0],q=poseOf(p,0,this.lamps(0,p,false));/* the lamps have long gone out, and their lids are down */for(let i=0;i<90;i++)C.pose(q,.05);C.g.updateMatrixWorld(true);}emptyGrip(p);this.foot=new Evening(this.v,a,this.emit.bind(this,'foot'),{car:p,traffic:()=>this.footTraffic(),folk:this.v.folk,...o});this.v.cut=true;this.emit('foot','eve');return true}
+ eve(a,o={}){const O=this.ro,p=this.race&&this.race.p;if(!O||!a||this.state!=='race'||this.t.kit.id!=='suhua'||!this.v.cpk.has(p.sp.id))return false;if(this.foot)this.offFoot();O.sunOrigin=O.sunTime=null;O.fly=0;p.reset(PLACE.s,PLACE.d,0);/* he has been standing there for a while: the springs have come to rest */for(let i=0;i<360;i++){p.step(1/240,{st:0,thr:0,brk:1,hb:1});p.vx=p.vz=p.r=0}p.ev.length=0;p.spd=0;/* 上車看煙火，是從車裡往外看 */this.seatView='cockpit';const g=placeOf(this.v.track);g.look&&g.look(this.v.props&&this.v.props.group,p.x,p.z);{const C=this.v.cars[0],q=poseOf(p,0,this.lamps(0,p,false));/* the lamps have long gone out, and their lids are down */for(let i=0;i<90;i++)C.pose(q,.05);C.g.updateMatrixWorld(true);}emptyGrip(p);{const say=this.emit.bind(this,'foot'),W=this.v.cars[0].body.matrixWorld.elements;this.endFest();this.fest=new Fest(this.v,[W[12]+W[8],W[14]+W[10]],say,{at:o.at??-20,year:o.year||yearOf()});this.foot=new Evening(this.v,a,say,{car:p,traffic:()=>this.footTraffic(),folk:this.v.folk,fest:this.fest});}this.v.cut=true;this.emit('foot','eve');return true}
+ /** 停在路邊看煙火：他自己轉頭看窗外，跟著炸開的那一朵；手指在畫面上滑可以自己看；踩油門、抓方向盤就看回前面 */
+ peek(cam,a,dt){const P=this.pk_||(this.pk_={k:0,t:0,y:0,p:0,vy:0,vp:0,dy:0,dp:0,hand:0}),I=this.I||{},F=this.fest,still=!!F&&this.state==='race'&&a.spd<.35&&!(I.thr>.05)&&!I.steeringHeld&&!a.rev
+  P.t=still?P.t+dt:0;P.k=cl(P.k+dt*(P.t>.9?.85:-2.4),0,1);if(!P.k){P.dy=P.dp=P.hand=0;P.y=P.p=P.vy=P.vp=0;return}
+  const m=this.v.cars[0].body.matrixWorld.elements,l=(x,y,z)=>[m[0]*x+m[1]*y+m[2]*z,m[4]*x+m[5]*y+m[6]*z,m[8]*x+m[9]*y+m[10]*z],e=cam.p,o=F?F.aim(e,P.o||(P.o={})):P.o,[x,y,z]=l(o.x-e.x,o.y-e.y,o.z-e.z)
+  let gy=cl(Math.atan2(z,x),-.62,1.24),gp=cl(Math.atan2(y,Math.hypot(x,z)),-.10,Math.abs(gy)>.8?.36:.19);if(P.hand>0){P.hand-=dt;gy=P.dy;gp=P.dp}else{P.dy=P.y;P.dp=P.p}
+  /* a spring that settles without swinging over, however few pictures a second there are */const w=P.hand>0?11:3.1,E=Math.exp(-w*dt),ease=(a,v,g)=>{const d=a-g,q=(v+w*d)*dt;return[g+(d+q)*E,(v-w*q)*E]};[P.y,P.vy]=ease(P.y,P.vy,gy);[P.p,P.vp]=ease(P.p,P.vp,gp)
+  const D=Math.hypot(cam.q.x-e.x,cam.q.y-e.y,cam.q.z-e.z)||1,[bx,by,bz]=l((cam.q.x-e.x)/D,(cam.q.y-e.y)/D,(cam.q.z-e.z)/D),k=P.k*P.k*(3-2*P.k),yaw=mix(Math.atan2(bz,bx),P.y,k),up=mix(Math.asin(cl(by,-1,1)),P.p,k),c=Math.cos(up),dx=c*Math.cos(yaw),dy=Math.sin(up),dz=c*Math.sin(yaw)
+  /* the shells open high: he bends over to the other window, as everybody does, to see up past the edge of the roof */const s=k*sm(.42,1.02,P.y),ax=.05*k+.13*s,ay=-.10*s-.03*k*Math.max(0,P.p*3),az=.05*k+.40*s;cam.fov*=1-.13*k
+  e.x+=m[0]*ax+m[4]*ay+m[8]*az;e.y+=m[1]*ax+m[5]*ay+m[9]*az;e.z+=m[2]*ax+m[6]*ay+m[10]*az
+  cam.q.x=e.x+(m[0]*dx+m[4]*dy+m[8]*dz)*D;cam.q.y=e.y+(m[1]*dx+m[5]*dy+m[9]*dz)*D;cam.q.z=e.z+(m[2]*dx+m[6]*dy+m[10]*dz)*D}
+ /** 坐在停好的車裡，手指在畫面上滑 */
+ peekBy(dy,dp){const P=this.pk_;if(!P||P.k<.2)return false;if(!(P.hand>0)){P.dy=P.y;P.dp=P.p}P.dy=cl(P.dy+dy,-1.75,1.55);P.dp=cl(P.dp+dp,-.55,.42);P.hand=7;return true}
+ /** 車還在觀景台原來那一格 */
+ inBay(p){return !this.t.up&&Math.abs(p.s-PLACE.s)<.35&&Math.abs(p.d-PLACE.d)<.30&&Math.abs(wrap(p.psi-this.t.th_(p.s)))<.05}
+ /** 煙火收場：離開這條路、換場、換人看 */
+ endFest(){if(!this.fest)return;this.fest.stop();this.fest=null;this.emit('foot','fest')}
  /** 直接回到車上（走太遠、離開這個地方） */
  offFoot(back=false){
   const w=this.foot
@@ -360,6 +377,7 @@ export class Game{
   if(this.tf)this.tf.foot=null
   this.cam.mode=this.seatView||this.S.cam||'chase'
   if(!back||w.seatMix!==1||!this.cam.inside){this.cam.reset();this.v.cut=true}
+  this.sit=!!(back&&this.fest)
   if(back)this.emit('foot','seated')
  }
  boarding(actor){
@@ -490,7 +508,7 @@ export class Game{
    underway?this.race.time:this.state==='result'?this.race.time+this.stT:this.stT;
   const activity=!this.race.net&&(this.state==='grid'||underway)?c.activity:'';
   return{car:c,beforeStart:this.state==='board'||this.state==='intro',tod:this.ro?this.v?.todN:this.S?.tod,eye:this.v?.cam,activity,actTime:c.actTime||0,actExit:c.actExit||0,rain:!!this.damp,posture:c.posture,handDt:this.handDt,actor:who,habit,gesture,road,exit:c.roadExit||0,resetHands,driveTime,gate:L.gate,row:L.move?.to%2?-1:L.move?1:0,column:L.move?Math.floor((L.move.to-1)/2)-1:null,...state,clock:this.pl?.t||0,roam:!!this.ro&&!i,cruise:!activity&&!road&&(cruise||!!c.flick),steer:steeringAngle(c),a:L.a,b:L.b,reach:L.h,ax:c.ax,ay:c.ay};}
- lamps(i,c,on){/* a scene by the road: parked cars are dark unless the scene says so */if(this.hu&&this.hu.set&&on===undefined){const q=this.hu.lit&&this.hu.lit[i]||0;if(q>0&&q<1){const o=this.lamps(i,c,true);return{...o,head:q,tail:o.tail||.5};}on=!!q;}const n=this.v.sh.uNight.value;/* nobody at the wheel: the engine off, both indicators blinking, small lamps in the dark */if(this.foot&&!i&&on===undefined){const o=this.lamps(i,c,false),k=n>.2&&!this.foot.dark?1:0,f=(this.time*1.45)%1<.52?1:0,out=!this.foot.home&&(!this.foot.leaving||this.foot.left<3.6);return{...o,pos:k,tail:k,brake:0,rev:0,turnL:out?f:0,turnR:out?f:0};}const tn=this.t.kit&&this.t.kit.tun,tun=tn&&c.s>tn[0]+10&&c.s<tn[1]-9;const h=on??(n>.2||tun||this.damp||this.v.cast>.72||this.v.belt.murk>.3);const it=this.state==='intro'&&this.ig;const fl=i===1&&it?this.fl:0;if(it&&it.k[i]<it.ca[i]){/* key not turned yet, or the starter drags the lamps down */const q=h?(it.k[i]<0?.8:.45):0;const L=this.lev[i];return{headOn:false,head:0,pos:q,tail:q*.6,brake:0,turnL:0,turnR:0,rev:0,fog:0,glow:0,shiftA:L.a,shiftB:L.b,hand:L.h};}const L=this.lev[i];const hz=c.hz?((this.time*1.45)%1<.52?1:0):0;return{headOn:h||fl||(it&&i===1&&this.si===1),head:Math.max(h?(it?.35+.65*sm(0,.30,it.k[i]-it.ca[i]):this.state==='title'&&this.t.kit&&this.t.kit.title?.34:1):0,fl*1.6),pos:h||fl?1:0,tail:h?1:0,brake:(c.rev?c.thr>.08:c.brk>.05)||this.state==='grid'||this.state==='title'&&0?1:0,turnL:hz,turnR:hz,rev:c.rev?1:0,fog:h?1:0,glow:sm(330,760,c.brkT?c.brkT[0]:0),shiftA:L.a,shiftB:L.b,hand:L.h};}
+ lamps(i,c,on){/* a scene by the road: parked cars are dark unless the scene says so */if(this.hu&&this.hu.set&&on===undefined){const q=this.hu.lit&&this.hu.lit[i]||0;if(q>0&&q<1){const o=this.lamps(i,c,true);return{...o,head:q,tail:o.tail||.5};}on=!!q;}const n=this.v.sh.uNight.value;/* 坐在車裡看煙火：大燈還沒開，踩油門要走了才亮 */if(this.sit&&!i&&on===undefined){const o=this.lamps(i,c,false);return{...o,pos:0,tail:0,brake:0};}/* nobody at the wheel: the engine off, both indicators blinking, small lamps in the dark */if(this.foot&&!i&&on===undefined){const o=this.lamps(i,c,false),k=n>.2&&!this.foot.dark?1:0,f=(this.time*1.45)%1<.52?1:0,out=!this.foot.home&&(!this.foot.leaving||this.foot.left<3.6);return{...o,pos:k,tail:k,brake:0,rev:0,turnL:out?f:0,turnR:out?f:0};}const tn=this.t.kit&&this.t.kit.tun,tun=tn&&c.s>tn[0]+10&&c.s<tn[1]-9;const h=on??(n>.2||tun||this.damp||this.v.cast>.72||this.v.belt.murk>.3);const it=this.state==='intro'&&this.ig;const fl=i===1&&it?this.fl:0;if(it&&it.k[i]<it.ca[i]){/* key not turned yet, or the starter drags the lamps down */const q=h?(it.k[i]<0?.8:.45):0;const L=this.lev[i];return{headOn:false,head:0,pos:q,tail:q*.6,brake:0,turnL:0,turnR:0,rev:0,fog:0,glow:0,shiftA:L.a,shiftB:L.b,hand:L.h};}const L=this.lev[i];const hz=c.hz?((this.time*1.45)%1<.52?1:0):0;return{headOn:h||fl||(it&&i===1&&this.si===1),head:Math.max(h?(it?.35+.65*sm(0,.30,it.k[i]-it.ca[i]):this.state==='title'&&this.t.kit&&this.t.kit.title?.34:1):0,fl*1.6),pos:h||fl?1:0,tail:h?1:0,brake:(c.rev?c.thr>.08:c.brk>.05)||this.state==='grid'||this.state==='title'&&0?1:0,turnL:hz,turnR:hz,rev:c.rev?1:0,fog:h?1:0,glow:sm(330,760,c.brkT?c.brkT[0]:0),shiftA:L.a,shiftB:L.b,hand:L.h};}
  /** seconds since the start, negative before it: the forest train keeps to this clock */
  sinceGo(){const st=this.state,R=this.race;if(st==='intro'&&this.shots){let r=this.sT;for(let i=this.si;i<this.shots.length;i++)r-=this.shots[i].t;return r-3.6;}if(st==='grid')return(R.net?R.net.count():this.stT-.6)-3;return st==='replay'?this.pl.t-(this.rec.start||0):R.time;}
  /** advance the simulation by real time dt; I = player input */
@@ -523,6 +541,8 @@ export class Game{
   else if(st==='replay'){const end=this.pl.step(d,this.pev);this.ex=0;if(end||this.pl.t>this.rec.end)this.pl.seek(Math.max(0,this.rec.start-this.preRoll)),this.v.fx.clear(),this.dir.sh=null;}
   else{this.ex=0;const n=st==='title'||st==='garage'||st==='intro'?1:0;if(n){this.acc=Math.min(this.acc+d,.06);while(this.acc>=DT){this.acc-=DT;R.step(DT,this.idleI(st));this.pev.push(...R.ev);R.ev.length=0;}for(const c of R.cars)c.vh=c.psi;}}
   if(st==='grid'){const t=R.net?N.count():this.stT-.6;const c=t<0?-1:Math.floor(t/1.0);R.cnt=t>-.3?1:0;if(c!==this.cnt&&c>=0){this.cnt=c;if(c<3)this.emit('count',3-c);else{R.go();if(R.net){N.stage='race';R.time=cl(N.T(),0,.2);}this.rec.start=this.rec.len;this.go('race');this.emit('count',0);}}}
+  if(this.sit&&(!this.fest||st!=='race'||R.p.spd>.6||(I&&I.thr>.05)))this.sit=false;
+  if(this.fest&&st==='race'){const w=this.foot,q=w?.pos&&w.up>.5?w.world(w.pos.x,w.pos.z,this.who_||(this.who_={})):R.p;this.fest.step(d,q);/* 放完了，人也走遠了 */if(this.fest.over&&!w&&Math.hypot(R.p.x-this.fest.show.eye[0],R.p.z-this.fest.show.eye[1])>700)this.endFest();}
   if(this.foot&&st==='race'){const p=R.p;if(p.spd<.4)p.vx=p.vz=p.r=0;if(this.tf)this.tf.foot=this.foot.enter?null:this.foot.body;this.foot.step(d);if(this.foot.done)this.offFoot(true);}
   if(this.tf){if(st==='race'&&this.ro)this.flow(d);else if(st!=='race')this.tf=null;}
   for(const e of this.pev)this.onEvent(e);this.emit('events',this.pev);this.pev.length=0;
@@ -713,7 +733,7 @@ export class Game{
     cab={...this.cabI(a,0),dt:d,boarding:w}
    }
   }
-  else if(drive){cam.drive(a,v.cars[0],cam.mode==='cockpit'?handDt:dt,{other:C[1],ex:poses[0].ex,lookBack:this.lookBack,lean:v.cabin.lean});eye=cam.inside?2:0;if(eye)mb=.23+.56*sm(6,34,a.spd)+.09*sm(34,53,a.spd);hideDrv=cam.mode==='hood'&&!cam.out;}
+  else if(drive){cam.drive(a,v.cars[0],cam.mode==='cockpit'?handDt:dt,{other:C[1],ex:poses[0].ex,lookBack:this.lookBack,lean:v.cabin.lean});eye=cam.inside?2:0;if(eye&&(this.fest||this.pk_?.k>0))this.peek(cam,a,d);if(eye)mb=.23+.56*sm(6,34,a.spd)+.09*sm(34,53,a.spd);hideDrv=cam.mode==='hood'&&!cam.out;}
   if(this.ro&&drive){const O=this.ro,f=O.lift>0?O.lift*O.lift*(2-O.lift)*.9:O.fly*O.fly*O.fly;if(f>0){const s=a.s,th=this.t.th_(s),c=Math.cos(th),n=Math.sin(th),h=168*f,b=78*Math.pow(f,.8),y=a.y-a.zcg;if(eye){eye=0;cab=null;}cam.p={x:mix(cam.p.x,a.x-c*b,Math.min(1,f*6)),y:mix(cam.p.y,y+1.4,Math.min(1,f*6))+h,z:mix(cam.p.z,a.z-n*b,Math.min(1,f*6))};cam.q={x:mix(cam.q.x,a.x+c*10*f,Math.min(1,f*6)),y:mix(cam.q.y,y+.4,Math.min(1,f*6)),z:mix(cam.q.z,a.z+n*10*f,Math.min(1,f*6))};cam.fov=mix(cam.fov,54,Math.min(1,f*3));cam.roll*=1-Math.min(1,f*4);cam.dof=[0,30];mb=.5;}}
   // he has dropped in behind you: the lens rises over his roof instead of standing in his engine
   if(st!=='race')v.mirR=null;{const H=this.hu&&this.race.hunt,q=H&&H.q,w=st==='race'&&q&&H.phase==='fight'&&!q.out?1:0;cam.tight=(cam.tight||0)+(w-(cam.tight||0))*Math.min(1,d*(w?1.1:5));}
@@ -974,7 +994,7 @@ export class Game{
     v.sh.uSunDir.value.y,U.thunder>=0,!!v.train?.blow?.length,Math.max(cover,.78*arcade),this.nowT)
   }
   if(this.hv)this.hv.update(st==='title'||st==='garage'?0:d,this.hu?this.race.hunt:null,C,{seat:eye===2&&drive});
-  v.frame(book?book.hide(poses):poses,Math.max(d,1e-4),{ink:book,hands:!si,hideDrv,cut,mb:this.o.mb===0?0:mb,focus,lod:st==='title'||st==='board'||this.foot?0:undefined,shLod:st==='board'||this.foot?0:undefined,fullReflect:cut&&!this.o.fast,cabin:cab||(inside?drivers[seatIndex]:null),drivers,game:!book&&!(this.hu&&st!=='race')&&(st==='race'||st==='finish'||st==='coast'||st==='replay'||st==='intro')?this:null});
+  v.frame(book?book.hide(poses):poses,Math.max(d,1e-4),{ink:book,hands:!si&&!(this.pk_?.k>.35&&this.pk_.y>.5&&drive)/* he looks out of the other window: what his hands do on the wheel is behind him */,hideDrv,cut,mb:this.o.mb===0?0:mb,focus,lod:st==='title'||st==='board'||this.foot?0:undefined,shLod:st==='board'||this.foot?0:undefined,fullReflect:cut&&!this.o.fast,cabin:cab||(inside?drivers[seatIndex]:null),drivers,game:!book&&!(this.hu&&st!=='race')&&(st==='race'||st==='finish'||st==='coast'||st==='replay'||st==='intro')?this:null});
   if(book){if(!v.quiet&&!book.probing)book.show();return;}
   if(!this.only&&!this.hu)this.rivalCut?.frame(this);
   if(eye===2&&(drive||st==='replay')&&v.cabin){

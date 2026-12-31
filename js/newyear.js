@@ -6,8 +6,8 @@ import {pose,held,WAY,CAN,CUP,BAG,PHONE} from './lean.js'
 import {POSES,wayOf,take,between,REACH} from './posing.js'
 import {Seat} from './seat.js'
 import {railSpot,terraceRoute} from './terrace.js'
-import {EveCrowd} from './eve-crowd.js'
-import {Show,PARTS,BAR,LENGTH,spot} from './fireshow.js'
+import {Fest} from './fest.js'
+import {BAR,spot,SITES} from './fireshow.js'
 import {VCOM,FCOM} from './glsl.js'
 const PI=Math.PI,cl=(v,a,b)=>v<a?a:v>b?b:v,mix=(a,b,k)=>a+(b-a)*k,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x)},wrap=a=>{while(a>PI)a-=2*PI;while(a<-PI)a+=2*PI;return a},V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),RAD=PI/180
 /** where the car stands (metres along 舊蘇花 from the lookout, metres to the side) */
@@ -78,22 +78,27 @@ const ZOOM=[1,.62,1.75]
 export const CUTS=[[-9,'over'],[-3.2,'face'],[-1.2,'deck'],[1.9,'people'],[3.3,'over'],[6,'face'],[8,'high'],[11,'shoulder'],[12.6,'couple'],[15.4,'over'],[18.6,'eyes'],[21.6,'high'],[24,'bust'],[26,'beside'],[28.5,'sky'],[30,'harbour'],[33,'over'],[36,'harbour'],[38.4,'low'],[40,'wide'],[44,'shoulder'],[46.6,'front'],[48.5,'sky'],[50,'quay'],[53.5,'over'],[56.5,'sky'],[60,'eyes'],[63,'low'],[64.5,'deck'],[67,'high'],[68.5,'bridge'],[73,'harbour'],[78,'over'],[81,'face'],[83.5,'harbour'],[86.4,'giant'],[90.6,'people'],[92,'over'],[96,'front'],[98,'shoulder'],[102,'high'],[106,'face'],[108,'wide'],[112,'bust'],[116,'over'],[118,'deck'],[122,'over'],[126,'face'],[128,'beside'],[132,'high'],[136,'low'],[138.2,'wide'],[145.4,'giant'],[151.5,'face'],[153.4,'high'],[155,'people'],[158.4,'over']]
 /* pic: how much more he smiles into a lens */const MOOD={tsubame:{smile:.18,brow:.10,wow:.8,pic:.18},shihu:{smile:.85,brow:.30,wow:1.1,pic:.35},kitsune:{smile:.28,brow:.05,wow:.7,pic:.32},mikado:{smile:.35,brow:.08,wow:.6,pic:.50},rusa:{smile:.15,brow:.02,wow:.5,pic:.10},okami:{smile:.30,brow:.10,wow:.6,pic:.38}}
 export class Evening extends OnFoot{
- /** o: car, traffic, folk as in onfoot.js; at: seconds after midnight to begin with; year */
- constructor(view,actor,event,o){const id=view.cars[0].id,W=WAY[id];super(view,actor,event,{...o,stand:[W.x,W.z,-PI/2+W.turn]});this.id=id;this.home=this.eve=true;/* an evening to look at the sky: the car is dark */this.dark=true;this.fw=view.blaze(true);this.fresh=true;this.head_=V();this.gaze=[-PI/2,.18];this.vel=[0,0];this.goal_=[-PI/2,.18];this.joy=0;this.lift=0;this.sip=5+4*Math.random();this.raise=-1;this.free=0;this.hold=null;this.t0=0;this.lens=null
+ /** o: car, traffic, folk as in onfoot.js; fest: the show (fest.js), or at: seconds after midnight to begin one of his own with; year; seated: he gets out of his car now, otherwise he leans on it; bay: the car stands where he can lean on it */
+ constructor(view,actor,event,o){const id=view.cars[0].id,W=WAY[id];super(view,actor,event,o.seated?o:{...o,stand:[W.x,W.z,-PI/2+W.turn]});this.id=id;this.home=this.eve=true;this.bay=o.bay??!o.seated;/* an evening to look at the sky: the car is dark */this.dark=true;this.fresh=true;this.head_=V();this.gaze=[-PI/2,.18];this.vel=[0,0];this.goal_=[-PI/2,.18];this.joy=0;this.lift=0;this.sip=5+4*Math.random();this.raise=-1;this.free=0;this.hold=null;this.t0=0;this.lens=null
   this.fwd=V();this.things={};this.lit=0
   const sh=view.sh,mk=n=>{const m=new T.Mesh(THING[n](),new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:{...sh,uGlow:{value:1}},vertexShader:VCOM+TINT,fragmentShader:FCOM+PAINT,side:T.DoubleSide}));m.matrixAutoUpdate=false;m.frustumCulled=false;this.group.add(m);this.things[n]=m;return m}
-  for(const m of[W.L,W.R])if(THING[m])mk(m);if(W.R==='pick')mk('ball');mk('phone').visible=false;this.mode='lean';this.still=null;this.go=null;this.from=null;this.bl=1;this.eye_=V();this.near_=0
+  for(const m of[W.L,W.R])if(THING[m])mk(m);if(W.R==='pick')mk('ball');mk('phone').visible=false;this.mode=o.seated?'walk':'lean';this.still=null;this.go=null;this.from=null;this.bl=1;this.eye_=V();this.near_=0
   // Three also computes a bounding sphere for transparent sorting.
   // Supply a finite third coordinate even though WISP only uses xy.
   if(this.things.cup||this.things.smoke){const g=new T.BufferGeometry(),P=[],I=[];for(let i=0;i<=9;i++)P.push(-1,i/9,0,1,i/9,0);for(let i=0;i<9;i++){const a=i*2;I.push(a,a+1,a+2,a+1,a+3,a+2)}g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setIndex(I);const w=this.wisp=new T.Mesh(g,new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:{...sh,uAt:{value:V()},uWsp:{value:new T.Vector4(.02,.24,0,0)},uAmt:{value:.5}},vertexShader:WISP,fragmentShader:WISPF,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor}));w.frustumCulled=false;w.matrixAutoUpdate=false;w.renderOrder=66;view.scene.add(w)}
-  /* nobody goes home tonight */if(view.folk){view.folk.h_=(view.kit.hear||{})[view.todN]||view.todN;view.folk.hour('eve')}this.frame();const e=this.world(W.x,W.z,{});this.show=new Show(this.fw,[e.x,e.z],{at:o.at??-20,year:o.year||yearOf()});this.fw.ears.push((what,s,at)=>this.event('fire',V(...at),{what,shell:s}));/* the others at the railing (eve-crowd.js) */if(view.folk&&view.folk.C&&view.kit.guests&&view.kit.guests.eve)this.crowd=new EveCrowd(view,this.fw,(k,at,v,late=0)=>this.event('folk',V(at.x,at.y,at.z),{k,v,late}))}
- get T(){return this.show.t}
+  this.frame();if(!o.fest){const e=this.world(W.x,W.z,{});this.own=new Fest(view,[e.x,e.z],event,{at:o.at??-20,year:o.year||yearOf()})}this.fest=o.fest||this.own;this.fw=this.fest.fw}
+ get T(){return this.fest.t}
+ get show(){return this.fest.show}
+ /** the others at the railing: foot-traffic.js and terrace.js walk round them */
+ get crowd(){return this.fest?.crowd||null}
  /** another lens, until the next cut of the show */
  turn(){if(this.mode==='walk'){this.zoom_=((this.zoom_||0)+1)%ZOOM.length;return'walk'}const L=['over','eyes','face','wide','shoulder','front','high','bust','sky','harbour','deck','people'],i=L.indexOf(this.lens);this.hold=L[(i+1)%L.length];this.free=0;this.holdT=12;return this.hold}
  /** a finger on the picture: he looks round for himself */
  look(dx,dy){if(this.mode==='walk')return super.look(dx,dy);if(this.free<=0&&this.cam_){const c=this.cam_,x=c.q.x-c.p.x,z=c.q.z-c.p.z,y=c.q.y-c.p.y;this.cy=Math.atan2(z,x);this.cp=cl(Math.atan2(y,Math.hypot(x,z)),-.6,.4);if(this.lens!=='eyes'){/* from in front one looks at him: come round behind him first */if(Math.cos(this.cy-this.out)<.1)this.cy=this.out}}this.free=7;super.look(dx,dy)}
  /** the stick: he gets up from his car and goes where he likes; a pose ends when he walks */
- move(f,s,...r){if(this.mode==='lean'||this.seat)return;if(Math.hypot(f,s)>.12){this.go=null;if(this.still)this.rise_();super.move(f,s,...r)}else if(!this.go&&!this.still)super.move(0,0)}
+ move(f,s,...r){if(this.enter)return super.move(f,s,...r);if(this.mode==='lean'){if(Math.hypot(f,s)>.32)this.walk();return}if(this.seat)return;if(Math.hypot(f,s)>.12){this.board_=0;this.go=null;if(this.still)this.rise_();super.move(f,s,...r)}else if(!this.go&&!this.still)super.move(0,0)}
+ /** 「上車」：靠著車的先站起來，擺姿勢的先收起來，然後走到車門、開門、坐進去 */
+ use(run=false){if(this.enter||this.auto)return;if(this.mode==='lean')this.walk();else if(this.seat?.down)return;this.go=null;if(this.still)this.rise_();this.board_=run?2:1}
  /** away from the car, on his own feet. What he held stands on the bonnet meanwhile */
  walk(){if(this.mode!=='lean')return;if(!this.R)this.pose();const h=this.hull,W=WAY[this.id],s=W.z<0?-1:1,yaw=-PI/2+W.turn;let to=null;/* beside the car, where there is room to stand */for(const[x,z]of[[W.x,h.w+.34],[W.x+.3,h.w+.40],[W.x-.4,h.w+.40],[W.x,h.w+.75],[h.x1+1.2,1.6]])if(this.stood([x,s*z,yaw])){to={x,z:s*z};break}if(!to)return;this.rest_();this.seat=new Seat(this.figure,this.id,{down:false,x:W.x,z:W.z,yaw,to,spot:this.spot_,floor:this.fl,look:this.gaze,t:this.age});this.pos.set(W.x,0,W.z);this.yaw=yaw;this.settle_();this.track(0);this.mode='walk';this.free=0;this.hold=null;this.still=this.go=this.from=null;this.bl=1;this.cy=this.entrance(to);this.cp=-.084;this.quiet=0;this.ey=null;this.cd=2.9;this.view.cut=true;this.lens='walk';this.event('mode',null,'walk')}
  // A forward push after standing should lead onto the boards. Looking
@@ -120,12 +125,12 @@ export class Evening extends OnFoot{
   this.resetStance()
  }
  /** back to the car: he walks there, and leans on it again */
- home_(){if(this.mode!=='walk'||this.seat&&this.seat.down)return;if(this.still)this.rise_();const W=WAY[this.id],s=W.z<0?-1:1;this.go={x:W.x,z:s*(this.hull.w+.42),yaw:-PI/2+W.turn,then:'lean',t:0}}
+ home_(){if(!this.bay||this.enter||this.mode!=='walk'||this.seat&&this.seat.down)return;if(this.still)this.rise_();const W=WAY[this.id],s=W.z<0?-1:1;this.go={x:W.x,z:s*(this.hull.w+.42),yaw:-PI/2+W.turn,then:'lean',t:0}}
  lean_(){const W=WAY[this.id];this.mode='lean';this.seat=this.go=this.still=this.from=null;this.bl=1;this.pos.set(W.x,0,W.z);this.yaw=-PI/2+W.turn;this.settle_();this.track(0);/* the lens stays with him for a while, then the show has it again */this.free=Math.max(this.free,2.6);this.hold='over';this.holdT=5;this.lens=null;this.things.phone.visible=false;this.event('mode',null,'lean')}
  /** he has arrived: now he turns round and sits down, or whatever he does */
  sink_(){this.rest_();this.from=null;this.bl=1;this.go=null;this.input.set(0,0,0);this.seat=new Seat(this.figure,this.id,{down:true,x:this.pos.x,z:this.pos.z,yaw:this.yaw,spot:this.spot_,floor:this.fl||(this.fl=(x,z)=>this.floor(x,z)),look:this.gaze,t:this.age});this.settle_()}
  /** one of posing.js. Again: he turns round to the lens, or back to the sky */
- strike(id){const P=POSES.find(p=>p.id===id);if(!P)return;if(this.mode==='lean')this.walk();if(this.mode!=='walk')return;const again=this.still&&this.still.P===P&&P.id!=='rail',lens=again?!this.still.lens:!!P.lens;let g;
+ strike(id){const P=POSES.find(p=>p.id===id);if(!P||this.enter||this.auto)return;this.board_=0;if(this.mode==='lean')this.walk();if(this.mode!=='walk')return;const again=this.still&&this.still.P===P&&P.id!=='rail',lens=again?!this.still.lens:!!P.lens;let g;
   if(P.id==='rail')g=this.railing();else{const o=this.out+P.az*(this.side_||1);g={x:this.pos.x,z:this.pos.z,cy:o,yaw:wrap(this.psi-(lens?o+PI:this.out))};/* the lens stands on the other side of his car: a few steps away from it, or it hides his legs */const h=this.hull,z=h.w+(P.id==='squat'?1.75:1.15);if(!this.still&&g.z>0&&g.z<z-.25&&g.x>h.x0-.6&&g.x<h.x1+.6){g.z=z;g.walk=1}}
   if(!g)return;this.go={...g,P,lens,t:0,then:'pose'};if(this.still)this.rise_();this.event('pose',null,id)}
  /** the nearest place at the railing: where he stands, which way he looks, how high its top is */
@@ -196,7 +201,8 @@ export class Evening extends OnFoot{
  /** the can and the bag stand on the bonnet, within reach of his left hand, as long as he is away */
  rest_(){if(this.spot_)return;/* she sits on the ground: it stands beside her there */if(WAY[this.id].sit==='ground'){const W=WAY[this.id],x=W.x-.36,z=W.z+.17;this.spot_={p:V(x,this.floor(x,z),z),n:V(0,1,0)};return}const p=V(),M=new T.Matrix4(),a=V(),b=V(),c=V(),tris=[],B=[.85,1.50,.25,.80];this.car.g.updateMatrixWorld(true);const inv=this.space.clone().invert();this.car.g.traverse(o=>{const g=o.geometry;if(!o.isMesh||!o.visible||!g||!g.index||!g.attributes.position)return;M.multiplyMatrices(inv,o.matrixWorld);const P=g.attributes.position,I=g.index.array;for(let i=0;i<I.length;i+=3){a.fromBufferAttribute(P,I[i]).applyMatrix4(M);b.fromBufferAttribute(P,I[i+1]).applyMatrix4(M);c.fromBufferAttribute(P,I[i+2]).applyMatrix4(M);if(Math.max(a.x,b.x,c.x)<B[0]||Math.min(a.x,b.x,c.x)>B[1]||Math.max(a.z,b.z,c.z)<B[2]||Math.min(a.z,b.z,c.z)>B[3]||Math.max(a.y,b.y,c.y)>1.4)continue;tris.push([a.clone(),b.clone(),c.clone()])}});
   const top=(x,z)=>{let m=-1;for(const[a,b,c]of tris){const d=(b.z-c.z)*(a.x-c.x)+(c.x-b.x)*(a.z-c.z);if(Math.abs(d)<1e-9)continue;const u=((b.z-c.z)*(x-c.x)+(c.x-b.x)*(z-c.z))/d,v=((c.z-a.z)*(x-c.x)+(a.x-c.x)*(z-c.z))/d,w=1-u-v;if(u<0||v<0||w<0)continue;m=Math.max(m,u*a.y+v*b.y+w*c.y)}return m},[x,z]={tsubame:[1.29,.52],shihu:[1.27,.58]}[this.id]||[1.2,.5],e=.03,A=V(x+e,top(x+e,z),z),A_=V(x-e,top(x-e,z),z),C=V(x,top(x,z+e),z+e),C_=V(x,top(x,z-e),z-e);p.set(x,Math.max(top(x,z),(A.y+A_.y)/2,(C.y+C_.y)/2),z);const n=C.sub(C_).cross(A.sub(A_)).normalize();if(n.y<0)n.negate();this.spot_={p,n}}
- get out(){const a=this.world(0,0,{}),b=this.world(.09,1,{});return Math.atan2(b.z-a.z,b.x-a.x)}
+ /** which way the show is: from the bay straight over the railing, from anywhere else towards the harbour */
+ get out(){if(!this.bay){const p=this.world(this.pos.x,this.pos.z,{});return Math.atan2(SITES[3][1]-p.z,SITES[3][0]-p.x)}const a=this.world(0,0,{}),b=this.world(.09,1,{});return Math.atan2(b.z-a.z,b.x-a.x)}
  advance(dt){
   if(this.mode==='walk'&&!this.still&&!this.seat)return super.advance(dt)
   this.frame();this.up=1
@@ -210,16 +216,15 @@ export class Evening extends OnFoot{
   }
  }
  step(dt){const Q=this.seat;if(Q){Q.t+=dt;if(Q.done){this.pos.set(Q.x,0,Q.z);this.yaw=Q.yaw;if(Q.down)this.lean_();else{this.from=take(this.figure,Q.x,Q.z,Q.yaw);this.bl=0;this.dur=.3;this.settle_();this.seat=null}}}
+  if(this.board_&&this.mode==='walk'&&!this.seat&&!this.still&&this.bl>=1){const run=this.board_>1;this.board_=0;this.settle_();super.use(run)}
   if(this.mode==='walk'&&!this.seat){if(this.go)this.lead(dt)}
   if(this.mode==='walk'&&!this.still&&!this.seat)super.step(dt);else{this.advance(dt);this.track(0)}if(this.bl<1)this.bl=Math.min(1,this.bl+dt/(this.dur||.4));if(this.still)this.still.k=Math.min(1,this.still.k+dt/1.1)
-  const S=this.show,t0=S.t;/* lag: how far the radio is ahead (eve-ui.js) */S.step(Math.max(0,dt+(this.lag||0)));this.lag=0;const t=S.t;for(let n=10;n>0;n--)if(t0<-n&&t>=-n)this.event('count',null,n);if(t0<0&&t>=0)this.event('zero');const p=S.part;if(p!==this.part){this.part=p;if(p)this.event('part',null,p)}if(t0<LENGTH&&t>=LENGTH)this.event('end')
-  if(this.crowd)this.crowd.step(dt,t,this.pos&&this.world(this.pos.x,this.pos.z,{}));
+  if(this.own)this.own.step(dt,this.pos&&this.world(this.pos.x,this.pos.z,{}))
   if(this.free>0)this.free-=dt;if(this.hold&&(this.holdT-=dt)<0)this.hold=null
   this.act(dt)}
  /** his eyes, his face, his hands */
- act(dt){const F=this.fw,H=this.head_,L=F.lights[0]||F.lights[1],t=this.T;let g=[-PI/2+.05,.15];
-  const s=L&&(F.now-L.t0-L.climb<(L.life*.8))?L:F.S.find(s=>s&&F.now-s.t0-s.climb<0&&s.climb>1);
-  if(s&&H.lengthSq()>0){const k=cl((F.now-s.t0)/Math.max(.1,s.climb),0,1),e=s.K.low?[(s.from[0]+s.at[0])/2,s.at[1]+40,(s.from[2]+s.at[2])/2]:[s.from[0]+(s.at[0]-s.from[0])*k,s.from[1]+(s.at[1]-s.from[1])*(1-Math.pow(1-k,1.75)),s.from[2]+(s.at[2]-s.from[2])*k],l=this.local(e[0],e[2],{}),h=this.local(H.x,H.z,{}),x=l.x-h.x,z=l.z-h.z;g=[-Math.atan2(z,x),cl(Math.atan2(e[1]-H.y,Math.hypot(x,z)),-.10,.55)]}
+ act(dt){const F=this.fw,H=this.head_,L=F.lights[0]||F.lights[1],t=this.T,A=this.fest.aim(H,this.aim_||(this.aim_={}));let g=[-PI/2+.05,.15];
+  if(H.lengthSq()>0&&(A.k||!this.bay)){const l=this.local(A.x,A.z,{}),h=this.local(H.x,H.z,{}),x=l.x-h.x,z=l.z-h.z;g=[-Math.atan2(z,x),cl(Math.atan2(A.y-H.y,Math.hypot(x,z)),-.10,.55)]}
   /* he looks into the lens: his eyes go with it */if(this.still&&this.still.lens&&this.eye_.lengthSq()){const l=this.local(this.eye_.x,this.eye_.z,{}),h=this.local(H.x,H.z,{}),x=l.x-h.x,z=l.z-h.z;g=[-Math.atan2(z,x),cl(Math.atan2(this.eye_.y-H.y,Math.hypot(x,z)),-.45,.45)]}
   g=[this.gaze[0]+wrap(g[0]-this.gaze[0]),g[1]];this.goal_=g;for(const i of[0,1]){const w=3.4,a=(g[i]-this.gaze[i])*w*w-2*w*this.vel[i];this.vel[i]+=a*dt;this.gaze[i]+=this.vel[i]*dt}
   if(this.mode==='lean'&&WAY[this.id].lively){this.aim=(this.aim||0)-dt;const big=L&&F.now-L.t0-L.climb<.5&&F.now-L.t0-L.climb>0&&L.r>=185&&L.at[1]>120,was=this.aimed;if(big&&this.aim<-9&&this.raise<0){this.aim=2.3;this.aimK={...WAY[this.id],R:'point'}}const now=this.aim>0;if(now!==!!was){this.aimed=now;const W=WAY[this.id];if(this.R){this.from=take(this.figure,W.x,W.z,this.yaw);this.bl=0;this.dur=.42}}if(now){this.sip=Math.max(this.sip,1.5)}}else if(this.aim>0)this.aim=0
@@ -236,7 +241,7 @@ export class Evening extends OnFoot{
   this.show_()}
  /** what he holds, and what stands on the bonnet while he is away */
  show_(){const T_=this.things,f=this.figure,put=(m,at,axis,along)=>{const Y=axis.clone().normalize(),X=along.clone().addScaledVector(Y,-Y.dot(along)).normalize(),Z=X.clone().cross(Y);m.visible=true;m.matrix.makeBasis(X,Y,Z).setPosition(at);m.matrixWorldNeedsUpdate=true},away=this.mode==='walk'&&!(this.seat&&this.seat.holds)
-  for(const n of['can','cup','bag','smoke']){const m=T_[n];if(!m)continue;if(away){if(n==='smoke'){m.visible=false;continue}const q=this.spot_,h=(n==='can'?CAN:n==='cup'?CUP:BAG).h/2;put(m,q.p.clone().addScaledVector(q.n,h+.0005),q.n,V(1,0,0))}else{const h=this.R.hold[n];if(h)put(m,h.at,h.axis,h.along)}}
+  for(const n of['can','cup','bag','smoke']){const m=T_[n];if(!m)continue;if(away){if(n==='smoke'||!this.spot_||this.enter){m.visible=false;continue}const q=this.spot_,h=(n==='can'?CAN:n==='cup'?CUP:BAG).h/2;put(m,q.p.clone().addScaledVector(q.n,h+.0005),q.n,V(1,0,0))}else{const h=this.R.hold[n];if(h)put(m,h.at,h.axis,h.along)}}
   if(T_.ball){const m=T_.ball,k=this.lift,j=f.m[16],[r,t]=f.actor.joints[16],al=t.clone().sub(r),e=r.clone().addScaledVector(al.normalize(),.172*(f.actor.joints[16][1].distanceTo(r)/.096)).applyMatrix4(j);m.visible=!away&&!(this.aim>0)&&this.bl>=1&&k>.12&&!(this.raise>1.0);m.matrix.makeTranslation(e.x,e.y,e.z)}
   if(T_.smoke)T_.smoke.material.uniforms.uGlow.value=1.2+3.5*sm(.8,1,this.lift)
   {/* the telephone comes out of the pocket on the way up and goes back on the way down */const m=T_.phone,h=this.R&&this.R.hold.phone;if(h&&away)this.tel=h.clone();const on=away&&this.tel&&(h?this.bl>.42||this.had:this.bl<.40&&this.had);m.visible=!!on;if(!on&&this.bl>=1)this.had=false;if(h&&this.bl>=1)this.had=true;if(on){m.matrix.multiplyMatrices(f.m[10],this.tel);m.matrixWorldNeedsUpdate=true}}}
@@ -266,5 +271,5 @@ export class Evening extends OnFoot{
   if(!this.onTerrace)for(let i=2;i<=14;i++){const x=C.x-c*k*D*i/14,z=C.z-s*k*D*i/14;if(this.land.blind?this.land.blind(x,z):this.land.sd(x,z)<.15){d=Math.max(.7,D*i/14-.18);break}}
   const p=V(C.x-c*k*d,Math.max(C.y-Math.sin(this.cp)*d,g+.28),C.z-s*k*d);p.y=Math.max(p.y,this.high(p.x,p.z)+.28);/* his car between him and the lens: over it */{const l=this.local(p.x,p.z,{}),h=this.hull,m=this.local(C.x,C.z,{});let in_=0;for(let i=0;i<=12;i++){const x=l.x+(m.x-l.x)*i/12,z=l.z+(m.z-l.z)*i/12;if(x>h.x0-.2&&x<h.x1+.2&&Math.abs(z)<h.w+.2)in_=Math.max(in_,1)}this.ov=(this.ov||0)+(in_-(this.ov||0))*Math.min(1,dt*4);p.y=mix(p.y,Math.max(p.y,this.at_.y+1.80),this.ov)}
   const q=V(p.x+c*k*3,p.y+Math.sin(this.cp)*3-(p.y-Math.max(C.y-Math.sin(this.cp)*d,g+.28))*Math.min(1,2.2/d)*this.ov,p.z+s*k*3);cam.p.lerp(p,u);cam.q.lerp(q,u);cam.fov=mix(cam.fov,50,u);cam.dof=[.0011*u,d];this.eye_.copy(cam.p)}
- dispose(){this.view.sh.uTerrace.value.w=0;const F=this.view.folk;if(this.crowd){this.crowd.dispose();this.crowd=null}if(F&&F.h_)F.hour(F.h_);for(const n in this.things){const m=this.things[n];m.geometry.dispose();m.material.dispose()}if(this.wisp){this.wisp.removeFromParent();this.wisp.geometry.dispose();this.wisp.material.dispose()}const v=this.view;super.dispose();v.blaze(false)}
+ dispose(back){this.view.sh.uTerrace.value.w=0;for(const n in this.things){const m=this.things[n];m.geometry.dispose();m.material.dispose()}if(this.wisp){this.wisp.removeFromParent();this.wisp.geometry.dispose();this.wisp.material.dispose()}super.dispose(back);this.own?.stop()}
 }

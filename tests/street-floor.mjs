@@ -14,7 +14,7 @@ import {TRACKS} from '../js/tracks.js'
 import {Ground,lie} from '../js/open.js'
 import {Feet,streetGap} from '../js/feet.js'
 const cp=await packed('data/crowd.png')
-let standing=0,walking=0,moved=0,onBridge=0,contacts=0,diners=0,settings=0
+let standing=0,walking=0,moved=0,onBridge=0,contacts=0,diners=0,settings=0,seated=0,askew=0
 for(const key of ['tp','nfa']){
  const K=TRACKS[key],wp=await packed(K.dir+'world.png'),t=trackFromPack(wp)
  const gp=await packed(K.dir+'ground.png')
@@ -68,7 +68,7 @@ for(const key of ['tp','nfa']){
   return .003*((img.data[o]-128)*(1-w)+(img.data[o+1]-128)*w)
  }
  let crossings=0,shared=0
- const tables=new Set()
+ const tables=new Set();let level=0,crooked=0
  const matchSetting=(i,x,z,rise)=>{
   const theta=b[i*8+3],sn=Math.sin(theta),c=Math.cos(theta)
   const {a,m}=s.tables
@@ -90,6 +90,9 @@ for(const key of ['tp','nfa']){
   if(kind===4||kind===5){
    assert.ok(rise>=0&&rise<=.341)
    if(rise)matchSetting(i,x,z,rise)
+   // V170: the tools set the tables on the real floor (tools3/sweep.py); the game has hardly any left to lift.
+   // Its own map of heights is coarser than a step at a shop door, so only a table in the wrong place is caught here
+   else if(!s.off[i]){level++;if(abs(y-ground.y(x,z))>.32)crooked++}
    if(key==='tp'&&Math.hypot(x-2286.31,z-977.49)<.8){
     near(rise,.15,.02);shared++
    }
@@ -145,7 +148,9 @@ for(const key of ['tp','nfa']){
  }
  // V167: the arcade floors lie level with the pavement before them; nobody on this bend has to be lifted out of it any more
  if(key==='tp')assert.equal(crossings,0)
- assert.ok(tables.size>25)
+ assert.ok(tables.size+level>50,key+' '+tables.size+' '+level)
+ assert.ok(crooked<=level*.03,key+' guests beside the floor '+crooked+' of '+level)
+ seated+=level;askew+=crooked
  settings+=tables.size
  for(let i=fp.h.r[6][0];i<fp.h.n;i++){
   if(!tables.has(i))assert.equal(b[i*8+1],old[i*8+1])
@@ -194,8 +199,8 @@ for(const key of ['tp','nfa']){
  }
  f.dispose()
 }
-assert.ok(standing>1650&&walking>390&&moved>100&&contacts>1200&&onBridge>0)
-console.log('Street shoes, lane continuity and overpass separation',{standing,walking,moved,onBridge,contacts,diners,settings})
+assert.ok(standing>1650&&walking>390&&moved<60/* since V170 they are set on the ground when the town is built */&&contacts>1200&&onBridge>0)
+console.log('Street shoes, lane continuity and overpass separation',{standing,walking,moved,onBridge,contacts,diners,settings,seated,askew})
 
 async function market(t,folk,sh,props){
  const selected=process.argv.slice(2).filter(x=>!x.startsWith('--'))

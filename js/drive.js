@@ -19,8 +19,8 @@ export const DR={rMin:4.6,
  kick:3.4,kt:.12,      // the throw (rad/s) and how long it lasts (s)
  bi:.42,bt:.62,        // right after it the tyres hold this much: the car carries straight on, sideways, and takes this long to bite again (s)
  wf:.42,net:.9,        // what rubbing along a barrier costs; how much harder the tyres dig in when the car would leave the road (not for one that came in far too fast)
- br0:.55,br1:1.0,brS:.22,brO:.60,brL:.62,ebrk:.62,// brakes at 60 and at 160 km/h (g); what is left of them sliding round a bend, coming in too fast, and sliding down a straight; engine braking
- bh:2.4,bf:1.3,bv:1.10,bs:.45,   // late on the brake it bites as hard as the bend ahead asks for: up to this (g), with so much in hand; how much faster than the bend it lets go again; what is left of it below that
+ br0:1.18,br1:1.62,brS:.22,brO:.60,brL:.62,brT:.50,ebrk:.62,// brakes at 60 and at 160 km/h (g), measured against the tuned road cars of the game he likes (they do 1.6 to 3); what is left of them sliding round a bend, coming in too fast, and sliding down a straight; engine braking
+ bh:2.4,bf:1.3,bv:1.10,   // late on the brake it bites as hard as the bend ahead asks for: up to this (g), with so much in hand; how much faster than the bend that ends. It never lets go by itself: who stands on the brake wants to stop
  hx:1.1,hs:7,h0:1.02,h1:1.45,hb:.6,// too fast for the bend and sliding: how much harder the car comes round, what that costs (m/s2), from what speed on, fully at, and how much of it there is with the brake let go
  c0:.7,c1:1.8,c2:3,ck:1.5,cm:6.5,// what a slide costs (m/s2): any, wide, nearly sideways; for each m/s too fast for the bend, at most
  x1:1.8,x2:4,xt:1.5, // the push out of the bend after a slide, teal lamp and gold (m/s2), and how long the gold one lasts (s)
@@ -237,15 +237,17 @@ export function drive(C,dt,I,u,v,spd,gx,gz,rough){
  motor(C,dt,I,V,load,DR.sing*(1+.35*Math.sin(C.kT*17)*Math.exp(-C.kT*1.2))*C.kd*sm(.12,.30,b),1-.92*A.lim*Math.max(C.kd,.35*as,C.gu)*C.bm*sm(-1,1.8,V-vb*(1-(A.mag>0?.07*A.lim*sm(.6,.95,as):0)-.09*C.gu)));
  const R=C.ratio(),thr=C.stun>0?0:C.thr,drag=.5*1.2*p.cda*(1-.42*C.draft)*V*V+.013*m*G,eb=C.hs||I.hold?0:(1-Math.min(1,thr*3))*(e.fric[0]+e.fric[1]*C.rpm)*R/p.Rw*DR.ebrk*(1-.9*C.kd)+(C.shBad>0?m*3:0);if(C.shBad>0)C.shBad-=dt;
  C.bkT=C.brk>.05?C.bkT+dt:0;let bg=DR.br0+(DR.br1-DR.br0)*sm(17,44,V);
- // the brake knows the bends ahead, but not what they are paved with (A.kn: how much of that it knows): pressed late it bites as hard as they ask for; once the car is slow enough for them it only holds, so nobody is parked in front of a bend
- if(C.brk>.05&&A.bh>0&&V>6){let nd=-9,nr=0;for(let z=4;z<112;z+=4){const k=Math.abs(t.at(t.k,S+z));if(k<.007)continue;const aZ=t.pa?aG*mix(1,gripAt(t,S+z,C.rainTime!=null,C.loc.d),A.kn||0)/Math.max(.3,C.sg):aG,q=aZ*(DR.gs-(DR.gs-DR.gh)*sm(18,34,Math.sqrt(aZ*1.25/k)))*.96/k*DR.bv*DR.bv,a=(V*V-q)/(2*Math.max(z-V*.10,3));if(a>nd)nd=a;if(k>.016&&z<V*1.1+14)nr=1;}
-  C.nd=nd;if(nd>0)bg=Math.max(bg,Math.min(A.bh*DR.bh,nd/G*DR.bf));else if(nr)bg*=mix(DR.bs,1,sm(1.6,2.8,C.bkT));}
+ // the brake knows the bends ahead, but not what they are paved with (A.kn: how much of that it knows): pressed late it bites as hard as they ask for
+ if(C.brk>.05&&A.bh>0&&V>6){let nd=-9;for(let z=4;z<112;z+=4){const k=Math.abs(t.at(t.k,S+z));if(k<.007)continue;const aZ=t.pa?aG*mix(1,gripAt(t,S+z,C.rainTime!=null,C.loc.d),A.kn||0)/Math.max(.3,C.sg):aG,q=aZ*(DR.gs-(DR.gs-DR.gh)*sm(18,34,Math.sqrt(aZ*1.25/k)))*.96/k*DR.bv*DR.bv,a=(V*V-q)/(2*Math.max(z-V*.10,3));if(a>nd)nd=a;}
+  C.nd=nd;if(nd>0)bg=Math.max(bg,Math.min(A.bh*DR.bh,nd/G*DR.bf));}
  // Project normal load onto the incline. Gravity along it is applied by roll().
  const grade=t.at(t.g,S),normal=1/Math.hypot(1,grade);
  // A relaxed driver's posture must not take away wheel torque or
  // delay a requested stop. Keep the softer pedals for 緩行 only.
  const foot=C.streetDrive?0:cm
- const ab=normal*H.stop*C.sb*(C.brk*bg*(.45-.12*foot+(.55+.12*foot)*sm(0,.26+.16*foot,C.bkT))+(C.hb||0)*.22)*G*Math.sqrt(1-(.50*load)**2)*(1-(1-mix(DR.brL,mix(DR.brS,DR.brO,sm(1.04,1.22,V/vb)),C.bm))*sm(.15,.6,C.kd));
+ // a tyre that has to steer hard has less left to stop with: brake and wheel together throw the car into the bend instead of parking it
+ const share=1-DR.brT*sm(.30,.85,as)*sm(9,15,V);
+ const ab=normal*H.stop*C.sb*(share*C.brk*bg*(.52-.14*foot+(.48+.14*foot)*sm(0,.17+.16*foot,C.bkT))+(C.hb||0)*.22)*G*Math.sqrt(1-(.50*load)**2)*(1-(1-mix(DR.brL,mix(DR.brS,DR.brO,sm(1.04,1.22,V/vb)),C.bm))*sm(.15,.6,C.kd));
  const scrub=V>3?.28*load*load*sm(12,30,V)*(1-K)+(C.sd||0)+3.2*C.gu*sm(-.5,2.5,V-vb*.86)+C.kd*H.cost*(1-LOOSE.cost*LS)*(DR.c0*sm(.06,.20,b)+DR.c1*sm(.30,.80,b)+DR.c2*sm(.72,.95,b)+C.bm*sm(.08,.30,b)*Math.min(DR.cm,Math.max(0,V-vb)*DR.ck))+DR.hs*ov+(rough>0?rough*2.4*H.bump:0)+(C.gl>0?DR.wf*C.gl*sm(5,13,V)*(A.wl||1)*sm(0,5,V-C.floorV()):0):0;
  const lowK=sm(1.5,5.5,V);C.over=0;
  return roll(C,dt,I,{V,hv,back,ob:b,thr,aF:(C.fd*(1-.20*foot)*(H.low+(H.high-H.low)*sm(18,42,V))*Math.cos(b)-drag-eb)/m+(C.exT>0&&thr>.5?[0,DR.x1,DR.x2][C.exK]*H.out*Math.min(1,C.exT*3):0),aB:ab+scrub,ag:gx*Math.cos(hv)+gz*Math.sin(hv),lowK,sp:.26*C.kd*thr*sm(.12,.30,b)});}
