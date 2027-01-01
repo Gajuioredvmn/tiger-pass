@@ -79,12 +79,12 @@ function laneTaper(t){
 }
 /** the streets as those see them who live there */
 export class Streets{
- constructor(t){this.t=t;this.taipei=t.kit?.id==='tp';this.taper=t.kit?.id==='kh'?laneTaper(t):null;const P=this.P=(t.P||[[0,t.L]]).map(([a,b],i)=>i?[a,b]:[a,b+(t.ext||0)]).map(([a,b],i)=>({i,a,b,len:b-a,hw:(t.hl[(a+b)/2|0]+t.hr[(a+b)/2|0])/2,out:[],dead:false}));for(const q of P)q.thin=!!q.i&&q.hw<2.95/* an alley: only two wheels come through here */
+ constructor(t){this.t=t;this.taipei=t.kit?.id==='tp';this.taper=t.kit?.id==='kh'||t.kit?.id==='tnn'?laneTaper(t):null;const P=this.P=(t.P||[[0,t.L]]).map(([a,b],i)=>i?[a,b]:[a,b+(t.ext||0)]).map(([a,b],i)=>({i,a,b,len:b-a,hw:(t.hl[(a+b)/2|0]+t.hr[(a+b)/2|0])/2,out:[],dead:false}));for(const q of P)q.thin=!!q.i&&q.hw<2.95/* an alley: only two wheels come through here */
   this.M=(t.info&&t.info.mouths||[]).map(([s,sd,h,p,u=3.0,x0=0,x1=0])=>{/* u: from the end of the side street back to its stop line; x0, x1: how much further its corners reach along the main road, before and behind */const m={s:t.far(s),sd,h,p:t.far(p),u,x0,x1};m.on=t.P?t.pi[m.s|0]:0;m.of=t.pi[m.p|0];m.end=Math.abs(m.p-P[m.of].a)<4?0:1;return m});
   for(const m of this.M){P[m.on].out.push(m);P[m.of].out.push({...m,own:1})}
   for(const q of P)if(q.i)q.dead=q.out.filter(m=>m.own).length<2
   /* a roundabout: round the island everybody goes the same way. Half of it is a stretch of the main road (a to b), the other half a street of its own (j) */
-  const R=t.P&&t.kit&&t.kit.ring;this.ring=null;if(R&&P[R.j]){const O=P[R.j].out.filter(m=>m.own);this.ring={...R,from:O.find(m=>!m.end),to:O.find(m=>m.end)}}
+  /* 圓環：一座城可以有好幾個。on：圓環的另外半圈在哪一條路上（大路是 0） */this.rings=(t.P&&t.kit&&t.kit.ring?[].concat(t.kit.ring):[]).filter(R=>P[R.j]).map(R=>{const O=P[R.j].out.filter(m=>m.own);return{on:0,...R,from:O.find(m=>!m.end),to:O.find(m=>m.end)}});this.ring=this.rings[0]||null
   // where lights hang: [chainage of the main road (as the file counts), offset of the cycle]
   this.S=((t.info&&t.info.lights)||(t.kit&&t.kit.lights)||[]).map(([s,off])=>{const S=t.far(s);let m=null,b=14;for(const q of this.M){const d=Math.abs(q.s-S);if(q.on===t.pi?.[S|0]||!t.pi){if(d<b){b=d;m=q}}}return{s:S,off,m}});for(const l of this.S)if(l.m)l.m.light=l}
  /** how far right of the middle one drives */
@@ -134,7 +134,9 @@ export class Streets{
   return K?.two?Math.max(m,Math.min(m+1.25,w-(k>.5?.95:.62))):m
  }
  /** may one only drive onward here, never back? */
- oneway(j,s){const R=this.ring;return!!R&&(j===R.j||j===0&&s>R.a&&s<R.b)}
+ oneway(j,s){return this.rings.some(R=>j===R.j||j===R.on&&s>R.a&&s<R.b)}
+ /** is street j the half of a round that has a name of its own */
+ round(j){return this.rings.some(R=>R.j===j)}
  limit(j,s){if(j)return this.P[j].thin?5.4:7.6;const t=this.t,ty=t.typeAt(s,true),tl=t.typeAt(s,false);return ty==='street'||tl==='street'?10.8:ty==='curb'||tl==='curb'?12.2:13.4}
  // Road speed, m/s. The same target is used at spawn and in motion.
  // Do not read the player's controls, distance or time to collision.
@@ -197,8 +199,8 @@ export class Traffic{
   return{X,Z,U,n,len:U[n-1],u:0,s0:S0,to:{j:to.j,dir:to.dir,s:S1},turn:Math.sign(wrap(z.psi-a.psi)),m,from:{j:from.j,dir:from.dir}}}
  /** what to do at the next corner */
  think(b){if(b.plan||b.turn||b.halt)return;const N=this.net,g=b.seg,p=N.P[g.j],big=b.K.big;for(const m of p.out){const s=m.own?m.p:m.s,d=g.dir*(s-g.s);if(d<12||d>44||b.last===m.s+m.of*1e5)continue
-   if(N.ring&&m.of===N.ring.j&&!m.own){/* against the stream he goes round by the other half; nobody turns into it any other way */if(g.dir>0||m.end)continue;b.plan=this.curve(b,m,{j:g.j,s:m.s,dir:g.dir,hw:m.h},{own:1,j:m.of,s:m.p,dir:1});b.plan.must=1;b.last=m.s+m.of*1e5;return}
-   if(m.own){/* my street ends there */if((m.end?1:-1)!==g.dir)continue;const o=N.P[m.on],w=N.ring&&m.of===N.ring.j?-1:N.oneway(m.on,m.s)?1:this.rnd()<.55?m.sd:-m.sd;/* right turn out, or left across */b.plan=this.curve(b,m,{own:1,j:g.j,s:m.p,dir:g.dir},{j:m.on,s:m.s,dir:w});b.plan.give=N.ring&&m.of===N.ring.j?0:1;/* out of the round the road ahead is his alone */b.last=m.s+m.of*1e5;return}
+   if(N.round(m.of)&&!m.own){/* against the stream he goes round by the other half; nobody turns into it any other way */if(g.dir>0||m.end)continue;b.plan=this.curve(b,m,{j:g.j,s:m.s,dir:g.dir,hw:m.h},{own:1,j:m.of,s:m.p,dir:1});b.plan.must=1;b.last=m.s+m.of*1e5;return}
+   if(m.own){/* my street ends there */if((m.end?1:-1)!==g.dir)continue;const o=N.P[m.on],w=N.round(m.of)?-1:N.oneway(m.on,m.s)?1:this.rnd()<.55?m.sd:-m.sd;/* right turn out, or left across */b.plan=this.curve(b,m,{own:1,j:g.j,s:m.p,dir:g.dir},{j:m.on,s:m.s,dir:w});b.plan.give=N.round(m.of)?0:1;/* out of the round the road ahead is his alone */b.last=m.s+m.of*1e5;return}
    const q=N.P[m.of];b.last=m.s+m.of*1e5;if(q.dead||big&&q.hw<4.3||q.thin&&!b.K.two||this.rnd()>(g.j?.45:this.t.at(this.t.hl,m.s)+this.t.at(this.t.hr,m.s)>12.2?.46:.24))continue;const left=g.dir*m.sd<0;if(left&&b.K.two)continue;/* two wheels do not cut across from the kerb */if(!g.j&&this.t.at(this.t.hl,m.s-g.dir*20)+this.t.at(this.t.hr,m.s-g.dir*20)>12.2&&left!==!!b.K.quick)continue;/* two lanes: left from the inner one, right from the outer */b.plan=this.curve(b,m,{j:g.j,s:m.s,dir:g.dir,hw:m.h},{own:1,j:m.of,s:m.p,dir:m.end?-1:1});b.plan.cross=left?1:0;return}}
  // ---- one step of thought and driving --------------------------------------------------------------------------------------------------
  drive(b,dt,all){const N=this.net,K=b.K,t=this.t,g=b.seg;b.t+=dt;this.think(b)
@@ -237,6 +239,7 @@ export class Traffic{
   if(merge>0)a=Math.min(a,-merge)
   // lights, and giving way
   let hold=false;const stop=d=>{if(d>-1.4&&d<LOOK)a=Math.min(a,idm(Math.max(d,.25),b.v,.9));if(d<3)hold=true};const nose=K.L/2-K.f
+  if(this.gate&&g.j===this.gate.j){const d=g.dir*(this.gate.s-g.s)-9.3-nose;if(d>-1.6&&d<LOOK&&(this.rail.shut(this.time)&&d>b.v*b.v/(2*5.5)-1||all.some(q=>!q.me&&q!==b&&q.seg&&q.seg.j===g.j&&q.seg.dir===g.dir&&q.v<1&&g.dir*(q.seg.s-this.gate.s)>-8&&g.dir*(q.seg.s-this.gate.s)<9+K.L+q.K.L*.5)))stop(d)}
   if(!b.turn){for(const m of N.P[g.j].out){const L=m.light;if(!L)continue;const d=g.dir*((m.own?m.p:m.s)-g.s)-stopAt(m,g.dir,K)-nose;if(d>LOOK||m.own&&(m.end?1:-1)!==g.dir)continue;const[c,left]=lightAt(this.time,L.off,m.own);if(d<-2.5){/* he stands on the crossing already, but nobody comes by there yet: he does not creep on when it turns red */if(!m.own&&d+stopAt(m,g.dir,K)-m.h>1.6&&(c===2&&b.v<1.8||c===1&&b.v<.5)){a=Math.min(a,-5);hold=true}continue}if(c===2||c===1&&(d>b.v*b.v/(2*3.0)||d>b.v*(left-.15)&&d>b.v*b.v/(2*5.2)))stop(d)}
    if(b.plan&&b.plan.give&&!b.plan.m.light){const m=b.plan.m,d=g.dir*(m.p-g.s)-3.0-nose;if(d>-1.6&&!this.clear_(b,m,all)){stop(d)}else if(d>.4&&b.t-(b.stood||-9)>9){/* always a short stop at the line */stop(d);if(b.v<.4&&d<2.2)b.stood=b.t}}
    if(b.plan&&b.plan.cross){const d=g.dir*(b.plan.s0-g.s)-nose*.4;if(d>-1.4&&!this.oncoming(b,b.plan.m,g,all))stop(d)}
@@ -259,7 +262,7 @@ export class Traffic{
   else{const k=t.at(t.k,g.s)*b.d*g.dir;g.s+=g.dir*ds/cl(1-k,.4,1.8);{// Anticipate the narrowing at the foot of the flyover. The
     // change of lateral position is filtered below and the rear wheels
     // trail the front axle, especially on the city buses.
-    const preview=N.taper&&!g.j&&(!N.ring||Math.abs(g.s-N.ring.a)>14&&Math.abs(g.s-N.ring.b)>14)?Math.min(11,b.v*.45+K.wb*.30):N.taipei&&!g.j&&g.s>2816&&g.s<2908?
+    const preview=N.taper&&!g.j&&N.rings.every(R=>R.on||Math.abs(g.s-R.a)>14&&Math.abs(g.s-R.b)>14)?Math.min(11,b.v*.45+K.wb*.30):N.taipei&&!g.j&&g.s>2816&&g.s<2908?
      Math.min(10,b.v*.40+K.wb*.25)*sm(2816,2835,g.s)*(1-sm(2890,2908,g.s)):0
     const w=N.off(g.j,g.s+g.dir*preview,K)+(b.over?b.over.k:0)+(b.halt&&b.halt.go?b.halt.k:0),q=w-b.d;const mv=.34*b.v*dt+Math.min(.002,b.v*.004);let e=cl(q*Math.min(1,dt*1.6),-mv,mv);if(Math.abs(q)>.06)for(const o of all){if(o===b||o.gone)continue;const dx=o.x-b.x,dz=o.z-b.z;if(dx*dx+dz*dz>90)continue;const c=Math.cos(b.psi),s=Math.sin(b.psi),u=dx*c+dz*s,y=dz*c-dx*s;if(Math.abs(u)<(o.sp.L+K.L)/2+.5&&y*e>0&&Math.abs(y)<(o.sp.W+K.W)/2+.45){e=0;break}}b.d+=e}if(b.plan&&g.dir*(g.s-b.plan.s0)>=0){b.turn=b.plan;b.turn.u=g.dir*(g.s-b.plan.s0)}}
   const o=b.turn?along(b.turn,b.turn.u,A):N.lane(b.seg.j,b.seg.s,b.seg.dir,A,b.d);if(b.turn)o.th=b.th;this.pose(b,o,dt)
@@ -406,8 +409,11 @@ export class Traffic{
    this.ev.push({t:'horn',x:b.x,y:b.y+1,z:b.z,kind:b.kind,k:.9})
   }
  }
+ /** 平交道：在哪一條街、從哪裡到哪裡。柵欄要放下來的時候沒有人開上去；前面塞住了也先停在外面 */
+ rails(R){this.rail=R||null;this.gate=null;if(!R)return;const S=this.t.far?this.t.far(R.C.s):R.C.s,P=this.net.P.find(q=>S>=q.a&&S<q.b);if(P)this.gate={j:P.i,s:S}}
  touch(p,dt){
   this.touchTime=(this.touchTime||0)+dt
+  if(this.rail&&dt){const e=this.rail.meet(p,this.time);if(e){if(e.t==='bar')this.ev.push({t:'crash',v:2.2,x:e.x,y:p.y,z:e.z,kind:'moto',me:1,m:40});else if(this.time-(this.hitAt??-9)>.45){this.hitAt=this.time;p.dent(e.x,e.z,Math.min(3.2,e.v*.16));this.ev.push({t:'crash',v:Math.min(24,e.v),x:e.x,y:p.y+.4,z:e.z,kind:'bus',me:1,m:38000});this.ev.push({t:'horn',x:e.x,y:p.y+2,z:e.z,kind:'bus',k:1.3})}}}
   let contact=false,chain=false
   for(const b of this.near){
    if(b.gone)continue

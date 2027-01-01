@@ -428,6 +428,7 @@ export class OnFoot extends Boarding{
   if(!this.land)return;const w=this.world(p.x,p.z),o={x:w.x,z:w.z},was=this.world(x,z,{});let X=o.x,Z=o.z
   const T_=this.o.traffic&&this.o.traffic();if(T_)for(const b of T_.L){const dx=X-b.x,dz=Z-b.z;if(b.gone||dx*dx+dz*dz>64)continue;const c=Math.cos(b.psi),s=Math.sin(b.psi),u=dx*c+dz*s,v=-dx*s+dz*c,hl=b.sp.L/2+.26,hw=b.sp.W/2+.24,v0=Math.max(0,b.spd||0);if(Math.abs(u)>hl||Math.abs(v)>hw)continue;const a=hw-Math.abs(v),q=u+hl;if(q<a&&v0<1){X-=c*q;Z-=s*q}else if(v0<1&&hl-u<a){X+=c*(hl-u);Z+=s*(hl-u)}else{const k=(v<0?-1:1)*a;X-=s*k;Z+=c*k}}
   /* he does not step out in front of a car that cannot stop any more */if(T_)for(const b of T_.L){const v0=b.spd||0;if(b.gone||v0<1.2)continue;const c=Math.cos(b.psi),s=Math.sin(b.psi),hl=b.sp.L/2,hw=b.sp.W/2+.42,far=hl+.6+v0*.22+v0*v0/22,inn=(x,z)=>{const u=(x-b.x)*c+(z-b.z)*s;return u>-hl-.3&&u<far&&Math.abs((z-b.z)*c-(x-b.x)*s)<hw};if(!inn(X,Z))continue;if(!inn(was.x,was.z)){const l=(X-was.x)*c+(Z-was.z)*s;X=was.x+c*l;Z=was.z+s*l;if(inn(X,Z)){X=was.x;Z=was.z}}else{const v=(was.z-b.z)*c-(was.x-b.x)*s,k=v<0?-1:1;X-=s*k*.022;Z+=c*k*.022}}
+  /* a train does not stop for him */if(T_&&T_.rail){const q=T_.rail.foot(X,Z,T_.time);if(q){X+=q[0];Z+=q[1]}}
   if(!this.people.street&&this.o.folk?.close){const q=this.o.folk.close(X,Z,.44,N);if(q){X+=N.x;Z+=N.z}}
   const around=this.roundEnd(was,X,Z)
   if(around){X-=around*N.z;Z+=around*N.x}

@@ -7,7 +7,7 @@ import {Ground,lie} from '../js/open.js'
 import {Traffic,KIND} from '../js/traffic.js'
 const ROOT=new URL('../',import.meta.url),ok=(c,m)=>{if(!c)throw Error(m)},out=[]
 const pack=async f=>parsePack(await fetchBuf('data:image/png;base64,'+(await readFile(new URL(f,ROOT))).toString('base64')))
-for(const id of['tp','nfa','kh']){
+for(const id of['tp','nfa','kh','tnn']){
  const K=TRACKS[id],t=trackFromPack(await pack(K.dir+'world.png'));t.dress(K,false);lie(t,new Ground(await pack(K.dir+'ground.png')))
  const T=new Traffic(t,{n:0,land:t.land}),N=T.net,bad=[],tight={}
  /* up in the air, and on the last metres of its ramps, the road itself carries him and not the ground */
