@@ -34,10 +34,10 @@
 .sh{display:inline-grid;place-items:center;min-width:2em;height:1.62em;font:700 .92em/1 Arial,sans-serif;font-style:normal;color:#12203a;background:#fff;border:.13em solid #1a4fa0;border-radius:.3em;padding:0 .35em;text-shadow:none;letter-spacing:0}
 .sh.c{border-radius:50%;border-color:#1c1c1c;min-width:1.75em;height:1.75em}
 /* 上面這一條就是環島的順序 */
-#night .ring{position:absolute;left:50%;top:calc(var(--st) + 1em);transform:translateX(-54%);display:flex;opacity:0;visibility:hidden;transition:opacity .45s,visibility .45s;pointer-events:auto}#night.pick .ring{opacity:1;visibility:visible}
-#night .ring::before{content:"";position:absolute;left:2em;right:2em;top:50%;height:.18em;background:#ffffff66}
-#night .ring button{position:relative;width:3.95em;height:4.1em;display:grid;place-items:center}
-#night .ring .sh{font-size:1.02em;font-weight:700;box-shadow:0 0 0 .22em #0b1018;transition:transform .2s cubic-bezier(.3,1.5,.5,1),box-shadow .2s}#night .ring .sel .sh{transform:scale(1.22);box-shadow:0 0 0 .28em var(--c)}
+#night .ring{position:absolute;left:calc(var(--sl) + 17.4em);right:calc(var(--sr) + 25.5em);top:calc(var(--st) + 1em);display:flex;justify-content:safe center;overflow-x:auto;scrollbar-width:none;touch-action:pan-x;overscroll-behavior:contain;-webkit-mask:linear-gradient(90deg,#0000,#000 2em calc(100% - 2em),#0000);mask:linear-gradient(90deg,#0000,#000 2em calc(100% - 2em),#0000);padding:0 1.6em;opacity:0;visibility:hidden;transition:opacity .45s,visibility .45s;pointer-events:auto}#night.pick .ring{opacity:1;visibility:visible}
+#night .ring::-webkit-scrollbar{display:none}#night .ring button::before{content:"";position:absolute;left:0;right:0;top:50%;height:.18em;background:#ffffff66}#night .ring button:first-child::before{left:50%}#night .ring button:last-child::before{right:50%}
+#night .ring button{position:relative;flex:none;width:3.95em;height:4.1em;display:grid;place-items:center}
+#night .ring .sh{position:relative;font-size:1.02em;font-weight:700;box-shadow:0 0 0 .22em #0b1018;transition:transform .2s cubic-bezier(.3,1.5,.5,1),box-shadow .2s}#night .ring .sel .sh{transform:scale(1.22);box-shadow:0 0 0 .28em var(--c)}
 /* 六個人：左邊一排頭，旁邊是選到的那個人 */
 #night .crew{position:absolute;left:calc(var(--sl) + 2.4em);top:calc(var(--st) + 5.9em);bottom:calc(var(--sb) + 1.8em);display:flex;flex-direction:column;justify-content:space-between;pointer-events:auto;z-index:2}
 #night .crew button{position:relative;width:4.5em;height:4.5em;border-radius:50%;display:grid;place-items:center}
