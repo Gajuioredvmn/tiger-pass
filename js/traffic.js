@@ -79,7 +79,7 @@ function laneTaper(t){
 }
 /** the streets as those see them who live there */
 export class Streets{
- constructor(t){this.t=t;this.taipei=t.kit?.id==='tp';this.taper=t.kit?.id==='kh'||t.kit?.id==='tnn'?laneTaper(t):null;const P=this.P=(t.P||[[0,t.L]]).map(([a,b],i)=>i?[a,b]:[a,b+(t.ext||0)]).map(([a,b],i)=>({i,a,b,len:b-a,hw:(t.hl[(a+b)/2|0]+t.hr[(a+b)/2|0])/2,out:[],dead:false}));for(const q of P)q.thin=!!q.i&&q.hw<2.95/* an alley: only two wheels come through here */
+ constructor(t){this.t=t;this.taipei=t.kit?.id==='tp';this.taper=t.kit?.id==='kh'||t.kit?.id==='tnn'||t.kit?.id==='cyi'?laneTaper(t):null;const P=this.P=(t.P||[[0,t.L]]).map(([a,b],i)=>i?[a,b]:[a,b+(t.ext||0)]).map(([a,b],i)=>({i,a,b,len:b-a,hw:(t.hl[(a+b)/2|0]+t.hr[(a+b)/2|0])/2,out:[],dead:false}));for(const q of P)q.thin=!!q.i&&q.hw<2.95/* an alley: only two wheels come through here */
   this.M=(t.info&&t.info.mouths||[]).map(([s,sd,h,p,u=3.0,x0=0,x1=0])=>{/* u: from the end of the side street back to its stop line; x0, x1: how much further its corners reach along the main road, before and behind */const m={s:t.far(s),sd,h,p:t.far(p),u,x0,x1};m.on=t.P?t.pi[m.s|0]:0;m.of=t.pi[m.p|0];m.end=Math.abs(m.p-P[m.of].a)<4?0:1;return m});
   for(const m of this.M){P[m.on].out.push(m);P[m.of].out.push({...m,own:1})}
   for(const q of P)if(q.i)q.dead=q.out.filter(m=>m.own).length<2
@@ -239,7 +239,7 @@ export class Traffic{
   if(merge>0)a=Math.min(a,-merge)
   // lights, and giving way
   let hold=false;const stop=d=>{if(d>-1.4&&d<LOOK)a=Math.min(a,idm(Math.max(d,.25),b.v,.9));if(d<3)hold=true};const nose=K.L/2-K.f
-  if(this.gate&&g.j===this.gate.j){const d=g.dir*(this.gate.s-g.s)-9.3-nose;if(d>-1.6&&d<LOOK&&(this.rail.shut(this.time)&&d>b.v*b.v/(2*5.5)-1||all.some(q=>!q.me&&q!==b&&q.seg&&q.seg.j===g.j&&q.seg.dir===g.dir&&q.v<1&&g.dir*(q.seg.s-this.gate.s)>-8&&g.dir*(q.seg.s-this.gate.s)<9+K.L+q.K.L*.5)))stop(d)}
+  if(this.gate)for(const B_ of this.gates){if(g.j!==B_.j)continue;const d=g.dir*(B_.s-g.s)-9.3-nose;if(d>-1.6&&d<LOOK&&(this.rail.shut(this.time,B_.i)&&d>b.v*b.v/(2*5.5)-1||all.some(q=>!q.me&&q!==b&&q.seg&&q.seg.j===g.j&&q.seg.dir===g.dir&&q.v<1&&g.dir*(q.seg.s-B_.s)>-8&&g.dir*(q.seg.s-B_.s)<9+K.L+q.K.L*.5)))stop(d)}
   if(!b.turn){for(const m of N.P[g.j].out){const L=m.light;if(!L)continue;const d=g.dir*((m.own?m.p:m.s)-g.s)-stopAt(m,g.dir,K)-nose;if(d>LOOK||m.own&&(m.end?1:-1)!==g.dir)continue;const[c,left]=lightAt(this.time,L.off,m.own);if(d<-2.5){/* he stands on the crossing already, but nobody comes by there yet: he does not creep on when it turns red */if(!m.own&&d+stopAt(m,g.dir,K)-m.h>1.6&&(c===2&&b.v<1.8||c===1&&b.v<.5)){a=Math.min(a,-5);hold=true}continue}if(c===2||c===1&&(d>b.v*b.v/(2*3.0)||d>b.v*(left-.15)&&d>b.v*b.v/(2*5.2)))stop(d)}
    if(b.plan&&b.plan.give&&!b.plan.m.light){const m=b.plan.m,d=g.dir*(m.p-g.s)-3.0-nose;if(d>-1.6&&!this.clear_(b,m,all)){stop(d)}else if(d>.4&&b.t-(b.stood||-9)>9){/* always a short stop at the line */stop(d);if(b.v<.4&&d<2.2)b.stood=b.t}}
    if(b.plan&&b.plan.cross){const d=g.dir*(b.plan.s0-g.s)-nose*.4;if(d>-1.4&&!this.oncoming(b,b.plan.m,g,all))stop(d)}
@@ -410,7 +410,7 @@ export class Traffic{
   }
  }
  /** 平交道：在哪一條街、從哪裡到哪裡。柵欄要放下來的時候沒有人開上去；前面塞住了也先停在外面 */
- rails(R){this.rail=R||null;this.gate=null;if(!R)return;const S=this.t.far?this.t.far(R.C.s):R.C.s,P=this.net.P.find(q=>S>=q.a&&S<q.b);if(P)this.gate={j:P.i,s:S}}
+ rails(R){this.rail=R||null;this.gate=null;this.gates=[];if(!R)return;(R.gates||[R]).forEach((G,i)=>{const c=G.C.s,S=this.t.far?this.t.far(c):c,P=this.net.P.find(q=>S>=q.a&&S<q.b);if(P)this.gates.push({j:P.i,s:S,i})});this.gate=this.gates[0]||null}
  touch(p,dt){
   this.touchTime=(this.touchTime||0)+dt
   if(this.rail&&dt){const e=this.rail.meet(p,this.time);if(e){if(e.t==='bar')this.ev.push({t:'crash',v:2.2,x:e.x,y:p.y,z:e.z,kind:'moto',me:1,m:40});else if(this.time-(this.hitAt??-9)>.45){this.hitAt=this.time;p.dent(e.x,e.z,Math.min(3.2,e.v*.16));this.ev.push({t:'crash',v:Math.min(24,e.v),x:e.x,y:p.y+.4,z:e.z,kind:'bus',me:1,m:38000});this.ev.push({t:'horn',x:e.x,y:p.y+2,z:e.z,kind:'bus',k:1.3})}}}

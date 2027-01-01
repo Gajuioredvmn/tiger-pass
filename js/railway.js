@@ -2,11 +2,14 @@
 // The railway of a town. Everything follows one clock (that of the traffic), so nothing has to be remembered: where a train is, how far the bars are down, which lamp burns, all follow from the time.
 import * as T from '../lib/three.module.min.js'
 import {VCOM,FCOM} from './glsl.js'
+import {HillTrain,HILL} from './hilltrain.js'
 const cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3-2*x)}
 /** seconds between two trains; how long before one the bars begin to fall, how long they take */
 export const EVERY=78,WARN=13.5,FALL=5,RISE=4
 /** local: four carriages, stops at the station. express: eight, goes through */
 const KIND=[{n:4,v:16,stop:1,paint:0},{n:8,v:23,stop:0,paint:1}],CAR=19.6,GAP=.7,FAST={n:10,v:62,L:24.4,every:96}
+/** the mountain line: one train at a time, up and down by turns; so far apart that two never meet on the single track */
+const UP={n:1,L:HILL,v:8.5,stop:1,hill:1},EVERY_UP=150
 const NONE=[],DWELL=13,ACC=.85
 /** metres run t seconds after standing still */
 const run=(t,v)=>t<=0?0:t<v/ACC?.5*ACC*t*t:.5*v*v/ACC+v*(t-v/ACC)
@@ -43,51 +46,69 @@ function body(nose,fast){const S=fast?[[-1.45,.35],[1.45,.35],[1.66,1.1],[1.66,2
  const len=fast?24.4:19.6,cube=(x,y,z,w,h,d)=>{for(const[ax,sg]of[[0,1],[0,-1],[1,-1],[2,1],[2,-1]]){const c=[x,y,z],e=[w/2,h/2,d/2],u=(ax+1)%3,v=(ax+2)%3,C=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>{const p=[...c];p[ax]+=e[ax]*sg;p[u]+=e[u]*i;p[v]+=e[v]*j;p[0]/=len;return p}),n=[0,0,0];n[ax]=ax?sg:sg/len*20;for(const t of[0,1,2,0,2,3]){q.push(...C[t]);r.push(...n)}}}
  for(const x of[-.36,.36]){const X_=x*len;for(const s of[-1,1]){cube(X_,.50,s*.98,2.9,.34,.16);for(const w of[-1.05,1.05])cube(X_+w,.42,s*.60,.80,.80,.12)}cube(X_,.45,0,.5,.3,1.9)}cube(0,.46,0,fast?8:6.4,.5,2.1)
  /* the winding may run either way: the face is lit toward whoever looks, and both sides are drawn */return[new Float32Array(q),new Float32Array(r)]}
-export class Railway{
- constructor(J,sh){this.J=J;this.A=line(J.rail);this.H=line(J.hsr.map(p=>[p[0],J.hy,p[1]]));const C=J.cross;this.C=C;this.s0=this.A.near(C.at[0],C.at[2]);this.st=this.s0-J.stop;this.g=new T.Group();this.g.matrixAutoUpdate=false;this.U={...sh,uLitK:{value:0}};this.broke=[-1,-1];/* the streets are closed for a race: no train runs over the crossing that evening */this.closed=false;this.T=[];this.time=0
-  this.m=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:this.U,side:T.DoubleSide,vertexShader:VS,fragmentShader:FS});this.K={}
-  const mk=(name,[p,n],max)=>{const q=new T.InstancedBufferGeometry();q.setAttribute('position',new T.BufferAttribute(p,3));q.setAttribute('normal',new T.BufferAttribute(n,3));const a=['iA','iB','iC'].map(k=>{const b=new T.InstancedBufferAttribute(new Float32Array(max*4),4);b.setUsage(T.DynamicDrawUsage);q.setAttribute(k,b);return b});q.boundingSphere=new T.Sphere(new T.Vector3(),1e6);const e=new T.Mesh(q,this.m);e.frustumCulled=false;this.g.add(e);this.K[name]={q,a,e,n:0,max}}
-  mk('mid',body(0,0),16);mk('end',body(1,0),8);mk('fmid',body(0,1),20);mk('fend',body(1,1),6);{const B=new T.BoxGeometry(1,1,1).toNonIndexed(),p=B.attributes.position.array.slice();for(let i=0;i<p.length;i+=3)p[i]+=.5;mk('bar',[p,B.attributes.normal.array.slice()],16)}
-  const q=new T.InstancedBufferGeometry();q.setAttribute('position',new T.BufferAttribute(new Float32Array([-1,-1,1,-1,-1,1,1,1]),2));q.setIndex([0,1,2,1,3,2]);this.G=['iP','iC'].map(k=>{const b=new T.InstancedBufferAttribute(new Float32Array(24*4),4);b.setUsage(T.DynamicDrawUsage);q.setAttribute(k,b);return b});q.boundingSphere=new T.Sphere(new T.Vector3(),1e6);this.gm=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:this.U,vertexShader:GV,fragmentShader:GF,transparent:true,depthWrite:false,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.OneFactor,blendDst:T.OneFactor});this.ge=new T.Mesh(q,this.gm);this.ge.frustumCulled=false;this.ge.renderOrder=38;this.g.add(this.ge)
-  /* when the nose comes to the boards and when the tail has left them, for both kinds and both ways; seconds after the train's own hour */
-  this.W=KIND.map((K,i)=>[1,-1].map(d=>{const L=K.n*(CAR+GAP),f=(x)=>{let a=-60,b=90;for(let j=0;j<40;j++){const m=(a+b)/2;this.nose(K,d,m)<x?a=m:b=m}return(a+b)/2};const c=d>0?this.s0:this.A.L-this.s0;return[f(c-5),f(c+L+5)]}))}
+/** a line: its track, who runs on it and when */
+class Lane{
+ constructor(own,P,off,every,half,which){this.own=own;this.A=line(P);this.off=off;this.every=every;/* half the width of what runs here, with a hand to spare */this.half=half;this.which=which;this.st=0}
+ long(K){return K.L||K.n*(CAR+GAP)}
  /** how far along its own way the nose of a train is, t seconds after its hour. d: 1 along the line, -1 back */
- nose(K,d,t){const L=K.n*(CAR+GAP),at=(d>0?this.st:this.A.L-this.st)+L/2;return K.stop?at+halt(t,K.v):at+K.v*t}
+ nose(K,d,t){const L=this.long(K),at=(d>0?this.st:this.A.L-this.st)+L/2;return K.stop?at+halt(t,K.v):at+K.v*t}
  /** which trains are about at this hour: [kind, way, seconds after its hour, number] */
- about(time){if(this.closed)return NONE;const o=[],k=Math.floor(time/EVERY);for(let i=k-1;i<=k+1;i++){const t=time-i*EVERY-EVERY*.45;o.push([KIND[((i%3)+3)%3===2?1:0],i%2?1:-1,t,i])}return o}
+ about(time){if(this.own.closed)return NONE;const o=[],k=Math.floor(time/this.every);for(let i=k-1;i<=k+1;i++){const t=time-i*this.every-this.every*.45;o.push([this.which(i),i%2?1:-1,t,i])}return o}
+ /** somebody on foot: a step aside when a train is beside him or a second and a half away. [dx,dz] or null */
+ foot(x,z,time){const c=this.A.near(x,z),q=this._q||(this._q=[0,0,0]),e=this._r||(this._r=[0,0,0]);this.A.at(Math.max(0,c-1),q);this.A.at(Math.min(this.A.L-.01,c+1),e);let tx=e[0]-q[0],tz=e[2]-q[2];const l=Math.hypot(tx,tz)||1;tx/=l;tz/=l;const lat=-(x-q[0])*tz+(z-q[2])*tx;if(Math.abs(lat)>this.off+2.2)return null
+  for(const[K,d,t]of this.about(time)){const o=lat-this.off*d;if(Math.abs(o)>this.half+.35)continue;const n=this.nose(K,d,t),v=(this.nose(K,d,t+.05)-this.nose(K,d,t-.05))/.1,u=d>0?c:this.A.L-c;if(u<n+.5+v*1.5&&u>n-this.long(K)-.4){const g=(o>=0?1:-1)*Math.min(this.half+.37-Math.abs(o),.16);return[-tz*g,tx*g]}}return null}
+}
+/** a street that crosses a line: boards, bars, lamps */
+class Gate{
+ constructor(C,w){this.C=C;this.way=w;this.s0=w.A.near(C.at[0],C.at[2]);this.broke=[-1,-1];this.last=[];this.W=new Map()}
+ /** when a train of this kind comes to the boards and when its tail has left them: seconds after its hour */
+ when(K,d){let q=this.W.get(K);if(!q){/* when the nose comes to the boards and when the tail has left them, for both kinds and both ways; seconds after the train's own hour */
+  const w=this.way,at=K=>[1,-1].map(d=>{const L=w.long(K),f=(x)=>{let a=-120,b=150;for(let j=0;j<40;j++){const m=(a+b)/2;w.nose(K,d,m)<x?a=m:b=m}return(a+b)/2};const c=d>0?this.s0:w.A.L-this.s0;return[f(c-5),f(c+L+5)]});this.W.set(K,q=at(K))}return q[d>0?0:1]}
  /** 0 open … 1 shut; how long already it rings; until when */
- bars(time){let k=0,ring=-1;for(const[K,d,t]of this.about(time)){const[a,b]=this.W[KIND.indexOf(K)][d>0?0:1];if(t>a-WARN&&t<b+RISE){k=Math.max(k,sm(a-WARN+1.5,a-WARN+1.5+FALL,t)*(1-sm(b+.6,b+.6+RISE,t)));if(t<b)ring=t-(a-WARN)}}return[k,ring]}
+ bars(time){let k=0,ring=-1;for(const[K,d,t]of this.way.about(time)){const[a,b]=this.when(K,d);if(t>a-WARN&&t<b+RISE){k=Math.max(k,sm(a-WARN+1.5,a-WARN+1.5+FALL,t)*(1-sm(b+.6,b+.6+RISE,t)));if(t<b)ring=t-(a-WARN)}}return[k,ring]}
  /** may one drive on to the boards now? */
  shut(time){const[k,r]=this.bars(time);return r>=0||k>.35}
  /** the train that is on the boards or just before them: {d way, x nose past the middle of the road, L, v} */
- here(time,room=0){for(const[K,d,t]of this.about(time)){const[a,b]=this.W[KIND.indexOf(K)][d>0?0:1];if(t>a-room&&t<b){const v=(this.nose(K,d,t+.05)-this.nose(K,d,t-.05))/.1,c=d>0?this.s0:this.A.L-this.s0;return{d,x:this.nose(K,d,t)-c,L:K.n*(CAR+GAP),v}}}return null}
+ here(time,room=0){for(const[K,d,t]of this.way.about(time)){const[a,b]=this.when(K,d);if(t>a-room&&t<b){const v=(this.way.nose(K,d,t+.05)-this.way.nose(K,d,t-.05))/.1,c=d>0?this.s0:this.way.A.L-this.s0;return{d,x:this.way.nose(K,d,t)-c,L:this.way.long(K),v}}}return null}
  /** a car among bars and wheels. p: x z psi vx vz r sp(L W). What happened: null, {t:'bar'} or {t:'train', v} */
- meet(p,time){const C=this.C,dx=p.x-C.at[0],dz=p.z-C.at[2];if(dx*dx+dz*dz>1600)return null;let out=null;const[k]=this.bars(time),n=Math.floor(time/EVERY+.5);
-  C.arms.forEach((A,i)=>{if(this.broke[i]===n)return;const ux=A[3],uz=A[4],l=A[5],rx=p.x-A[0],rz=p.z-A[2],u=rx*ux+rz*uz,w=-rx*uz+rz*ux,w0=this['w'+i];this['w'+i]=w;const ex=p.sp.L*.5;if(k>.55&&u>-.5&&u<l+.6&&w0!==undefined&&Math.sign(w-ex*Math.sign(w0))!==Math.sign(w0)&&Math.abs(w)<ex+.6&&Math.hypot(p.vx,p.vz)>1.2){this.broke[i]=n;p.vx*=.97;p.vz*=.97;out={t:'bar',x:p.x,z:p.z,v:Math.hypot(p.vx,p.vz)}}})
-  const h=this.here(time,.6);if(h){const q=this._q||(this._q=[0,0,0]),q2=this._r||(this._r=[0,0,0]);this.A.at(this.s0-1,q);this.A.at(this.s0+1,q2);let tx=(q2[0]-q[0])/2,tz=(q2[2]-q[2])/2;const l=Math.hypot(tx,tz);tx/=l;tz/=l;const nx=-tz,nz=tx,off=this.J.off*h.d,mx=(q[0]+q2[0])/2+nx*off,mz=(q[2]+q2[2])/2+nz*off,along=((p.x-mx)*tx+(p.z-mz)*tz)*h.d,lat=(p.x-mx)*nx+(p.z-mz)*nz,c=Math.abs(Math.cos(p.psi)*nx+Math.sin(p.psi)*nz),s=Math.sqrt(1-c*c),half=1.5+.5*(p.sp.L*c+p.sp.W*s),fore=.5*(p.sp.L*s+p.sp.W*c);
+ meet(p,time){const C=this.C,dx=p.x-C.at[0],dz=p.z-C.at[2];if(dx*dx+dz*dz>1600)return null;let out=null;const[k]=this.bars(time),n=Math.floor(time/this.way.every+.5);
+  C.arms.forEach((A,i)=>{if(this.broke[i]===n)return;const ux=A[3],uz=A[4],l=A[5],rx=p.x-A[0],rz=p.z-A[2],u=rx*ux+rz*uz,w=-rx*uz+rz*ux,w0=this.last[i];this.last[i]=w;const ex=p.sp.L*.5;if(k>.55&&u>-.5&&u<l+.6&&w0!==undefined&&Math.sign(w-ex*Math.sign(w0))!==Math.sign(w0)&&Math.abs(w)<ex+.6&&Math.hypot(p.vx,p.vz)>1.2){this.broke[i]=n;p.vx*=.97;p.vz*=.97;out={t:'bar',x:p.x,z:p.z,v:Math.hypot(p.vx,p.vz)}}})
+  const h=this.here(time,.6);if(h){const q=this._q||(this._q=[0,0,0]),q2=this._r||(this._r=[0,0,0]);this.way.A.at(this.s0-1,q);this.way.A.at(this.s0+1,q2);let tx=(q2[0]-q[0])/2,tz=(q2[2]-q[2])/2;const l=Math.hypot(tx,tz);tx/=l;tz/=l;const nx=-tz,nz=tx,off=this.way.off*h.d,mx=(q[0]+q2[0])/2+nx*off,mz=(q[2]+q2[2])/2+nz*off,along=((p.x-mx)*tx+(p.z-mz)*tz)*h.d,lat=(p.x-mx)*nx+(p.z-mz)*nz,c=Math.abs(Math.cos(p.psi)*nx+Math.sin(p.psi)*nz),s=Math.sqrt(1-c*c),half=this.way.half+.5*(p.sp.L*c+p.sp.W*s),fore=.5*(p.sp.L*s+p.sp.W*c);
    if(Math.abs(lat)<half&&along-fore<h.x&&along+fore>h.x-h.L){const sd=lat>=0?1:-1,pen=half-Math.abs(lat),front=along+fore>h.x-2.2&&h.v>1,va=(p.vx*tx+p.vz*tz)*h.d,vl=p.vx*nx+p.vz*nz;let v=0;
     if(front&&pen>.5){/* the nose has him: along with it, and out to the side he is nearer to */v=Math.max(0,h.v-va);const e=h.v*.92*h.d;p.vx=tx*e+nx*sd*(2.5+h.v*.18);p.vz=tz*e+nz*sd*(2.5+h.v*.18);p.r=cl(p.r+sd*h.d*(1.6+.05*h.v),-3.4,3.4);p.x+=nx*sd*.10+tx*h.d*.16;p.z+=nz*sd*.10+tz*h.d*.16}
     else{/* against its side: it does not give */v=Math.max(0,-vl*sd);p.x+=nx*sd*Math.min(pen,.5);p.z+=nz*sd*Math.min(pen,.5);const g=Math.max(0,-vl*sd)*1.25;p.vx+=nx*sd*g+tx*h.d*cl(h.v-va*1,-6,6)*.10;p.vz+=nz*sd*g+tz*h.d*cl(h.v-va,-6,6)*.10;p.r=cl(p.r+h.d*sd*Math.min(.5,v*.06)*Math.sign(Math.cos(p.psi)*tx+Math.sin(p.psi)*tz||1),-3,3)}
     if(v>.8)out={t:'train',v,x:p.x-nx*sd*.8,z:p.z-nz*sd*.8,front}}}
   return out}
- /** somebody on foot: a step aside when a train is beside him or a second and a half away. [dx,dz] or null */
- foot(x,z,time){const c=this.A.near(x,z),q=this._q||(this._q=[0,0,0]),e=this._r||(this._r=[0,0,0]);this.A.at(Math.max(0,c-1),q);this.A.at(Math.min(this.A.L-.01,c+1),e);let tx=e[0]-q[0],tz=e[2]-q[2];const l=Math.hypot(tx,tz)||1;tx/=l;tz/=l;const lat=-(x-q[0])*tz+(z-q[2])*tx;if(Math.abs(lat)>this.J.off+2.2)return null
-  for(const[K,d,t]of this.about(time)){const o=lat-this.J.off*d;if(Math.abs(o)>1.85)continue;const n=this.nose(K,d,t),v=(this.nose(K,d,t+.05)-this.nose(K,d,t-.05))/.1,u=d>0?c:this.A.L-c;if(u<n+.5+v*1.5&&u>n-K.n*(CAR+GAP)-.4){const g=(o>=0?1:-1)*Math.min(1.87-Math.abs(o),.16);return[-tz*g,tx*g]}}return null}
+}
+export class Railway{
+ constructor(J,sh,hill){this.J=J;this.closed=false;this.ways=[new Lane(this,J.rail,J.off,EVERY,1.5,i=>KIND[((i%3)+3)%3===2?1:0])];if(J.small)this.ways.push(new Lane(this,J.small.rail,0,EVERY_UP,1.15,()=>UP));this.gates=[J.cross,...(J.more||[])].map(c=>new Gate(c,this.ways[c.line==='s'?1:0]));this.A=this.ways[0].A;this.H=line(J.hsr.map(p=>[p[0],J.hy,p[1]]));const C=J.cross;this.C=C;this.s0=this.gates[0].s0;this.st=this.ways[0].st=this.s0-J.stop;if(J.small)this.ways[1].st=J.small.stop;this.g=new T.Group();this.g.matrixAutoUpdate=false;this.U={...sh,uLitK:{value:0}};/* closed: the streets are shut for a race, no train runs over the crossing that evening */this.T=[];this.time=0;this.hill=J.small&&hill?new HillTrain(hill,J.small.rail):null;if(this.hill)this.g.add(this.hill.g)
+  this.m=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:this.U,side:T.DoubleSide,vertexShader:VS,fragmentShader:FS});this.K={}
+  const mk=(name,[p,n],max)=>{const q=new T.InstancedBufferGeometry();q.setAttribute('position',new T.BufferAttribute(p,3));q.setAttribute('normal',new T.BufferAttribute(n,3));const a=['iA','iB','iC'].map(k=>{const b=new T.InstancedBufferAttribute(new Float32Array(max*4),4);b.setUsage(T.DynamicDrawUsage);q.setAttribute(k,b);return b});q.boundingSphere=new T.Sphere(new T.Vector3(),1e6);const e=new T.Mesh(q,this.m);e.frustumCulled=false;this.g.add(e);this.K[name]={q,a,e,n:0,max}}
+  mk('mid',body(0,0),16);mk('end',body(1,0),8);mk('fmid',body(0,1),20);mk('fend',body(1,1),6);{const B=new T.BoxGeometry(1,1,1).toNonIndexed(),p=B.attributes.position.array.slice();for(let i=0;i<p.length;i+=3)p[i]+=.5;mk('bar',[p,B.attributes.normal.array.slice()],12*this.gates.length+4)}
+  const q=new T.InstancedBufferGeometry();q.setAttribute('position',new T.BufferAttribute(new Float32Array([-1,-1,1,-1,-1,1,1,1]),2));q.setIndex([0,1,2,1,3,2]);this.G=['iP','iC'].map(k=>{const b=new T.InstancedBufferAttribute(new Float32Array((16+10*this.gates.length)*4),4);b.setUsage(T.DynamicDrawUsage);q.setAttribute(k,b);return b});q.boundingSphere=new T.Sphere(new T.Vector3(),1e6);this.gm=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:this.U,vertexShader:GV,fragmentShader:GF,transparent:true,depthWrite:false,blending:T.CustomBlending,blendEquation:T.AddEquation,blendSrc:T.OneFactor,blendDst:T.OneFactor});this.ge=new T.Mesh(q,this.gm);this.ge.frustumCulled=false;this.ge.renderOrder=38;this.g.add(this.ge)}
+ nose(K,d,t){return this.ways[0].nose(K,d,t)}
+ about(time,i=0){return this.ways[i].about(time)}
+ bars(time,i=0){return this.gates[i].bars(time)}
+ shut(time,i=0){return this.gates[i].shut(time)}
+ here(time,room=0,i=0){return this.gates[i].here(time,room)}
+ meet(p,time){for(const G of this.gates){const e=G.meet(p,time);if(e)return e}return null}
+ foot(x,z,time){for(const w of this.ways){const e=w.foot(x,z,time);if(e)return e}return null}
  put(name,X,Y,len,wide,P,kind){const G=this.K[name];if(G.n>=G.max)return;const j=G.n++*4;G.a[0].array.set([X[0],X[1],X[2],len],j);G.a[1].array.set([Y[0],Y[1],Y[2],wide],j);G.a[2].array.set([P[0],P[1],P[2],kind],j)}
- glow(x,y,z,s,r,g,b){if(this.ng>=24)return;const j=this.ng++*4;this.G[0].array.set([x,y,z,s],j);this.G[1].array.set([r,g,b,1],j)}
+ glow(x,y,z,s,r,g,b){if(this.ng>=16+10*this.gates.length)return;const j=this.ng++*4;this.G[0].array.set([x,y,z,s],j);this.G[1].array.set([r,g,b,1],j)}
  /** one train: nose at chain s on its own way */
  train(l,d,s,n,len,off,y0,kind,fast,cam,night){const A=this._a||(this._a=[0,0,0]),B=this._b||(this._b=[0,0,0]),h=len*.36;for(let i=0;i<n;i++){const c=s-len/2-i*(len+GAP);if(c<8||c>l.L-8)continue;const u=d>0?c:l.L-c;l.at(u+h*d,A);l.at(u-h*d,B);let X=A[0]-B[0],Y=A[1]-B[1],Z=A[2]-B[2];const q=Math.hypot(X,Y,Z);X/=q;Y/=q;Z/=q;const r=Math.hypot(X,Z),nx=-Z/r,nz=X/r,px=(A[0]+B[0])/2+nx*off*1,py=(A[1]+B[1])/2+y0,pz=(A[2]+B[2])/2+nz*off,D=Math.hypot(px-cam.x,pz-cam.z);if(D>(fast?1900:1000))continue;const e=i===0?1:i===n-1?-1:0;
    this.put(fast?e?'fend':'fmid':e?'end':'mid',e<0?[-X,-Y,-Z]:[X,Y,Z],[-X*Y/r,r,-Z*Y/r],len,1,[px,py,pz],kind+(e?1:0));if(D<this.nr){this.nr=D;this.ear={d:D,x:px,y:py+1,z:pz}}
    if(e){const S=e*(len/2-.1),k=e>0?1:0,hx=px+X*S,hz=pz+Z*S,hy=py+1.35,dx=cam.x-hx,dy=cam.y-hy,dz=cam.z-hz,m=Math.hypot(dx,dy,dz)||1,f=sm(-.05,.6,e*(X*dx+Y*dy+Z*dz)/m)*(.35+.9*night);if(f>.01)for(const w of[-.95,.95])k?this.glow(hx+nx*w,hy,hz+nz*w,.9,f*3.2,f*2.8,f*2.1):this.glow(hx+nx*w,hy,hz+nz*w,.5,f*2.2,f*.10,f*.06)}}}
- draw(time,cam,night){this.time=time;const K=this.K;for(const k in K)K[k].n=0;this.ng=0;this.nr=1e9;this.ear=null;this.U.uLitK.value=.10+.9*night;const C=this.C,far=Math.hypot(cam.x-C.at[0],cam.z-C.at[2]);
-  for(const[k,d,t]of this.about(time)){const s=this.nose(k,d,t),L=k.n*(CAR+GAP);if(s<0||s-L>this.A.L)continue;this.train(this.A,d,s,k.n,CAR,this.J.off,.25,k.paint*3,0,cam,night)}
+ draw(time,cam,night,murk=0){this.time=time;const K=this.K;for(const k in K)K[k].n=0;this.ng=0;this.nr=1e9;this.ear=null;this.U.uLitK.value=.10+.9*night;const W=this.ways[0]
+  for(const[k,d,t]of W.about(time)){const s=W.nose(k,d,t),L=W.long(k);if(s<0||s-L>W.A.L)continue;this.train(W.A,d,s,k.n,CAR,W.off,.25,k.paint*3,0,cam,night)}
   {const t=((time%FAST.every)+FAST.every)%FAST.every,i=Math.floor(time/FAST.every),s=t*FAST.v-200;if(s>0)this.train(this.H,i%2?1:-1,s,FAST.n,FAST.L,2.2,0,6,1,cam,night)}
-  const[b,ring]=this.bars(time),n=Math.floor(time/EVERY+.5);this.ring=ring>=0?far:-1;
-  if(far<520)C.arms.forEach((A,i)=>{const a=(1-b)*1.42,br=this.broke[i]===n,ca=Math.cos(a),sa=Math.sin(a),X=[A[3]*ca,sa,A[4]*ca],Y=[-A[3]*sa,ca,-A[4]*sa],l=br?A[5]*.22:A[5];this.put('bar',X,Y,l,.11*2,[A[0],A[1],A[2]],10);this.put('bar',[-X[0],-X[1],-X[2]],Y,1.1,.36*2,[A[0],A[1],A[2]],11);if(br)this.put('bar',[A[4],0,-A[3]],[0,1,0],A[5]*.74,.22,[A[0]+A[3]*A[5]*.5,C.at[1]+.10,A[2]+A[4]*A[5]*.5],10);
+  if(this.hill){const w=this.ways[1],h=this.hill;h.clear();for(const[k,d,t]of w.about(time))h.put(w.nose(k,d,t),d,t);h.draw(cam,night,murk,time,this);if(h.ear&&h.ear.d<this.nr){this.nr=h.ear.d;this.ear=h.ear}}
+  this.ring=-1;for(const G of this.gates){const C=G.C,far=Math.hypot(cam.x-C.at[0],cam.z-C.at[2]);if(far>520)continue;const[b,ring]=G.bars(time),n=Math.floor(time/G.way.every+.5);if(ring>=0&&(this.ring<0||far<this.ring))this.ring=far
+  C.arms.forEach((A,i)=>{const a=(1-b)*1.42,br=G.broke[i]===n,ca=Math.cos(a),sa=Math.sin(a),X=[A[3]*ca,sa,A[4]*ca],Y=[-A[3]*sa,ca,-A[4]*sa],l=br?A[5]*.22:A[5];this.put('bar',X,Y,l,.11*2,[A[0],A[1],A[2]],10);this.put('bar',[-X[0],-X[1],-X[2]],Y,1.1,.36*2,[A[0],A[1],A[2]],11);if(br)this.put('bar',[A[4],0,-A[3]],[0,1,0],A[5]*.74,.22,[A[0]+A[3]*A[5]*.5,C.at[1]+.10,A[2]+A[4]*A[5]*.5],10);
    if(!br)for(const u of[.5,.96]){const on=ring>=0&&(time*1.5%1<.5)===(u<.6);on&&this.glow(A[0]+X[0]*A[5]*u,A[1]+X[1]*A[5]*u+.12,A[2]+X[2]*A[5]*u,.30,2.6*(.5+night),.08,.05)}
-   if(ring>=0){const w=(time*1.35%1)<.5?0:1,j=6+w*3;this.glow(A[j],A[j+1],A[j+2],.55,4.2*(.5+.8*night),.16,.08)}})
+   if(ring>=0){const w=(time*1.35%1)<.5?0:1,j=6+w*3;this.glow(A[j],A[j+1],A[j+2],.55,4.2*(.5+.8*night),.16,.08)}})}
   for(const k in K){const G=K[k];G.e.visible=G.n>0;G.q.instanceCount=G.n;if(G.n)for(const a of G.a){a.clearUpdateRanges();a.addUpdateRange(0,G.n*4);a.needsUpdate=true}}this.ge.visible=this.ng>0;this.ge.geometry.instanceCount=this.ng;if(this.ng)for(const a of this.G){a.clearUpdateRanges();a.addUpdateRange(0,this.ng*4);a.needsUpdate=true}}
- dispose(){for(const k in this.K)this.K[k].q.dispose();this.m.dispose();this.ge.geometry.dispose();this.gm.dispose()}
+ dispose(){if(this.hill)this.hill.dispose();for(const k in this.K)this.K[k].q.dispose();this.m.dispose();this.ge.geometry.dispose();this.gm.dispose()}
 }
 /** the bell at the crossing and the wheels of whatever runs by */
 export class RailSound{
