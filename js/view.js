@@ -98,7 +98,7 @@ export class View{
   if(vp){const V=this.vista=new Vista(vp,sh,{sg:{value:await t2(d+'vista_sg.webp',1,1,0,4)},g:await t2(d+'vista_g.webp',0,1,0,8),s:await t2(d+'vista_s.webp',0,1,0,4),l:await t2(d+'vista_l.webp',0,1),arrA:vt.arrA,arrN:vt.arrN,sky:sky.U});scene.add(V.group);}
   this.tv?.town();
   if(this.folk)this.folk.tidy(this.track,placeOf(this.track),K.folk?world:null,props);this.airL=null;if(K.air){this.airL=[JSON.parse(new TextDecoder().decode(this.fl.get(d+'air.json'))),await tx('data/air/flags.webp',1,1,0,4)];this.fl.delete(d+'air.json');if(this.folk)this.folk.beasts(this.airL[0],this.track);}
-  this.railway=null;if(K.rail){this.railway=new Railway(JSON.parse(new TextDecoder().decode(this.fl.get(d+'rail.json'))),sh);this.fl.delete(d+'rail.json');scene.add(this.railway.g);}
+  this.railway=null;if(K.rail){this.railway=new Railway(JSON.parse(new TextDecoder().decode(this.fl.get(d+'rail.json'))),sh);this.fl.delete(d+'rail.json');this.railway.closed=!!K.loop;scene.add(this.railway.g);}
   this.train=this.wood=null;if(K.train){const lp=pk(d+'train.png');this.train=new Train(lp,sh,{sg:this.sg,arrA:vt.arrA,arrN:vt.arrN,sky:sky.U});this.wood=new Wood(lp,sh,this.lampsAt);scene.add(this.train.g,this.wood.g);}this.gx=gx;if(this.fx)this.rouse(K);this.gorge=null;if(K.gorge){this.gorge=new Gorge(pk(d+'river.png'),sh,{sky:sky.U});scene.add(this.gorge.g);this.gorge.g.children.forEach(m=>{m.layers.enable(1);m.layers.enable(3);});}if(this.fx)this.fx.litter(K);
   await rest();
   this.plain=null;if(ld){const pl=this.plain=buildLand(lp,sh,ld,K.land);if(K.river)pl.group.add(riverOf(sh,sky.U,K.river));scene.add(pl.group);pl.group.children.forEach(m=>{if(!m.userData.lite){m.layers.enable(1);m.layers.enable(3);}});}if(pt){const pl=this.plain=buildPlain(ren,pp,sh,pt);scene.add(pl.group);pl.group.children.forEach(m=>{if(!m.userData.lite){m.layers.enable(1);m.layers.enable(3);}});}
@@ -246,7 +246,7 @@ export class View{
    const threshold=l+r+(m.geometry===levels[0]?12:0);
    m.geometry=levels[d>threshold*threshold?1:0];}}}
  /** from the driver's seat the flat picture is bent (eyelens.js), and drawn with a few more points. Gives back the lens the flat picture needs */
- bow(on,fov){const U=this.post.U,o=this.bend_||(this.bend_={});if(on!==this.bowed){this.bowed=on;this.post.size(...this.points());}U.bow.value=on?1:0;if(!on)return fov;bend(o,fov);U.lens.value.set(o.a,o.y,o.g,o.c);return o.fov;}
+ bow(on,fov){const U=this.post.U,o=this.bend_||(this.bend_={});if(on){bend(o,fov);if(o.a>.9999&&o.g<1e-6)on=false/* a straight lens: no second pass, every point of the picture stays as sharp as it was drawn */}if(on!==this.bowed){this.bowed=on;this.post.size(...this.points());}U.bow.value=on?1:0;if(!on)return fov;bend(o,fov);U.lens.value.set(o.a,o.y,o.g,o.c);return o.fov;}
  /** where a projected point is really seen */
  onScreen(p){const q=seen(this.bend_,p.x,p.y);p.x=q.x;p.y=q.y;return p;}
  points(){const k=this.bowed?1.03+.12*cl((this.sized.scale-.32)/.68,0,1):1;return[Math.round(this.pw*k/2)*2,Math.round(this.ph*k/2)*2];}

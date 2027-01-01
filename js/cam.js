@@ -12,9 +12,9 @@ export const EYE={
 /* the driver's eyes. go: how far they turn from the nose to the way the car really moves; w: how quickly they come round; ff: how soon they turn along with a steady bend; st: how much of the dive they take out */
 // The view pivots between the eyes. Acceleration moves the neck and
 // shoulder assembly, not the focal length or the scale of the cabin.
-// Sit 81 mm closer. Keep the same road lens and eye height. Limit
-// the eye relative to each car's dash, including the shorter cabins.
-export const FP={x:-.259,y:.066,z:-.004,lp:-.12,yw:.045,f0:52,f1:62,go:.36,w:11,ff:7,st:.65};
+// 方向盤在畫面上要是圓的，又要整圈看得到：眼睛往後坐 5 公分、鏡頭放寬、低頭一點點，畫面本身不再壓扁（eyelens.js）
+// Limit the eye relative to each car's dash, including the shorter cabins.
+export const FP={x:-.309,y:.066,z:-.004,lp:-.152,yw:.045,f0:59,f1:63,go:.36,w:11,ff:7,st:.65};
 // On a shorter display the car still has to fit between touch controls.
 // Preserve the width of a 19.35:9 windscreen, with an 81° tablet limit.
 export function cabinLens(fov,aspect){
@@ -26,7 +26,7 @@ export const headUp=E=>FP.y*cl((1.212-E[1])/.06,.28,1);
 const AT_=[0,0]
 export function seated(E,geo){
  const c=geo?.cab,x=E[0]+FP.x,y=E[1]+headUp(E)
- AT_[0]=c?Math.min(x,c[0]-1.175):x
+ AT_[0]=c?Math.min(x,c[0]-1.225):x
  // Preserve clearance below the rim on tall seats without tilting the road.
  AT_[1]=c?Math.min(y,c[1]+.290):y
  return AT_

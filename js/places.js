@@ -46,7 +46,10 @@ export const PLACES={
 export const CIRCUITS={
  lantern:{...PLACES.tp,id:'lantern',n:'天燈環',ac:'#ff5a8a',tag:'繞著天燈大樓跑四圈，封街一個晚上',turns:6,route:'台北 天燈環狀賽道',km:3.8,drop:0,laps:4,loop:'data/tp/loop.json',
   say:'封街的環狀賽。大馬路衝到天燈大樓腳下左轉，西門町全油門，北門圓環繞半圈，到大廟前煞進窄窄的廟口街，一圈九百四十公尺，跑四圈。',
-  lines:['封街一個晚上，明天早上還要給公車走。','圓環不讓人，讓的是快的那台。','攤子都收進去了，廟口借你過。'],hp:'四圈',ln:'交管還在擺護欄，先熱車',pace:[127,120.5,114,113,111,108.5]}}
+  lines:['封街一個晚上，明天早上還要給公車走。','圓環不讓人，讓的是快的那台。','攤子都收進去了，廟口借你過。'],hp:'四圈',ln:'交管還在擺護欄，先熱車',pace:[127,120.5,114,113,111,108.5]},
+ fort:{...PLACES.tnn,id:'fort',n:'府城環',ac:'#ff6a2b',tag:'三個圓環、一個平交道、一座陸橋，老城封街跑三圈',turns:7,route:'台南 府城環狀賽道',km:5.5,drop:0,laps:3,loop:'data/tnn/loop.json',
+  say:'西門路全油門，右轉民族路從赤崁樓前面過去，再右轉切進七條路的大圓環繞大半圈，青年路衝過平交道，東門城底下急轉，陸橋上面車子會輕，小圓環繞完又是起跑線。一圈一千八百公尺，跑三圈。',
+  lines:['府城封街，台鐵也說好了，今晚不過車。','圓環有三個，會轉的人贏三次。','跑完去吃牛肉湯，輸的請。'],hp:'三圈',ln:'平交道的柵欄綁好了，先熱車',pace:[176.5,162,154,149,148,145.8]}}
 /** put them where every other part of the game looks for a road, but out of every list; the page where one chooses a duel lists the circuits after the mountain roads (duels) */
 export function settle(TRACKS){for(const k in PLACES)Object.defineProperty(TRACKS,k,{value:PLACES[k],enumerable:false});for(const k in CIRCUITS)Object.defineProperty(TRACKS,k,{value:CIRCUITS[k],enumerable:false});return TRACKS;}
 /** where one can race: the mountain roads, then the circuits in the towns. pal: with a friend on another phone */

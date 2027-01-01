@@ -380,13 +380,13 @@ console.log('Mouth alignment, distinct right grips and pre-corner returns passed
   view.drive(c,{body:new Group()},dt)
   return view.fov
  }
- // The road is as large as it was in the first mountain races: a long
- // lens that opens with the speed, too slowly to be seen as a zoom on the
- // hands. It is not widened to make room for the wheel; the lower part of
- // the picture gathers in for that.
+ // A lens that opens with the speed, too slowly to be seen as a zoom on
+ // the hands. Wide enough, and the seat far enough back, for the whole
+ // steering wheel: gathering in the lower part of the picture instead
+ // made an oval of it, like the wheel of a bus.
  const lens=[0,108,216].map(fov)
- close(lens[0],52);close(lens[2],62)
- assert.ok(lens[1]>54&&lens[1]<58,'in between')
+ close(lens[0],59);close(lens[2],63)
+ assert.ok(lens[1]>59.5&&lens[1]<62.5,'in between')
  for(const f of [52,57,62,75]){
   const o=bend({},f)
   // Through the windscreen nothing is bent, and the size is that of the lens.
@@ -412,7 +412,7 @@ console.log('Mouth alignment, distinct right grips and pre-corner returns passed
    assert.ok(a.y>-.995,`${id} ${kph} km/h: the wheel is cut off below ${a.y.toFixed(3)}`)
    // Nearly level: the horizon lies close to the middle of the picture, and the far road stays large.
    const h=seen(o,0,new Vector3(eye.position.x+1000,eye.position.y,eye.position.z).project(eye).y).y
-   assert.ok(h>.16&&h<.27,`${id} ${kph} km/h: horizon at ${h.toFixed(2)}`)
+   assert.ok(h>.16&&h<.285,`${id} ${kph} km/h: horizon at ${h.toFixed(2)}`)
    assert.ok(b.y>-.93&&Math.abs(b.x)<.6,`${id} ${kph} km/h: no gear lever ${b.x.toFixed(2)} ${b.y.toFixed(2)}`)
   }
  }

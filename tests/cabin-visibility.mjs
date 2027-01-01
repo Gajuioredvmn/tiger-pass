@@ -20,7 +20,7 @@ for(const id of ids){
  // The eye and column are in the car's frame. Keep the driver's
  // reach consistent across different dashboards and windshields.
  const reach=cv.parts.steer.position.x-eye.x
- assert.ok(reach>.65&&reach<.72,id+' longitudinal eye to column '+reach)
+ assert.ok(reach>.70&&reach<.77,id+' longitudinal eye to column '+reach)
  cab.place(m)
  checkFraming(id,cv,cab,m)
  for(const [weight,key] of [[0,'soft'],[2,'race']]){

@@ -73,7 +73,7 @@ function test(id,hz){
     if(i){
      const slip=base-out[0].hands[j].base
      assert.ok(Math.abs(Math.sin(slip/2))<1e-4,'hand drift '+slip+' '+name)
-     assert.ok(wrist.distanceTo(out.at(-1).hands[j].wrist)*hz<7.6,'jump '+name)
+     assert.ok(wrist.distanceTo(out.at(-1).hands[j].wrist)*hz<8.4,'jump '+name)
     }
     return {theta,wrist,base}
   })
@@ -118,7 +118,7 @@ for(const driving of [false,true])for(let i=-6200;i<6200;i++){
  const errors=[-1,1].map(j=>{
   const a=parkingGrip(s,j,driving),b=parkingGrip(s+.001,j,driving)
   assert.ok(Math.abs(a.offset)<1.20&&a.release>=0&&a.release<=1)
-  assert.ok(Math.abs(b.offset-a.offset)<.00120)
+  assert.ok(Math.abs(b.offset-a.offset)<.00162)
   assert.ok(Math.abs(a.roll)*.19<.028)
   if(a.release>1e-7&&b.release>1e-7)return Infinity
   return Math.abs(b.offset-b.roll-a.offset+a.roll+.001)

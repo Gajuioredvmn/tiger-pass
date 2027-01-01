@@ -622,7 +622,7 @@ function noseGeometry(id){
 }
 // The cabins are built a little wider than the bodies, so from the driver's seat the nose is stretched to meet the pillars. It is also raised two
 // centimetres and tipped up two degrees about the rear edge of the bonnet: a line of paint shows over the wipers, as in a photograph from the seat.
-const NOSE={wide:1.08,lift:.018,tilt:.036},REAR={tsubame:[.86,.866],kitsune:[.90,.848],okami:[.90,.931],shihu:[.98,.917],mikado:[.97,.818],rusa:[.93,.950]};
+const NOSE={wide:1.08,lift:.055,tilt:.060},REAR={tsubame:[.86,.866,0],kitsune:[.90,.848,.014],okami:[.90,.931,.014],shihu:[.98,.917,.004],mikado:[.97,.818,.034],rusa:[.93,.950,0]}/* where the bonnet begins; the last number: how much more it is raised, so that it is seen over the dash (the raised lamps stand on it, not in the air) */;
 export class CarView{
  constructor(id,pk,mats,slot){this.id=id;this.pk=pk;this.slot=slot;this.g=new T.Group();this.g.matrixAutoUpdate=true;this.u=mats.U();const M=mats.make(this.u);this.mat=M;const d=pk.h.cars[id];this.d=d;this.geo=GEO[id];this.u.uPipe.value.fromArray(this.geo.ex);this.u.uAxle.value.set(this.geo.ax,this.geo.R,this.geo.tr*.5,this.geo.W*.5);this.lods={};this.wheels=[];this.parts={};const no=ROWS.indexOf(id)+(slot===1?6:0);if(LORRY[id])this.u.uPl.value.fromArray(LORRY[id].pl);else this.u.uPl.value.set(8+252*(no%4),1544+124*(no>>2));this.u.uCab.value.set(this.geo.cab[0],this.geo.cab[1],this.geo.cab[2],this.geo.back??-1.25);
   const geom=(l)=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pk.get(l.p),4));g.setAttribute('aN',new T.BufferAttribute(pk.get(l.n),4,true));if(l.u)g.setAttribute('aU',new T.BufferAttribute(pk.get(l.u),2,true));g.setIndex(new T.BufferAttribute(pk.get(l.i),1));g.boundingSphere=new T.Sphere(new T.Vector3(),(this.geo.axles?5.2:2.9)/l.sc);return g;};
@@ -647,7 +647,7 @@ export class CarView{
  nose(on){
   const b=this.body,pop=this.parts.pop;
   if(!on){for(const[m,v]of this._w||[])m.visible=v;this._w=null;this.nz.visible=false;if(pop){pop.scale.z=1;pop.position.set(this.geo.pop[0],this.geo.pop[1],0);pop.rotation.z-=NOSE.tilt;}b.updateMatrixWorld(true);return;}
-  const[px,py]=REAR[this.id],co=Math.cos(NOSE.tilt),si=Math.sin(NOSE.tilt),at=(q,x,y)=>q.position.set(px+(x-px)*co-(y-py)*si,py+(x-px)*si+(y-py)*co+NOSE.lift,0);
+  const[px,py,up]=REAR[this.id],co=Math.cos(NOSE.tilt),si=Math.sin(NOSE.tilt),at=(q,x,y)=>q.position.set(px+(x-px)*co-(y-py)*si,py+(x-px)*si+(y-py)*co+NOSE.lift+up,0);
   if(!this.nz){const l=this.meshL[0],q=new T.BufferGeometry();for(const n of['position','aN','aU'])if(l.geometry.getAttribute(n))q.setAttribute(n,l.geometry.getAttribute(n));q.setIndex(new T.BufferAttribute(this.pk.get(this.d.nose),1));
    const z=this.nz=new T.Mesh(q,this.mat.solid);z.scale.copy(l.scale);z.scale.z*=NOSE.wide;at(z,0,0);z.rotation.z=NOSE.tilt;z.frustumCulled=false;b.add(z);}
   this._w=[];for(const m of[...this.g.children,...b.children])if(m!==b&&m!==this.nz&&m!==pop){this._w.push([m,m.visible]);m.visible=false;}

@@ -94,7 +94,7 @@ assert.equal(steeringPulse({spd:25},1),0)
   return {top,jump}
  }
  const at=(v,st)=>held(v,st).top
- assert.ok(at(22,.2)>7&&at(22,.2)<18,'a light touch at speed '+at(22,.2))
+ assert.ok(at(22,.2)>14&&at(22,.2)<26,'a light touch at speed '+at(22,.2))
  assert.ok(at(22,1)>90&&at(22,1)<160,'full thumb at speed '+at(22,1))
  assert.ok(at(8,1)>200&&at(8,1)<360,'hairpin '+at(8,1))
  for(const st of [.2,.5,1]){

@@ -7,7 +7,7 @@ const cl=(v,a,b)=>v<a?a:v>b?b:v,sm=(a,b,x)=>{x=cl((x-a)/(b-a),0,1);return x*x*(3
 export const EVERY=78,WARN=13.5,FALL=5,RISE=4
 /** local: four carriages, stops at the station. express: eight, goes through */
 const KIND=[{n:4,v:16,stop:1,paint:0},{n:8,v:23,stop:0,paint:1}],CAR=19.6,GAP=.7,FAST={n:10,v:62,L:24.4,every:96}
-const DWELL=13,ACC=.85
+const NONE=[],DWELL=13,ACC=.85
 /** metres run t seconds after standing still */
 const run=(t,v)=>t<=0?0:t<v/ACC?.5*ACC*t*t:.5*v*v/ACC+v*(t-v/ACC)
 /** nose of a train that stands at 0 from t=0 to t=DWELL */
@@ -44,7 +44,7 @@ function body(nose,fast){const S=fast?[[-1.45,.35],[1.45,.35],[1.66,1.1],[1.66,2
  for(const x of[-.36,.36]){const X_=x*len;for(const s of[-1,1]){cube(X_,.50,s*.98,2.9,.34,.16);for(const w of[-1.05,1.05])cube(X_+w,.42,s*.60,.80,.80,.12)}cube(X_,.45,0,.5,.3,1.9)}cube(0,.46,0,fast?8:6.4,.5,2.1)
  /* the winding may run either way: the face is lit toward whoever looks, and both sides are drawn */return[new Float32Array(q),new Float32Array(r)]}
 export class Railway{
- constructor(J,sh){this.J=J;this.A=line(J.rail);this.H=line(J.hsr.map(p=>[p[0],J.hy,p[1]]));const C=J.cross;this.C=C;this.s0=this.A.near(C.at[0],C.at[2]);this.st=this.s0-J.stop;this.g=new T.Group();this.g.matrixAutoUpdate=false;this.U={...sh,uLitK:{value:0}};this.broke=[-1,-1];this.T=[];this.time=0
+ constructor(J,sh){this.J=J;this.A=line(J.rail);this.H=line(J.hsr.map(p=>[p[0],J.hy,p[1]]));const C=J.cross;this.C=C;this.s0=this.A.near(C.at[0],C.at[2]);this.st=this.s0-J.stop;this.g=new T.Group();this.g.matrixAutoUpdate=false;this.U={...sh,uLitK:{value:0}};this.broke=[-1,-1];/* the streets are closed for a race: no train runs over the crossing that evening */this.closed=false;this.T=[];this.time=0
   this.m=new T.RawShaderMaterial({glslVersion:T.GLSL3,uniforms:this.U,side:T.DoubleSide,vertexShader:VS,fragmentShader:FS});this.K={}
   const mk=(name,[p,n],max)=>{const q=new T.InstancedBufferGeometry();q.setAttribute('position',new T.BufferAttribute(p,3));q.setAttribute('normal',new T.BufferAttribute(n,3));const a=['iA','iB','iC'].map(k=>{const b=new T.InstancedBufferAttribute(new Float32Array(max*4),4);b.setUsage(T.DynamicDrawUsage);q.setAttribute(k,b);return b});q.boundingSphere=new T.Sphere(new T.Vector3(),1e6);const e=new T.Mesh(q,this.m);e.frustumCulled=false;this.g.add(e);this.K[name]={q,a,e,n:0,max}}
   mk('mid',body(0,0),16);mk('end',body(1,0),8);mk('fmid',body(0,1),20);mk('fend',body(1,1),6);{const B=new T.BoxGeometry(1,1,1).toNonIndexed(),p=B.attributes.position.array.slice();for(let i=0;i<p.length;i+=3)p[i]+=.5;mk('bar',[p,B.attributes.normal.array.slice()],16)}
@@ -54,7 +54,7 @@ export class Railway{
  /** how far along its own way the nose of a train is, t seconds after its hour. d: 1 along the line, -1 back */
  nose(K,d,t){const L=K.n*(CAR+GAP),at=(d>0?this.st:this.A.L-this.st)+L/2;return K.stop?at+halt(t,K.v):at+K.v*t}
  /** which trains are about at this hour: [kind, way, seconds after its hour, number] */
- about(time){const o=[],k=Math.floor(time/EVERY);for(let i=k-1;i<=k+1;i++){const t=time-i*EVERY-EVERY*.45;o.push([KIND[((i%3)+3)%3===2?1:0],i%2?1:-1,t,i])}return o}
+ about(time){if(this.closed)return NONE;const o=[],k=Math.floor(time/EVERY);for(let i=k-1;i<=k+1;i++){const t=time-i*EVERY-EVERY*.45;o.push([KIND[((i%3)+3)%3===2?1:0],i%2?1:-1,t,i])}return o}
  /** 0 open … 1 shut; how long already it rings; until when */
  bars(time){let k=0,ring=-1;for(const[K,d,t]of this.about(time)){const[a,b]=this.W[KIND.indexOf(K)][d>0?0:1];if(t>a-WARN&&t<b+RISE){k=Math.max(k,sm(a-WARN+1.5,a-WARN+1.5+FALL,t)*(1-sm(b+.6,b+.6+RISE,t)));if(t<b)ring=t-(a-WARN)}}return[k,ring]}
  /** may one drive on to the boards now? */

@@ -256,16 +256,18 @@ const loosely=s=>.68*Math.sin(2*s);
 // hands the contact rolls between the pads of the palm, with the
 // middle fingers still hooked. The whole motion is a function of this frame's
 // shaft angle, including when reversing part way into a stroke.
-// Rows are [start, end, leather passed], all in radians. Use a
-// matched two-hand hold for the first .22 radians for both speeds.
+// Rows are [start, end, leather passed], all in radians, and how soon
+// the palm begins and ends to roll. Both hands stay on their own piece
+// of leather for the first thirty degrees: every small correction of
+// the thumb is one of the hands as well. One of them always holds.
 // The last feed runs past full lock so a reversal starts in a grip.
 // At a crawl the column travels further. Pass a little more rim through
 // the leading palm first, so the thumbs stay clear at the next reversal.
 // Keep the same contact windows and the original strokes at road speed.
-const parkLead=[[1.26,2.88,3.52],[4.58,6.55,3.37]];
-const leadStrokes=[[1.26,2.88,3.32],[4.58,6.55,3.57]];
-const followStrokes=[[.38,1.26,1.555],[2.88,4.58,3.455]];
-const driveFollow=[[.49,1.26,1.62],[2.88,4.58,3.65]];
+const parkLead=[[1.28,2.88,3.44],[4.58,6.55,3.45]];
+const leadStrokes=[[1.32,2.88,3.32],[4.58,6.55,3.57]];
+const followStrokes=[[.64,1.28,1.57,.18,.28],[2.88,4.58,3.44]];
+const driveFollow=[[.66,1.32,1.62,.18,.28],[2.88,4.58,3.65]];
 // Integral of smoothstep on [-w,w]. The wrist has continuous
 // velocity and acceleration as the next hand receives the load.
 function corner(x,w){
@@ -279,8 +281,7 @@ export function parkingGrip(angle,side,driving=false){
  const lead=side*sign<0;
  const strokes=lead?(driving?leadStrokes:parkLead):driving?driveFollow:followStrokes;
  let offset=-x,release=0,roll=0;
- for(const [from,to,arc] of strokes){
-  const w=from<.7?from-.22:.36,h=.36;
+ for(const [from,to,arc,w=.36,h=.36] of strokes){
   if(x<=from-w)break;
   if(x>=to+h)offset+=arc;
   else{
@@ -469,22 +470,21 @@ export function transfer(cab,s,dt,counter,shifting,catching,actor){
  }
 }
 
-// 方向盤跟著前輪走，跟速度無關：中間那一點點很輕，越打越深，真的轉彎就跟真車一樣十四比一；髮夾彎要打半圈以上，兩隻手交替著打
-// One gear between the front wheels and the steering wheel, at every speed. Round the middle it is light, so that a touch on the motorway is
-// a few degrees of rim; from a real bend on it is the 14:1 of a road car, and a hairpin is more than half a turn, hand over hand.
+// 方向盤跟著前輪走，跟速度無關：從正中間開始就是真車的十四比一，手指輕輕修一點，方向盤和手就跟著動一點；髮夾彎要打半圈以上，兩隻手交替著打
+// One gear between the front wheels and the steering wheel, at every speed: the 14:1 of a road car from dead centre on. It used to be lighter
+// round the middle (6:1), and there the hands hardly moved while the player was making his finest corrections. Only towards full lock it eases.
 export const RATIO=14,LOCK=6.2;
 export const frontAngle=car=>car.wheelA??car.steerA??0;
 // Subtract the exact offset. A rounded offset gives gear(0+) a
 // negative sign and flicks the rim across centre on tiny corrections.
 const neutral=Math.sqrt(.2*.2+.004)-.2;
 function ratioAt(a){
- const b=Math.abs(a),y=b*b/.0049,q=b-.2;
- return RATIO*(1+.55*(2*y-1)*Math.exp(-y))-3.6*(1+q/Math.sqrt(q*q+.004));
+ const q=Math.abs(a)-.2;
+ return RATIO-3.6*(1+q/Math.sqrt(q*q+.004));
 }
 export function gear(a){
  const b=Math.abs(a),over=b-.2;
- return Math.sign(a)*(RATIO*b*(1-.55*Math.exp(-b*b/.0049))-
-  3.6*(over+Math.sqrt(over*over+.004)-neutral));
+ return Math.sign(a)*(RATIO*b-3.6*(over+Math.sqrt(over*over+.004)-neutral));
 }
 export function steeringAngle(car){
  return softLimit(gear(frontAngle(car)),-LOCK,LOCK,.8);
