@@ -79,7 +79,7 @@ function laneTaper(t){
 }
 /** the streets as those see them who live there */
 export class Streets{
- constructor(t){this.t=t;this.taipei=t.kit?.id==='tp';this.taper=t.kit?.id==='kh'||t.kit?.id==='tnn'||t.kit?.id==='cyi'?laneTaper(t):null;const P=this.P=(t.P||[[0,t.L]]).map(([a,b],i)=>i?[a,b]:[a,b+(t.ext||0)]).map(([a,b],i)=>({i,a,b,len:b-a,hw:(t.hl[(a+b)/2|0]+t.hr[(a+b)/2|0])/2,out:[],dead:false}));for(const q of P)q.thin=!!q.i&&q.hw<2.95/* an alley: only two wheels come through here */
+ constructor(t){this.t=t;this.taipei=t.kit?.id==='tp';this.taper=t.kit?.id==='kh'||t.kit?.id==='tnn'||t.kit?.id==='cyi'||t.kit?.id==='tpe'?laneTaper(t):null;const P=this.P=(t.P||[[0,t.L]]).map(([a,b],i)=>i?[a,b]:[a,b+(t.ext||0)]).map(([a,b],i)=>({i,a,b,len:b-a,hw:(t.hl[(a+b)/2|0]+t.hr[(a+b)/2|0])/2,out:[],dead:false}));for(const q of P)q.thin=!!q.i&&q.hw<2.95/* an alley: only two wheels come through here */
   this.M=(t.info&&t.info.mouths||[]).map(([s,sd,h,p,u=3.0,x0=0,x1=0])=>{/* u: from the end of the side street back to its stop line; x0, x1: how much further its corners reach along the main road, before and behind */const m={s:t.far(s),sd,h,p:t.far(p),u,x0,x1};m.on=t.P?t.pi[m.s|0]:0;m.of=t.pi[m.p|0];m.end=Math.abs(m.p-P[m.of].a)<4?0:1;return m});
   for(const m of this.M){P[m.on].out.push(m);P[m.of].out.push({...m,own:1})}
   for(const q of P)if(q.i)q.dead=q.out.filter(m=>m.own).length<2
@@ -258,7 +258,7 @@ export class Traffic{
   if(!b.over&&!b.turn&&!b.plan&&b.wait>(K.two?1.4:4.5)&&who&&!who.halt&&(who.spd||0)<.35&&gap<7){const l=who.sp.L,D=who.seg&&who.seg.dir===g.dir?who.d-who.K.W/2-.5-K.W/2:0;/* on a wide road the lane beside is enough */if(D-K.W/2>.25){if(this.beside(b,who,D,gap,all))b.over={s:g.s+g.dir*(gap+nose+l+K.L*.8+3),k:Math.min(0,D-N.off(g.j,g.s,K)),own:1}}else if(this.free(b,g,all,who))b.over={s:g.s+g.dir*(gap+nose+l+K.L*.8+4),k:K.two?-2.7:-2*N.off(g.j,g.s)*(N.P[g.j].hw>4.2?.92:.84)}}
   if(b.over&&(b.turn||b.wait>16))b.over=null;else if(b.over&&g.dir*(g.s-b.over.s)>0){/* back to the right only when there is room */if(b.over.own&&!b.plan&&!this.beside(b,null,N.off(g.j,g.s,K),9+b.v*.8,all))b.over.s=g.s+g.dir*2;else b.over=null}
   // along the way
-  let ds=b.v*dt;if(b.turn){b.turn.u+=ds;if(b.turn.u>=b.turn.len){const T=b.turn.to;b.seg={j:T.j,dir:T.dir,s:T.s+T.dir*(b.turn.u-b.turn.len)};b.last=b.turn.m.s+b.turn.m.of*1e5;b.turn=b.plan=null;b.d=N.off(b.seg.j,b.seg.s,K);b.s0=b.seg.s}}
+  let ds=b.v*dt;/* he stands with his nose in somebody's way: a little back, as one does at a round */if(!b.halt&&!(this.gate&&this.gates.some(B=>Math.hypot(b.x-B.x,b.z-B.z)<55))&&(b.v<1.3||b.v<6&&(b.turn?b.turn.give&&b.turn.u<4.5:b.plan&&b.plan.give&&g.dir*(b.plan.m.p-g.s)<9))){const q=this.nosed(b,all);if(q){if(b.v<.9){b.v=0;b.acc=Math.min(b.acc,0);ds=-Math.min(1.7*dt,b.turn?b.turn.u:9)}else{b.v=Math.max(0,b.v-8.5*dt);ds=b.v*dt}}}if(b.turn){b.turn.u+=ds;if(b.turn.u>=b.turn.len){const T=b.turn.to;b.seg={j:T.j,dir:T.dir,s:T.s+T.dir*(b.turn.u-b.turn.len)};b.last=b.turn.m.s+b.turn.m.of*1e5;b.turn=b.plan=null;b.d=N.off(b.seg.j,b.seg.s,K);b.s0=b.seg.s}}
   else{const k=t.at(t.k,g.s)*b.d*g.dir;g.s+=g.dir*ds/cl(1-k,.4,1.8);{// Anticipate the narrowing at the foot of the flyover. The
     // change of lateral position is filtered below and the rear wheels
     // trail the front axle, especially on the city buses.
@@ -275,6 +275,11 @@ export class Traffic{
   if((f^b.flags)&(FLAG.left|FLAG.right))b.signal=b.t
   b.flags=f
   this.lean(b,dt,b.acc,b.v*b.r)}
+ /** whoever drives across his nose now or within the next moment, as long as there is room behind him */
+ nosed(b,all){const K=b.K,c=Math.cos(b.psi),s=Math.sin(b.psi),L=K.L/2;let hit=null;for(const q of all){if(q===b||q.me||q.gone||!q.sp||q.man)continue;const dx=q.x-b.x,dz=q.z-b.z,r=L+q.sp.L/2+6;if(dx*dx+dz*dz>r*r||Math.abs((q.yb??q.y)-b.y)>2.6)continue;const u=dx*c+dz*s,y=dz*c-dx*s;/* behind him */if(u<0){if(u>-L-q.sp.L/2-.9&&Math.abs(y)<(K.W+q.sp.W)/2)return null;continue}
+  const h=wrap(q.psi-b.psi),v=q.spd||0;if(Math.abs(Math.sin(h))<.26&&Math.cos(h)>0||v<.3&&!this.lies(b,q,0,.02))continue;if(!hit&&this.lies(b,q,Math.min(8,v*1.35),.25))hit=q}return hit}
+ /** do two bodies lie in each other? far: the other one's box drawn out that far ahead; room: with that much to spare */
+ lies(b,q,far,room){const B=[Math.cos(b.psi),Math.sin(b.psi),b.sp.L/2,b.sp.W/2,b.x,b.z],c=Math.cos(q.psi),s=Math.sin(q.psi),Q=[c,s,(q.sp.L+far)/2,q.sp.W/2,q.x+c*far/2,q.z+s*far/2],dx=Q[4]-B[4],dz=Q[5]-B[5];for(const[A,C]of[[B,Q],[Q,B]])for(const[x,z,h]of[[A[0],A[1],A[2]],[-A[1],A[0],A[3]]])if(h+Math.abs(C[0]*x+C[1]*z)*C[2]+Math.abs(-C[1]*x+C[0]*z)*C[3]+room<Math.abs(dx*x+dz*z))return false;return true}
  busy(b){const m=b.plan.m,k=m.s+m.of*1e5;for(const q of this.L)if(q!==b&&q.turn&&q.turn.m&&q.turn.m.s+q.turn.m.of*1e5===k&&!(q.turn.from.j===b.plan.from.j&&q.turn.from.dir===b.plan.from.dir&&q.turn.to.j===b.plan.to.j&&q.turn.to.dir===b.plan.to.dir))return true;return false}
  /** may he leave his street now? Nobody close on the road he wants */
  clear_(b,m,all){for(const q of all){if(q===b||q.gone)continue;const t=this.t,x=t.at(t.x,m.s),z=t.at(t.z,m.s),dx=x-q.x,dz=z-q.z,d=Math.hypot(dx,dz);if(d>70||Math.abs((q.yb??q.y)-b.y)>2.6)continue;const v=((q.vx||0)*dx+(q.vz||0)*dz)/Math.max(d,1);if(q.seg&&q.seg.j===b.seg.j&&!q.turn&&!q.me)continue;if(d<9&&!(q.seg&&q.seg.j===b.seg.j)&&(q.spd||0)>.6)return false;if(v>1&&(d-q.sp.L/2)/v<(b.K.big?7:5.6))return false}return true}
@@ -410,7 +415,7 @@ export class Traffic{
   }
  }
  /** 平交道：在哪一條街、從哪裡到哪裡。柵欄要放下來的時候沒有人開上去；前面塞住了也先停在外面 */
- rails(R){this.rail=R||null;this.gate=null;this.gates=[];if(!R)return;(R.gates||[R]).forEach((G,i)=>{const c=G.C.s,S=this.t.far?this.t.far(c):c,P=this.net.P.find(q=>S>=q.a&&S<q.b);if(P)this.gates.push({j:P.i,s:S,i})});this.gate=this.gates[0]||null}
+ rails(R){this.rail=R||null;this.gate=null;this.gates=[];if(!R)return;(R.gates||[R]).forEach((G,i)=>{const c=G.C.s,S=this.t.far?this.t.far(c):c,P=this.net.P.find(q=>S>=q.a&&S<q.b);if(P)this.gates.push({j:P.i,s:S,i,x:this.t.at(this.t.x,S),z:this.t.at(this.t.z,S)})});this.gate=this.gates[0]||null}
  touch(p,dt){
   this.touchTime=(this.touchTime||0)+dt
   if(this.rail&&dt){const e=this.rail.meet(p,this.time);if(e){if(e.t==='bar')this.ev.push({t:'crash',v:2.2,x:e.x,y:p.y,z:e.z,kind:'moto',me:1,m:40});else if(this.time-(this.hitAt??-9)>.45){this.hitAt=this.time;p.dent(e.x,e.z,Math.min(3.2,e.v*.16));this.ev.push({t:'crash',v:Math.min(24,e.v),x:e.x,y:p.y+.4,z:e.z,kind:'bus',me:1,m:38000});this.ev.push({t:'horn',x:e.x,y:p.y+2,z:e.z,kind:'bus',k:1.3})}}}
