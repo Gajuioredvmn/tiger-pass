@@ -297,7 +297,41 @@ const editions={
  "data/sel/shade_t.webp": "3d28e561",
  "data/tpe/world.png": "3d6ee6a7",
  "data/tpe/land.png": "aaf3b3be",
- "data/tpe/gm.webp": "144114db"
+ "data/tpe/gm.webp": "144114db",
+ "data/tch/lm_night.webp": "e8c3ea97",
+ "data/sel/avenue_night_r.webp": "cc9c1e2d",
+ "data/tch/veg.png": "bddeed83",
+ "data/tch/imp_n.webp": "5ab4c3ec",
+ "data/tch/fx.png": "03df51a1",
+ "data/tch/leaf.webp": "6d4897da",
+ "data/tch/lm_day.webp": "1bd58503",
+ "data/sel/avenue_dusk_r.webp": "72fa6f73",
+ "data/tch/lm_dusk.webp": "d2a6895d",
+ "data/tch/signs.webp": "b2a4757e",
+ "data/sel/avenue_eve_r.webp": "79ef15f5",
+ "data/sel/avenue_t.webp": "0cf8514d",
+ "data/tch/shore.webp": "8231db74",
+ "data/tch/imp.webp": "3570a263",
+ "data/tch/fc.webp": "50ad2091",
+ "data/tch/ground.png": "6b5315ef",
+ "data/tch/props.png": "fe536229",
+ "data/sel/avenue_day.webp": "9c3e0960",
+ "data/tch/gm.webp": "a91058e8",
+ "data/tch/ring.png": "960a9e8e",
+ "data/sel/avenue_dusk.webp": "163a1209",
+ "data/tch/folk.png": "9d8e7974",
+ "data/tch/ring.webp": "a737d5e0",
+ "data/sel/avenue_night.webp": "73e1e1f7",
+ "data/tch/land.png": "96e32935",
+ "data/tch/lm2.webp": "5e097e2b",
+ "data/tch/wave.webp": "a8f1327c",
+ "data/tch/fn.webp": "e398bb19",
+ "data/tch/nd.webp": "afebcd90",
+ "data/tch/lm_ao.webp": "2feeb38b",
+ "data/sel/avenue_day_r.webp": "85fa4cba",
+ "data/tch/world.png": "0e0d99c4",
+ "data/sel/avenue_eve.webp": "c80fb719",
+ "data/tch/leaf_n.webp": "b2cc35ae"
 }
 export function assetURL(key){const v=editions[key];return v?key+'?v='+v:key}
 /* where files are counted (a page on Claude holds 512) the small pictures of a road travel in one bag; which lies where is filled in when the page is made: name -> [bag, from, how long] */
@@ -305,6 +339,10 @@ const BAGS={},open_=new Map();
 const bag=k=>{let p=open_.get(k);if(!p){p=fetch(assetURL(k)).then(r=>{if(!r.ok)throw new Error(k+' '+r.status);return r.arrayBuffer()}).then(gunz);open_.set(k,p);p.catch(()=>open_.delete(k));setTimeout(()=>open_.delete(k),6e4)}return p};
 export async function fetchBuf(u,prog){const g=BAGS[u];if(g){const b=(await bag(g[0])).slice(g[1],g[1]+g[2]);prog&&prog(g[2]);return gunz(b)}
  const r=await fetch(assetURL(u));if(!r.ok)throw new Error(u+' '+r.status);if(!r.body||!prog)return gunz(await r.arrayBuffer());const rd=r.body.getReader(),p=[];let n=0;for(;;){const{done,value}=await rd.read();if(done)break;p.push(value);n+=value.length;prog(value.length);}const o=new Uint8Array(n);let k=0;for(const a of p){o.set(a,k);k+=a.length;}return gunz(o.buffer);}
+/** a picture for an <img> or a background: its own address, or one made out of the bag it travels in */
+const shown=new Map();
+export function picture(u){if(!BAGS[u])return Promise.resolve(u);let p=shown.get(u);if(!p){p=fetchRaw(u).then(b=>URL.createObjectURL(new Blob([b],{type:'image/webp'})));shown.set(u,p);p.catch(()=>shown.delete(u))}return p}
+async function fetchRaw(u){const g=BAGS[u];return(await bag(g[0])).slice(g[1],g[1]+g[2])}
 export function parsePack(buf){const dv=new DataView(buf),n=dv.getUint32(4,true),h=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,8,n)));const b=8+n;return{h,get:a=>a[3]?undelta(new Uint8Array(buf,b+a[1]),a[2],a[3],TY[a[0]]):new TY[a[0]](buf,b+a[1],a[2])};}
 // [type, offset, count, k]: k interleaved components, stored one component after another as differences, 16-bit values as all low bytes, then all high bytes.
 // Deflate does three times better on that than on the plain array.

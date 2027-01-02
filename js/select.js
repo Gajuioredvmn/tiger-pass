@@ -1,5 +1,5 @@
 // The three screens before a race work like a gearbox: 1 the road, 2 the car, 3 the rival, 4 go. R leads back to the title.
-import {duels} from './places.js';import {ORDER,wxOf,setWx,wxName} from './climate.js';import {wxIcon} from './wxicon.js';import * as T from '../lib/three.module.min.js';
+import {duels} from './places.js';import {picture} from './pack.js';import {ORDER,wxOf,setWx,wxName} from './climate.js';import {wxIcon} from './wxicon.js';import * as T from '../lib/three.module.min.js';
 import {TRACKS} from './tracks.js';import {MAPS} from './maps.js';import {CARS,TUNE_DEF,buildSpec,stats,SAY} from './cars.js';import {benchSoon,bars} from './bench.js';
 import {CAST} from './cast.js';import {RIVALS,TODN,MODEN} from './story.js';import {GATES,best,tally as done} from './gates.js';import {Book,seal,SIGN} from './roadbook.js';import {fmt} from './ui.js';import {Radio,shut} from './radio.js';
 const H=s=>{const t=document.createElement('template');t.innerHTML=s.trim();return t.content.firstElementChild;};
@@ -149,7 +149,7 @@ export class Select{
   h.append(rain);
  }
  setHour(k){if(k===this.S.tod)return;this.S.tod=k;this.o.play('tok',{v:.17,r:1.15});this.f_hours();this.photo();}
- photo(){const u=`data/sel/${this.pick}_${TRACKS[this.pick].soon?'t':this.S.tod+(this.S.rain?'_r':'')}.webp`;if(u===this.bgk)return;this.bgk=u;const L=this.$('.bg').children,a=L[this.bi=this.bi?0:1],b=L[this.bi?0:1];const im=new Image();const put=()=>{if(this.bgk!==u)return;a.style.backgroundImage=`url(${u})`;a.className='on';b.className='';};im.onload=put;im.onerror=put;im.src=u;}
+ photo(){const u=`data/sel/${this.pick}_${TRACKS[this.pick].soon?'t':this.S.tod+(this.S.rain?'_r':'')}.webp`;if(u===this.bgk)return;this.bgk=u;const L=this.$('.bg').children,a=L[this.bi=this.bi?0:1],b=L[this.bi?0:1];let src=u;const im=new Image();const put=()=>{if(this.bgk!==u)return;a.style.backgroundImage=`url(${src})`;a.className='on';b.className='';};im.onload=put;im.onerror=put;picture(u).then(q=>{src=q;im.src=q},()=>{im.src=u});}
  // ---- 2 the car ----
  // the cars stand on a shelf like die-cast models; the one you take gets its number plate
  f_car(){const S=this.S,pl=this.$('.shelf');pl.innerHTML='';Object.values(CARS).forEach((c,i)=>{const n=c.name.split(' ')[0],b=H(`<button data-k="${c.id}" aria-label="${n}" style="--i:${i}"><i style="background-image:url(data/sel/car_${c.id}.webp)"></i><span>${n}<b>${PLATE[c.id]}</b></span></button>`);b.addEventListener('click',()=>this.setCar(c.id));pl.append(b);});
