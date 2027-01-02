@@ -25,7 +25,7 @@ const editions={
  "data/mn/props.png": "fba0acc0",
  "data/nfa/folk.png": "268dabeb",
  "data/sh/props.png": "463c4628",
- "data/sizes.json": "aaaa4e97",
+ "data/sizes.json": "635d9270",
  "data/tp/folk.png": "9fe9aada",
  "data/cars/street2.png": "c55cac32",
  "data/snd/breath.png": "8124ef3b",
